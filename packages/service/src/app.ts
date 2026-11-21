@@ -117,6 +117,8 @@ const PatchRepoBody = z.object({
   username: z.string().optional(),
   token: z.string().optional(),
 });
+/** accept_history: take a repo whose history does not contain the head the service last saw. */
+const VerifyBody = z.object({ accept_history: z.boolean().optional() });
 const OwnerBody = z.object({ username });
 const ShareBody = z.object({ repo_id: id, path: z.string().min(1), recipient: username, mode: z.enum(['rw', 'ro']) });
 const PatchShareBody = z.object({ mode: z.enum(['rw', 'ro']) });
@@ -141,6 +143,21 @@ async function body<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer
   let raw: unknown;
   try {
     raw = await c.req.json();
+  } catch {
+    throw badRequest('body is not JSON');
+  }
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) throw badRequest(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
+  return parsed.data;
+}
+
+/** Like body(), for endpoints whose body may be left out entirely. */
+async function optionalBody<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T>> {
+  const text = await c.req.text();
+  if (text.trim() === '') return schema.parse({});
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
   } catch {
     throw badRequest('body is not JSON');
   }
@@ -559,7 +576,8 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
 
   app.post('/repos/:id/verify', async (c) => {
     const row = ownedRepo(param(c, 'id'), c.get('user').id);
-    return c.json(repos.info(await repos.verify(row)));
+    const b = await optionalBody(c, VerifyBody);
+    return c.json(repos.info(await repos.verify(row, b.accept_history === true)));
   });
 
   app.patch('/repos/:id', async (c) => {

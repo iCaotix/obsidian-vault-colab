@@ -510,3 +510,49 @@ describe('rate limits', () => {
     expect(tree.status).toBe(200);
   });
 });
+
+describe('a repo moved to another host', () => {
+  it('asks before taking a different history, and refuses an empty one', async () => {
+    const old = await newRemote('moving');
+    const repo = await ok<RepoInfo>('marcel', 'POST', '/repos', { url: old, auth_kind: 'none' });
+    await ok('marcel', 'POST', `/repos/${repo.id}/verify`);
+    const vault = await ok<VaultInfo>('marcel', 'POST', '/vaults', { name: 'Moving' });
+    const mount = (await ok<VaultInfo>('marcel', 'PUT', `/vaults/${vault.id}/root`, { repo_id: repo.id })).mounts[0]!
+      .id;
+    const { head } = await ok<{ head: string }>('marcel', 'POST', `/mounts/${mount}/commit`, {
+      changes: [{ op: 'create', path: 'a.md', content: b64('a\n') }],
+    });
+    const moveTo = async (url: string) => ok('marcel', 'PATCH', `/repos/${repo.id}`, { url });
+
+    // An empty repo: no override.
+    await moveTo(await newRemote('moving-empty'));
+    const empty = await call<{ error: string }>('marcel', 'POST', `/repos/${repo.id}/verify`, { accept_history: true });
+    expect(empty.status).toBe(409);
+    expect(empty.json.error).toBe('history_missing');
+
+    // A different history: refused, nothing syncs, until an owner takes it.
+    const other = await newRemote('moving-other');
+    await rewriteRemote(other, { 'b.md': 'b\n' });
+    await moveTo(other);
+    const mismatch = await call<{ error: string }>('marcel', 'POST', `/repos/${repo.id}/verify`);
+    expect(mismatch.json.error).toBe('history_mismatch');
+    expect((await call<{ error: string }>('marcel', 'GET', `/mounts/${mount}/tree`)).json.error).toBe(
+      'repo_unverified',
+    );
+    const taken = await ok<RepoInfo>('marcel', 'POST', `/repos/${repo.id}/verify`, { accept_history: true });
+    expect(taken.state).toBe('ok');
+    expect(taken.state_detail).toMatch(/^history replaced/);
+    expect((await ok<TreeResponse>('marcel', 'GET', `/mounts/${mount}/tree`)).files.map((f) => f.path)).toEqual([
+      'b.md',
+    ]);
+
+    // A proper move, the history pushed to the new host: no question.
+    const mirror = await newRemote('moving-mirror');
+    const current = (await git(['rev-parse', 'main'], { cwd: other })).stdout.toString().trim();
+    await git(['push', '--quiet', mirror, 'main'], { cwd: other });
+    await moveTo(mirror);
+    expect((await ok<RepoInfo>('marcel', 'POST', `/repos/${repo.id}/verify`)).state).toBe('ok');
+    expect((await ok<TreeResponse>('marcel', 'GET', `/mounts/${mount}/tree`)).head).toBe(current);
+    expect(head).not.toBe(current);
+  });
+});

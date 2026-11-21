@@ -61,10 +61,6 @@ This comes first.
       URL or branch, change the size alert step, add or remove a co-owner, and disconnect
       a repo. The plugin offers none of it; the settings only connect and verify.
 
-- [ ] `S` **Ask before accepting a moved repo with a different history.** The design doc's
-      "Repo moves to another host" row has the owner confirm when the stored head is not
-      in the new history. `verify` only notes it in `state_detail`.
-
 - [ ] `M` **An admin page.** Ruled on 2026-11-21: a web page at `/admin`, usable without
       Obsidian, for invites, accounts and sessions, as the design doc describes. The admin
       endpoints exist as JSON only today; invites can also be created from the plugin.

@@ -141,8 +141,9 @@ export class ApiClient implements SyncApi {
     return this.json('POST', '/repos', input);
   }
 
-  verifyRepo(repoId: number): Promise<RepoInfo> {
-    return this.json('POST', `/repos/${repoId}/verify`);
+  /** `acceptHistory`: take a repo whose history no longer contains what the service last saw. */
+  verifyRepo(repoId: number, acceptHistory = false): Promise<RepoInfo> {
+    return this.json('POST', `/repos/${repoId}/verify`, acceptHistory ? { accept_history: true } : undefined);
   }
 
   // --- shares and mounts ---

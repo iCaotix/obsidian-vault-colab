@@ -103,7 +103,7 @@ export class RepoManager {
    * Pin the host key, clone afresh and prove write access with a probe ref
    * (design doc: Connecting a repo, step 4).
    */
-  async verify(row: RepoRow): Promise<RepoRow> {
+  async verify(row: RepoRow, acceptHistory = false): Promise<RepoRow> {
     return this.mutex.run(String(row.id), async () => {
       if (row.auth_kind === 'ssh') {
         const target = parseSshTarget(row.url);
@@ -132,13 +132,33 @@ export class RepoManager {
         throw new HttpError(502, 'no_push', errorText(e));
       }
       const head = await repo.head();
-      if (row.known_head && head && row.known_head !== head && !(await repo.isAncestor(row.known_head, head))) {
-        // A moved repo whose history no longer contains what we last saw
-        // (design doc: Repo moves to another host). Recorded, not blocked.
-        this.db.run('UPDATE repos SET state_detail = ? WHERE id = ?', `history changed at ${now()}`, row.id);
+      let note: string | null = null;
+      // Design doc: "Repo moves to another host". The new history has to
+      // contain the head the service last saw, or an owner confirms it.
+      const known = row.known_head;
+      if (known && head !== known) {
+        if (!head) {
+          // Taking an empty branch would make every device delete its files.
+          const detail = 'the repo is empty, while the service last saw commits in it';
+          this.setState(row.id, 'unverified', detail);
+          throw new HttpError(
+            409,
+            'history_missing',
+            `${detail}. Push the old history to it first, or connect it as a new repo.`,
+          );
+        }
+        if (!(await repo.isAncestor(known, head))) {
+          const detail = `${known.slice(0, 12)}, the last commit the service saw, is not in this repo's history`;
+          if (!acceptHistory) {
+            this.setState(row.id, 'unverified', detail);
+            throw new HttpError(409, 'history_mismatch', detail);
+          }
+          note = `history replaced at ${now()}: ${detail}`;
+          console.warn(`repo ${row.id}: ${note}`);
+        }
       }
       await this.recordHead(row.id, repo, head);
-      this.setState(row.id, 'ok', null);
+      this.setState(row.id, 'ok', note);
       return this.row(row.id)!;
     });
   }

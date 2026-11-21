@@ -247,9 +247,38 @@ export default class VaultColabPlugin extends Plugin {
     }
   }
 
+  /**
+   * Verify a repo. When its history no longer contains what the service last
+   * saw, as after a move to another host, ask before taking it (design doc:
+   * Repo moves to another host). False when the owner declined.
+   */
+  async verifyRepo(repoId: number): Promise<boolean> {
+    try {
+      await this.api.verifyRepo(repoId);
+      return true;
+    } catch (e) {
+      if (!(e instanceof ApiError && e.code === 'history_mismatch')) throw e;
+      const ok = await new ConfirmModal(
+        this.app,
+        `This repo's history is not the one Vault Colab last synced: ${e.message}. ` +
+          'If you take it, every device and every shared folder treats the difference as changes made on the host: ' +
+          'files missing from it are deleted at the next sync. Usually the old history should be pushed to the new ' +
+          'host first. Take this repo as it is?',
+        'Take it as it is',
+      ).ask();
+      if (!ok) {
+        new Notice('The repo stays unverified, and nothing syncs with it until it is verified.', 10_000);
+        await this.refreshMe();
+        return false;
+      }
+      await this.api.verifyRepo(repoId, true);
+      return true;
+    }
+  }
+
   /** Verify a repo and make it this vault's root (design doc: Connecting a repo, steps 4 and 5). */
   async verifyAndAttach(repoId: number): Promise<void> {
-    await this.api.verifyRepo(repoId);
+    if (!(await this.verifyRepo(repoId))) return;
     await this.api.setRoot(this.settings.vaultId!, repoId);
     await this.refreshMe();
     new Notice('Repo connected. Run Sync now to upload this vault.');
@@ -652,8 +681,7 @@ class VaultColabSettingTab extends PluginSettingTab {
           .onClick(async () => {
             try {
               if (root) {
-                await this.plugin.api.verifyRepo(pending.id);
-                new Notice('Repo verified.');
+                if (await this.plugin.verifyRepo(pending.id)) new Notice('Repo verified.');
               } else {
                 await this.plugin.verifyAndAttach(pending.id);
               }
