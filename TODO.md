@@ -82,10 +82,6 @@ This comes first.
 Milestone 7 of the design doc. The deploy itself is run by the owner from the selfhosted
 repo.
 
-- [ ] `S` **Confirm the Node built-ins are stable enough.** The service uses
-      `node:sqlite` and `crypto.argon2`. Check their stability in the Node release the
-      image pins, and pin that release.
-
 - [ ] `!M` **The `vault_colab` role in the selfhosted repo.** Compose stack under
       `/srv/vault_colab`, a Caddy site and a DNS record for
       its public name (ruled on 2026-11-21), `mem_limit`, the
