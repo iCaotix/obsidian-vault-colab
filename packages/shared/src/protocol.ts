@@ -1,0 +1,152 @@
+// JSON shapes exchanged between the plugin and the service (design doc:
+// Service API). Field names are snake_case on the wire.
+
+export const LIMITS = {
+  /** Files above this size are skipped by the plugin and refused by the service. */
+  maxFileBytes: 25 * 1024 * 1024,
+  /** Changes per commit request; the plugin splits larger change sets. */
+  maxChangesPerCommit: 50,
+  /** Decoded content per commit request. */
+  maxCommitBytes: 20 * 1024 * 1024,
+} as const;
+
+export type ShareMode = 'rw' | 'ro';
+export type MountKind = 'root' | 'share';
+export type RepoState = 'unverified' | 'ok' | 'no_push' | 'unreachable';
+export type ShareState = 'offered' | 'active' | 'broken' | 'revoked';
+
+// --- accounts -------------------------------------------------------------
+
+export interface UserInfo {
+  id: number;
+  username: string;
+  author_name: string;
+  author_email: string;
+  is_admin: boolean;
+}
+
+export interface LoginRequest {
+  username: string;
+  password: string;
+  device_name: string;
+}
+
+export interface LoginResponse {
+  token: string;
+  user: UserInfo;
+}
+
+export interface RegisterRequest {
+  invite: string;
+  username: string;
+  password: string;
+  author_name: string;
+  author_email?: string;
+}
+
+export interface InviteResponse {
+  id: string;
+  /** The secret token; shown once. */
+  token: string;
+  expires_at: string;
+}
+
+// --- vaults, repos, shares, mounts -----------------------------------------
+
+export interface MountInfo {
+  id: number;
+  kind: MountKind;
+  /** Top-level folder name of a share mount; null for the root mount. */
+  name: string | null;
+  mode: ShareMode;
+  /** Share mounts: the username of the owner who offered it. */
+  shared_by: string | null;
+  /** Root mounts: the repo id. Never set for share mounts, whose repo the recipient may not know. */
+  repo_id: number | null;
+  state: RepoState | ShareState;
+}
+
+export interface VaultInfo {
+  id: number;
+  name: string;
+  mounts: MountInfo[];
+}
+
+export interface RepoInfo {
+  id: number;
+  url: string;
+  branch: string;
+  /** `none` only exists for local test remotes. */
+  auth_kind: 'ssh' | 'https' | 'none';
+  public_key: string | null;
+  state: RepoState;
+  size_bytes: number | null;
+  /** The plugin warns owners each time size_bytes passes another multiple of this. */
+  size_alert_step: number;
+  owners: string[];
+}
+
+/** A share as its repo's owners see it. */
+export interface OwnedShareInfo {
+  id: number;
+  repo_id: number;
+  path: string;
+  recipient: string;
+  mode: ShareMode;
+  state: ShareState;
+}
+
+/** A share as its recipient sees it: no repo, no full path. */
+export interface OfferedShareInfo {
+  id: number;
+  shared_by: string;
+  folder_name: string;
+  mode: ShareMode;
+  state: ShareState;
+}
+
+export interface MeResponse {
+  user: UserInfo;
+  vaults: VaultInfo[];
+  repos: RepoInfo[];
+  shares_owned: OwnedShareInfo[];
+  shares_offered: OfferedShareInfo[];
+}
+
+// --- sync -----------------------------------------------------------------
+
+export interface TreeFile {
+  /** Path relative to the mount. */
+  path: string;
+  sha: string;
+  size: number;
+}
+
+export interface TreeResponse {
+  /** Null while the repo has no commit on its branch. */
+  head: string | null;
+  files: TreeFile[];
+}
+
+/** One change in a commit request. `content` is base64. `sha` is the blob the client expects to replace. */
+export type ChangeOp =
+  | { op: 'create'; path: string; content: string }
+  | { op: 'update'; path: string; sha: string; content: string }
+  | { op: 'delete'; path: string; sha: string }
+  | { op: 'rename'; from_path: string; path: string; sha: string; content?: string };
+
+export interface CommitRequest {
+  base_head: string | null;
+  changes: ChangeOp[];
+}
+
+export interface CommitResponse {
+  head: string;
+}
+
+export interface ErrorResponse {
+  error: string;
+  message?: string;
+  /** For `conflict`: the mount paths whose expected sha no longer matched. */
+  paths?: string[];
+}

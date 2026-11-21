@@ -1,0 +1,112 @@
+import { type BareRepo, type Identity, type IndexChange, PushRejectedError } from './repo.ts';
+
+/** A change in repo paths, with the blob the client expects to replace. */
+export type CheckedChange =
+  | { op: 'create'; path: string; content: Uint8Array }
+  | { op: 'update'; path: string; sha: string; content: Uint8Array }
+  | { op: 'delete'; path: string; sha: string }
+  | { op: 'rename'; fromPath: string; path: string; sha: string; content?: Uint8Array };
+
+export class ConflictError extends Error {
+  readonly paths: string[];
+
+  constructor(paths: string[]) {
+    super(`stale or conflicting paths: ${paths.join(', ')}`);
+    this.name = 'ConflictError';
+    this.paths = paths;
+  }
+}
+
+export class PushRetriesExhaustedError extends Error {
+  constructor() {
+    super('the host kept rejecting the push');
+    this.name = 'PushRetriesExhaustedError';
+  }
+}
+
+export interface CommitChangesOptions {
+  changes: readonly CheckedChange[];
+  author: Identity;
+  committer: Identity;
+  message: string;
+  /** Attempts in total, counting the first (design doc: up to three retries after a rejected push). */
+  maxAttempts?: number;
+  /** Test hook, called after the commit is built and before it is pushed. */
+  beforePush?: (attempt: number) => Promise<void>;
+}
+
+/**
+ * Fetch, verify every expected sha, build the commit, push; on a rejected push
+ * start over (design doc: How the service commits, steps 2 to 5). The caller
+ * holds the repo's lock.
+ */
+export async function commitChanges(repo: BareRepo, opts: CommitChangesOptions): Promise<string> {
+  const maxAttempts = opts.maxAttempts ?? 4;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const head = await repo.fetch();
+    await verifyExpectations(repo, head, opts.changes);
+    const commit = await repo.buildCommit({
+      parent: head,
+      changes: opts.changes.map(toIndexChange),
+      author: opts.author,
+      committer: opts.committer,
+      message: opts.message,
+    });
+    await opts.beforePush?.(attempt);
+    try {
+      await repo.push(commit);
+      return commit;
+    } catch (e) {
+      if (e instanceof PushRejectedError) continue;
+      throw e;
+    }
+  }
+  throw new PushRetriesExhaustedError();
+}
+
+async function verifyExpectations(repo: BareRepo, head: string | null, changes: readonly CheckedChange[]) {
+  const paths = changes.flatMap((c) => (c.op === 'rename' ? [c.fromPath, c.path] : [c.path]));
+  const current = head ? await repo.entriesAt(head, paths) : new Map();
+  const stale: string[] = [];
+  for (const c of changes) {
+    if (c.op === 'create') {
+      if (current.has(c.path)) stale.push(c.path);
+    } else if (c.op === 'rename') {
+      if (current.get(c.fromPath)?.sha !== c.sha) stale.push(c.fromPath);
+      if (current.has(c.path)) stale.push(c.path);
+    } else if (current.get(c.path)?.sha !== c.sha) {
+      stale.push(c.path);
+    }
+  }
+  if (stale.length > 0) throw new ConflictError(stale);
+}
+
+function toIndexChange(c: CheckedChange): IndexChange {
+  switch (c.op) {
+    case 'create':
+    case 'update':
+      return { op: 'upsert', path: c.path, content: c.content };
+    case 'delete':
+      return { op: 'delete', path: c.path };
+    case 'rename':
+      return c.content
+        ? { op: 'rename', fromPath: c.fromPath, path: c.path, content: c.content }
+        : { op: 'rename', fromPath: c.fromPath, path: c.path };
+  }
+}
+
+/** Serialises async work per key: one commit per repo at a time. */
+export class KeyedMutex {
+  private tails = new Map<string, Promise<unknown>>();
+
+  async run<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    const previous = this.tails.get(key) ?? Promise.resolve();
+    const current = previous.catch(() => undefined).then(fn);
+    this.tails.set(key, current);
+    try {
+      return await current;
+    } finally {
+      if (this.tails.get(key) === current) this.tails.delete(key);
+    }
+  }
+}

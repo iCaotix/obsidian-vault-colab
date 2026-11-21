@@ -1,0 +1,84 @@
+// Path rules shared by the plugin and the service (design doc: Access rules,
+// "Path check"). Paths are always relative, use "/" and are NFC-normalised.
+
+export class PathError extends Error {
+  readonly path: string;
+
+  constructor(message: string, path: string) {
+    super(`${message}: ${JSON.stringify(path)}`);
+    this.name = 'PathError';
+    this.path = path;
+  }
+}
+
+/**
+ * Validate and normalise a relative file path.
+ *
+ * Rejects empty segments, "." and "..", a leading "/", backslashes, NUL and
+ * any segment named ".git" (in any letter case, since macOS and Windows
+ * treat ".GIT" as the same folder).
+ */
+export function normalizeRelPath(path: string): string {
+  if (typeof path !== 'string' || path.length === 0) throw new PathError('empty path', String(path));
+  if (path.includes('\0')) throw new PathError('NUL in path', path);
+  if (path.includes('\\')) throw new PathError('backslash in path', path);
+  if (path.startsWith('/')) throw new PathError('absolute path', path);
+  const normalized = path.normalize('NFC');
+  for (const segment of normalized.split('/')) {
+    if (segment === '') throw new PathError('empty segment', path);
+    if (segment === '.' || segment === '..') throw new PathError('dot segment', path);
+    if (segment.toLowerCase() === '.git') throw new PathError('.git segment', path);
+  }
+  return normalized;
+}
+
+/**
+ * Normalise a folder path as stored for a share: no leading slash, always a
+ * trailing one ("Projects/Trip/"). The empty string means the repo root.
+ */
+export function normalizeFolderPath(path: string): string {
+  const trimmed = path.endsWith('/') ? path.slice(0, -1) : path;
+  if (trimmed === '') return '';
+  return `${normalizeRelPath(trimmed)}/`;
+}
+
+/** Map a mount-relative path to a repo path under `prefix` (a normalised folder path). */
+export function toRepoPath(prefix: string, mountPath: string): string {
+  const rel = normalizeRelPath(mountPath);
+  const full = prefix + rel;
+  if (!full.startsWith(prefix)) throw new PathError('escapes the mount', mountPath);
+  return full;
+}
+
+/** Map a repo path back to a mount-relative path, or null when it lies outside `prefix`. */
+export function toMountPath(prefix: string, repoPath: string): string | null {
+  if (!repoPath.startsWith(prefix)) return null;
+  const rel = repoPath.slice(prefix.length);
+  return rel === '' ? null : rel;
+}
+
+/** True when `path` is `folder` itself or lies below it. `folder` has no trailing slash. */
+export function isInFolder(folder: string, path: string): boolean {
+  return path === folder || path.startsWith(`${folder}/`);
+}
+
+/** The top-level folder of a path, or null for a file at the root. */
+export function topLevelFolder(path: string): string | null {
+  const i = path.indexOf('/');
+  return i === -1 ? null : path.slice(0, i);
+}
+
+/**
+ * Groups of paths that differ only in letter case. A case-insensitive file
+ * system (macOS, Windows) cannot hold more than one path of a group.
+ */
+export function caseCollisions(paths: Iterable<string>): string[][] {
+  const byKey = new Map<string, string[]>();
+  for (const p of paths) {
+    const key = p.toLowerCase();
+    const list = byKey.get(key);
+    if (list) list.push(p);
+    else byKey.set(key, [p]);
+  }
+  return [...byKey.values()].filter((group) => group.length > 1);
+}

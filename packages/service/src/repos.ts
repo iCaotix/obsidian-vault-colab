@@ -1,0 +1,203 @@
+import { existsSync } from 'node:fs';
+import { mkdir, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { RepoInfo, RepoState } from '@vault-colab/shared';
+import type { Config } from './config.ts';
+import { type Db, now } from './db.ts';
+import { HttpError } from './errors.ts';
+import type { RepoAuth } from './git/auth.ts';
+import { type CommitChangesOptions, commitChanges, KeyedMutex } from './git/commit.ts';
+import { GitError } from './git/exec.ts';
+import { BareRepo } from './git/repo.ts';
+import { parseSshTarget, scanHostKeys } from './git/ssh.ts';
+import { decryptSecret } from './security.ts';
+
+export interface RepoRow {
+  id: number;
+  url: string;
+  branch: string;
+  auth_kind: 'ssh' | 'https' | 'none';
+  secret_enc: Uint8Array | null;
+  public_key: string | null;
+  host_key: string | null;
+  known_head: string | null;
+  size_bytes: number | null;
+  size_alert_step: number;
+  state: RepoState;
+  state_detail: string | null;
+}
+
+export const PROBE_REF = 'refs/vault-colab/probe';
+
+/**
+ * Owns the bare clones (design doc: Data model, Clones). Every operation on
+ * one repo runs under that repo's lock, so fetches and commits never overlap.
+ */
+export class RepoManager {
+  private readonly mutex = new KeyedMutex();
+  private readonly lastFetch = new Map<number, number>();
+  private readonly db: Db;
+  private readonly config: Config;
+
+  constructor(db: Db, config: Config) {
+    this.db = db;
+    this.config = config;
+  }
+
+  row(id: number): RepoRow | undefined {
+    return this.db.get<RepoRow>('SELECT * FROM repos WHERE id = ?', id);
+  }
+
+  info(row: RepoRow): RepoInfo {
+    const owners = this.db
+      .all<{ username: string }>(
+        'SELECT u.username FROM repo_owners o JOIN users u ON u.id = o.user_id WHERE o.repo_id = ? ORDER BY u.username',
+        row.id,
+      )
+      .map((o) => o.username);
+    return {
+      id: row.id,
+      url: row.url,
+      branch: row.branch,
+      auth_kind: row.auth_kind,
+      public_key: row.public_key,
+      state: row.state,
+      size_bytes: row.size_bytes,
+      size_alert_step: row.size_alert_step,
+      owners,
+    };
+  }
+
+  private dir(id: number): string {
+    return join(this.config.clonesDir, `${id}.git`);
+  }
+
+  private auth(row: RepoRow): RepoAuth {
+    if (row.auth_kind === 'none') return { kind: 'none' };
+    if (!row.secret_enc) throw new HttpError(409, 'repo_unverified', 'repo has no credential');
+    const secret = decryptSecret(this.config.masterKey, row.secret_enc);
+    if (row.auth_kind === 'ssh') return { kind: 'ssh', privateKey: secret, knownHosts: row.host_key ?? '' };
+    const { username, token } = JSON.parse(secret) as { username: string; token: string };
+    return { kind: 'https', username, token };
+  }
+
+  private async open(row: RepoRow): Promise<BareRepo> {
+    const dir = this.dir(row.id);
+    if (existsSync(dir)) return new BareRepo(dir, row.branch, this.auth(row));
+    await mkdir(this.config.clonesDir, { recursive: true });
+    return BareRepo.clone(row.url, dir, row.branch, this.auth(row));
+  }
+
+  private setState(id: number, state: RepoState, detail: string | null): void {
+    this.db.run('UPDATE repos SET state = ?, state_detail = ? WHERE id = ?', state, detail, id);
+  }
+
+  private async recordHead(id: number, repo: BareRepo, head: string | null): Promise<void> {
+    const size = await repo.packedSize();
+    this.db.run('UPDATE repos SET known_head = ?, size_bytes = ? WHERE id = ?', head, size, id);
+    this.lastFetch.set(id, Date.now());
+  }
+
+  /**
+   * Pin the host key, clone afresh and prove write access with a probe ref
+   * (design doc: Connecting a repo, step 4).
+   */
+  async verify(row: RepoRow): Promise<RepoRow> {
+    return this.mutex.run(String(row.id), async () => {
+      if (row.auth_kind === 'ssh') {
+        const target = parseSshTarget(row.url);
+        if (!target) throw new HttpError(400, 'bad_request', 'not an SSH URL');
+        try {
+          const hostKey = await scanHostKeys(target);
+          this.db.run('UPDATE repos SET host_key = ? WHERE id = ?', hostKey, row.id);
+          row = { ...row, host_key: hostKey };
+        } catch (e) {
+          this.setState(row.id, 'unreachable', errorText(e));
+          throw new HttpError(502, 'unreachable', errorText(e));
+        }
+      }
+      await rm(this.dir(row.id), { recursive: true, force: true });
+      let repo: BareRepo;
+      try {
+        repo = await this.open(row);
+      } catch (e) {
+        this.setState(row.id, 'unreachable', errorText(e));
+        throw new HttpError(502, 'unreachable', errorText(e));
+      }
+      try {
+        await repo.probePush(PROBE_REF);
+      } catch (e) {
+        this.setState(row.id, 'no_push', errorText(e));
+        throw new HttpError(502, 'no_push', errorText(e));
+      }
+      const head = await repo.head();
+      if (row.known_head && head && row.known_head !== head && !(await repo.isAncestor(row.known_head, head))) {
+        // A moved repo whose history no longer contains what we last saw
+        // (design doc: Repo moves to another host). Recorded, not blocked.
+        this.db.run('UPDATE repos SET state_detail = ? WHERE id = ?', `history changed at ${now()}`, row.id);
+      }
+      await this.recordHead(row.id, repo, head);
+      this.setState(row.id, 'ok', null);
+      return this.row(row.id)!;
+    });
+  }
+
+  /** Head of the branch, fetching at most once per fetch interval. */
+  async fresh(row: RepoRow): Promise<{ repo: BareRepo; head: string | null }> {
+    return this.mutex.run(String(row.id), async () => {
+      const repo = await this.openOrFail(row);
+      const last = this.lastFetch.get(row.id) ?? 0;
+      if (Date.now() - last < this.config.fetchIntervalMs) return { repo, head: await repo.head() };
+      try {
+        const head = await repo.fetch();
+        await this.recordHead(row.id, repo, head);
+        if (row.state === 'unreachable') this.setState(row.id, 'ok', null);
+        return { repo, head };
+      } catch (e) {
+        if (e instanceof GitError) {
+          this.setState(row.id, 'unreachable', errorText(e));
+          throw new HttpError(502, 'unreachable', errorText(e));
+        }
+        throw e;
+      }
+    });
+  }
+
+  /** Commit under the repo's lock and record the new head. */
+  async commit(row: RepoRow, opts: CommitChangesOptions): Promise<string> {
+    return this.mutex.run(String(row.id), async () => {
+      const repo = await this.openOrFail(row);
+      try {
+        const head = await commitChanges(repo, opts);
+        await this.recordHead(row.id, repo, head);
+        return head;
+      } catch (e) {
+        if (e instanceof GitError && /push/.test(e.args[0] ?? '')) {
+          this.setState(row.id, 'no_push', errorText(e));
+          throw new HttpError(502, 'no_push', errorText(e));
+        }
+        throw e;
+      }
+    });
+  }
+
+  private async openOrFail(row: RepoRow): Promise<BareRepo> {
+    if (row.state === 'unverified') throw new HttpError(409, 'repo_unverified', 'verify the repo first');
+    try {
+      return await this.open(row);
+    } catch (e) {
+      this.setState(row.id, 'unreachable', errorText(e));
+      throw new HttpError(502, 'unreachable', errorText(e));
+    }
+  }
+
+  async removeClone(id: number): Promise<void> {
+    await this.mutex.run(String(id), () => rm(this.dir(id), { recursive: true, force: true }));
+    this.lastFetch.delete(id);
+  }
+}
+
+function errorText(e: unknown): string {
+  const text = e instanceof Error ? e.message : String(e);
+  return text.length > 500 ? `${text.slice(0, 500)}…` : text;
+}

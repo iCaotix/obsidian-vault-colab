@@ -1,0 +1,158 @@
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+
+// Schema of the design doc's Data model. Repo credentials are encrypted
+// (secret_enc); tokens are stored as SHA-256 hashes only.
+const SCHEMA_V1 = `
+CREATE TABLE users (
+  id INTEGER PRIMARY KEY,
+  username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  password_hash TEXT NOT NULL,
+  author_name TEXT NOT NULL,
+  author_email TEXT NOT NULL,
+  is_admin INTEGER NOT NULL DEFAULT 0,
+  state TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'disabled')),
+  invited_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE invites (
+  id INTEGER PRIMARY KEY,
+  token_hash TEXT NOT NULL UNIQUE,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_by INTEGER REFERENCES users(id),
+  used_at TEXT
+);
+
+CREATE TABLE sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  device_name TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  last_used_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+CREATE TABLE vaults (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  name TEXT NOT NULL,
+  UNIQUE (user_id, name)
+);
+
+CREATE TABLE repos (
+  id INTEGER PRIMARY KEY,
+  url TEXT NOT NULL,
+  branch TEXT NOT NULL,
+  auth_kind TEXT NOT NULL CHECK (auth_kind IN ('ssh', 'https', 'none')),
+  secret_enc BLOB,
+  public_key TEXT,
+  host_key TEXT,
+  known_head TEXT,
+  size_bytes INTEGER,
+  size_alert_step INTEGER NOT NULL DEFAULT 1073741824,
+  state TEXT NOT NULL DEFAULT 'unverified'
+    CHECK (state IN ('unverified', 'ok', 'no_push', 'unreachable')),
+  state_detail TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE repo_owners (
+  repo_id INTEGER NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  added_by INTEGER REFERENCES users(id),
+  PRIMARY KEY (repo_id, user_id)
+);
+
+CREATE TABLE shares (
+  id INTEGER PRIMARY KEY,
+  repo_id INTEGER NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
+  path TEXT NOT NULL,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  recipient_id INTEGER NOT NULL REFERENCES users(id),
+  mode TEXT NOT NULL CHECK (mode IN ('rw', 'ro')),
+  state TEXT NOT NULL CHECK (state IN ('offered', 'active', 'broken', 'revoked')),
+  created_at TEXT NOT NULL,
+  accepted_at TEXT,
+  revoked_at TEXT
+);
+CREATE UNIQUE INDEX shares_open ON shares (repo_id, path, recipient_id)
+  WHERE state IN ('offered', 'active');
+
+CREATE TABLE mounts (
+  id INTEGER PRIMARY KEY,
+  vault_id INTEGER NOT NULL REFERENCES vaults(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('root', 'share')),
+  repo_id INTEGER REFERENCES repos(id) ON DELETE CASCADE,
+  share_id INTEGER REFERENCES shares(id) ON DELETE CASCADE,
+  name TEXT,
+  CHECK (
+    (kind = 'root' AND repo_id IS NOT NULL AND share_id IS NULL AND name IS NULL) OR
+    (kind = 'share' AND share_id IS NOT NULL AND repo_id IS NULL AND name IS NOT NULL)
+  )
+);
+CREATE UNIQUE INDEX mounts_root ON mounts (vault_id) WHERE kind = 'root';
+CREATE UNIQUE INDEX mounts_name ON mounts (vault_id, name COLLATE NOCASE) WHERE kind = 'share';
+`;
+
+const MIGRATIONS = [SCHEMA_V1];
+
+export type Row = Record<string, SQLInputValue>;
+
+export class Db {
+  readonly raw: DatabaseSync;
+
+  constructor(file: string) {
+    this.raw = new DatabaseSync(file);
+    this.raw.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+    this.migrate();
+  }
+
+  private migrate(): void {
+    const current = Number((this.raw.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
+    for (let v = current; v < MIGRATIONS.length; v++) {
+      this.tx(() => {
+        this.raw.exec(MIGRATIONS[v]!);
+        this.raw.exec(`PRAGMA user_version = ${v + 1}`);
+      });
+    }
+  }
+
+  get<T>(sql: string, ...params: SQLInputValue[]): T | undefined {
+    return this.raw.prepare(sql).get(...params) as T | undefined;
+  }
+
+  all<T>(sql: string, ...params: SQLInputValue[]): T[] {
+    return this.raw.prepare(sql).all(...params) as T[];
+  }
+
+  run(sql: string, ...params: SQLInputValue[]): { changes: number; id: number } {
+    const r = this.raw.prepare(sql).run(...params);
+    return { changes: Number(r.changes), id: Number(r.lastInsertRowid) };
+  }
+
+  tx<T>(fn: () => T): T {
+    this.raw.exec('BEGIN IMMEDIATE');
+    try {
+      const result = fn();
+      this.raw.exec('COMMIT');
+      return result;
+    } catch (e) {
+      this.raw.exec('ROLLBACK');
+      throw e;
+    }
+  }
+
+  close(): void {
+    this.raw.close();
+  }
+}
+
+export function now(): string {
+  return new Date().toISOString();
+}
+
+export function inDays(days: number): string {
+  return new Date(Date.now() + days * 86_400_000).toISOString();
+}

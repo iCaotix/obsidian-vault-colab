@@ -1,0 +1,504 @@
+import type { MeResponse, VaultInfo } from '@vault-colab/shared';
+import { type App, Notice, Platform, Plugin, PluginSettingTab, Setting, type TAbstractFile, TFile, TFolder } from 'obsidian';
+import { ApiClient, ApiError } from './api.ts';
+import { AdapterFiles, AdapterState, obsidianTransport } from './obsidian/adapters.ts';
+import {
+  AcceptSharesModal,
+  ConfirmModal,
+  ConnectRepoModal,
+  DeployKeyModal,
+  LoginModal,
+  ShareModal,
+  VaultPickerModal,
+} from './obsidian/modals.ts';
+import { mountContexts } from './sync/contexts.ts';
+import { SyncEngine } from './sync/engine.ts';
+import type { MountResult } from './sync/types.ts';
+
+interface Settings {
+  serviceUrl: string;
+  username: string;
+  /** Session token. data.json never syncs (design doc: Plugin state). */
+  token: string | null;
+  deviceName: string;
+  /** The service vault this Obsidian vault is. */
+  vaultId: number | null;
+  /** Renames seen since the last sync, as vault paths. */
+  pendingRenames: [string, string][];
+  /** Highest size step already warned about, per repo id. */
+  sizeWarned: Record<string, number>;
+}
+
+const DEFAULTS: Settings = {
+  serviceUrl: '',
+  username: '',
+  token: null,
+  deviceName: `Obsidian ${Platform.isMobile ? 'mobile' : 'desktop'}`,
+  vaultId: null,
+  pendingRenames: [],
+  sizeWarned: {},
+};
+
+const CONFLICT = / \(conflict \d{4}-\d{2}-\d{2} [^)]+\)/;
+
+export default class VaultColabPlugin extends Plugin {
+  override settings: Settings = { ...DEFAULTS };
+  api!: ApiClient;
+  private engine!: SyncEngine;
+  private files!: AdapterFiles;
+  private state!: AdapterState;
+  private statusEl!: HTMLElement;
+  private syncing = false;
+  private lastSync: Date | null = null;
+  /** The last /me answer, for rename handling between syncs. */
+  me: MeResponse | null = null;
+
+  get pluginDir(): string {
+    return this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`;
+  }
+
+  override async onload(): Promise<void> {
+    this.settings = { ...DEFAULTS, ...((await this.loadData()) as Partial<Settings> | null) };
+    const adapter = this.app.vault.adapter;
+    this.files = new AdapterFiles(adapter);
+    this.state = new AdapterState(adapter, this.pluginDir);
+    this.api = new ApiClient(this.settings.serviceUrl, this.settings.token, obsidianTransport);
+    this.engine = new SyncEngine(this.files, this.api, this.state);
+
+    this.statusEl = this.addStatusBarItem();
+    this.renderStatus();
+
+    this.addRibbonIcon('refresh-cw', 'Vault Colab: Sync now', () => void this.syncNow());
+    this.addCommand({ id: 'sync-now', name: 'Sync now', callback: () => void this.syncNow() });
+    this.addCommand({ id: 'log-in', name: 'Log in', callback: () => void this.logIn() });
+    this.addCommand({ id: 'log-out', name: 'Log out', callback: () => void this.logOut() });
+    this.addCommand({ id: 'accept-shares', name: 'Add a folder shared with you', callback: () => void this.acceptShares() });
+    this.addCommand({ id: 'show-conflicts', name: 'Show conflicts', callback: () => this.showConflicts() });
+    this.addCommand({ id: 'connect-repo', name: "Connect this vault's repo", callback: () => void this.connectRepo() });
+
+    this.registerEvent(
+      this.app.workspace.on('file-menu', (menu, file) => {
+        if (file instanceof TFolder && !file.isRoot()) {
+          menu.addItem((item) =>
+            item
+              .setTitle('Share folder…')
+              .setIcon('share-2')
+              .onClick(() => void this.shareFolder(file.path)),
+          );
+        }
+      }),
+    );
+    this.registerEvent(this.app.vault.on('rename', (file, oldPath) => void this.onRename(file, oldPath)));
+    this.addSettingTab(new VaultColabSettingTab(this.app, this));
+
+    if (this.settings.token) this.app.workspace.onLayoutReady(() => void this.refreshMe());
+  }
+
+  async saveSettings(): Promise<void> {
+    await this.saveData(this.settings);
+  }
+
+  private renderStatus(text?: string): void {
+    if (text) {
+      this.statusEl.setText(`Vault Colab: ${text}`);
+      return;
+    }
+    if (!this.settings.token) this.statusEl.setText('Vault Colab: logged out');
+    else if (this.lastSync) this.statusEl.setText(`Vault Colab: synced ${this.lastSync.toLocaleTimeString()}`);
+    else this.statusEl.setText('Vault Colab: not synced yet');
+  }
+
+  private async refreshMe(): Promise<MeResponse | null> {
+    try {
+      this.me = await this.api.me();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) await this.forgetSession();
+      return null;
+    }
+    return this.me;
+  }
+
+  currentVault(): VaultInfo | null {
+    return this.me?.vaults.find((v) => v.id === this.settings.vaultId) ?? null;
+  }
+
+  private async forgetSession(): Promise<void> {
+    this.settings.token = null;
+    this.api.token = null;
+    this.me = null;
+    await this.saveSettings();
+    this.renderStatus();
+  }
+
+  // --- account -----------------------------------------------------------
+
+  async logIn(): Promise<void> {
+    const input = await new LoginModal(this.app, this.settings.serviceUrl, this.settings.username).ask();
+    if (!input) return;
+    this.api.baseUrl = input.serviceUrl.replace(/\/+$/, '');
+    try {
+      const { token, user } = await this.api.login(input.username, input.password, this.settings.deviceName);
+      this.api.token = token;
+      Object.assign(this.settings, { serviceUrl: this.api.baseUrl, username: user.username, token });
+      await this.saveSettings();
+      await this.chooseVault();
+    } catch (e) {
+      new Notice(`Login failed: ${message(e)}`);
+    }
+    this.renderStatus();
+  }
+
+  async logOut(): Promise<void> {
+    try {
+      if (this.settings.token) await this.api.logout();
+    } catch {
+      // the session is forgotten locally either way
+    }
+    await this.forgetSession();
+  }
+
+  async chooseVault(): Promise<void> {
+    const me = await this.refreshMe();
+    if (!me) return;
+    const choice = await new VaultPickerModal(this.app, me.vaults, this.app.vault.getName()).ask();
+    if (!choice) return;
+    this.settings.vaultId = 'id' in choice ? choice.id : (await this.api.createVault(choice.create)).id;
+    await this.saveSettings();
+    const vault = (await this.refreshMe())?.vaults.find((v) => v.id === this.settings.vaultId);
+    if (vault && !vault.mounts.some((m) => m.kind === 'root')) {
+      const ok = await new ConfirmModal(
+        this.app,
+        "This vault has no repo yet. Connect one now? Without it only folders shared with you sync.",
+        'Connect a repo',
+      ).ask();
+      if (ok) await this.connectRepo();
+    }
+  }
+
+  async connectRepo(): Promise<void> {
+    if (!this.requireVault()) return;
+    const input = await new ConnectRepoModal(this.app).ask();
+    if (!input) return;
+    try {
+      const body: Parameters<ApiClient['createRepo']>[0] = { url: input.url, branch: input.branch, auth_kind: input.authKind };
+      if (input.authKind === 'https') Object.assign(body, { username: input.username, token: input.token });
+      const repo = await this.api.createRepo(body);
+      if (repo.public_key && !(await new DeployKeyModal(this.app, repo.public_key).ask())) {
+        new Notice('The repo is connected but not verified. Verify it from the settings when the key is added.');
+        return;
+      }
+      await this.api.verifyRepo(repo.id);
+      await this.api.setRoot(this.settings.vaultId!, repo.id);
+      await this.refreshMe();
+      new Notice('Repo connected. Run Sync now to upload this vault.');
+    } catch (e) {
+      new Notice(`Could not connect the repo: ${message(e)}`, 10_000);
+    }
+  }
+
+  private requireVault(): boolean {
+    if (!this.settings.token) {
+      new Notice('Log in to Vault Colab first.');
+      return false;
+    }
+    if (this.settings.vaultId === null) {
+      new Notice('Choose which vault this is first, in the Vault Colab settings.');
+      return false;
+    }
+    return true;
+  }
+
+  // --- sharing -----------------------------------------------------------
+
+  async shareFolder(path: string): Promise<void> {
+    if (!this.requireVault()) return;
+    const vault = (await this.refreshMe()) && this.currentVault();
+    const root = vault?.mounts.find((m) => m.kind === 'root');
+    const top = path.split('/')[0];
+    if (!root || vault?.mounts.some((m) => m.kind === 'share' && m.name === top)) {
+      new Notice('Only folders in your own repo can be shared.');
+      return;
+    }
+    const input = await new ShareModal(this.app, path).ask();
+    if (!input?.recipient) return;
+    try {
+      await this.api.createShare(root.repo_id!, path, input.recipient, input.mode);
+      new Notice(`Shared ${path} with ${input.recipient}.`);
+      await this.refreshMe();
+    } catch (e) {
+      const hint = e instanceof ApiError && e.code === 'folder_not_found' ? ' Sync first, so the folder exists in the repo.' : '';
+      new Notice(`Could not share: ${message(e)}.${hint}`, 10_000);
+    }
+  }
+
+  async acceptShares(): Promise<void> {
+    if (!this.requireVault()) return;
+    const me = await this.refreshMe();
+    if (!me) return;
+    const choice = await new AcceptSharesModal(this.app, me.shares_offered.filter((s) => s.state !== 'revoked')).ask();
+    if (!choice) return;
+    try {
+      await this.api.mountShare(choice.shareId, this.settings.vaultId!, choice.name);
+      await this.refreshMe();
+      await this.syncNow();
+    } catch (e) {
+      new Notice(`Could not add the folder: ${message(e)}`, 10_000);
+    }
+  }
+
+  showConflicts(): void {
+    const conflicts = this.app.vault.getFiles().filter((f) => CONFLICT.test(f.path));
+    if (conflicts.length === 0) {
+      new Notice('No conflict copies in this vault.');
+      return;
+    }
+    new Notice(`Conflict copies:\n${conflicts.map((f) => f.path).join('\n')}`, 15_000);
+    void this.app.workspace.getLeaf(true).openFile(conflicts[0]!);
+  }
+
+  /** Design doc: Rules for edge cases, the three rename rows. */
+  private async onRename(file: TAbstractFile, oldPath: string): Promise<void> {
+    const vault = this.currentVault();
+    const shareMounts = vault?.mounts.filter((m) => m.kind === 'share') ?? [];
+    const oldTop = oldPath.split('/')[0]!;
+    const mount = shareMounts.find((m) => m.name === oldTop);
+
+    if (mount && oldPath === oldTop && file instanceof TFolder) {
+      if (file.path.includes('/')) {
+        new Notice('A shared folder has to stay at the top level of the vault.');
+        await this.app.fileManager.renameFile(file, oldPath);
+        return;
+      }
+      try {
+        await this.api.renameMount(mount.id, file.path);
+        await this.refreshMe();
+      } catch (e) {
+        new Notice(`Could not rename the shared folder: ${message(e)}`);
+        await this.app.fileManager.renameFile(file, oldPath);
+      }
+      return;
+    }
+    // Children of a renamed mount folder move with it; nothing changes remotely.
+    // The cached name may be the old or the new one, depending on event order.
+    const newTop = file.path.split('/')[0]!;
+    const rest = (p: string) => p.slice(p.indexOf('/') + 1);
+    const mountNames = new Set(shareMounts.map((m) => m.name));
+    if (
+      oldPath.includes('/') &&
+      oldTop !== newTop &&
+      rest(oldPath) === rest(file.path) &&
+      (mountNames.has(oldTop) || mountNames.has(newTop))
+    ) {
+      return;
+    }
+
+    const rootRepo = vault?.mounts.find((m) => m.kind === 'root')?.repo_id;
+    const shared = (this.me?.shares_owned ?? []).filter(
+      (s) => s.repo_id === rootRepo && (s.state === 'offered' || s.state === 'active'),
+    );
+    if (file instanceof TFolder && shared.some((s) => s.path.startsWith(`${oldPath}/`))) {
+      new Notice('This folder is shared. Unshare it before renaming or moving it.');
+      await this.app.fileManager.renameFile(file, oldPath);
+      return;
+    }
+
+    if (file instanceof TFile) {
+      this.settings.pendingRenames.push([oldPath, file.path]);
+      await this.saveSettings();
+    }
+  }
+
+  // --- sync ------------------------------------------------------------------
+
+  async syncNow(): Promise<void> {
+    if (this.syncing || !this.requireVault()) return;
+    this.syncing = true;
+    this.renderStatus('syncing…');
+    try {
+      const me = await this.refreshMe();
+      const vault = me && this.currentVault();
+      if (!me || !vault) {
+        new Notice(me ? 'The vault chosen for this device no longer exists. Choose another in the settings.' : 'Could not reach Vault Colab.');
+        return;
+      }
+      const contexts = mountContexts(vault, {
+        configDir: this.app.vault.configDir,
+        pluginDir: this.pluginDir,
+        username: me.user.username,
+        renames: this.settings.pendingRenames,
+      });
+
+      const results: MountResult[] = [];
+      const errors: string[] = [];
+      for (const ctx of contexts) {
+        const label = ctx.folder === '' ? 'vault' : ctx.folder.slice(0, -1);
+        this.renderStatus(`syncing ${label}…`);
+        try {
+          const r = await this.engine.syncMount(ctx);
+          if (r.gone) {
+            await this.api.deleteMount(ctx.id);
+            new Notice(`${label} is no longer shared with you.`);
+          }
+          results.push(r);
+        } catch (e) {
+          errors.push(`${label}: ${message(e)}`);
+        }
+      }
+      this.settings.pendingRenames = [];
+      await this.saveSettings();
+      await this.collectBases(contexts.map((c) => c.id));
+      this.report(results, errors);
+      await this.sizeAlerts(me);
+      this.lastSync = new Date();
+
+      const configDir = `${this.app.vault.configDir}/`;
+      if (results.some((r) => r.changedLocally.some((p) => p.startsWith(configDir)))) {
+        const reload = await new ConfirmModal(
+          this.app,
+          'Settings or plugins changed on another device. Obsidian reads most of them only at startup.',
+          'Reload Obsidian',
+        ).ask();
+        if (reload) (this.app as App & { commands: { executeCommandById(id: string): void } }).commands.executeCommandById('app:reload');
+      }
+    } catch (e) {
+      new Notice(`Sync failed: ${message(e)}`, 10_000);
+    } finally {
+      this.syncing = false;
+      this.renderStatus();
+    }
+  }
+
+  private report(results: MountResult[], errors: string[]): void {
+    const sum = (k: 'pulled' | 'pushed' | 'merged' | 'deletedLocally' | 'readOnlyChanges') =>
+      results.reduce((n, r) => n + r[k], 0);
+    const conflicts = results.flatMap((r) => r.conflicts);
+    const skipped = results.flatMap((r) => r.skipped);
+    const parts = [`${sum('pulled')} pulled`, `${sum('pushed')} pushed`];
+    if (sum('merged')) parts.push(`${sum('merged')} merged`);
+    if (sum('deletedLocally')) parts.push(`${sum('deletedLocally')} deleted`);
+    new Notice(`Vault Colab: ${parts.join(', ')}.`);
+    if (conflicts.length) new Notice(`Conflicts, both versions kept:\n${conflicts.join('\n')}`, 15_000);
+    if (skipped.length) new Notice(`Skipped, over 25 MB:\n${skipped.join('\n')}`, 15_000);
+    if (sum('readOnlyChanges')) new Notice(`${sum('readOnlyChanges')} change(s) in read-only folders were not uploaded.`);
+    if (errors.length) new Notice(`Some folders did not sync:\n${errors.join('\n')}`, 15_000);
+  }
+
+  /** Keep base content only for files some mount still references. */
+  private async collectBases(mountIds: number[]): Promise<void> {
+    const keep = new Set<string>();
+    for (const id of mountIds) {
+      const st = await this.state.load(id);
+      for (const entry of Object.values(st?.files ?? {})) keep.add(entry.sha);
+    }
+    await this.state.gcBase(keep);
+  }
+
+  /** Design doc: Rules for edge cases, "Repo grows large". */
+  private async sizeAlerts(me: MeResponse): Promise<void> {
+    for (const repo of me.repos) {
+      const level = Math.floor((repo.size_bytes ?? 0) / repo.size_alert_step);
+      const warned = this.settings.sizeWarned[repo.id] ?? 0;
+      if (level > warned) {
+        const gib = ((repo.size_bytes ?? 0) / 1024 ** 3).toFixed(1);
+        new Notice(`The repo ${repo.url} has grown to ${gib} GiB.`, 15_000);
+        this.settings.sizeWarned[repo.id] = level;
+        await this.saveSettings();
+      }
+    }
+  }
+}
+
+class VaultColabSettingTab extends PluginSettingTab {
+  private readonly plugin: VaultColabPlugin;
+
+  constructor(app: App, plugin: VaultColabPlugin) {
+    super(app, plugin);
+    this.plugin = plugin;
+  }
+
+  override display(): void {
+    const { containerEl } = this;
+    containerEl.empty();
+    const s = this.plugin.settings;
+    const vault = this.plugin.currentVault();
+
+    new Setting(containerEl)
+      .setName('Account')
+      .setDesc(s.token ? `Logged in to ${s.serviceUrl} as ${s.username}` : 'Not logged in')
+      .addButton((b) =>
+        s.token
+          ? b.setButtonText('Log out').onClick(async () => {
+              await this.plugin.logOut();
+              this.display();
+            })
+          : b
+              .setButtonText('Log in')
+              .setCta()
+              .onClick(async () => {
+                await this.plugin.logIn();
+                this.display();
+              }),
+      );
+
+    new Setting(containerEl)
+      .setName('Device name')
+      .setDesc('Shown in your session list. Takes effect at the next login.')
+      .addText((t) =>
+        t.setValue(s.deviceName).onChange(async (v) => {
+          s.deviceName = v.trim() || DEFAULTS.deviceName;
+          await this.plugin.saveSettings();
+        }),
+      );
+
+    if (!s.token) return;
+
+    new Setting(containerEl)
+      .setName('This vault')
+      .setDesc(vault ? vault.name : 'Not chosen yet')
+      .addButton((b) =>
+        b.setButtonText('Choose').onClick(async () => {
+          await this.plugin.chooseVault();
+          this.display();
+        }),
+      );
+
+    const root = vault?.mounts.find((m) => m.kind === 'root');
+    const repo = this.plugin.me?.repos.find((r) => r.id === root?.repo_id);
+    new Setting(containerEl)
+      .setName('Repo')
+      .setDesc(repo ? `${repo.url} (${repo.state})` : 'None: only folders shared with you sync')
+      .addButton((b) =>
+        b.setButtonText(repo ? 'Connect another' : 'Connect').onClick(async () => {
+          await this.plugin.connectRepo();
+          this.display();
+        }),
+      );
+    if (repo && repo.state !== 'ok') {
+      new Setting(containerEl).setName('Verify the repo').addButton((b) =>
+        b.setButtonText('Verify').onClick(async () => {
+          try {
+            await this.plugin.api.verifyRepo(repo.id);
+            new Notice('Repo verified.');
+          } catch (e) {
+            new Notice(`Verification failed: ${message(e)}`, 10_000);
+          }
+          this.display();
+        }),
+      );
+    }
+
+    new Setting(containerEl)
+      .setName('Folders shared with you')
+      .setDesc(
+        vault
+          ?.mounts.filter((m) => m.kind === 'share')
+          .map((m) => `${m.name} from ${m.shared_by}${m.mode === 'ro' ? ' (read only)' : ''}`)
+          .join(', ') || 'None',
+      )
+      .addButton((b) => b.setButtonText('Add').onClick(() => void this.plugin.acceptShares()));
+  }
+}
+
+function message(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}

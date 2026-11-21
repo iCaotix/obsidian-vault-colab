@@ -1,0 +1,21 @@
+{
+  "name": "obsidian-vault-colab",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p packages/shared && tsc -p packages/service && tsc -p packages/plugin && tsc -p packages/plugin/tsconfig.test.json",
+    "build:plugin": "npm run build -w @vault-colab/plugin"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "7.0.2",
+    "vitest": "5.1.1"
+  }
+}

@@ -1,0 +1,287 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { MeResponse, OwnedShareInfo, RepoInfo, TreeResponse, VaultInfo } from '@vault-colab/shared';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { bootstrapAdmin, createApp } from '../src/app.ts';
+import type { Config } from '../src/config.ts';
+import { Db } from '../src/db.ts';
+import { git } from '../src/git/exec.ts';
+
+let root: string;
+let db: Db;
+let app: ReturnType<typeof createApp>['app'];
+const tokens: Record<string, string> = {};
+
+const b64 = (s: string) => Buffer.from(s).toString('base64');
+
+async function call<T = unknown>(
+  who: string | null,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<{ status: number; json: T }> {
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (who) headers.authorization = `Bearer ${tokens[who]}`;
+  const res = await app.request(path, {
+    method,
+    headers,
+    body: body === undefined ? null : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let json: unknown = text;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    // binary bodies stay text
+  }
+  return { status: res.status, json: json as T };
+}
+
+async function ok<T = unknown>(who: string | null, method: string, path: string, body?: unknown): Promise<T> {
+  const r = await call<T>(who, method, path, body);
+  if (r.status >= 300) throw new Error(`${method} ${path} -> ${r.status} ${JSON.stringify(r.json)}`);
+  return r.json;
+}
+
+async function newRemote(name: string): Promise<string> {
+  const dir = join(root, `${name}.git`);
+  await git(['init', '--quiet', '--bare', '--initial-branch=main', dir]);
+  return dir;
+}
+
+async function login(username: string, password: string) {
+  const r = await ok<{ token: string }>(null, 'POST', '/login', { username, password, device_name: 'test' });
+  tokens[username] = r.token;
+}
+
+async function invite(): Promise<string> {
+  return (await ok<{ token: string }>('admin', 'POST', '/invites')).token;
+}
+
+async function sha(who: string, mountId: number, path: string): Promise<string> {
+  const tree = await ok<TreeResponse>(who, 'GET', `/mounts/${mountId}/tree`);
+  const f = tree.files.find((x) => x.path === path);
+  if (!f) throw new Error(`${path} not in mount ${mountId}`);
+  return f.sha;
+}
+
+let marcelRoot: number;
+let annaRoot: number;
+let annaTrip: number;
+let shareId: number;
+let marcelRemote: string;
+
+beforeAll(async () => {
+  root = await mkdtemp(join(tmpdir(), 'vault-colab-api-'));
+  const config: Config = {
+    port: 0,
+    dataDir: root,
+    dbFile: join(root, 'db.sqlite'),
+    clonesDir: join(root, 'clones'),
+    masterKey: Buffer.alloc(32, 7),
+    publicHost: 'colab.example',
+    adminPassword: 'admin-password-123',
+    allowLocalRemotes: true,
+    fetchIntervalMs: 0,
+  };
+  db = new Db(config.dbFile);
+  await bootstrapAdmin(db, config);
+  app = createApp(db, config).app;
+  await login('admin', 'admin-password-123');
+});
+
+afterAll(async () => {
+  db.close();
+  await rm(root, { recursive: true, force: true });
+});
+
+describe('accounts', () => {
+  it('registers users only with a valid, unused invite', async () => {
+    const marcelInvite = await invite();
+    await ok(null, 'POST', '/register', {
+      invite: marcelInvite,
+      username: 'marcel',
+      password: 'marcel-password',
+      author_name: 'Marcel',
+    });
+    const reuse = await call(null, 'POST', '/register', {
+      invite: marcelInvite,
+      username: 'mallory',
+      password: 'mallory-password',
+      author_name: 'M',
+    });
+    expect(reuse.status).toBe(403);
+
+    await ok(null, 'POST', '/register', {
+      invite: await invite(),
+      username: 'anna',
+      password: 'anna-password-1',
+      author_name: 'Anna',
+    });
+    await login('marcel', 'marcel-password');
+    await login('anna', 'anna-password-1');
+
+    expect((await call('anna', 'POST', '/invites')).status).toBe(403);
+    expect((await call(null, 'GET', '/me')).status).toBe(401);
+    expect((await call(null, 'POST', '/login', { username: 'anna', password: 'nope-nope-nope', device_name: 'x' })).status).toBe(401);
+
+    const me = await ok<MeResponse>('anna', 'GET', '/me');
+    expect(me.user.author_email).toBe('anna@users.noreply.colab.example');
+  });
+});
+
+describe('repos, vaults and root mounts', () => {
+  it('connects and verifies repos and syncs a root mount', async () => {
+    marcelRemote = await newRemote('marcel');
+    const repo = await ok<RepoInfo>('marcel', 'POST', '/repos', { url: marcelRemote, auth_kind: 'none' });
+    expect(repo.state).toBe('unverified');
+    expect((await ok<RepoInfo>('marcel', 'POST', `/repos/${repo.id}/verify`)).state).toBe('ok');
+
+    const vault = await ok<VaultInfo>('marcel', 'POST', '/vaults', { name: 'Personal' });
+    const withRoot = await ok<VaultInfo>('marcel', 'PUT', `/vaults/${vault.id}/root`, { repo_id: repo.id });
+    marcelRoot = withRoot.mounts[0]!.id;
+
+    expect(await ok<TreeResponse>('marcel', 'GET', `/mounts/${marcelRoot}/tree`)).toEqual({ head: null, files: [] });
+    const { head } = await ok<{ head: string }>('marcel', 'POST', `/mounts/${marcelRoot}/commit`, {
+      base_head: null,
+      changes: [
+        { op: 'create', path: 'Projects/Trip/Packing.md', content: b64('- tent\n') },
+        { op: 'create', path: 'Inbox.md', content: b64('private\n') },
+        { op: 'create', path: '.obsidian/app.json', content: b64('{}\n') },
+      ],
+    });
+    const tree = await ok<TreeResponse>('marcel', 'GET', `/mounts/${marcelRoot}/tree`);
+    expect(tree.head).toBe(head);
+    expect(tree.files.map((f) => f.path).sort()).toEqual(['.obsidian/app.json', 'Inbox.md', 'Projects/Trip/Packing.md']);
+
+    const annaRepo = await ok<RepoInfo>('anna', 'POST', '/repos', { url: await newRemote('anna'), auth_kind: 'none' });
+    await ok('anna', 'POST', `/repos/${annaRepo.id}/verify`);
+    const travel = await ok<VaultInfo>('anna', 'POST', '/vaults', { name: 'Travel' });
+    annaRoot = (await ok<VaultInfo>('anna', 'PUT', `/vaults/${travel.id}/root`, { repo_id: annaRepo.id })).mounts[0]!.id;
+    await ok('anna', 'POST', `/mounts/${annaRoot}/commit`, {
+      base_head: null,
+      changes: [{ op: 'create', path: 'Ideas/List.md', content: b64('ideas\n') }],
+    });
+
+    // Anna cannot reach Marcel's repo or mount.
+    expect((await call('anna', 'GET', `/mounts/${marcelRoot}/tree`)).status).toBe(404);
+    expect((await call('anna', 'POST', `/repos/${repo.id}/verify`)).status).toBe(404);
+    expect((await call('anna', 'PUT', `/vaults/${travel.id}/root`, { repo_id: repo.id })).status).toBe(404);
+  });
+
+  it('refuses paths that differ only in letter case', async () => {
+    const r = await call<{ error: string }>('marcel', 'POST', `/mounts/${marcelRoot}/commit`, {
+      base_head: null,
+      changes: [{ op: 'create', path: 'inbox.md', content: b64('x\n') }],
+    });
+    expect(r.status).toBe(409);
+    expect(r.json.error).toBe('case_collision');
+  });
+});
+
+describe('shares', () => {
+  it('offers a folder, which the recipient sees without its path', async () => {
+    const repoId = (await ok<MeResponse>('marcel', 'GET', '/me')).repos[0]!.id;
+    expect((await call('marcel', 'POST', '/shares', { repo_id: repoId, path: '', recipient: 'anna', mode: 'rw' })).status).toBe(400);
+    expect((await call('marcel', 'POST', '/shares', { repo_id: repoId, path: 'Nope', recipient: 'anna', mode: 'rw' })).status).toBe(404);
+
+    const share = await ok<OwnedShareInfo>('marcel', 'POST', '/shares', {
+      repo_id: repoId,
+      path: 'Projects/Trip',
+      recipient: 'anna',
+      mode: 'rw',
+    });
+    shareId = share.id;
+    expect(share.path).toBe('Projects/Trip/');
+
+    const nested = await call('marcel', 'POST', '/shares', { repo_id: repoId, path: 'Projects', recipient: 'admin', mode: 'ro' });
+    expect(nested.status).toBe(409);
+
+    const offered = (await ok<MeResponse>('anna', 'GET', '/me')).shares_offered;
+    expect(offered).toEqual([{ id: shareId, shared_by: 'marcel', folder_name: 'Trip', mode: 'rw', state: 'offered' }]);
+    expect(JSON.stringify(offered)).not.toContain('Projects');
+  });
+
+  it('mounts it under a name that does not clash', async () => {
+    const travel = (await ok<MeResponse>('anna', 'GET', '/me')).vaults[0]!;
+    const clash = await call('anna', 'POST', `/shares/${shareId}/mounts`, { vault_id: travel.id, name: 'ideas' });
+    expect(clash.status).toBe(409);
+    const mount = await ok<{ id: number }>('anna', 'POST', `/shares/${shareId}/mounts`, { vault_id: travel.id, name: 'Trip' });
+    annaTrip = mount.id;
+
+    const tree = await ok<TreeResponse>('anna', 'GET', `/mounts/${annaTrip}/tree`);
+    expect(tree.files.map((f) => f.path)).toEqual(['Packing.md']);
+
+    // The root mount refuses writes into the share mount's folder.
+    const intoMount = await call('anna', 'POST', `/mounts/${annaRoot}/commit`, {
+      base_head: null,
+      changes: [{ op: 'create', path: 'Trip/x.md', content: b64('x\n') }],
+    });
+    expect(intoMount.status).toBe(400);
+  });
+
+  it('serves only blobs inside the mount', async () => {
+    const packing = await sha('anna', annaTrip, 'Packing.md');
+    const blob = await app.request(`/mounts/${annaTrip}/blob/${packing}`, {
+      headers: { authorization: `Bearer ${tokens.anna}` },
+    });
+    expect(await blob.text()).toBe('- tent\n');
+
+    const inbox = await sha('marcel', marcelRoot, 'Inbox.md');
+    expect((await call('anna', 'GET', `/mounts/${annaTrip}/blob/${inbox}`)).status).toBe(404);
+  });
+
+  it("commits the recipient's edit to the owner's repo with the recipient as author", async () => {
+    const before = await sha('anna', annaTrip, 'Packing.md');
+    await ok('anna', 'POST', `/mounts/${annaTrip}/commit`, {
+      base_head: null,
+      changes: [
+        { op: 'update', path: 'Packing.md', sha: before, content: b64('- tent\n- stove\n') },
+        { op: 'create', path: 'Route.md', content: b64('north\n') },
+      ],
+    });
+    const log = (await git(['log', '-1', '--format=%an <%ae>|%cn <%ce>|%s', 'main'], { cwd: marcelRemote })).stdout
+      .toString()
+      .trim();
+    expect(log).toBe('Anna <anna@users.noreply.colab.example>|Vault Colab <noreply@colab.example>|anna: 2 files via Vault Colab');
+
+    const marcelTree = await ok<TreeResponse>('marcel', 'GET', `/mounts/${marcelRoot}/tree`);
+    expect(marcelTree.files.map((f) => f.path).sort()).toContain('Projects/Trip/Route.md');
+
+    // The old sha is stale now.
+    const stale = await call<{ error: string; paths: string[] }>('anna', 'POST', `/mounts/${annaTrip}/commit`, {
+      base_head: null,
+      changes: [{ op: 'update', path: 'Packing.md', sha: before, content: b64('lost\n') }],
+    });
+    expect(stale.status).toBe(409);
+    expect(stale.json).toMatchObject({ error: 'conflict', paths: ['Packing.md'] });
+  });
+
+  it('keeps the recipient inside the shared folder', async () => {
+    for (const path of ['../Inbox.md', '../../Inbox.md', '/Inbox.md', '.git/config']) {
+      const r = await call('anna', 'POST', `/mounts/${annaTrip}/commit`, {
+        base_head: null,
+        changes: [{ op: 'create', path, content: b64('x\n') }],
+      });
+      expect(r.status, path).toBe(400);
+    }
+  });
+
+  it('enforces read-only and revocation', async () => {
+    await ok('marcel', 'PATCH', `/shares/${shareId}`, { mode: 'ro' });
+    const route = await sha('anna', annaTrip, 'Route.md');
+    const ro = await call('anna', 'POST', `/mounts/${annaTrip}/commit`, {
+      base_head: null,
+      changes: [{ op: 'delete', path: 'Route.md', sha: route }],
+    });
+    expect(ro.status).toBe(403);
+
+    await ok('marcel', 'DELETE', `/shares/${shareId}`);
+    const gone = await call<{ error: string }>('anna', 'GET', `/mounts/${annaTrip}/tree`);
+    expect(gone.status).toBe(410);
+    expect(gone.json.error).toBe('mount_gone');
+    const mount = (await ok<MeResponse>('anna', 'GET', '/me')).vaults[0]!.mounts.find((m) => m.id === annaTrip);
+    expect(mount?.state).toBe('revoked');
+  });
+});

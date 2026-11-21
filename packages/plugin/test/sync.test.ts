@@ -1,0 +1,286 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { bootstrapAdmin, createApp } from '../../service/src/app.ts';
+import type { Config } from '../../service/src/config.ts';
+import { Db } from '../../service/src/db.ts';
+import { git } from '../../service/src/git/exec.ts';
+import { ApiClient, type Transport } from '../src/api.ts';
+import { mountContexts } from '../src/sync/contexts.ts';
+import { SyncEngine } from '../src/sync/engine.ts';
+import { conflictPath, mergeText } from '../src/sync/merge.ts';
+import type { MountResult } from '../src/sync/types.ts';
+import { MemoryFiles, MemoryState } from './memory.ts';
+
+let root: string;
+let db: Db;
+let transport: Transport;
+const remotes: Record<string, string> = {};
+
+class Device {
+  readonly files = new MemoryFiles();
+  readonly state = new MemoryState();
+  readonly api: ApiClient;
+  readonly engine: SyncEngine;
+  readonly username: string;
+  vaultId = 0;
+  renames: [string, string][] = [];
+
+  constructor(username: string) {
+    this.username = username;
+    this.api = new ApiClient('http://vault-colab.test', null, transport);
+    this.engine = new SyncEngine(this.files, this.api, this.state, () => new Date('2026-11-21T12:00:00Z'));
+  }
+
+  async login(password: string) {
+    this.api.token = (await this.api.login(this.username, password, 'test device')).token;
+  }
+
+  /** A rename as Obsidian's vault reports it. */
+  async rename(from: string, to: string) {
+    await this.files.rename(from, to);
+    this.renames.push([from, to]);
+  }
+
+  /** What the plugin's Sync now does for the current vault. */
+  async sync(): Promise<MountResult[]> {
+    const vault = (await this.api.me()).vaults.find((v) => v.id === this.vaultId)!;
+    const contexts = mountContexts(vault, {
+      configDir: '.obsidian',
+      pluginDir: '.obsidian/plugins/vault-colab',
+      username: this.username,
+      renames: this.renames,
+    });
+    const results: MountResult[] = [];
+    for (const ctx of contexts) {
+      const r = await this.engine.syncMount(ctx);
+      if (r.gone) await this.api.deleteMount(ctx.id);
+      results.push(r);
+    }
+    this.renames = [];
+    return results;
+  }
+}
+
+async function remoteFile(owner: string, path: string): Promise<string | null> {
+  try {
+    return (await git(['show', `main:${path}`], { cwd: remotes[owner]! })).stdout.toString();
+  } catch {
+    return null;
+  }
+}
+
+async function remoteLog(owner: string, format: string, n = 1): Promise<string> {
+  return (await git(['log', `-${n}`, `--format=${format}`, 'main'], { cwd: remotes[owner]! })).stdout.toString().trim();
+}
+
+let marcel: Device;
+let phone: Device;
+let anna: Device;
+
+beforeAll(async () => {
+  root = await mkdtemp(join(tmpdir(), 'vault-colab-sync-'));
+  const config: Config = {
+    port: 0,
+    dataDir: root,
+    dbFile: join(root, 'db.sqlite'),
+    clonesDir: join(root, 'clones'),
+    masterKey: Buffer.alloc(32, 9),
+    publicHost: 'colab.example',
+    adminPassword: 'admin-password-123',
+    allowLocalRemotes: true,
+    fetchIntervalMs: 0,
+  };
+  db = new Db(config.dbFile);
+  await bootstrapAdmin(db, config);
+  const { app } = createApp(db, config);
+  transport = async (req) => {
+    const init: RequestInit = { method: req.method, headers: req.headers };
+    if (req.body !== undefined) init.body = req.body;
+    const res = await app.request(req.url, init);
+    return { status: res.status, bytes: new Uint8Array(await res.arrayBuffer()) };
+  };
+
+  const admin = new ApiClient('http://vault-colab.test', null, transport);
+  admin.token = (await admin.login('admin', 'admin-password-123', 'setup')).token;
+
+  for (const name of ['marcel', 'anna']) {
+    const invite = await transport({
+      method: 'POST',
+      url: 'http://vault-colab.test/invites',
+      headers: { authorization: `Bearer ${admin.token}` },
+    });
+    const token = JSON.parse(new TextDecoder().decode(invite.bytes)).token as string;
+    await transport({
+      method: 'POST',
+      url: 'http://vault-colab.test/register',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ invite: token, username: name, password: `${name}-password`, author_name: name }),
+    });
+    remotes[name] = join(root, `${name}.git`);
+    await git(['init', '--quiet', '--bare', '--initial-branch=main', remotes[name]!]);
+  }
+
+  marcel = new Device('marcel');
+  phone = new Device('marcel');
+  anna = new Device('anna');
+  await marcel.login('marcel-password');
+  await phone.login('marcel-password');
+  await anna.login('anna-password');
+
+  for (const [device, name] of [
+    [marcel, 'marcel'],
+    [anna, 'anna'],
+  ] as const) {
+    const repo = await transport({
+      method: 'POST',
+      url: 'http://vault-colab.test/repos',
+      headers: { authorization: `Bearer ${device.api.token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ url: remotes[name], auth_kind: 'none' }),
+    });
+    const repoId = JSON.parse(new TextDecoder().decode(repo.bytes)).id as number;
+    await device.api.verifyRepo(repoId);
+    const vault = await device.api.createVault(name === 'marcel' ? 'Personal' : 'Travel');
+    await device.api.setRoot(vault.id, repoId);
+    device.vaultId = vault.id;
+  }
+  phone.vaultId = marcel.vaultId;
+});
+
+afterAll(async () => {
+  db.close();
+  await rm(root, { recursive: true, force: true });
+});
+
+describe('sync engine against the service', () => {
+  it('imports a vault, .obsidian included, but never its own state', async () => {
+    marcel.files.set('Projects/Trip/Packing.md', '# Packing\n- tent\n- stove\n- map\n');
+    marcel.files.set('Inbox.md', 'private\n');
+    marcel.files.set('.obsidian/app.json', '{"a":1}\n');
+    marcel.files.set('.obsidian/plugins/vault-colab/data.json', '{"token":"secret"}');
+    marcel.files.set('.obsidian/plugins/vault-colab/main.js', 'plugin code');
+    marcel.files.set('.obsidian/plugins/vault-colab/state/1.json', '{}');
+    const [r] = await marcel.sync();
+    expect(r!.pushed).toBe(4);
+    expect(await remoteFile('marcel', '.obsidian/app.json')).toBe('{"a":1}\n');
+    expect(await remoteFile('marcel', '.obsidian/plugins/vault-colab/main.js')).toBe('plugin code');
+    expect(await remoteFile('marcel', '.obsidian/plugins/vault-colab/data.json')).toBeNull();
+    expect(await remoteLog('marcel', '%an|%cn')).toBe('marcel|Vault Colab');
+  });
+
+  it('brings a second device up without pushing anything', async () => {
+    phone.files.set('Inbox.md', 'private\n');
+    const [r] = await phone.sync();
+    expect(r!.pushed).toBe(0);
+    expect(r!.pulled).toBe(3);
+    expect(phone.files.text('Projects/Trip/Packing.md')).toBe('# Packing\n- tent\n- stove\n- map\n');
+  });
+
+  it('mounts a shared folder for the recipient, outside her own repo', async () => {
+    const me = await marcel.api.me();
+    await marcel.api.createShare(me.repos[0]!.id, 'Projects/Trip', 'anna', 'rw');
+    anna.files.set('Ideas.md', 'ideas\n');
+    const offered = (await anna.api.me()).shares_offered[0]!;
+    await anna.api.mountShare(offered.id, anna.vaultId, 'Trip');
+
+    await anna.sync();
+    expect(anna.files.text('Trip/Packing.md')).toBe('# Packing\n- tent\n- stove\n- map\n');
+    expect(await remoteFile('anna', 'Ideas.md')).toBe('ideas\n');
+    expect(await remoteFile('anna', 'Trip/Packing.md')).toBeNull();
+  });
+
+  it("commits the recipient's edit to the owner's repo under her name", async () => {
+    anna.files.set('Trip/Route.md', 'north\n');
+    await anna.sync();
+    expect(await remoteFile('marcel', 'Projects/Trip/Route.md')).toBe('north\n');
+    expect(await remoteLog('marcel', '%an|%cn')).toBe('anna|Vault Colab');
+
+    await marcel.sync();
+    expect(marcel.files.text('Projects/Trip/Route.md')).toBe('north\n');
+  });
+
+  it('merges edits to different lines of the same note', async () => {
+    marcel.files.set('Projects/Trip/Packing.md', '# Packing list\n- tent\n- stove\n- map\n');
+    anna.files.set('Trip/Packing.md', '# Packing\n- tent\n- stove\n- map\n- compass\n');
+    await marcel.sync();
+    const [, share] = await anna.sync();
+    expect(share!.merged).toBe(1);
+    const merged = '# Packing list\n- tent\n- stove\n- map\n- compass\n';
+    expect(anna.files.text('Trip/Packing.md')).toBe(merged);
+    expect(await remoteFile('marcel', 'Projects/Trip/Packing.md')).toBe(merged);
+  });
+
+  it('keeps both versions when edits overlap', async () => {
+    await marcel.sync();
+    marcel.files.set('Projects/Trip/Packing.md', '# Packing list\n- big tent\n- stove\n- map\n- compass\n');
+    anna.files.set('Trip/Packing.md', '# Packing list\n- small tent\n- stove\n- map\n- compass\n');
+    await marcel.sync();
+    const [, share] = await anna.sync();
+    const copy = `Trip/${conflictPath('Packing.md', 'anna', new Date('2026-11-21T12:00:00Z'))}`;
+    expect(share!.conflicts).toEqual([copy]);
+    expect(anna.files.text('Trip/Packing.md')).toContain('big tent');
+    expect(anna.files.text(copy)).toContain('small tent');
+    expect(await remoteFile('marcel', 'Projects/Trip/Packing (conflict 2026-11-21 anna).md')).toContain('small tent');
+  });
+
+  it('lets an edit win over a delete', async () => {
+    await marcel.sync();
+    await anna.sync();
+    await marcel.files.remove('Projects/Trip/Route.md');
+    anna.files.set('Trip/Route.md', 'north, then east\n');
+    await marcel.sync();
+    await anna.sync();
+    expect(await remoteFile('marcel', 'Projects/Trip/Route.md')).toBe('north, then east\n');
+    await marcel.sync();
+    expect(marcel.files.text('Projects/Trip/Route.md')).toBe('north, then east\n');
+  });
+
+  it('sends a clean rename as a rename', async () => {
+    await marcel.rename('Inbox.md', 'Archive/Inbox.md');
+    const [r] = await marcel.sync();
+    expect(r!.pushed).toBe(1);
+    expect(await remoteFile('marcel', 'Archive/Inbox.md')).toBe('private\n');
+    expect(await remoteFile('marcel', 'Inbox.md')).toBeNull();
+    const status = (await git(['show', '--name-status', '--format=', '-M', 'main'], { cwd: remotes.marcel! })).stdout.toString();
+    expect(status).toMatch(/^R100\tInbox\.md\tArchive\/Inbox\.md/m);
+  });
+
+  it('keeps each device its own workspace layout', async () => {
+    await phone.sync();
+    marcel.files.set('.obsidian/workspace.json', '{"laptop":true}');
+    await marcel.sync();
+    phone.files.set('.obsidian/workspace.json', '{"phone":true}');
+    const [r] = await phone.sync();
+    expect(r!.conflicts).toEqual([]);
+    expect(phone.files.text('.obsidian/workspace.json')).toBe('{"phone":true}');
+    expect(await remoteFile('marcel', '.obsidian/workspace.json')).toBe('{"phone":true}');
+  });
+
+  it('cleans up a revoked share, keeping unsynced local edits', async () => {
+    await anna.sync();
+    anna.files.set('Trip/Notes.md', 'not yet synced\n');
+    const share = (await marcel.api.me()).shares_owned[0]!;
+    await transport({
+      method: 'DELETE',
+      url: `http://vault-colab.test/shares/${share.id}`,
+      headers: { authorization: `Bearer ${marcel.api.token}` },
+    });
+    const [, gone] = await anna.sync();
+    expect(gone!.gone).toBe(true);
+    expect(anna.files.paths().some((p) => p.startsWith('Trip/'))).toBe(false);
+    expect(anna.files.text('Trip (unshared)/Notes.md')).toBe('not yet synced\n');
+    const vault = (await anna.api.me()).vaults[0]!;
+    expect(vault.mounts.map((m) => m.kind)).toEqual(['root']);
+  });
+});
+
+describe('mergeText', () => {
+  const enc = (s: string) => new TextEncoder().encode(s);
+  it('refuses a merge that breaks JSON', () => {
+    const base = enc('{\n"a": 1\n}\n');
+    const local = enc('{\n"a": 1,\n"b": 2\n}\n');
+    const remote = enc('{\n"a": 1,\n"c": 3\n}\n');
+    expect(mergeText('x.canvas', base, local, remote)).toBeNull();
+  });
+});

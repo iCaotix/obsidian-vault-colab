@@ -1,0 +1,342 @@
+import { type ChangeOp, classify, gitBlobSha, LIMITS, type SyncAction, type TreeFile } from '@vault-colab/shared';
+import { ApiError, toBase64 } from '../api.ts';
+import { conflictPath, isTextPath, mergeText } from './merge.ts';
+import type { BaseEntry, FileStore, LocalFile, MountContext, MountResult, MountState, StateStore, SyncApi } from './types.ts';
+
+interface ScannedFile extends LocalFile {
+  /** Mount path. */
+  mountPath: string;
+  sha: string;
+}
+
+/** A change to send, plus what the base becomes once it is accepted. */
+interface PlannedPush {
+  op: ChangeOp;
+  bytes: number;
+  /** New base entries keyed by mount path; null removes the entry. */
+  base: Record<string, BaseEntry | null>;
+  /** A rename whose content changed too: read this vault path when sending. */
+  contentFrom?: string;
+}
+
+/** Base content above this size is not kept; such files end in a conflict copy instead of a merge. */
+const MAX_BASE_BYTES = 5 * 1024 * 1024;
+const MAX_ATTEMPTS = 4;
+
+function emptyResult(): MountResult {
+  return {
+    pulled: 0,
+    pushed: 0,
+    deletedLocally: 0,
+    merged: 0,
+    conflicts: [],
+    skipped: [],
+    readOnlyChanges: 0,
+    changedLocally: [],
+    gone: false,
+  };
+}
+
+/**
+ * The three-way sync of one mount (design doc: Sync algorithm). Pulls are
+ * recorded as they happen, so a retry after a 409 only redoes what is left.
+ */
+export class SyncEngine {
+  private readonly fs: FileStore;
+  private readonly api: SyncApi;
+  private readonly state: StateStore;
+  private readonly now: () => Date;
+
+  constructor(fs: FileStore, api: SyncApi, state: StateStore, now: () => Date = () => new Date()) {
+    this.fs = fs;
+    this.api = api;
+    this.state = state;
+    this.now = now;
+  }
+
+  async syncMount(m: MountContext): Promise<MountResult> {
+    const result = emptyResult();
+    const st: MountState = (await this.state.load(m.id)) ?? { head: null, files: {} };
+    let renames = [...m.renames];
+
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      let tree: Awaited<ReturnType<SyncApi['tree']>>;
+      try {
+        tree = await this.api.tree(m.id);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 410) {
+          await this.cleanUpGone(m, st, result);
+          return result;
+        }
+        throw e;
+      }
+      const local = await this.scan(m, st, result);
+      const remote = new Map<string, TreeFile>(tree.files.map((f) => [f.path, f]));
+      const pushes: PlannedPush[] = [];
+
+      const handled = this.planRenames(m, st, local, remote, renames, pushes);
+      const paths = new Set([...Object.keys(st.files), ...local.keys(), ...remote.keys()]);
+      for (const path of paths) {
+        if (handled.has(path) || result.skipped.includes(m.folder + path)) continue;
+        const base = st.files[path] ?? null;
+        const loc = local.get(path) ?? null;
+        const rem = remote.get(path) ?? null;
+        let action = classify(base?.sha ?? null, loc?.sha ?? null, rem?.sha ?? null);
+        if (m.localWins(path) && loc && rem && (action === 'merge' || action === 'pull')) action = 'push-update';
+        await this.apply(m, st, result, pushes, path, action, base, loc, rem);
+      }
+
+      if (pushes.length === 0) {
+        st.head = tree.head;
+        await this.state.save(m.id, st);
+        return result;
+      }
+      try {
+        await this.push(m, st, result, pushes);
+        renames = [];
+        await this.state.save(m.id, st);
+        return result;
+      } catch (e) {
+        await this.state.save(m.id, st);
+        if (e instanceof ApiError && e.status === 409 && e.code === 'conflict' && attempt < MAX_ATTEMPTS) continue;
+        throw e;
+      }
+    }
+    throw new Error('sync kept conflicting with remote changes; try again');
+  }
+
+  /** Step 1: list and hash local files, reusing the base hash when size and mtime match. */
+  private async scan(m: MountContext, st: MountState, result: MountResult): Promise<Map<string, ScannedFile>> {
+    const files = new Map<string, ScannedFile>();
+    for (const f of await this.fs.list(m.folder)) {
+      if (m.exclude(f.path)) continue;
+      const mountPath = f.path.slice(m.folder.length).normalize('NFC');
+      if (f.size > LIMITS.maxFileBytes) {
+        if (!result.skipped.includes(f.path)) result.skipped.push(f.path);
+        continue;
+      }
+      const base = st.files[mountPath];
+      const sha =
+        base && base.size === f.size && base.mtime === f.mtime ? base.sha : await gitBlobSha(await this.fs.read(f.path));
+      if (base && sha === base.sha && base.mtime !== f.mtime) st.files[mountPath] = { sha, size: f.size, mtime: f.mtime };
+      files.set(mountPath, { ...f, mountPath, sha });
+    }
+    return files;
+  }
+
+  /** A clean rename keeps the file's identity in history (design doc: Renames). */
+  private planRenames(
+    m: MountContext,
+    st: MountState,
+    local: Map<string, ScannedFile>,
+    remote: Map<string, TreeFile>,
+    renames: ReadonlyArray<readonly [string, string]>,
+    pushes: PlannedPush[],
+  ): Set<string> {
+    const handled = new Set<string>();
+    if (m.readOnly) return handled;
+    for (const [from, to] of renames) {
+      const base = st.files[from];
+      const target = local.get(to);
+      const remoteFrom = remote.get(from);
+      if (!base || !target || local.has(from) || st.files[to] || remote.has(to)) continue;
+      if (!remoteFrom || remoteFrom.sha !== base.sha || handled.has(from) || handled.has(to)) continue;
+      const planned: PlannedPush = {
+        op: { op: 'rename', from_path: from, path: to, sha: remoteFrom.sha },
+        bytes: 0,
+        base: { [from]: null, [to]: { sha: target.sha, size: target.size, mtime: target.mtime } },
+      };
+      if (target.sha !== base.sha) planned.contentFrom = target.path;
+      pushes.push(planned);
+      handled.add(from);
+      handled.add(to);
+    }
+    return handled;
+  }
+
+  private async apply(
+    m: MountContext,
+    st: MountState,
+    result: MountResult,
+    pushes: PlannedPush[],
+    path: string,
+    action: SyncAction,
+    base: BaseEntry | null,
+    loc: ScannedFile | null,
+    rem: TreeFile | null,
+  ): Promise<void> {
+    const vaultPath = m.folder + path;
+    switch (action) {
+      case 'none':
+        return;
+      case 'record-base':
+        st.files[path] = { sha: loc!.sha, size: loc!.size, mtime: loc!.mtime };
+        await this.keepBase(path, loc!.sha, () => this.fs.read(vaultPath));
+        return;
+      case 'drop-base':
+        delete st.files[path];
+        return;
+      case 'pull': {
+        if (!(await this.unchanged(vaultPath, loc))) return;
+        const content = await this.api.blob(m.id, rem!.sha);
+        const stat = await this.fs.write(vaultPath, content);
+        st.files[path] = { sha: rem!.sha, size: stat.size, mtime: stat.mtime };
+        await this.keepBase(path, rem!.sha, async () => content);
+        result.pulled++;
+        result.changedLocally.push(vaultPath);
+        return;
+      }
+      case 'delete-local': {
+        if (!(await this.unchanged(vaultPath, loc))) return;
+        await this.fs.remove(vaultPath);
+        delete st.files[path];
+        result.deletedLocally++;
+        result.changedLocally.push(vaultPath);
+        return;
+      }
+      case 'push-create':
+      case 'push-update':
+      case 'push-delete': {
+        if (m.readOnly) {
+          result.readOnlyChanges++;
+          return;
+        }
+        if (action === 'push-delete') {
+          pushes.push({ op: { op: 'delete', path, sha: rem!.sha }, bytes: 0, base: { [path]: null } });
+          return;
+        }
+        const content = await this.fs.read(vaultPath);
+        const entry = { sha: loc!.sha, size: loc!.size, mtime: loc!.mtime };
+        const op: ChangeOp =
+          rem === null
+            ? { op: 'create', path, content: toBase64(content) }
+            : { op: 'update', path, sha: rem.sha, content: toBase64(content) };
+        pushes.push({ op, bytes: content.byteLength, base: { [path]: entry } });
+        await this.keepBase(path, loc!.sha, async () => content);
+        return;
+      }
+      case 'merge':
+        await this.merge(m, st, result, pushes, path, base, loc!, rem!);
+        return;
+    }
+  }
+
+  private async merge(
+    m: MountContext,
+    st: MountState,
+    result: MountResult,
+    pushes: PlannedPush[],
+    path: string,
+    base: BaseEntry | null,
+    loc: ScannedFile,
+    rem: TreeFile,
+  ): Promise<void> {
+    const vaultPath = m.folder + path;
+    const localBytes = await this.fs.read(vaultPath);
+    const remoteBytes = await this.api.blob(m.id, rem.sha);
+    const baseBytes = base ? await this.state.readBase(base.sha) : new Uint8Array();
+
+    if (!m.readOnly && isTextPath(path) && baseBytes) {
+      const merged = mergeText(path, baseBytes, localBytes, remoteBytes);
+      if (merged) {
+        const stat = await this.fs.write(vaultPath, merged);
+        const sha = await gitBlobSha(merged);
+        pushes.push({
+          op: { op: 'update', path, sha: rem.sha, content: toBase64(merged) },
+          bytes: merged.byteLength,
+          base: { [path]: { sha, size: stat.size, mtime: stat.mtime } },
+        });
+        await this.keepBase(path, sha, async () => merged);
+        result.merged++;
+        result.changedLocally.push(vaultPath);
+        return;
+      }
+    }
+
+    // Overlapping edits, binary files, read-only shares: the remote version
+    // stays at the path and the local one becomes a conflict copy.
+    let copy = conflictPath(path, m.username, this.now());
+    for (let i = 1; (await this.fs.exists(m.folder + copy)) || st.files[copy]; i++) {
+      copy = conflictPath(path, m.username, this.now(), i);
+    }
+    const copyStat = await this.fs.write(m.folder + copy, localBytes);
+    const remoteStat = await this.fs.write(vaultPath, remoteBytes);
+    st.files[path] = { sha: rem.sha, size: remoteStat.size, mtime: remoteStat.mtime };
+    await this.keepBase(path, rem.sha, async () => remoteBytes);
+    result.conflicts.push(m.folder + copy);
+    result.changedLocally.push(vaultPath, m.folder + copy);
+    if (m.readOnly) return;
+    pushes.push({
+      op: { op: 'create', path: copy, content: toBase64(localBytes) },
+      bytes: localBytes.byteLength,
+      base: { [copy]: { sha: loc.sha, size: copyStat.size, mtime: copyStat.mtime } },
+    });
+  }
+
+  /** Steps 5 and 7: send the changes in chunks within the limits, recording each accepted chunk. */
+  private async push(m: MountContext, st: MountState, result: MountResult, pushes: PlannedPush[]): Promise<void> {
+    for (const p of pushes) {
+      if (p.contentFrom && p.op.op === 'rename') {
+        const content = await this.fs.read(p.contentFrom);
+        p.op = { ...p.op, content: toBase64(content) };
+        p.bytes = content.byteLength;
+      }
+    }
+    let chunk: PlannedPush[] = [];
+    let bytes = 0;
+    const flush = async () => {
+      if (chunk.length === 0) return;
+      const { head } = await this.api.commit(m.id, { base_head: st.head, changes: chunk.map((p) => p.op) });
+      for (const p of chunk) {
+        for (const [path, entry] of Object.entries(p.base)) {
+          if (entry) st.files[path] = entry;
+          else delete st.files[path];
+        }
+      }
+      st.head = head;
+      result.pushed += chunk.length;
+      chunk = [];
+      bytes = 0;
+    };
+    for (const p of pushes) {
+      if (chunk.length >= LIMITS.maxChangesPerCommit || (chunk.length > 0 && bytes + p.bytes > LIMITS.maxCommitBytes)) {
+        await flush();
+      }
+      chunk.push(p);
+      bytes += p.bytes;
+    }
+    await flush();
+  }
+
+  /** The share is gone (design doc: Share revoked or left). */
+  private async cleanUpGone(m: MountContext, st: MountState, result: MountResult): Promise<void> {
+    result.gone = true;
+    const local = await this.scan(m, st, result);
+    const dirty = [...local.values()].some((f) => st.files[f.mountPath]?.sha !== f.sha);
+    const folder = m.folder.replace(/\/$/, '');
+    if (folder !== '' && (await this.fs.exists(folder))) {
+      if (dirty) {
+        let target = `${folder} (unshared)`;
+        for (let i = 2; await this.fs.exists(target); i++) target = `${folder} (unshared ${i})`;
+        await this.fs.rename(folder, target);
+      } else {
+        await this.fs.removeFolder(folder);
+      }
+      result.changedLocally.push(folder);
+    }
+    await this.state.clear(m.id);
+  }
+
+  /** Before overwriting or deleting, check the file did not change since the scan. */
+  private async unchanged(vaultPath: string, scanned: ScannedFile | null): Promise<boolean> {
+    const now = await this.fs.stat(vaultPath);
+    if (scanned === null) return now === null;
+    return now !== null && now.size === scanned.size && now.mtime === scanned.mtime;
+  }
+
+  private async keepBase(path: string, sha: string, content: () => Promise<Uint8Array>): Promise<void> {
+    if (!isTextPath(path)) return;
+    const bytes = await content();
+    if (bytes.byteLength <= MAX_BASE_BYTES) await this.state.writeBase(sha, bytes);
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@vault-colab/plugin",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node esbuild.config.mjs"
+  },
+  "dependencies": {
+    "@vault-colab/shared": "0.0.0",
+    "node-diff3": "4.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "obsidian": "1.14.4"
+  }
+}

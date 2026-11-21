@@ -1,0 +1,216 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { commitChanges, ConflictError, KeyedMutex } from '../src/git/commit.ts';
+import { git } from '../src/git/exec.ts';
+import { BareRepo, PushRejectedError } from '../src/git/repo.ts';
+import { parseSshTarget } from '../src/git/ssh.ts';
+
+const enc = new TextEncoder();
+const anna = { name: 'Anna', email: 'anna@users.noreply.example' };
+const marcel = { name: 'Marcel', email: 'marcel@users.noreply.example' };
+const service = { name: 'Vault Colab', email: 'noreply@example' };
+
+let root: string;
+let remote: string;
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'vault-colab-test-'));
+  remote = join(root, 'remote.git');
+  await git(['init', '--quiet', '--bare', '--initial-branch=main', remote]);
+});
+
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+async function cloneAs(name: string): Promise<BareRepo> {
+  return BareRepo.clone(remote, join(root, `${name}.git`), 'main', { kind: 'none' });
+}
+
+async function remoteLog(format: string): Promise<string> {
+  return (await git(['log', '-1', `--format=${format}`, 'main'], { cwd: remote })).stdout.toString().trim();
+}
+
+describe('BareRepo and commitChanges', () => {
+  it('starts from an empty repo and records author and committer separately', async () => {
+    const repo = await cloneAs('svc');
+    expect(await repo.head()).toBeNull();
+
+    const head = await commitChanges(repo, {
+      changes: [
+        { op: 'create', path: 'Projects/Trip/Packing.md', content: enc.encode('- tent\n') },
+        { op: 'create', path: 'Inbox.md', content: enc.encode('hello\n') },
+      ],
+      author: marcel,
+      committer: service,
+      message: 'Initial import',
+    });
+
+    expect(await remoteLog('%H')).toBe(head);
+    expect(await remoteLog('%an <%ae>|%cn <%ce>|%s')).toBe(
+      'Marcel <marcel@users.noreply.example>|Vault Colab <noreply@example>|Initial import',
+    );
+
+    const trip = await repo.listTree(head, 'Projects/Trip/');
+    expect(trip.map((e) => e.path)).toEqual(['Projects/Trip/Packing.md']);
+    expect((await repo.readBlob(trip[0]!.sha)).toString()).toBe('- tent\n');
+    expect(await repo.listTree(head)).toHaveLength(2);
+  });
+
+  it('refuses a change whose expected sha is stale', async () => {
+    const repo = await cloneAs('svc');
+    const head = await commitChanges(repo, {
+      changes: [{ op: 'create', path: 'a.md', content: enc.encode('one\n') }],
+      author: marcel,
+      committer: service,
+      message: 'one',
+    });
+    const [entry] = await repo.listTree(head);
+
+    await commitChanges(repo, {
+      changes: [{ op: 'update', path: 'a.md', sha: entry!.sha, content: enc.encode('two\n') }],
+      author: marcel,
+      committer: service,
+      message: 'two',
+    });
+
+    const stale = commitChanges(repo, {
+      changes: [{ op: 'update', path: 'a.md', sha: entry!.sha, content: enc.encode('three\n') }],
+      author: anna,
+      committer: service,
+      message: 'three',
+    });
+    await expect(stale).rejects.toBeInstanceOf(ConflictError);
+    await expect(stale).rejects.toMatchObject({ paths: ['a.md'] });
+
+    const create = commitChanges(repo, {
+      changes: [{ op: 'create', path: 'a.md', content: enc.encode('x\n') }],
+      author: anna,
+      committer: service,
+      message: 'x',
+    });
+    await expect(create).rejects.toMatchObject({ paths: ['a.md'] });
+  });
+
+  it('rejects a non-fast-forward push and recovers by rebuilding on the new head', async () => {
+    const svc = await cloneAs('svc');
+    const other = await cloneAs('other');
+    await commitChanges(svc, {
+      changes: [
+        { op: 'create', path: 'a.md', content: enc.encode('a\n') },
+        { op: 'create', path: 'b.md', content: enc.encode('b\n') },
+      ],
+      author: marcel,
+      committer: service,
+      message: 'base',
+    });
+
+    // A stale commit cannot be pushed.
+    const staleParent = await svc.head();
+    await commitChanges(other, {
+      changes: [{ op: 'create', path: 'c.md', content: enc.encode('c\n') }],
+      author: marcel,
+      committer: marcel,
+      message: 'from another client',
+    });
+    const stale = await svc.buildCommit({
+      parent: staleParent,
+      changes: [{ op: 'upsert', path: 'd.md', content: enc.encode('d\n') }],
+      author: anna,
+      committer: service,
+      message: 'stale',
+    });
+    await expect(svc.push(stale)).rejects.toBeInstanceOf(PushRejectedError);
+
+    // A race between build and push is retried from a fresh fetch.
+    const bHead = await svc.fetch();
+    const bSha = (await svc.entriesAt(bHead!, ['b.md'])).get('b.md')!.sha;
+    let raced = false;
+    const head = await commitChanges(svc, {
+      changes: [{ op: 'update', path: 'b.md', sha: bSha, content: enc.encode('b by anna\n') }],
+      author: anna,
+      committer: service,
+      message: 'Anna: 1 file via Vault Colab',
+      beforePush: async (attempt) => {
+        if (attempt === 1) {
+          raced = true;
+          await commitChanges(other, {
+            changes: [{ op: 'create', path: 'e.md', content: enc.encode('e\n') }],
+            author: marcel,
+            committer: marcel,
+            message: 'race',
+          });
+        }
+      },
+    });
+    expect(raced).toBe(true);
+    expect(await remoteLog('%H')).toBe(head);
+    const files = (await svc.listTree(head)).map((e) => e.path).sort();
+    expect(files).toEqual(['a.md', 'b.md', 'c.md', 'e.md']);
+    expect(await remoteLog('%an|%cn')).toBe('Anna|Vault Colab');
+  });
+
+  it('renames keeping the blob, and deletes', async () => {
+    const repo = await cloneAs('svc');
+    const h1 = await commitChanges(repo, {
+      changes: [
+        { op: 'create', path: 'Old.md', content: enc.encode('same\n') },
+        { op: 'create', path: 'Draft.md', content: enc.encode('draft\n') },
+      ],
+      author: marcel,
+      committer: service,
+      message: 'one',
+    });
+    const before = await repo.entriesAt(h1, ['Old.md', 'Draft.md']);
+    const h2 = await commitChanges(repo, {
+      changes: [
+        { op: 'rename', fromPath: 'Old.md', path: 'New.md', sha: before.get('Old.md')!.sha },
+        { op: 'delete', path: 'Draft.md', sha: before.get('Draft.md')!.sha },
+      ],
+      author: marcel,
+      committer: service,
+      message: 'two',
+    });
+    const after = await repo.listTree(h2);
+    expect(after.map((e) => e.path)).toEqual(['New.md']);
+    expect(after[0]!.sha).toBe(before.get('Old.md')!.sha);
+    expect(await repo.isAncestor(h1, h2)).toBe(true);
+    expect(await repo.packedSize()).toBeGreaterThan(0);
+  });
+
+  it('proves write access with a probe ref that leaves no trace', async () => {
+    const repo = await cloneAs('svc');
+    await repo.probePush('refs/vault-colab/probe');
+    const { stdout } = await git(['for-each-ref'], { cwd: remote });
+    expect(stdout.toString()).toBe('');
+  });
+});
+
+describe('KeyedMutex', () => {
+  it('runs work for one key strictly in order', async () => {
+    const mutex = new KeyedMutex();
+    const log: string[] = [];
+    const slow = mutex.run('r', async () => {
+      log.push('a-start');
+      await new Promise((r) => setTimeout(r, 30));
+      log.push('a-end');
+    });
+    const fast = mutex.run('r', async () => {
+      log.push('b');
+    });
+    await Promise.all([slow, fast]);
+    expect(log).toEqual(['a-start', 'a-end', 'b']);
+  });
+});
+
+describe('parseSshTarget', () => {
+  it.each([
+    ['ssh://git@git.example.invalid:2222/owner/vault.git', { host: 'git.example.invalid', port: 2222 }],
+    ['git@github.com:anna/vault.git', { host: 'github.com', port: 22 }],
+    ['https://github.com/anna/vault.git', null],
+  ])('%s', (url, expected) => {
+    expect(parseSshTarget(url)).toEqual(expected);
+  });
+});

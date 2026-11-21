@@ -1,0 +1,807 @@
+import {
+  type ChangeOp,
+  caseCollisions,
+  LIMITS,
+  type MeResponse,
+  type MountInfo,
+  normalizeFolderPath,
+  normalizeRelPath,
+  type OfferedShareInfo,
+  type OwnedShareInfo,
+  PathError,
+  type ShareMode,
+  type ShareState,
+  type TreeResponse,
+  toMountPath,
+  toRepoPath,
+  topLevelFolder,
+  type UserInfo,
+  type VaultInfo,
+} from '@vault-colab/shared';
+import { type Context, Hono } from 'hono';
+import { z } from 'zod';
+import type { Config } from './config.ts';
+import { type Db, inDays, now } from './db.ts';
+import { badRequest, conflict, forbidden, HttpError, notFound } from './errors.ts';
+import { type CheckedChange, ConflictError } from './git/commit.ts';
+import { generateDeployKey, parseSshTarget } from './git/ssh.ts';
+import { type RepoRow, RepoManager } from './repos.ts';
+import { encryptSecret, hashPassword, randomToken, tokenHash, verifyPassword } from './security.ts';
+
+interface UserRow {
+  id: number;
+  username: string;
+  password_hash: string;
+  author_name: string;
+  author_email: string;
+  is_admin: number;
+  state: 'active' | 'disabled';
+}
+
+interface VaultRow {
+  id: number;
+  user_id: number;
+  name: string;
+}
+
+interface MountRow {
+  id: number;
+  vault_id: number;
+  kind: 'root' | 'share';
+  repo_id: number | null;
+  share_id: number | null;
+  name: string | null;
+}
+
+interface ShareRow {
+  id: number;
+  repo_id: number;
+  path: string;
+  created_by: number;
+  recipient_id: number;
+  mode: ShareMode;
+  state: ShareState;
+}
+
+type Env = { Variables: { user: UserRow; sessionHash: string } };
+
+const SESSION_DAYS = 90;
+const INVITE_DAYS = 7;
+
+const username = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{1,38}$/, 'letters, digits, . _ -, 2 to 39 characters');
+const password = z.string().min(10).max(1024);
+const email = z.email().max(254);
+const id = z.coerce.number().int().positive();
+
+const RegisterBody = z.object({
+  invite: z.string().min(1),
+  username,
+  password,
+  author_name: z.string().min(1).max(200),
+  author_email: email.optional(),
+});
+const LoginBody = z.object({ username: z.string(), password: z.string(), device_name: z.string().min(1).max(200) });
+const PatchMeBody = z.object({
+  author_name: z.string().min(1).max(200).optional(),
+  author_email: email.optional(),
+  password: z.object({ current: z.string(), new: password }).optional(),
+});
+const NameBody = z.object({ name: z.string().min(1).max(200) });
+const RootBody = z.object({ repo_id: id.nullable() });
+const RepoBody = z.object({
+  url: z.string().min(1).max(2000),
+  branch: z.string().regex(/^[A-Za-z0-9._/-]+$/).max(200).default('main'),
+  auth_kind: z.enum(['ssh', 'https', 'none']),
+  username: z.string().optional(),
+  token: z.string().optional(),
+});
+const PatchRepoBody = z.object({
+  url: z.string().min(1).max(2000).optional(),
+  branch: z.string().regex(/^[A-Za-z0-9._/-]+$/).max(200).optional(),
+  size_alert_step: z.number().int().min(1024 * 1024).optional(),
+  rotate_key: z.boolean().optional(),
+  username: z.string().optional(),
+  token: z.string().optional(),
+});
+const OwnerBody = z.object({ username });
+const ShareBody = z.object({ repo_id: id, path: z.string().min(1), recipient: username, mode: z.enum(['rw', 'ro']) });
+const PatchShareBody = z.object({ mode: z.enum(['rw', 'ro']) });
+const MountBody = z.object({ vault_id: id, name: z.string().min(1).max(200) });
+const ChangeBody = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('create'), path: z.string(), content: z.string() }),
+  z.object({ op: z.literal('update'), path: z.string(), sha: z.string(), content: z.string() }),
+  z.object({ op: z.literal('delete'), path: z.string(), sha: z.string() }),
+  z.object({
+    op: z.literal('rename'),
+    from_path: z.string(),
+    path: z.string(),
+    sha: z.string(),
+    content: z.string().optional(),
+  }),
+]);
+const CommitBody = z.object({
+  base_head: z.string().nullable(),
+  changes: z.array(ChangeBody).min(1).max(LIMITS.maxChangesPerCommit),
+});
+
+async function body<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T>> {
+  let raw: unknown;
+  try {
+    raw = await c.req.json();
+  } catch {
+    throw badRequest('body is not JSON');
+  }
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) throw badRequest(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
+  return parsed.data;
+}
+
+function param(c: Context, name: string): number {
+  const parsed = id.safeParse(c.req.param(name));
+  if (!parsed.success) throw notFound();
+  return parsed.data;
+}
+
+export function createApp(db: Db, config: Config, repos = new RepoManager(db, config)) {
+  const app = new Hono<Env>();
+  const committer = { name: 'Vault Colab', email: `noreply@${config.publicHost}` };
+
+  app.onError((err, c) => {
+    if (err instanceof HttpError) return c.json({ error: err.code, message: err.message, ...err.extra }, err.status);
+    if (err instanceof PathError) return c.json({ error: 'bad_path', message: err.message, path: err.path }, 400);
+    console.error(err);
+    return c.json({ error: 'internal', message: 'internal error' }, 500);
+  });
+
+  // --- helpers ---------------------------------------------------------------
+
+  const userInfo = (u: UserRow): UserInfo => ({
+    id: u.id,
+    username: u.username,
+    author_name: u.author_name,
+    author_email: u.author_email,
+    is_admin: u.is_admin === 1,
+  });
+
+  const userByName = (name: string) =>
+    db.get<UserRow>("SELECT * FROM users WHERE username = ? AND state = 'active'", name);
+
+  const isOwner = (repoId: number, userId: number) =>
+    db.get('SELECT 1 AS x FROM repo_owners WHERE repo_id = ? AND user_id = ?', repoId, userId) !== undefined;
+
+  const ownedRepo = (repoId: number, userId: number): RepoRow => {
+    const row = repos.row(repoId);
+    if (!row || !isOwner(repoId, userId)) throw notFound();
+    return row;
+  };
+
+  const ownVault = (vaultId: number, userId: number): VaultRow => {
+    const v = db.get<VaultRow>('SELECT * FROM vaults WHERE id = ? AND user_id = ?', vaultId, userId);
+    if (!v) throw notFound();
+    return v;
+  };
+
+  const shareMountNames = (vaultId: number) =>
+    db.all<{ name: string }>("SELECT name FROM mounts WHERE vault_id = ? AND kind = 'share'", vaultId).map((m) => m.name);
+
+  const rootRepoOfVault = (vaultId: number) => {
+    const m = db.get<MountRow>("SELECT * FROM mounts WHERE vault_id = ? AND kind = 'root'", vaultId);
+    return m?.repo_id ? repos.row(m.repo_id) : undefined;
+  };
+
+  async function topLevelFolders(row: RepoRow): Promise<Set<string>> {
+    const { repo, head } = await repos.fresh(row);
+    if (!head) return new Set();
+    const names = new Set<string>();
+    for (const e of await repo.listTree(head)) {
+      const top = topLevelFolder(e.path);
+      if (top) names.add(top.toLowerCase());
+    }
+    return names;
+  }
+
+  // --- public ----------------------------------------------------------------
+
+  app.get('/healthz', (c) => c.json({ ok: true }));
+
+  app.post('/register', async (c) => {
+    const b = await body(c, RegisterBody);
+    const hash = tokenHash(b.invite);
+    const pwHash = await hashPassword(b.password);
+    const user = db.tx(() => {
+      const invite = db.get<{ id: number; created_by: number; expires_at: string; used_by: number | null }>(
+        'SELECT * FROM invites WHERE token_hash = ?',
+        hash,
+      );
+      if (!invite || invite.used_by !== null || invite.expires_at < now()) {
+        throw new HttpError(403, 'invalid_invite', 'the invite is unknown, used or expired');
+      }
+      if (db.get('SELECT 1 AS x FROM users WHERE username = ?', b.username)) throw conflict('username_taken');
+      const { id: userId } = db.run(
+        'INSERT INTO users (username, password_hash, author_name, author_email, invited_by, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        b.username,
+        pwHash,
+        b.author_name,
+        b.author_email ?? `${b.username.toLowerCase()}@users.noreply.${config.publicHost}`,
+        invite.created_by,
+        now(),
+      );
+      db.run('UPDATE invites SET used_by = ?, used_at = ? WHERE id = ?', userId, now(), invite.id);
+      return db.get<UserRow>('SELECT * FROM users WHERE id = ?', userId)!;
+    });
+    return c.json(userInfo(user), 201);
+  });
+
+  app.post('/login', async (c) => {
+    const b = await body(c, LoginBody);
+    const user = userByName(b.username);
+    // Verify against a dummy hash for unknown users so timing does not reveal them.
+    const ok = await verifyPassword(b.password, user?.password_hash ?? DUMMY_HASH);
+    if (!user || !ok) throw new HttpError(401, 'invalid_login', 'wrong username or password');
+    const token = randomToken();
+    db.run(
+      'INSERT INTO sessions (token_hash, user_id, device_name, created_at, last_used_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+      tokenHash(token),
+      user.id,
+      b.device_name,
+      now(),
+      now(),
+      inDays(SESSION_DAYS),
+    );
+    return c.json({ token, user: userInfo(user) });
+  });
+
+  // --- session ---------------------------------------------------------------
+
+  app.use('*', async (c, next) => {
+    const header = c.req.header('authorization') ?? '';
+    const m = /^Bearer (.+)$/.exec(header);
+    if (!m) throw new HttpError(401, 'unauthenticated');
+    const hash = tokenHash(m[1]!);
+    const row = db.get<UserRow & { last_used_at: string; expires_at: string }>(
+      `SELECT u.*, s.last_used_at, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id
+       WHERE s.token_hash = ? AND u.state = 'active'`,
+      hash,
+    );
+    if (!row || row.expires_at < now()) throw new HttpError(401, 'unauthenticated');
+    if (Date.parse(row.last_used_at) < Date.now() - 3_600_000) {
+      db.run('UPDATE sessions SET last_used_at = ?, expires_at = ? WHERE token_hash = ?', now(), inDays(SESSION_DAYS), hash);
+    }
+    c.set('user', row);
+    c.set('sessionHash', hash);
+    await next();
+  });
+
+  const requireAdmin = (c: Context<Env>) => {
+    if (c.get('user').is_admin !== 1) throw forbidden('admins only');
+  };
+
+  app.post('/logout', (c) => {
+    db.run('DELETE FROM sessions WHERE token_hash = ?', c.get('sessionHash'));
+    return c.body(null, 204);
+  });
+
+  app.get('/me', (c) => {
+    const user = c.get('user');
+    const vaults: VaultInfo[] = db
+      .all<VaultRow>('SELECT * FROM vaults WHERE user_id = ? ORDER BY name', user.id)
+      .map((v) => ({ id: v.id, name: v.name, mounts: mountsOf(v.id) }));
+    const repoRows = db.all<RepoRow>(
+      'SELECT r.* FROM repos r JOIN repo_owners o ON o.repo_id = r.id WHERE o.user_id = ? ORDER BY r.id',
+      user.id,
+    );
+    const owned: OwnedShareInfo[] = db
+      .all<ShareRow & { recipient: string }>(
+        `SELECT s.*, u.username AS recipient FROM shares s
+         JOIN repo_owners o ON o.repo_id = s.repo_id AND o.user_id = ?
+         JOIN users u ON u.id = s.recipient_id
+         WHERE s.state != 'revoked' ORDER BY s.id`,
+        user.id,
+      )
+      .map((s) => ({ id: s.id, repo_id: s.repo_id, path: s.path, recipient: s.recipient, mode: s.mode, state: s.state }));
+    const offered: OfferedShareInfo[] = db
+      .all<ShareRow & { shared_by: string }>(
+        `SELECT s.*, u.username AS shared_by FROM shares s JOIN users u ON u.id = s.created_by
+         WHERE s.recipient_id = ? AND s.state IN ('offered', 'active', 'broken') ORDER BY s.id`,
+        user.id,
+      )
+      .map((s) => ({
+        id: s.id,
+        shared_by: s.shared_by,
+        folder_name: s.path.slice(0, -1).split('/').pop() ?? s.path,
+        mode: s.mode,
+        state: s.state,
+      }));
+    const me: MeResponse = {
+      user: userInfo(user),
+      vaults,
+      repos: repoRows.map((r) => repos.info(r)),
+      shares_owned: owned,
+      shares_offered: offered,
+    };
+    return c.json(me);
+  });
+
+  function mountsOf(vaultId: number): MountInfo[] {
+    return db.all<MountRow>('SELECT * FROM mounts WHERE vault_id = ? ORDER BY kind, name', vaultId).map((m) => {
+      if (m.kind === 'root') {
+        const repo = repos.row(m.repo_id!);
+        return { id: m.id, kind: 'root', name: null, mode: 'rw', shared_by: null, repo_id: m.repo_id, state: repo!.state };
+      }
+      const s = db.get<ShareRow & { shared_by: string }>(
+        'SELECT s.*, u.username AS shared_by FROM shares s JOIN users u ON u.id = s.created_by WHERE s.id = ?',
+        m.share_id!,
+      )!;
+      return { id: m.id, kind: 'share', name: m.name, mode: s.mode, shared_by: s.shared_by, repo_id: null, state: s.state };
+    });
+  }
+
+  app.patch('/me', async (c) => {
+    const user = c.get('user');
+    const b = await body(c, PatchMeBody);
+    if (b.password) {
+      if (!(await verifyPassword(b.password.current, user.password_hash))) throw forbidden('wrong current password');
+      db.run('UPDATE users SET password_hash = ? WHERE id = ?', await hashPassword(b.password.new), user.id);
+    }
+    if (b.author_name) db.run('UPDATE users SET author_name = ? WHERE id = ?', b.author_name, user.id);
+    if (b.author_email) db.run('UPDATE users SET author_email = ? WHERE id = ?', b.author_email, user.id);
+    return c.json(userInfo(db.get<UserRow>('SELECT * FROM users WHERE id = ?', user.id)!));
+  });
+
+  // --- admin -----------------------------------------------------------------
+
+  app.post('/invites', (c) => {
+    requireAdmin(c);
+    const token = randomToken(24);
+    const expires = inDays(INVITE_DAYS);
+    const { id: inviteId } = db.run(
+      'INSERT INTO invites (token_hash, created_by, created_at, expires_at) VALUES (?, ?, ?, ?)',
+      tokenHash(token),
+      c.get('user').id,
+      now(),
+      expires,
+    );
+    return c.json({ id: String(inviteId), token, expires_at: expires }, 201);
+  });
+
+  app.delete('/invites/:id', (c) => {
+    requireAdmin(c);
+    const r = db.run('DELETE FROM invites WHERE id = ? AND used_by IS NULL', param(c, 'id'));
+    if (r.changes === 0) throw notFound();
+    return c.body(null, 204);
+  });
+
+  app.get('/admin/users', (c) => {
+    requireAdmin(c);
+    return c.json(
+      db.all('SELECT id, username, author_name, author_email, is_admin, state, created_at FROM users ORDER BY id'),
+    );
+  });
+
+  app.post('/admin/users/:id/disable', (c) => {
+    requireAdmin(c);
+    const userId = param(c, 'id');
+    if (userId === c.get('user').id) throw conflict('cannot_disable_self');
+    db.tx(() => {
+      db.run("UPDATE users SET state = 'disabled' WHERE id = ?", userId);
+      db.run('DELETE FROM sessions WHERE user_id = ?', userId);
+    });
+    return c.body(null, 204);
+  });
+
+  app.post('/admin/users/:id/enable', (c) => {
+    requireAdmin(c);
+    db.run("UPDATE users SET state = 'active' WHERE id = ?", param(c, 'id'));
+    return c.body(null, 204);
+  });
+
+  // --- vaults ----------------------------------------------------------------
+
+  app.post('/vaults', async (c) => {
+    const { name } = await body(c, NameBody);
+    const userId = c.get('user').id;
+    if (db.get('SELECT 1 AS x FROM vaults WHERE user_id = ? AND name = ?', userId, name)) throw conflict('vault_exists');
+    const { id: vaultId } = db.run('INSERT INTO vaults (user_id, name) VALUES (?, ?)', userId, name);
+    return c.json({ id: vaultId, name, mounts: [] } satisfies VaultInfo, 201);
+  });
+
+  app.patch('/vaults/:id', async (c) => {
+    const vault = ownVault(param(c, 'id'), c.get('user').id);
+    const { name } = await body(c, NameBody);
+    db.run('UPDATE vaults SET name = ? WHERE id = ?', name, vault.id);
+    return c.json({ id: vault.id, name, mounts: mountsOf(vault.id) } satisfies VaultInfo);
+  });
+
+  app.delete('/vaults/:id', (c) => {
+    const vault = ownVault(param(c, 'id'), c.get('user').id);
+    db.run('DELETE FROM vaults WHERE id = ?', vault.id);
+    return c.body(null, 204);
+  });
+
+  app.put('/vaults/:id/root', async (c) => {
+    const user = c.get('user');
+    const vault = ownVault(param(c, 'id'), user.id);
+    const { repo_id } = await body(c, RootBody);
+    if (repo_id === null) {
+      db.run("DELETE FROM mounts WHERE vault_id = ? AND kind = 'root'", vault.id);
+      return c.json({ id: vault.id, name: vault.name, mounts: mountsOf(vault.id) } satisfies VaultInfo);
+    }
+    const repo = ownedRepo(repo_id, user.id);
+    const folders = await topLevelFolders(repo);
+    const clash = shareMountNames(vault.id).find((n) => folders.has(n.toLowerCase()));
+    if (clash) throw conflict('name_clash', `the repo has a top-level folder named like the mount ${clash}`);
+    db.tx(() => {
+      db.run("DELETE FROM mounts WHERE vault_id = ? AND kind = 'root'", vault.id);
+      db.run("INSERT INTO mounts (vault_id, kind, repo_id) VALUES (?, 'root', ?)", vault.id, repo.id);
+    });
+    return c.json({ id: vault.id, name: vault.name, mounts: mountsOf(vault.id) } satisfies VaultInfo);
+  });
+
+  // --- repos -----------------------------------------------------------------
+
+  async function credential(authKind: 'ssh' | 'https' | 'none', url: string, b: { username?: string; token?: string }) {
+    if (authKind === 'none') {
+      if (!config.allowLocalRemotes) throw badRequest('auth_kind none is only for local test remotes');
+      return { secret: null, publicKey: null };
+    }
+    if (authKind === 'ssh') {
+      if (!parseSshTarget(url)) throw badRequest('an SSH repo needs an ssh:// or user@host:path URL');
+      const key = await generateDeployKey(`vault-colab@${config.publicHost}`);
+      return { secret: encryptSecret(config.masterKey, key.privateKey), publicKey: key.publicKey };
+    }
+    if (!url.startsWith('https://')) throw badRequest('an HTTPS repo needs an https:// URL');
+    if (!b.username || !b.token) throw badRequest('an HTTPS repo needs username and token');
+    return {
+      secret: encryptSecret(config.masterKey, JSON.stringify({ username: b.username, token: b.token })),
+      publicKey: null,
+    };
+  }
+
+  app.post('/repos', async (c) => {
+    const user = c.get('user');
+    const b = await body(c, RepoBody);
+    const cred = await credential(b.auth_kind, b.url, b);
+    const repoId = db.tx(() => {
+      const { id: newId } = db.run(
+        'INSERT INTO repos (url, branch, auth_kind, secret_enc, public_key, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        b.url,
+        b.branch,
+        b.auth_kind,
+        cred.secret,
+        cred.publicKey,
+        now(),
+      );
+      db.run('INSERT INTO repo_owners (repo_id, user_id, added_by) VALUES (?, ?, ?)', newId, user.id, user.id);
+      return newId;
+    });
+    return c.json(repos.info(repos.row(repoId)!), 201);
+  });
+
+  app.post('/repos/:id/verify', async (c) => {
+    const row = ownedRepo(param(c, 'id'), c.get('user').id);
+    return c.json(repos.info(await repos.verify(row)));
+  });
+
+  app.patch('/repos/:id', async (c) => {
+    const row = ownedRepo(param(c, 'id'), c.get('user').id);
+    const b = await body(c, PatchRepoBody);
+    if (b.size_alert_step) db.run('UPDATE repos SET size_alert_step = ? WHERE id = ?', b.size_alert_step, row.id);
+    const url = b.url ?? row.url;
+    const moved = b.url !== undefined || b.branch !== undefined;
+    // A moved SSH repo keeps its deploy key: the owner adds the same key on the new host.
+    const newCred = row.auth_kind !== 'none' && (b.rotate_key === true || b.username !== undefined || b.token !== undefined);
+    if (moved || newCred) {
+      const cred = newCred
+        ? await credential(row.auth_kind, url, b)
+        : { secret: row.secret_enc, publicKey: row.public_key };
+      db.run(
+        "UPDATE repos SET url = ?, branch = ?, secret_enc = ?, public_key = ?, host_key = NULL, state = 'unverified' WHERE id = ?",
+        url,
+        b.branch ?? row.branch,
+        cred.secret,
+        cred.publicKey,
+        row.id,
+      );
+      await repos.removeClone(row.id);
+    }
+    return c.json(repos.info(repos.row(row.id)!));
+  });
+
+  app.delete('/repos/:id', async (c) => {
+    const row = ownedRepo(param(c, 'id'), c.get('user').id);
+    db.run('DELETE FROM repos WHERE id = ?', row.id);
+    await repos.removeClone(row.id);
+    return c.body(null, 204);
+  });
+
+  app.post('/repos/:id/owners', async (c) => {
+    const user = c.get('user');
+    const row = ownedRepo(param(c, 'id'), user.id);
+    const b = await body(c, OwnerBody);
+    const other = userByName(b.username);
+    if (!other) throw notFound('user_not_found');
+    db.run('INSERT OR IGNORE INTO repo_owners (repo_id, user_id, added_by) VALUES (?, ?, ?)', row.id, other.id, user.id);
+    return c.json(repos.info(row));
+  });
+
+  app.delete('/repos/:id/owners/:username', (c) => {
+    const row = ownedRepo(param(c, 'id'), c.get('user').id);
+    const other = db.get<UserRow>('SELECT * FROM users WHERE username = ?', c.req.param('username'));
+    if (!other || !isOwner(row.id, other.id)) throw notFound();
+    const count = db.get<{ n: number }>('SELECT COUNT(*) AS n FROM repo_owners WHERE repo_id = ?', row.id)!.n;
+    if (count <= 1) throw conflict('last_owner', 'the last owner cannot be removed');
+    db.tx(() => {
+      db.run('DELETE FROM repo_owners WHERE repo_id = ? AND user_id = ?', row.id, other.id);
+      db.run(
+        "DELETE FROM mounts WHERE kind = 'root' AND repo_id = ? AND vault_id IN (SELECT id FROM vaults WHERE user_id = ?)",
+        row.id,
+        other.id,
+      );
+    });
+    return c.json(repos.info(row));
+  });
+
+  // --- shares ----------------------------------------------------------------
+
+  app.post('/shares', async (c) => {
+    const user = c.get('user');
+    const b = await body(c, ShareBody);
+    const row = ownedRepo(b.repo_id, user.id);
+    const path = normalizeFolderPath(b.path);
+    if (path === '') throw badRequest("a repo's root cannot be shared");
+    const recipient = userByName(b.recipient);
+    if (!recipient) throw notFound('user_not_found');
+    if (recipient.id === user.id) throw badRequest('cannot share with yourself');
+    const { repo, head } = await repos.fresh(row);
+    if (!head || (await repo.listTree(head, path)).length === 0) throw notFound('folder_not_found');
+    const open = db.all<ShareRow>("SELECT * FROM shares WHERE repo_id = ? AND state IN ('offered', 'active')", row.id);
+    const nested = open.find((s) => s.path !== path && (s.path.startsWith(path) || path.startsWith(s.path)));
+    if (nested) throw conflict('nested_share', `overlaps the shared folder ${nested.path}`);
+    if (open.some((s) => s.path === path && s.recipient_id === recipient.id)) throw conflict('already_shared');
+    const { id: shareId } = db.run(
+      "INSERT INTO shares (repo_id, path, created_by, recipient_id, mode, state, created_at) VALUES (?, ?, ?, ?, ?, 'offered', ?)",
+      row.id,
+      path,
+      user.id,
+      recipient.id,
+      b.mode,
+      now(),
+    );
+    const info: OwnedShareInfo = {
+      id: shareId,
+      repo_id: row.id,
+      path,
+      recipient: recipient.username,
+      mode: b.mode,
+      state: 'offered',
+    };
+    return c.json(info, 201);
+  });
+
+  const shareFor = (shareId: number) => db.get<ShareRow>('SELECT * FROM shares WHERE id = ?', shareId);
+
+  app.patch('/shares/:id', async (c) => {
+    const share = shareFor(param(c, 'id'));
+    if (!share || !isOwner(share.repo_id, c.get('user').id)) throw notFound();
+    const { mode } = await body(c, PatchShareBody);
+    db.run('UPDATE shares SET mode = ? WHERE id = ?', mode, share.id);
+    return c.body(null, 204);
+  });
+
+  app.delete('/shares/:id', (c) => {
+    const userId = c.get('user').id;
+    const share = shareFor(param(c, 'id'));
+    if (!share || (share.recipient_id !== userId && !isOwner(share.repo_id, userId))) throw notFound();
+    db.run("UPDATE shares SET state = 'revoked', revoked_at = ? WHERE id = ?", now(), share.id);
+    return c.body(null, 204);
+  });
+
+  app.post('/shares/:id/mounts', async (c) => {
+    const user = c.get('user');
+    const share = shareFor(param(c, 'id'));
+    if (!share || share.recipient_id !== user.id || !['offered', 'active'].includes(share.state)) throw notFound();
+    const b = await body(c, MountBody);
+    const vault = ownVault(b.vault_id, user.id);
+    const name = normalizeRelPath(b.name);
+    if (name.includes('/')) throw badRequest('a mount name is a single folder name');
+    if (shareMountNames(vault.id).some((n) => n.toLowerCase() === name.toLowerCase())) throw conflict('name_clash');
+    const root = rootRepoOfVault(vault.id);
+    if (root && (await topLevelFolders(root)).has(name.toLowerCase())) {
+      throw conflict('name_clash', `the vault already has a top-level folder ${name}`);
+    }
+    const { id: mountId } = db.tx(() => {
+      db.run("UPDATE shares SET state = 'active', accepted_at = COALESCE(accepted_at, ?) WHERE id = ?", now(), share.id);
+      return db.run("INSERT INTO mounts (vault_id, kind, share_id, name) VALUES (?, 'share', ?, ?)", vault.id, share.id, name);
+    });
+    return c.json(mountsOf(vault.id).find((m) => m.id === mountId), 201);
+  });
+
+  // --- mounts ----------------------------------------------------------------
+
+  const ownMount = (mountId: number, userId: number) => {
+    const m = db.get<MountRow & { user_id: number }>(
+      'SELECT m.*, v.user_id FROM mounts m JOIN vaults v ON v.id = m.vault_id WHERE m.id = ?',
+      mountId,
+    );
+    if (!m || m.user_id !== userId) throw notFound();
+    return m;
+  };
+
+  app.patch('/mounts/:id', async (c) => {
+    const m = ownMount(param(c, 'id'), c.get('user').id);
+    if (m.kind !== 'share') throw badRequest('only share mounts have a name');
+    const name = normalizeRelPath((await body(c, NameBody)).name);
+    if (name.includes('/')) throw badRequest('a mount name is a single folder name');
+    const others = shareMountNames(m.vault_id).filter((n) => n !== m.name);
+    if (others.some((n) => n.toLowerCase() === name.toLowerCase())) throw conflict('name_clash');
+    const root = rootRepoOfVault(m.vault_id);
+    if (root && (await topLevelFolders(root)).has(name.toLowerCase())) throw conflict('name_clash');
+    db.run('UPDATE mounts SET name = ? WHERE id = ?', name, m.id);
+    return c.body(null, 204);
+  });
+
+  app.delete('/mounts/:id', (c) => {
+    const m = ownMount(param(c, 'id'), c.get('user').id);
+    db.run('DELETE FROM mounts WHERE id = ?', m.id);
+    return c.body(null, 204);
+  });
+
+  interface Resolved {
+    repo: RepoRow;
+    prefix: string;
+    mode: ShareMode;
+    /** Root mounts: top-level folders that belong to share mounts, lower case. */
+    excluded: Set<string>;
+  }
+
+  /** Design doc: Access rules, steps 1 to 3. */
+  function resolveMount(mountId: number, userId: number): Resolved {
+    const m = ownMount(mountId, userId);
+    if (m.kind === 'root') {
+      const repo = repos.row(m.repo_id!);
+      if (!repo || !isOwner(repo.id, userId)) throw notFound();
+      const excluded = new Set(shareMountNames(m.vault_id).map((n) => n.toLowerCase()));
+      return { repo, prefix: '', mode: 'rw', excluded };
+    }
+    const share = shareFor(m.share_id!)!;
+    if (share.recipient_id !== userId || share.state !== 'active') {
+      throw new HttpError(410, 'mount_gone', `the share is ${share.state}`);
+    }
+    return { repo: repos.row(share.repo_id)!, prefix: share.path, mode: share.mode, excluded: new Set() };
+  }
+
+  const isExcluded = (r: Resolved, mountPath: string) => {
+    const top = topLevelFolder(mountPath);
+    return top !== null && r.excluded.has(top.toLowerCase());
+  };
+
+  /** Blob shas in a mount's subtree at a head, for the blob check (Access rules, step 5). */
+  const subtreeCache = new Map<string, Set<string>>();
+
+  async function mountTree(r: Resolved) {
+    const { repo, head } = await repos.fresh(r.repo);
+    if (!head) return { repo, head, files: [] as TreeResponse['files'] };
+    const files = (await repo.listTree(head, r.prefix))
+      .map((e) => ({ path: toMountPath(r.prefix, e.path)!, sha: e.sha, size: e.size }))
+      .filter((f) => !isExcluded(r, f.path));
+    const key = `${r.repo.id}:${head}:${r.prefix}`;
+    subtreeCache.set(key, new Set(files.map((f) => f.sha)));
+    if (subtreeCache.size > 200) subtreeCache.delete(subtreeCache.keys().next().value!);
+    return { repo, head, files };
+  }
+
+  app.get('/mounts/:id/tree', async (c) => {
+    const r = resolveMount(param(c, 'id'), c.get('user').id);
+    const { head, files } = await mountTree(r);
+    return c.json({ head, files } satisfies TreeResponse);
+  });
+
+  app.get('/mounts/:id/blob/:sha', async (c) => {
+    const r = resolveMount(param(c, 'id'), c.get('user').id);
+    const sha = c.req.param('sha');
+    if (!/^[0-9a-f]{40}$/.test(sha)) throw notFound();
+    const { repo, head, files } = await mountTree(r);
+    if (!head || !files.some((f) => f.sha === sha)) throw notFound('blob_not_in_mount');
+    const content = await repo.readBlob(sha);
+    return c.body(new Uint8Array(content), 200, { 'content-type': 'application/octet-stream' });
+  });
+
+  app.post('/mounts/:id/commit', async (c) => {
+    const user = c.get('user');
+    const r = resolveMount(param(c, 'id'), user.id);
+    if (r.mode !== 'rw') throw forbidden('the share is read-only');
+    if (r.repo.state === 'no_push') throw conflict('no_push', 'the service has lost push access to this repo');
+    const b = await body(c, CommitBody);
+
+    let total = 0;
+    const decode = (b64: string, path: string) => {
+      const buf = Buffer.from(b64, 'base64');
+      if (buf.length > LIMITS.maxFileBytes) throw new HttpError(413, 'file_too_large', path);
+      total += buf.length;
+      return new Uint8Array(buf);
+    };
+    const toRepo = (mountPath: string) => {
+      const p = normalizeRelPath(mountPath);
+      if (isExcluded(r, p)) throw badRequest(`${p} belongs to a share mount`);
+      return toRepoPath(r.prefix, p);
+    };
+    const changes: CheckedChange[] = b.changes.map((ch: ChangeOp): CheckedChange => {
+      switch (ch.op) {
+        case 'create':
+          return { op: 'create', path: toRepo(ch.path), content: decode(ch.content, ch.path) };
+        case 'update':
+          return { op: 'update', path: toRepo(ch.path), sha: ch.sha, content: decode(ch.content, ch.path) };
+        case 'delete':
+          return { op: 'delete', path: toRepo(ch.path), sha: ch.sha };
+        case 'rename':
+          return ch.content === undefined
+            ? { op: 'rename', fromPath: toRepo(ch.from_path), path: toRepo(ch.path), sha: ch.sha }
+            : {
+                op: 'rename',
+                fromPath: toRepo(ch.from_path),
+                path: toRepo(ch.path),
+                sha: ch.sha,
+                content: decode(ch.content, ch.path),
+              };
+      }
+    });
+    if (total > LIMITS.maxCommitBytes) throw new HttpError(413, 'commit_too_large');
+    const touched = changes.flatMap((ch) => (ch.op === 'rename' ? [ch.fromPath, ch.path] : [ch.path]));
+    if (new Set(touched).size !== touched.length) throw badRequest('a path appears twice in one commit');
+
+    // Access rules, step 6: no two paths that differ only in case.
+    const { files } = await mountTree(r);
+    const result = new Set(files.map((f) => toRepoPath(r.prefix, f.path)));
+    for (const ch of changes) {
+      if (ch.op === 'delete') result.delete(ch.path);
+      else if (ch.op === 'rename') {
+        result.delete(ch.fromPath);
+        result.add(ch.path);
+      } else result.add(ch.path);
+    }
+    const collisions = caseCollisions(result);
+    if (collisions.length > 0) {
+      throw conflict('case_collision', 'paths differ only in letter case', {
+        paths: collisions.flat().map((p) => toMountPath(r.prefix, p)),
+      });
+    }
+
+    const n = changes.length;
+    try {
+      const head = await repos.commit(r.repo, {
+        changes,
+        author: { name: user.author_name, email: user.author_email },
+        committer,
+        message: `${user.username}: ${n} ${n === 1 ? 'file' : 'files'} via Vault Colab`,
+      });
+      return c.json({ head });
+    } catch (e) {
+      if (e instanceof ConflictError) {
+        throw conflict('conflict', 'files changed on the remote', {
+          paths: e.paths.map((p) => toMountPath(r.prefix, p) ?? p),
+        });
+      }
+      throw e;
+    }
+  });
+
+  return { app, repos };
+}
+
+/** Verified against when the username is unknown; never matches. */
+const DUMMY_HASH =
+  '$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+
+/** Create the first admin when the database has no users (design doc: Accounts). */
+export async function bootstrapAdmin(db: Db, config: Config): Promise<void> {
+  const n = db.get<{ n: number }>('SELECT COUNT(*) AS n FROM users')!.n;
+  if (n > 0 || !config.adminPassword) return;
+  db.run(
+    'INSERT INTO users (username, password_hash, author_name, author_email, is_admin, created_at) VALUES (?, ?, ?, ?, 1, ?)',
+    'admin',
+    await hashPassword(config.adminPassword),
+    'Admin',
+    `admin@users.noreply.${config.publicHost}`,
+    now(),
+  );
+}

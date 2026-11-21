@@ -1,0 +1,164 @@
+import type {
+  CommitRequest,
+  CommitResponse,
+  ErrorResponse,
+  LoginResponse,
+  MeResponse,
+  MountInfo,
+  OwnedShareInfo,
+  RepoInfo,
+  ShareMode,
+  TreeResponse,
+  VaultInfo,
+} from '@vault-colab/shared';
+import type { SyncApi } from './sync/types.ts';
+
+export interface HttpRequest {
+  method: string;
+  url: string;
+  headers: Record<string, string>;
+  body?: string;
+}
+
+export interface HttpResponse {
+  status: number;
+  bytes: Uint8Array;
+}
+
+/** Obsidian's requestUrl in the plugin, the service app itself in tests. */
+export type Transport = (request: HttpRequest) => Promise<HttpResponse>;
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly paths: string[];
+
+  constructor(status: number, body: ErrorResponse | null) {
+    super(body?.message ?? body?.error ?? `HTTP ${status}`);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = body?.error ?? `http_${status}`;
+    this.paths = body?.paths ?? [];
+  }
+}
+
+const decoder = new TextDecoder();
+
+export class ApiClient implements SyncApi {
+  baseUrl: string;
+  token: string | null;
+  private readonly transport: Transport;
+
+  constructor(baseUrl: string, token: string | null, transport: Transport) {
+    this.baseUrl = baseUrl.replace(/\/+$/, '');
+    this.token = token;
+    this.transport = transport;
+  }
+
+  private async request(method: string, path: string, body?: unknown): Promise<HttpResponse> {
+    const headers: Record<string, string> = {};
+    if (this.token) headers.authorization = `Bearer ${this.token}`;
+    const req: HttpRequest = { method, url: `${this.baseUrl}${path}`, headers };
+    if (body !== undefined) {
+      headers['content-type'] = 'application/json';
+      req.body = JSON.stringify(body);
+    }
+    const res = await this.transport(req);
+    if (res.status >= 400) {
+      let parsed: ErrorResponse | null = null;
+      try {
+        parsed = JSON.parse(decoder.decode(res.bytes)) as ErrorResponse;
+      } catch {
+        // not a JSON error body
+      }
+      throw new ApiError(res.status, parsed);
+    }
+    return res;
+  }
+
+  private async json<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const res = await this.request(method, path, body);
+    const text = decoder.decode(res.bytes);
+    return (text ? JSON.parse(text) : null) as T;
+  }
+
+  // --- accounts ---
+
+  login(username: string, password: string, deviceName: string): Promise<LoginResponse> {
+    return this.json('POST', '/login', { username, password, device_name: deviceName });
+  }
+
+  logout(): Promise<void> {
+    return this.json('POST', '/logout');
+  }
+
+  me(): Promise<MeResponse> {
+    return this.json('GET', '/me');
+  }
+
+  // --- vaults and repos ---
+
+  createVault(name: string): Promise<VaultInfo> {
+    return this.json('POST', '/vaults', { name });
+  }
+
+  setRoot(vaultId: number, repoId: number | null): Promise<VaultInfo> {
+    return this.json('PUT', `/vaults/${vaultId}/root`, { repo_id: repoId });
+  }
+
+  createRepo(input: {
+    url: string;
+    branch: string;
+    auth_kind: 'ssh' | 'https';
+    username?: string;
+    token?: string;
+  }): Promise<RepoInfo> {
+    return this.json('POST', '/repos', input);
+  }
+
+  verifyRepo(repoId: number): Promise<RepoInfo> {
+    return this.json('POST', `/repos/${repoId}/verify`);
+  }
+
+  // --- shares and mounts ---
+
+  createShare(repoId: number, path: string, recipient: string, mode: ShareMode): Promise<OwnedShareInfo> {
+    return this.json('POST', '/shares', { repo_id: repoId, path, recipient, mode });
+  }
+
+  mountShare(shareId: number, vaultId: number, name: string): Promise<MountInfo> {
+    return this.json('POST', `/shares/${shareId}/mounts`, { vault_id: vaultId, name });
+  }
+
+  renameMount(mountId: number, name: string): Promise<void> {
+    return this.json('PATCH', `/mounts/${mountId}`, { name });
+  }
+
+  deleteMount(mountId: number): Promise<void> {
+    return this.json('DELETE', `/mounts/${mountId}`);
+  }
+
+  // --- sync ---
+
+  tree(mountId: number): Promise<TreeResponse> {
+    return this.json('GET', `/mounts/${mountId}/tree`);
+  }
+
+  async blob(mountId: number, sha: string): Promise<Uint8Array> {
+    return (await this.request('GET', `/mounts/${mountId}/blob/${sha}`)).bytes;
+  }
+
+  commit(mountId: number, request: CommitRequest): Promise<CommitResponse> {
+    return this.json('POST', `/mounts/${mountId}/commit`, request);
+  }
+}
+
+/** Base64 without Buffer, which Obsidian mobile does not have. */
+export function toBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}

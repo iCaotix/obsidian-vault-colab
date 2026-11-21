@@ -1,0 +1,88 @@
+import type { CommitRequest, CommitResponse, TreeResponse } from '@vault-colab/shared';
+
+// The sync engine talks to the outside world only through these interfaces,
+// so it runs the same inside Obsidian and in tests against the real service.
+
+export interface LocalFile {
+  /** Vault path. */
+  path: string;
+  size: number;
+  mtime: number;
+}
+
+export interface FileStore {
+  /** Every file below `folder` ("" for the vault root, "Trip/" for a mount), hidden folders included. */
+  list(folder: string): Promise<LocalFile[]>;
+  stat(path: string): Promise<LocalFile | null>;
+  read(path: string): Promise<Uint8Array>;
+  /** Creates parent folders as needed; returns the file's stat after writing. */
+  write(path: string, data: Uint8Array): Promise<LocalFile>;
+  remove(path: string): Promise<void>;
+  /** Rename a folder or file. */
+  rename(from: string, to: string): Promise<void>;
+  /** Remove `folder` and everything in it. */
+  removeFolder(folder: string): Promise<void>;
+  exists(path: string): Promise<boolean>;
+}
+
+export interface BaseEntry {
+  sha: string;
+  size: number;
+  mtime: number;
+}
+
+/** What the device knew about a mount after its last successful sync (design doc: Base). */
+export interface MountState {
+  head: string | null;
+  /** Keyed by mount path. */
+  files: Record<string, BaseEntry>;
+}
+
+export interface StateStore {
+  load(mountId: number): Promise<MountState | null>;
+  save(mountId: number, state: MountState): Promise<void>;
+  clear(mountId: number): Promise<void>;
+  /** Base content of text files, addressed by blob sha, so merges work offline. */
+  readBase(sha: string): Promise<Uint8Array | null>;
+  writeBase(sha: string, data: Uint8Array): Promise<void>;
+  /** Drop stored base content not referenced by `keep`. */
+  gcBase(keep: ReadonlySet<string>): Promise<void>;
+}
+
+export interface SyncApi {
+  tree(mountId: number): Promise<TreeResponse>;
+  blob(mountId: number, sha: string): Promise<Uint8Array>;
+  commit(mountId: number, request: CommitRequest): Promise<CommitResponse>;
+}
+
+export interface MountContext {
+  id: number;
+  /** Vault folder of the mount: "" for the root mount, "Trip/" for a share mount. */
+  folder: string;
+  readOnly: boolean;
+  /** Vault paths the scan skips: share-mount folders and the plugin's own state, for the root mount. */
+  exclude: (vaultPath: string) => boolean;
+  /** Mount paths where the local version always wins (workspace files). */
+  localWins: (mountPath: string) => boolean;
+  /** Renames seen since the last sync, as mount paths, oldest first. */
+  renames: ReadonlyArray<readonly [from: string, to: string]>;
+  /** Used in conflict copy names. */
+  username: string;
+}
+
+export interface MountResult {
+  pulled: number;
+  pushed: number;
+  deletedLocally: number;
+  merged: number;
+  /** Vault paths of conflict copies written in this run. */
+  conflicts: string[];
+  /** Vault paths skipped as too large. */
+  skipped: string[];
+  /** Local changes that a read-only share kept from uploading. */
+  readOnlyChanges: number;
+  /** Vault paths the sync wrote or deleted on this device. */
+  changedLocally: string[];
+  /** The share was revoked or left; the mount was cleaned up locally. */
+  gone: boolean;
+}

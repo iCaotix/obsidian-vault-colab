@@ -1,0 +1,264 @@
+import type { OfferedShareInfo, ShareMode, VaultInfo } from '@vault-colab/shared';
+import { type App, Modal, Setting } from 'obsidian';
+
+/** A small form: one Setting per field, a submit button, and a promise for the values. */
+abstract class FormModal<T> extends Modal {
+  private resolve: (value: T | null) => void = () => {};
+  private done = false;
+
+  ask(): Promise<T | null> {
+    return new Promise((resolve) => {
+      this.resolve = resolve;
+      this.open();
+    });
+  }
+
+  protected finish(value: T | null): void {
+    this.done = true;
+    this.resolve(value);
+    this.close();
+  }
+
+  override onClose(): void {
+    if (!this.done) this.resolve(null);
+    this.contentEl.empty();
+  }
+}
+
+export interface LoginInput {
+  serviceUrl: string;
+  username: string;
+  password: string;
+}
+
+export class LoginModal extends FormModal<LoginInput> {
+  private readonly values: LoginInput;
+
+  constructor(app: App, serviceUrl: string, username: string) {
+    super(app);
+    this.values = { serviceUrl, username, password: '' };
+  }
+
+  override onOpen(): void {
+    this.titleEl.setText('Log in to Vault Colab');
+    new Setting(this.contentEl).setName('Service URL').addText((t) =>
+      t.setPlaceholder('https://colab.example.org').setValue(this.values.serviceUrl).onChange((v) => {
+        this.values.serviceUrl = v.trim();
+      }),
+    );
+    new Setting(this.contentEl).setName('Username').addText((t) =>
+      t.setValue(this.values.username).onChange((v) => {
+        this.values.username = v.trim();
+      }),
+    );
+    new Setting(this.contentEl).setName('Password').addText((t) => {
+      t.inputEl.type = 'password';
+      t.onChange((v) => {
+        this.values.password = v;
+      });
+    });
+    new Setting(this.contentEl).addButton((b) =>
+      b
+        .setButtonText('Log in')
+        .setCta()
+        .onClick(() => this.finish(this.values)),
+    );
+  }
+}
+
+/** Which of the user's service vaults this Obsidian vault is (design doc: Vaults). */
+export class VaultPickerModal extends FormModal<{ id: number } | { create: string }> {
+  private readonly vaults: VaultInfo[];
+  private readonly suggestedName: string;
+
+  constructor(app: App, vaults: VaultInfo[], suggestedName: string) {
+    super(app);
+    this.vaults = vaults;
+    this.suggestedName = suggestedName;
+  }
+
+  override onOpen(): void {
+    this.titleEl.setText('Which vault is this?');
+    for (const v of this.vaults) {
+      new Setting(this.contentEl)
+        .setName(v.name)
+        .setDesc(`${v.mounts.length} mount(s)`)
+        .addButton((b) => b.setButtonText('Use').onClick(() => this.finish({ id: v.id })));
+    }
+    let name = this.suggestedName;
+    new Setting(this.contentEl)
+      .setName('New vault')
+      .addText((t) => t.setValue(name).onChange((v) => (name = v.trim())))
+      .addButton((b) =>
+        b
+          .setButtonText('Create')
+          .setCta()
+          .onClick(() => this.finish({ create: name })),
+      );
+  }
+}
+
+export class ShareModal extends FormModal<{ recipient: string; mode: ShareMode }> {
+  private readonly folder: string;
+
+  constructor(app: App, folder: string) {
+    super(app);
+    this.folder = folder;
+  }
+
+  override onOpen(): void {
+    this.titleEl.setText(`Share ${this.folder}`);
+    let recipient = '';
+    let mode: ShareMode = 'rw';
+    new Setting(this.contentEl).setName('Recipient').setDesc('Their Vault Colab username').addText((t) =>
+      t.onChange((v) => {
+        recipient = v.trim();
+      }),
+    );
+    new Setting(this.contentEl).setName('Access').addDropdown((d) =>
+      d
+        .addOption('rw', 'Can edit')
+        .addOption('ro', 'Read only')
+        .setValue(mode)
+        .onChange((v) => {
+          mode = v as ShareMode;
+        }),
+    );
+    new Setting(this.contentEl).addButton((b) =>
+      b
+        .setButtonText('Share')
+        .setCta()
+        .onClick(() => this.finish({ recipient, mode })),
+    );
+  }
+}
+
+export class AcceptSharesModal extends FormModal<{ shareId: number; name: string }> {
+  private readonly offered: OfferedShareInfo[];
+
+  constructor(app: App, offered: OfferedShareInfo[]) {
+    super(app);
+    this.offered = offered;
+  }
+
+  override onOpen(): void {
+    this.titleEl.setText('Shared with you');
+    if (this.offered.length === 0) {
+      this.contentEl.setText('Nobody has shared a folder with you yet.');
+      return;
+    }
+    for (const s of this.offered) {
+      let name = s.folder_name;
+      new Setting(this.contentEl)
+        .setName(`${s.folder_name} from ${s.shared_by}`)
+        .setDesc(s.mode === 'ro' ? 'Read only. Folder name in this vault:' : 'Folder name in this vault:')
+        .addText((t) => t.setValue(name).onChange((v) => (name = v.trim())))
+        .addButton((b) =>
+          b
+            .setButtonText('Add to this vault')
+            .setCta()
+            .onClick(() => this.finish({ shareId: s.id, name })),
+        );
+    }
+  }
+}
+
+export interface RepoInput {
+  url: string;
+  branch: string;
+  authKind: 'ssh' | 'https';
+  username: string;
+  token: string;
+}
+
+export class ConnectRepoModal extends FormModal<RepoInput> {
+  override onOpen(): void {
+    this.titleEl.setText("Connect this vault's repo");
+    const v: RepoInput = { url: '', branch: 'main', authKind: 'ssh', username: '', token: '' };
+    new Setting(this.contentEl)
+      .setName('Clone URL')
+      .setDesc('ssh://git@host:port/owner/repo.git, git@host:owner/repo.git or https://…')
+      .addText((t) => t.onChange((x) => (v.url = x.trim())));
+    new Setting(this.contentEl).setName('Branch').addText((t) => t.setValue(v.branch).onChange((x) => (v.branch = x.trim())));
+    const https = this.contentEl.createDiv();
+    https.hide();
+    new Setting(this.contentEl).setName('Access').addDropdown((d) =>
+      d
+        .addOption('ssh', 'SSH deploy key (recommended)')
+        .addOption('https', 'HTTPS token')
+        .setValue('ssh')
+        .onChange((x) => {
+          v.authKind = x as 'ssh' | 'https';
+          if (v.authKind === 'https') https.show();
+          else https.hide();
+        }),
+    );
+    this.contentEl.appendChild(https);
+    new Setting(https).setName('Username').addText((t) => t.onChange((x) => (v.username = x.trim())));
+    new Setting(https)
+      .setName('Token')
+      .setDesc('Limit it to this one repo: the service can do whatever the token allows.')
+      .addText((t) => {
+        t.inputEl.type = 'password';
+        t.onChange((x) => (v.token = x.trim()));
+      });
+    new Setting(this.contentEl).addButton((b) =>
+      b
+        .setButtonText('Connect')
+        .setCta()
+        .onClick(() => this.finish(v)),
+    );
+  }
+}
+
+/** Shows the deploy key and waits until the owner has added it. */
+export class DeployKeyModal extends FormModal<true> {
+  private readonly publicKey: string;
+
+  constructor(app: App, publicKey: string) {
+    super(app);
+    this.publicKey = publicKey;
+  }
+
+  override onOpen(): void {
+    this.titleEl.setText('Add this deploy key');
+    this.contentEl.createEl('p', {
+      text: 'Add the key on your Git host as a deploy key with write access, then verify.',
+    });
+    const pre = this.contentEl.createEl('pre');
+    pre.setText(this.publicKey);
+    pre.style.whiteSpace = 'pre-wrap';
+    pre.style.wordBreak = 'break-all';
+    new Setting(this.contentEl)
+      .addButton((b) => b.setButtonText('Copy').onClick(() => navigator.clipboard.writeText(this.publicKey)))
+      .addButton((b) =>
+        b
+          .setButtonText('I added it, verify')
+          .setCta()
+          .onClick(() => this.finish(true)),
+      );
+  }
+}
+
+export class ConfirmModal extends FormModal<true> {
+  private readonly text: string;
+  private readonly action: string;
+
+  constructor(app: App, text: string, action: string) {
+    super(app);
+    this.text = text;
+    this.action = action;
+  }
+
+  override onOpen(): void {
+    this.contentEl.createEl('p', { text: this.text });
+    new Setting(this.contentEl)
+      .addButton((b) => b.setButtonText('Not now').onClick(() => this.finish(null)))
+      .addButton((b) =>
+        b
+          .setButtonText(this.action)
+          .setCta()
+          .onClick(() => this.finish(true)),
+      );
+  }
+}
