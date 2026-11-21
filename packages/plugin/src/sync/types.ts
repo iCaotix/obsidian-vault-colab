@@ -81,6 +81,8 @@ export interface MountResult {
   conflicts: string[];
   /** Vault paths skipped as too large. */
   skipped: string[];
+  /** Vault paths left out of this run because the service refused them: their names differ only in letter case. */
+  caseCollisions: string[];
   /** Local changes that a read-only share kept from uploading. */
   readOnlyChanges: number;
   /** Local changes not uploaded because the service lost push access to the repo; the pulls still ran. */

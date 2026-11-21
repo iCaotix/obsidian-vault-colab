@@ -55,11 +55,6 @@ This comes first.
 
 ## P1 — Correctness
 
-- [ ] `M` **Test what the end-to-end tests do not cover yet.** A merge in a read-only share,
-      more than 50 changes split into several commits, a case collision coming back from
-      the service, a clean revoked mount being deleted, and two devices of one user
-      editing the same note.
-
 ## P2 — Missing from the design
 
 - [ ] `!S` **Rate-limit the API.** The design doc sets 60 commit requests and 600 reads per

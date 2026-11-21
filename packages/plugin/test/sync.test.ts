@@ -423,3 +423,93 @@ describe('a repo that lost push access', () => {
     expect(await remoteFile('marcel', 'From laptop.md')).toBe('laptop\n');
   });
 });
+
+describe('cases beyond the walkthrough', () => {
+  const commits = async () =>
+    Number((await git(['rev-list', '--count', 'main'], { cwd: remotes.marcel! })).stdout.toString().trim());
+
+  it('splits more than 50 changes into several commits', async () => {
+    await marcel.sync();
+    const before = await commits();
+    for (let i = 0; i < 120; i++) marcel.files.set(`Bulk/${i}.md`, `${i}\n`);
+    const [r] = await marcel.sync();
+    expect(r!.pushed).toBe(120);
+    expect((await commits()) - before).toBe(3);
+    expect(await remoteFile('marcel', 'Bulk/119.md')).toBe('119\n');
+  });
+
+  it('merges or keeps both versions when two devices of one user edit the same note', async () => {
+    marcel.files.set('Shared note.md', 'one\ntwo\nthree\n');
+    await marcel.sync();
+    await phone.sync();
+
+    marcel.files.set('Shared note.md', 'ONE\ntwo\nthree\n');
+    phone.files.set('Shared note.md', 'one\ntwo\nTHREE\n');
+    await marcel.sync();
+    const [merged] = await phone.sync();
+    expect(merged!.merged).toBe(1);
+    expect(phone.files.text('Shared note.md')).toBe('ONE\ntwo\nTHREE\n');
+
+    await marcel.sync();
+    marcel.files.set('Shared note.md', 'ONE\nlaptop\nTHREE\n');
+    phone.files.set('Shared note.md', 'ONE\nphone\nTHREE\n');
+    await marcel.sync();
+    const [conflicted] = await phone.sync();
+    const copy = conflictPath('Shared note.md', 'marcel', new Date('2026-11-21T12:00:00Z'));
+    expect(conflicted!.conflicts).toEqual([copy]);
+    expect(phone.files.text('Shared note.md')).toBe('ONE\nlaptop\nTHREE\n');
+    expect(phone.files.text(copy)).toBe('ONE\nphone\nTHREE\n');
+    await marcel.sync();
+    expect(marcel.files.text(copy)).toBe('ONE\nphone\nTHREE\n');
+  });
+
+  let roMount = 0;
+
+  it("keeps a recipient's edit in a read-only share as a local conflict copy, uploading nothing", async () => {
+    marcel.files.set('Projects/Plan/Plan.md', 'a\nb\nc\n');
+    await marcel.sync();
+    const share = await marcel.api.createShare((await marcel.api.me()).repos[0]!.id, 'Projects/Plan', 'anna', 'ro');
+    roMount = (await anna.api.mountShare(share.id, anna.vaultId, 'Plan')).id;
+    await anna.sync();
+    expect(anna.files.text('Plan/Plan.md')).toBe('a\nb\nc\n');
+
+    anna.files.set('Plan/Plan.md', 'A\nb\nc\n');
+    marcel.files.set('Projects/Plan/Plan.md', 'a\nb\nC\n');
+    await marcel.sync();
+    const before = await commits();
+    const [, ro] = await anna.sync();
+    const copy = `Plan/${conflictPath('Plan.md', 'anna', new Date('2026-11-21T12:00:00Z'))}`;
+    expect(ro!.conflicts).toEqual([copy]);
+    expect(ro!.pushed).toBe(0);
+    expect(anna.files.text('Plan/Plan.md')).toBe('a\nb\nC\n');
+    expect(anna.files.text(copy)).toBe('A\nb\nc\n');
+    expect(await commits()).toBe(before);
+  });
+
+  it('removes a revoked share with no local changes, keeping no copy', async () => {
+    const copy = anna.files.paths().find((p) => p.startsWith('Plan/Plan (conflict'))!;
+    await anna.files.remove(copy);
+    await anna.sync();
+    const share = (await marcel.api.me()).shares_owned.find((s) => s.path === 'Projects/Plan/')!;
+    await marcel.api.deleteShare(share.id);
+
+    const [, gone] = await anna.sync();
+    expect(gone!.gone).toBe(true);
+    expect(anna.files.paths().filter((p) => p.startsWith('Plan'))).toEqual([]);
+    expect((await anna.api.me()).vaults[0]!.mounts.some((m) => m.id === roMount)).toBe(false);
+  });
+
+  it('leaves out names that differ only in letter case, and syncs the rest', async () => {
+    marcel.files.set('Bulk/1.MD', 'shouting\n');
+    marcel.files.set('Fine.md', 'fine\n');
+    const [r] = await marcel.sync();
+    expect(r!.caseCollisions.sort()).toEqual(['Bulk/1.MD', 'Bulk/1.md']);
+    expect(await remoteFile('marcel', 'Fine.md')).toBe('fine\n');
+    expect(await remoteFile('marcel', 'Bulk/1.MD')).toBeNull();
+    expect(await remoteFile('marcel', 'Bulk/1.md')).toBe('1\n');
+
+    await marcel.files.remove('Bulk/1.MD');
+    const [clean] = await marcel.sync();
+    expect(clean!.caseCollisions).toEqual([]);
+  });
+});

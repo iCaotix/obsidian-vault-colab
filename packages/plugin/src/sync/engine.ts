@@ -41,6 +41,7 @@ function emptyResult(): MountResult {
     merged: 0,
     conflicts: [],
     skipped: [],
+    caseCollisions: [],
     readOnlyChanges: 0,
     noPush: 0,
     changedLocally: [],
@@ -53,6 +54,8 @@ function emptyResult(): MountResult {
 const PAUSES = new Set<string>(['share_broken', 'branch_missing']);
 const pauseOf = (e: unknown): PauseReason | null =>
   e instanceof ApiError && e.status === 409 && PAUSES.has(e.code) ? (e.code as PauseReason) : null;
+const isCaseCollision = (e: unknown) =>
+  e instanceof ApiError && e.status === 409 && e.code === 'case_collision' && e.paths.length > 0;
 /** 409 when the repo is already known to be `no_push`, 502 when this very push was refused. */
 const isNoPush = (e: unknown) => e instanceof ApiError && e.code === 'no_push';
 
@@ -77,6 +80,8 @@ export class SyncEngine {
     const result = emptyResult();
     const st: MountState = (await this.state.load(m.id)) ?? { head: null, files: {} };
     let renames = [...m.renames];
+    /** Mount paths the service refused as case collisions; left alone for this run. */
+    const blocked = new Set<string>();
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       let tree: Awaited<ReturnType<SyncApi['tree']>>;
@@ -96,10 +101,11 @@ export class SyncEngine {
       const remote = new Map<string, TreeFile>(tree.files.map((f) => [f.path, f]));
       const pushes: PlannedPush[] = [];
 
-      const handled = this.planRenames(m, st, local, remote, renames, pushes);
+      const open = renames.filter(([a, b]) => !blocked.has(a) && !blocked.has(b));
+      const handled = this.planRenames(m, st, local, remote, open, pushes);
       const paths = new Set([...Object.keys(st.files), ...local.keys(), ...remote.keys()]);
       for (const path of paths) {
-        if (handled.has(path) || result.skipped.includes(m.folder + path)) continue;
+        if (handled.has(path) || blocked.has(path) || result.skipped.includes(m.folder + path)) continue;
         const base = st.files[path] ?? null;
         const loc = local.get(path) ?? null;
         const rem = remote.get(path) ?? null;
@@ -122,6 +128,14 @@ export class SyncEngine {
       } catch (e) {
         await this.state.save(m.id, st);
         if (e instanceof ApiError && e.status === 409 && e.code === 'conflict' && attempt < MAX_ATTEMPTS) continue;
+        // Two names that differ only in letter case: sync everything else, and name them.
+        if (isCaseCollision(e) && attempt < MAX_ATTEMPTS) {
+          for (const p of (e as ApiError).paths) {
+            blocked.add(p);
+            if (!result.caseCollisions.includes(m.folder + p)) result.caseCollisions.push(m.folder + p);
+          }
+          continue;
+        }
         result.paused = pauseOf(e);
         if (result.paused) return result;
         // Design doc: "Push access lost". The pulls stand; the local changes

@@ -322,7 +322,7 @@ The service enforces every access rule itself and holds the only credentials. Re
     - prefix with the share path, and confirm the result still starts with it;
     - for a root mount, reject paths inside the vault's share-mount folders.
 5. For a blob read, the requested `sha` must appear in the mount's subtree at the current head.
-6. Inside one mount, reject two paths that differ only in letter case. macOS and Windows can't hold both.
+6. Inside one mount, reject two paths that differ only in letter case. macOS and Windows can't hold both. The answer is `409 case_collision` with both paths; the plugin leaves those paths out of that sync, syncs everything else, and names them in a notice.
 
 **What a recipient can and can't see**
 

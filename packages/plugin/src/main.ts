@@ -532,6 +532,13 @@ export default class VaultColabPlugin extends Plugin {
     new Notice(`Vault Colab: ${parts.join(', ')}.`);
     if (conflicts.length) new Notice(`Conflicts, both versions kept:\n${conflicts.join('\n')}`, 15_000);
     if (skipped.length) new Notice(`Skipped, over 25 MB:\n${skipped.join('\n')}`, 15_000);
+    const collisions = results.flatMap((r) => r.caseCollisions);
+    if (collisions.length) {
+      new Notice(
+        `Not synced, because their names differ only in letter case, which macOS and Windows cannot hold. Rename one of each:\n${collisions.join('\n')}`,
+        20_000,
+      );
+    }
     if (sum('readOnlyChanges'))
       new Notice(`${sum('readOnlyChanges')} change(s) in read-only folders were not uploaded.`);
     if (errors.length) new Notice(`Some folders did not sync:\n${errors.join('\n')}`, 15_000);
