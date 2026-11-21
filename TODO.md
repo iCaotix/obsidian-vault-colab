@@ -83,12 +83,6 @@ Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/s
 
 **Service**
 
-- [ ] `!S` **Keep uncommitted edits across a crash.** Yjs updates in SQLite until committed,
-      through Hocuspocus's database extension on `node:sqlite` (not its SQLite extension,
-      which needs the native `better-sqlite3`). On load, apply them if their base is still
-      the head's blob; otherwise keep their text as a conflict copy. **Check:** kill the
-      service mid-edit; after a restart the edit is there, or in a conflict copy.
-
 - [ ] `!S` **Act on open connections.** Stopping a share, making it read-only, removing an
       owner, disabling an account and ending a session close the affected connections or
       turn them read-only at once. **Check:** an API test per case against a connected client.

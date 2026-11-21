@@ -204,6 +204,18 @@ Constraints: a vault has at most one root mount, and only an owner of the repo c
 
 A grant only names the mount: when a connection opens a document, the mount's access rules run again, so a grant through a share that ended, or a mount that was removed, opens nothing.
 
+**live_state** and **live_updates** (Live co-editing, crash safety)
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `live_state.document_id` | text | Primary key, references `live_documents` |
+| `live_state.base_sha`, `base_text` | text | The blob the document was last in step with, and its text |
+| `live_state.snapshot` | blob | The document's whole Yjs state when it was loaded or last committed |
+| `live_state.typed` | text | Bytes typed per user since the last commit, as JSON, for the author |
+| `live_updates.document_id`, `user_id`, `data` | text, integer, blob | Every Yjs update since the snapshot, in order; `user_id` is empty for the service's own |
+
+Both are emptied for a document once it is committed and closed.
+
 **Clones.** One full bare clone per repo, with all history and blobs, at `clones/<repo id>.git` in the service's data directory. They are caches: a lost clone is fetched again.
 
 **Plugin state, per device.** The plugin keeps its state in its own plugin folder, `<config dir>/plugins/vault-colab/`: `data.json` (session token, vault id) and `state/`. Both are excluded from sync. The plugin's code files (`main.js`, `manifest.json`, `styles.css`) sync like any other file. `state/` holds:
@@ -439,7 +451,7 @@ Not built yet; the decisions are at the end of this section. Live co-editing let
 - **Commit:** 10 seconds after the last edit, at most every 60 seconds while typing goes on, when the last editor leaves, and for every open document when the service stops, the service commits the document's text through the existing commit path, with the base as the expected sha (Hocuspocus's debounced store). The author is the person who typed most since the last commit, counted in bytes of their updates; the others go into `Co-authored-by:` trailers, and the message is `<author>: 1 file, edited live via Vault Colab`. The committer is Vault Colab, as always. A text equal to its base makes no commit. A commit that fails for another reason, such as a host that can't be reached, is tried again after 30 seconds while the document stays in memory.
 - **Git moved meanwhile** (a **Sync now** from a device that is not live, or a push from another Git client): the commit answers a conflict. The service merges base, document and new blob line by line, and applies the difference to the document as an edit of its own, line by line, so unchanged text and the cursors in it stay put. Where both changed the same lines, both versions stay, the live one first: nothing anyone typed is dropped. Then it commits again, up to five times in a row. Editors see that change appear live. A file deleted in Git meanwhile is created again with the document's text, since an edit wins over a delete, as in Sync now. The same happens without a conflict whenever a fetch or a commit moves the head and the file's blob differs from an open document's base. Repos with open documents are fetched every 15 seconds, so a push from another Git client shows up too.
 - **Renamed or deleted in Git:** the service sends the document's editors a stateless `{"event": "gone"}` and closes the document; the plugin tells its user. A document with live edits not committed yet stays open instead, and its next commit creates the file again: an edit wins over a delete.
-- **Crash safety:** until a document is committed, its Yjs updates are kept in SQLite, through Hocuspocus's database extension with `node:sqlite` (its SQLite extension needs the native `better-sqlite3`, which the image avoids). On load, kept updates whose base is still the blob at the head are applied; others are dropped after their text is turned into a conflict copy.
+- **Crash safety:** until a document is committed, its Yjs state is kept in SQLite (`live_state`, `live_updates`): a snapshot when it is loaded and after each commit, and every update since as it arrives, the service's own from Git included, so a crash loses nothing that reached the service. Hocuspocus's Database extension would only store at the same debounced moment as the commit, and its SQLite extension needs the native `better-sqlite3`, so the service writes the rows itself with `node:sqlite`. At startup, before `/live` takes connections, and before a document is loaded again, kept state is rebuilt from the snapshot and the updates: committed as it is when its base is still the file's blob at the head, with the authors counted from the updates; otherwise its text goes into a conflict copy next to the file, `<name> (conflict <date> <user>).md`. A recovery that fails, for example while the host is unreachable, is tried again every 15 seconds, and the document can't be opened until it succeeds.
 
 **On the device.**
 

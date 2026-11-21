@@ -1,6 +1,6 @@
-import { type ChangeOp, classify, gitBlobSha, type SyncAction, type TreeFile } from '@vault-colab/shared';
+import { type ChangeOp, classify, conflictPath, gitBlobSha, type SyncAction, type TreeFile } from '@vault-colab/shared';
 import { ApiError, toBase64 } from '../api.ts';
-import { conflictPath, isTextPath, mergeText, type ParseYaml } from './merge.ts';
+import { isTextPath, mergeText, type ParseYaml } from './merge.ts';
 import type {
   BaseEntry,
   FileStore,

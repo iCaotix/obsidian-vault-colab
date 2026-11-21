@@ -26,6 +26,8 @@ const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
 });
 // Live documents share the port: WebSocket upgrades to /live go to Hocuspocus.
 const live = new LiveServer(db, liveBackend);
+// Edits a crash left behind go to Git before anyone can open a document again.
+await live.recover();
 live.attach(server);
 
 // `docker stop` sends SIGTERM: finish the requests in flight, then close the

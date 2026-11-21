@@ -133,7 +133,26 @@ CREATE TABLE live_grants (
 );
 `;
 
-const MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3];
+// Crash safety for live documents: a snapshot of each open document's Yjs
+// state, taken when it is loaded or committed, and every update since.
+const SCHEMA_V4 = `
+CREATE TABLE live_state (
+  document_id TEXT PRIMARY KEY REFERENCES live_documents(id) ON DELETE CASCADE,
+  base_sha TEXT,
+  base_text TEXT NOT NULL,
+  snapshot BLOB NOT NULL,
+  typed TEXT NOT NULL
+);
+CREATE TABLE live_updates (
+  id INTEGER PRIMARY KEY,
+  document_id TEXT NOT NULL REFERENCES live_documents(id) ON DELETE CASCADE,
+  user_id INTEGER,
+  data BLOB NOT NULL
+);
+CREATE INDEX live_updates_document ON live_updates (document_id, id);
+`;
+
+const MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4];
 
 export type Row = Record<string, SQLInputValue>;
 

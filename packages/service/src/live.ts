@@ -1,10 +1,11 @@
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { type Document, Hocuspocus, type LocalTransactionOrigin, type WebSocketLike } from '@hocuspocus/server';
-import { LIVE_PATH, LIVE_TEXT, rebaseText, type ShareMode, textEdits } from '@vault-colab/shared';
+import { conflictPath, LIVE_PATH, LIVE_TEXT, rebaseText, type ShareMode, textEdits } from '@vault-colab/shared';
 import nodeAdapter from 'crossws/adapters/node';
 import type { Db } from './db.ts';
 import { ConflictError } from './git/commit.ts';
+import { type LiveBase, LiveStore } from './live-store.ts';
 import { sessionUser } from './session.ts';
 
 // Live co-editing (design doc: Live co-editing): Hocuspocus serves Yjs
@@ -32,6 +33,9 @@ export interface LiveContext extends LiveGrant {
 /** The service's side of live documents: access rules, reading and committing files (createApp). */
 export interface LiveBackend {
   access(userId: number, documentId: string): LiveGrant | null;
+  /** The file behind a document id, or null when the id is unknown. */
+  locate(documentId: string): { repoId: number; path: string } | null;
+  username(userId: number): string | null;
   /** Called whenever a fetch or a commit moves a repo's head; the listener must not wait for the repo. */
   onHeadChange(listener: (repoId: number) => void): void;
   /** Fetch the repo, at most once per fetch interval; a new head reaches onHeadChange. */
@@ -71,9 +75,11 @@ interface OpenDocument {
   repoId: number;
   path: string;
   /** The blob the document's text was last in step with, and its text. */
-  base: { sha: string | null; text: string };
+  base: LiveBase;
   /** Bytes of updates per user since the last commit, to pick the author. */
   typed: Map<number, number>;
+  /** Edits arrived since the text last matched its base. */
+  dirty: boolean;
 }
 
 /** Edits the service makes itself, from Git: they need no commit of their own. */
@@ -103,10 +109,14 @@ export class LiveServer {
   private readonly open = new Map<string, OpenDocument>();
   /** Commits under way, so shutdown can wait for them. */
   private readonly storing = new Set<Promise<void>>();
+  private readonly store: LiveStore;
+  /** Recoveries under way, by document, so one is never run twice. */
+  private readonly recovering = new Map<string, Promise<void>>();
   private readonly poll: NodeJS.Timeout;
 
   constructor(db: Db, backend: LiveBackend, options: LiveOptions = {}) {
     this.backend = backend;
+    this.store = new LiveStore(db);
     const retryMs = options.retryMs ?? 30_000;
     this.hocuspocus = new Hocuspocus<LiveContext>({
       name: 'vault-colab',
@@ -134,20 +144,28 @@ export class LiveServer {
         };
       },
 
-      // Load: the file's blob at the head, noted as the document's base.
+      // Load: the file's blob at the head, noted as the document's base. What
+      // a crash left of the document is saved to Git first.
       onLoadDocument: async ({ documentName, document, context }) => {
         const { repoId, path } = context as LiveContext;
+        await this.recoverOne(documentName);
         const base = await backend.load(repoId, path);
         document.getText(LIVE_TEXT).insert(0, base.text);
-        this.open.set(documentName, { repoId, path, base, typed: new Map() });
+        const doc: OpenDocument = { repoId, path, base, typed: new Map(), dirty: false };
+        this.open.set(documentName, doc);
+        this.store.snapshot(documentName, base, document, doc.typed);
         return document;
       },
 
       onChange: async ({ documentName, context, connection, update }) => {
         const doc = this.open.get(documentName);
-        const userId = (context as Partial<LiveContext>).userId;
-        if (!doc || !connection || userId === undefined) return;
+        if (!doc) return;
+        const userId = connection ? (context as Partial<LiveContext>).userId : undefined;
+        // Every update is kept, the service's own from Git too, so a crash can replay them in order.
+        this.store.append(documentName, userId ?? null, update);
+        if (userId === undefined) return;
         doc.typed.set(userId, (doc.typed.get(userId) ?? 0) + update.byteLength);
+        doc.dirty = true;
       },
 
       // After a pause, at most every maxDebounce while typing goes on, and when
@@ -167,7 +185,10 @@ export class LiveServer {
       },
 
       afterUnloadDocument: async ({ documentName }) => {
+        const doc = this.open.get(documentName);
         this.open.delete(documentName);
+        // Committed: nothing left to keep. Otherwise the kept state is recovered at the next start.
+        if (doc && !doc.dirty) this.store.clear(documentName);
       },
     });
 
@@ -178,6 +199,12 @@ export class LiveServer {
     this.poll = setInterval(() => {
       for (const repoId of new Set([...this.open.values()].map((d) => d.repoId))) {
         backend.refresh(repoId).catch(() => {});
+      }
+      // Kept state of documents that are not open: a recovery that failed before.
+      for (const id of this.store.kept()) {
+        if (!this.open.has(id) && !this.hocuspocus.loadingDocuments.has(id)) {
+          this.recoverOne(id).catch((e: unknown) => console.error(`live document ${id}: recovery failed:`, e));
+        }
       }
     }, options.pollMs ?? 15_000);
     this.poll.unref();
@@ -213,6 +240,8 @@ export class LiveServer {
       const text = document.getText(LIVE_TEXT).toString();
       if (text === doc.base.text) {
         doc.typed.clear();
+        doc.dirty = false;
+        this.store.snapshot(documentName, doc.base, document, doc.typed);
         return;
       }
       const typed = new Map(doc.typed);
@@ -227,10 +256,13 @@ export class LiveServer {
           if (left > 0) doc.typed.set(id, left);
           else doc.typed.delete(id);
         }
+        // Edits that came in while the commit ran stay for the next one.
+        doc.dirty = document.getText(LIVE_TEXT).toString() !== text;
+        this.store.snapshot(documentName, doc.base, document, doc.typed);
         return;
       } catch (e) {
         if (!(e instanceof ConflictError)) throw e;
-        this.takeFromGit(document, doc, await this.backend.load(doc.repoId, doc.path));
+        this.takeFromGit(documentName, document, doc, await this.backend.load(doc.repoId, doc.path));
       }
     }
     throw new Error(`live document ${doc.repoId}:${doc.path} kept changing in Git`);
@@ -254,7 +286,7 @@ export class LiveServer {
             return;
           }
           // With live edits not committed yet, a delete loses to them, as in Sync now.
-          this.takeFromGit(document, doc, remote);
+          this.takeFromGit(name, document, doc, remote);
         });
       } catch (e) {
         console.error(`live document ${doc.repoId}:${doc.path}: following Git failed:`, e);
@@ -263,10 +295,11 @@ export class LiveServer {
   }
 
   /** Bring a newer blob of the file into the open document, keeping every live edit. */
-  private takeFromGit(document: Document, doc: OpenDocument, remote: { text: string; sha: string | null }): void {
+  private takeFromGit(documentName: string, document: Document, doc: OpenDocument, remote: LiveBase): void {
     if (remote.sha === null) {
       // Deleted in Git: the edit wins over the delete, as in Sync now.
       doc.base = remote;
+      this.store.rebase(documentName, remote);
       return;
     }
     const ytext = document.getText(LIVE_TEXT);
@@ -279,6 +312,56 @@ export class LiveServer {
       }
     }, FROM_GIT);
     doc.base = remote;
+    this.store.rebase(documentName, remote);
+  }
+
+  /**
+   * At startup, and before a document is loaded: save what a crash left of
+   * each document to Git. Committed as it was when its base is still the
+   * blob at the head; otherwise as a conflict copy next to the file.
+   */
+  async recover(): Promise<void> {
+    for (const id of this.store.kept()) {
+      await this.recoverOne(id).catch((e: unknown) => console.error(`live document ${id}: recovery failed:`, e));
+    }
+  }
+
+  private recoverOne(documentId: string): Promise<void> {
+    const running = this.recovering.get(documentId);
+    if (running) return running;
+    const run = this.saveKept(documentId).finally(() => this.recovering.delete(documentId));
+    this.recovering.set(documentId, run);
+    return run;
+  }
+
+  private async saveKept(documentId: string): Promise<void> {
+    const kept = this.store.read(documentId);
+    const file = this.backend.locate(documentId);
+    if (!kept || !file) return this.store.clear(documentId);
+    const authors = [...kept.typed].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+    if (kept.text !== kept.base.text && authors.length > 0) {
+      const head = await this.backend.load(file.repoId, file.path);
+      if (head.sha === kept.base.sha) {
+        await this.backend.commit(file.repoId, file.path, head.sha, kept.text, authors);
+      } else if (head.text !== kept.text) {
+        const who = this.backend.username(authors[0]!) ?? 'live';
+        for (let attempt = 0; ; attempt++) {
+          try {
+            await this.backend.commit(
+              file.repoId,
+              conflictPath(file.path, who, new Date(), attempt),
+              null,
+              kept.text,
+              authors,
+            );
+            break;
+          } catch (e) {
+            if (!(e instanceof ConflictError) || attempt >= 20) throw e;
+          }
+        }
+      }
+    }
+    this.store.clear(documentId);
   }
 
   /** Take the server's WebSocket upgrades: /live is served, anything else gets 404. */

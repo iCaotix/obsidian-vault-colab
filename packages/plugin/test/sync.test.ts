@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { syncLimits } from '@vault-colab/shared';
+import { conflictPath, syncLimits } from '@vault-colab/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { bootstrapAdmin, createApp } from '../../service/src/app.ts';
@@ -11,7 +11,7 @@ import { git } from '../../service/src/git/exec.ts';
 import { ApiClient, type Transport } from '../src/api.ts';
 import { mountContexts, recordRename, renamesToKeep } from '../src/sync/contexts.ts';
 import { SyncEngine } from '../src/sync/engine.ts';
-import { conflictPath, mergeText } from '../src/sync/merge.ts';
+import { mergeText } from '../src/sync/merge.ts';
 import type { MountResult } from '../src/sync/types.ts';
 import { MemoryFiles, MemoryState } from './memory.ts';
 

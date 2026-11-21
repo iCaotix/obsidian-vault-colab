@@ -82,3 +82,18 @@ export function caseCollisions(paths: Iterable<string>): string[][] {
   }
   return [...byKey.values()].filter((group) => group.length > 1);
 }
+
+/**
+ * Where the losing side of a conflict goes, next to the file (design doc:
+ * Conflict handling): "Notes/Plan.md" -> "Notes/Plan (conflict 2026-11-21 anna).md".
+ */
+export function conflictPath(path: string, username: string, date: Date, attempt = 0): string {
+  const slash = path.lastIndexOf('/');
+  const dir = path.slice(0, slash + 1);
+  const name = path.slice(slash + 1);
+  const dot = name.lastIndexOf('.');
+  const [stem, ext] = dot <= 0 ? [name, ''] : [name.slice(0, dot), name.slice(dot)];
+  const day = date.toISOString().slice(0, 10);
+  const counter = attempt > 0 ? ` ${attempt + 1}` : '';
+  return `${dir}${stem} (conflict ${day} ${username}${counter})${ext}`;
+}

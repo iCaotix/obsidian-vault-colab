@@ -1201,6 +1201,16 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
 
     onHeadChange: (listener) => repos.onHeadChange(listener),
 
+    locate(documentId) {
+      const doc = db.get<{ repo_id: number; path: string }>(
+        'SELECT repo_id, path FROM live_documents WHERE id = ?',
+        documentId,
+      );
+      return doc ? { repoId: doc.repo_id, path: doc.path } : null;
+    },
+
+    username: (userId) => db.get<UserRow>('SELECT * FROM users WHERE id = ?', userId)?.username ?? null,
+
     async refresh(repoId) {
       const row = repos.row(repoId);
       if (row) await repos.fresh(row);
