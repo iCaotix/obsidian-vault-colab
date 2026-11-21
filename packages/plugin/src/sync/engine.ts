@@ -114,6 +114,8 @@ export class SyncEngine {
       const paths = new Set([...Object.keys(st.files), ...local.keys(), ...remote.keys()]);
       for (const path of paths) {
         if (handled.has(path) || blocked.has(path) || result.skipped.includes(m.folder + path)) continue;
+        // Live right now: the service commits it, and a later sync records the base once file and Git agree.
+        if (m.live(path)) continue;
         const base = st.files[path] ?? null;
         const loc = local.get(path) ?? null;
         const rem = remote.get(path) ?? null;
@@ -196,6 +198,7 @@ export class SyncEngine {
       const target = local.get(to);
       const remoteFrom = remote.get(from);
       if (!base || !target || local.has(from) || st.files[to] || remote.has(to)) continue;
+      if (m.live(from) || m.live(to)) continue;
       if (!remoteFrom || remoteFrom.sha !== base.sha || handled.has(from) || handled.has(to)) continue;
       const planned: PlannedPush = {
         op: { op: 'rename', from_path: from, path: to, sha: remoteFrom.sha },

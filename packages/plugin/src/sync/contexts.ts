@@ -11,6 +11,8 @@ export interface ContextOptions {
   renames: ReadonlyArray<readonly [string, string]>;
   /** The service's limits; the defaults when it does not report them. */
   limits?: SyncLimits;
+  /** Vault paths of notes that are live right now. */
+  live?: (vaultPath: string) => boolean;
 }
 
 /**
@@ -45,6 +47,7 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
       readOnly: false,
       exclude: (p) => inShare(p) || ownState(p) || hasGitSegment(p),
       localWins: (p) => workspace.has(p),
+      live: (p) => opts.live?.(p) ?? false,
       renames: opts.renames.filter(([a, b]) => ownsRename(a, b)),
       ownsRename,
       username: opts.username,
@@ -60,6 +63,7 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
       readOnly: m.mode === 'ro',
       exclude: hasGitSegment,
       localWins: () => false,
+      live: (p) => opts.live?.(folder + p) ?? false,
       renames: opts.renames
         .filter(([a, b]) => ownsRename(a, b))
         .map(([a, b]) => [a.slice(folder.length), b.slice(folder.length)] as const),

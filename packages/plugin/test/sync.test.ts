@@ -30,6 +30,8 @@ class Device {
   renames: [string, string][] = [];
   /** Makes every commit request fail, as if the device went offline mid-sync. */
   offlineForCommits = false;
+  /** Vault paths of notes live on this device right now. */
+  readonly live = new Set<string>();
 
   constructor(username: string) {
     this.username = username;
@@ -60,6 +62,7 @@ class Device {
       pluginDir: '.obsidian/plugins/vault-colab',
       username: this.username,
       renames: [...this.renames],
+      live: (p) => this.live.has(p),
     });
     const results: MountResult[] = [];
     const unfinished = new Set<number>();
@@ -516,6 +519,41 @@ describe('cases beyond the walkthrough', () => {
     const merged = 'filters:\n  and:\n    - file.hasTag("todo")\nviews:\n  - type: table\n    name: Open\n';
     expect(phone.files.text('Tasks.base')).toBe(merged);
     expect(await remoteFile('marcel', 'Tasks.base')).toBe(merged);
+  });
+
+  it('leaves a live note to the service, and records its base once file and Git agree', async () => {
+    marcel.files.set('Live note.md', 'a\n');
+    await marcel.sync();
+    await phone.sync();
+    // Live on the laptop: the editor saved the live text, and the service committed it
+    // (here through the phone, as the service's commit would land).
+    marcel.live.add('Live note.md');
+    marcel.files.set('Live note.md', 'a\nlive\n');
+    phone.files.set('Live note.md', 'a\nlive, and more\n');
+    await phone.sync();
+    // Commits of the note itself; the workspace file goes out on every sync.
+    const commitsOfNote = async () =>
+      Number(
+        (await git(['rev-list', '--count', 'main', '--', 'Live note.md'], { cwd: remotes.marcel! })).stdout.toString(),
+      );
+    const before = await commitsOfNote();
+
+    const [whileLive] = await marcel.sync();
+    expect(whileLive!.conflicts).toEqual([]);
+    expect(whileLive!.pulled).toBe(0);
+    expect(marcel.files.text('Live note.md')).toBe('a\nlive\n');
+    expect(await commitsOfNote()).toBe(before);
+
+    // The note left live with the service's text in the file: nothing to commit, the base moves.
+    marcel.live.delete('Live note.md');
+    marcel.files.set('Live note.md', 'a\nlive, and more\n');
+    const [after] = await marcel.sync();
+    expect([after!.pulled, after!.conflicts.length]).toEqual([0, 0]);
+    expect(await commitsOfNote()).toBe(before);
+    marcel.files.set('Live note.md', 'a\nlive, and more\nlater\n');
+    await marcel.sync();
+    expect(await commitsOfNote()).toBe(before + 1);
+    expect(await remoteFile('marcel', 'Live note.md')).toBe('a\nlive, and more\nlater\n');
   });
 
   let roMount = 0;

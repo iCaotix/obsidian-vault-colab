@@ -698,6 +698,7 @@ export default class VaultColabPlugin extends Plugin {
         username: me.user.username,
         renames: [...this.settings.pendingRenames],
         limits: syncLimits(me.limits),
+        live: (path) => this.live.find(path) !== null,
       });
 
       const results: MountResult[] = [];

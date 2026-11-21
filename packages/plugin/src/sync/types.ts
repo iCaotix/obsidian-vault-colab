@@ -64,6 +64,11 @@ export interface MountContext {
   exclude: (vaultPath: string) => boolean;
   /** Mount paths where the local version always wins (workspace files). */
   localWins: (mountPath: string) => boolean;
+  /**
+   * Mount paths of notes that are live right now: the service commits them,
+   * so the sync leaves file and base alone (design doc: Sync now and live notes).
+   */
+  live: (mountPath: string) => boolean;
   /** Renames seen since the last sync, as mount paths, oldest first. */
   renames: ReadonlyArray<readonly [from: string, to: string]>;
   /** True when a rename between these two vault paths belongs to this mount. */

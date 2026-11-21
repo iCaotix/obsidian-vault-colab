@@ -74,10 +74,6 @@ Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/s
 
 **Plugin**
 
-- [ ] `!S` **Keep Sync now off live notes.** The engine leaves paths with a live session
-      alone and records their base once the service has committed them. **Check:** a note
-      edited live and then synced makes no conflict copy and no second commit.
-
 - [ ] `M` **Live editing on mobile.** Reconnecting after the app was in the background or
       the network changed, catching up on what happened meanwhile, and typing and cursors
       on iOS and Android, read-only notes not editable, and Obsidian's toolbar **Undo** taking
