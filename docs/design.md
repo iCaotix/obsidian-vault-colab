@@ -442,7 +442,7 @@ Not built yet; the decisions are at the end of this section. Live co-editing let
 1. The plugin authenticates each connection with its session token, in Hocuspocus's first message, never in the URL.
 2. Each document a connection opens is checked against the ids that `POST /mounts/{id}/live` issued to that user, and the access rules of the mount it was issued through run again; anything else is refused. A refused document reports `unauthenticated` or `forbidden` to the client.
 3. A read-only share opens the document as a read-only connection, whose updates the service drops; the plugin makes the editor not editable as well.
-4. Stopping a share, making it read-only, removing an owner, disabling an account and ending a session act on open connections at once: they are closed, or turned read-only.
+4. Stopping a share, making it read-only, removing an owner, disabling an account and ending a session act on open connections at once: they are closed, or turned read-only. After every API request that changes something, except commits and live ids, the service runs steps 1 to 3 again for each open connection: one that fails gets a stateless `{"event": "revoked"}` and is closed, and one whose share changed mode gets `{"event": "mode", "mode": "ro"}` (or `"rw"`) and turns read-only, or editable again.
 5. Limits: documents per connection, connections per user, messages per second, and a size cap for one document.
 
 **Loading and committing.**

@@ -36,3 +36,13 @@ export function sessionUser(db: Db, token: string): { user: UserRow; sessionHash
   }
   return { user: row, sessionHash: hash };
 }
+
+/** Whether a session is still valid, for connections that outlive the request that opened them. */
+export function sessionActive(db: Db, sessionHash: string): boolean {
+  const row = db.get<{ expires_at: string }>(
+    `SELECT s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id
+     WHERE s.token_hash = ? AND u.state = 'active'`,
+    sessionHash,
+  );
+  return row !== undefined && row.expires_at >= now();
+}

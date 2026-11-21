@@ -83,10 +83,6 @@ Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/s
 
 **Service**
 
-- [ ] `!S` **Act on open connections.** Stopping a share, making it read-only, removing an
-      owner, disabling an account and ending a session close the affected connections or
-      turn them read-only at once. **Check:** an API test per case against a connected client.
-
 - [ ] `S` **Limits for live documents.** Documents per connection, connections per user,
       messages per second and a size cap for one document, in the spirit of the API's rate
       limits. **Check:** a client over each limit is refused or slowed, and others are not.

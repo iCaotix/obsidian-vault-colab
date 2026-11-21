@@ -403,6 +403,16 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     await next();
   });
 
+  // Live connections outlive the request that opened them: after any change
+  // that may take access away, the live server checks them again. Commits and
+  // live ids take nothing away.
+  const accessListeners = new Set<() => void>();
+  app.use('*', async (c, next) => {
+    await next();
+    if (c.req.method === 'GET' || c.res.status >= 400 || /\/(commit|live)$/.test(c.req.path)) return;
+    for (const listener of accessListeners) listener();
+  });
+
   const requireAdmin = (c: Context<Env>) => {
     if (c.get('user').is_admin !== 1) throw forbidden('admins only');
   };
@@ -1200,6 +1210,8 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     access: liveAccess,
 
     onHeadChange: (listener) => repos.onHeadChange(listener),
+
+    onAccessChange: (listener) => void accessListeners.add(listener),
 
     locate(documentId) {
       const doc = db.get<{ repo_id: number; path: string }>(

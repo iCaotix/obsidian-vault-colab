@@ -377,6 +377,99 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     expect(await until(() => !live.hocuspocus.documents.has(notes.provider.configuration.name))).toBe(true);
   });
 
+  describe('act on open connections when access changes', () => {
+    let repoId = 0;
+    let doraShare = 0;
+    let packing = '';
+
+    /** The next stateless notice a client gets. */
+    const notice = (client: ReturnType<typeof connect>) =>
+      new Promise<unknown>((resolve) =>
+        client.provider.on('stateless', ({ payload }: { payload: string }) => resolve(JSON.parse(payload))),
+      );
+
+    beforeAll(async () => {
+      repoId = (await ok<{ repos: { id: number }[] }>('marcel', 'GET', '/me')).repos[0]!.id;
+      for (const name of ['dora', 'carl']) await user(name);
+      const vault = await ok<{ id: number }>('dora', 'POST', '/vaults', { name: 'Notes' });
+      doraShare = (
+        await ok<{ id: number }>('marcel', 'POST', '/shares', {
+          repo_id: repoId,
+          path: 'Projects/Trip',
+          recipient: 'dora',
+          mode: 'rw',
+        })
+      ).id;
+      mounts.dora = (
+        await ok<{ id: number }>('dora', 'POST', `/shares/${doraShare}/mounts`, { vault_id: vault.id, name: 'Trip' })
+      ).id;
+      packing = (await liveId('dora', 'dora', 'Packing.md')).id;
+      await liveId('marcel', 'marcel', 'Projects/Trip/Packing.md');
+    });
+
+    it('turn a connection read-only when its share becomes read-only, and editable again', async () => {
+      const marcel = connect(packing, 'marcel');
+      const dora = connect(packing, 'dora');
+      await Promise.all([marcel.synced, dora.synced]);
+      const toRo = notice(dora);
+      await ok('marcel', 'PATCH', `/shares/${doraShare}`, { mode: 'ro' });
+      expect(await toRo).toEqual({ event: 'mode', mode: 'ro' });
+      dora.text.insert(0, 'while read-only\n');
+      expect(await until(() => marcel.text.toString().includes('while read-only'), 500)).toBe(false);
+      dora.leave();
+
+      // The plugin's editor takes no edits while read-only; a second device of Dora's made none.
+      const doraPhone = connect(packing, 'dora');
+      await doraPhone.synced;
+      const toRw = notice(doraPhone);
+      await ok('marcel', 'PATCH', `/shares/${doraShare}`, { mode: 'rw' });
+      expect(await toRw).toEqual({ event: 'mode', mode: 'rw' });
+      doraPhone.text.insert(0, 'editable again\n');
+      expect(await until(() => marcel.text.toString().includes('editable again'))).toBe(true);
+      marcel.leave();
+      doraPhone.leave();
+    });
+
+    it('close a connection whose session ends', async () => {
+      await login('dora', 'dora-password', 'doraPhone');
+      const phone = connect(packing, 'doraPhone');
+      await phone.synced;
+      const revoked = notice(phone);
+      const sessions = await ok<{ id: number; device_name: string }[]>('dora', 'GET', '/sessions');
+      await ok('dora', 'DELETE', `/sessions/${sessions.find((x) => x.device_name === 'doraPhone')!.id}`);
+      expect(await revoked).toEqual({ event: 'revoked' });
+    });
+
+    it('close a connection whose share is stopped', async () => {
+      const dora = connect(packing, 'dora');
+      await dora.synced;
+      const revoked = notice(dora);
+      await ok('marcel', 'DELETE', `/shares/${doraShare}`);
+      expect(await revoked).toEqual({ event: 'revoked' });
+    });
+
+    it('close a connection of an owner who is removed', async () => {
+      await ok('marcel', 'POST', `/repos/${repoId}/owners`, { username: 'carl' });
+      const vault = await ok<{ id: number }>('carl', 'POST', '/vaults', { name: 'Shared repo' });
+      const v = await ok<{ mounts: { id: number }[] }>('carl', 'PUT', `/vaults/${vault.id}/root`, { repo_id: repoId });
+      mounts.carl = v.mounts[0]!.id;
+      const carl = connect((await liveId('carl', 'carl', 'Inbox.md')).id, 'carl');
+      await carl.synced;
+      const revoked = notice(carl);
+      await ok('marcel', 'DELETE', `/repos/${repoId}/owners/carl`);
+      expect(await revoked).toEqual({ event: 'revoked' });
+    });
+
+    it('close every connection of an account that is disabled', async () => {
+      const bob = connect((await liveId('bob', 'bob', 'Route.md')).id, 'bob');
+      await bob.synced;
+      const revoked = notice(bob);
+      const users = await ok<{ id: number; username: string }[]>('admin', 'GET', '/admin/users');
+      await ok('admin', 'POST', `/admin/users/${users.find((u) => u.username === 'bob')!.id}/disable`);
+      expect(await revoked).toEqual({ event: 'revoked' });
+    });
+  });
+
   it('check the share again on every connection', async () => {
     const { id } = await liveId('anna', 'anna', 'Packing.md');
     await ok('marcel', 'DELETE', `/shares/${shareToAnna}`);

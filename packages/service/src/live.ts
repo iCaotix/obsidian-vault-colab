@@ -6,7 +6,7 @@ import nodeAdapter from 'crossws/adapters/node';
 import type { Db } from './db.ts';
 import { ConflictError } from './git/commit.ts';
 import { type LiveBase, LiveStore } from './live-store.ts';
-import { sessionUser } from './session.ts';
+import { sessionActive, sessionUser } from './session.ts';
 
 // Live co-editing (design doc: Live co-editing): Hocuspocus serves Yjs
 // documents over a WebSocket at /live, on the service's own port. Hono's
@@ -38,6 +38,8 @@ export interface LiveBackend {
   username(userId: number): string | null;
   /** Called whenever a fetch or a commit moves a repo's head; the listener must not wait for the repo. */
   onHeadChange(listener: (repoId: number) => void): void;
+  /** Called after any change that may take access away: shares, owners, accounts, sessions, mounts. */
+  onAccessChange(listener: () => void): void;
   /** Fetch the repo, at most once per fetch interval; a new head reaches onHeadChange. */
   refresh(repoId: number): Promise<void>;
   /** The file's text and blob sha at the branch head; empty text and a null sha when it is missing. */
@@ -63,12 +65,12 @@ export interface LiveOptions {
 }
 
 /**
- * A stateless message to a document's editors: `gone` when the file was
- * renamed or deleted in Git, just before the service closes the document.
+ * A stateless message to a document's editors. `gone`: the file was renamed
+ * or deleted in Git, and the document closes. `revoked`: this user lost access
+ * to it, and the connection closes. `mode`: the share became read-only, or
+ * editable again.
  */
-export interface LiveNotice {
-  event: 'gone';
-}
+export type LiveNotice = { event: 'gone' } | { event: 'revoked' } | { event: 'mode'; mode: ShareMode };
 
 /** An open document's link to Git. */
 interface OpenDocument {
@@ -84,6 +86,9 @@ interface OpenDocument {
 
 /** Edits the service makes itself, from Git: they need no commit of their own. */
 const FROM_GIT: LocalTransactionOrigin = { source: 'local', skipStoreHooks: true };
+
+/** Hocuspocus's Forbidden close event, from @hocuspocus/common. */
+const FORBIDDEN = { code: 4403, reason: 'Forbidden' };
 
 /** Times a commit is tried again after Git moved under it, before it waits for the retry. */
 const MAX_REBASES = 5;
@@ -113,6 +118,8 @@ export class LiveServer {
   /** Recoveries under way, by document, so one is never run twice. */
   private readonly recovering = new Map<string, Promise<void>>();
   private readonly poll: NodeJS.Timeout;
+  /** Set by close(): no more work that would reach Git or the database. */
+  private closed = false;
 
   constructor(db: Db, backend: LiveBackend, options: LiveOptions = {}) {
     this.backend = backend;
@@ -196,6 +203,8 @@ export class LiveServer {
     // checked against every open document of the repo, and repos with open
     // documents are fetched regularly, so a push from another client shows too.
     backend.onHeadChange((repoId) => void this.followGit(repoId));
+    // Access over the WebSocket, step 4: changes act on open connections at once.
+    backend.onAccessChange(() => this.recheck(db));
     this.poll = setInterval(() => {
       for (const repoId of new Set([...this.open.values()].map((d) => d.repoId))) {
         backend.refresh(repoId).catch(() => {});
@@ -268,8 +277,34 @@ export class LiveServer {
     throw new Error(`live document ${doc.repoId}:${doc.path} kept changing in Git`);
   }
 
+  /**
+   * Run the access rules again for every open connection: one whose session
+   * ended or whose user lost the document is closed, and one whose share
+   * became read-only turns read-only, or editable again.
+   */
+  private recheck(db: Db): void {
+    if (this.closed) return;
+    for (const document of this.hocuspocus.documents.values()) {
+      for (const connection of [...document.connections.keys()]) {
+        const context = connection.context as LiveContext;
+        const grant = sessionActive(db, context.sessionHash)
+          ? this.backend.access(context.userId, document.name)
+          : null;
+        if (!grant) {
+          connection.sendStateless(JSON.stringify({ event: 'revoked' } satisfies LiveNotice));
+          connection.close(FORBIDDEN);
+        } else if (grant.mode !== context.mode) {
+          context.mode = grant.mode;
+          connection.readOnly = grant.mode === 'ro';
+          connection.sendStateless(JSON.stringify({ event: 'mode', mode: grant.mode } satisfies LiveNotice));
+        }
+      }
+    }
+  }
+
   /** After the repo's head moved: bring each open document of it up to date with Git. */
   private async followGit(repoId: number): Promise<void> {
+    if (this.closed) return;
     for (const [name, doc] of this.open) {
       const document = this.hocuspocus.documents.get(name);
       if (doc.repoId !== repoId || !document) continue;
@@ -382,11 +417,13 @@ export class LiveServer {
   /** For shutdown: commit every document with pending edits, then close every connection. */
   async close(): Promise<void> {
     clearInterval(this.poll);
+    if (this.closed) return;
     for (const document of this.hocuspocus.documents.values()) {
       const pending = this.hocuspocus.debouncer.executeNow(`onStoreDocument-${document.name}`);
       if (pending) this.storing.add(Promise.resolve(pending).then(() => {}));
     }
     await Promise.allSettled([...this.storing]);
+    this.closed = true;
     this.hocuspocus.closeConnections();
     this.ws.closeAll(1001, 'service stopping');
   }
