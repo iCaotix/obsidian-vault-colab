@@ -3,6 +3,7 @@ import { getConnInfo } from '@hono/node-server/conninfo';
 import {
   type ChangeOp,
   caseCollisions,
+  gitBlobSha,
   LIMITS,
   type LiveResponse,
   type MeResponse,
@@ -32,7 +33,7 @@ import { type Db, inDays, now } from './db.ts';
 import { badRequest, conflict, forbidden, HttpError, notFound } from './errors.ts';
 import { type CheckedChange, ConflictError } from './git/commit.ts';
 import { generateDeployKey, parseSshTarget } from './git/ssh.ts';
-import type { LiveAccess } from './live.ts';
+import type { LiveBackend, LiveGrant } from './live.ts';
 import { DEFAULT_RATE_LIMITS, RateLimiter } from './ratelimit.ts';
 import { RepoManager, type RepoRow } from './repos.ts';
 import { encryptSecret, hashPassword, liveDocumentId, randomToken, tokenHash, verifyPassword } from './security.ts';
@@ -1164,7 +1165,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
    * this user, through a mount that still reaches the file under the access
    * rules now. Read-write wins when several mounts reach it.
    */
-  const liveAccess: LiveAccess = (userId, documentId) => {
+  const liveAccess = (userId: number, documentId: string): LiveGrant | null => {
     const doc = db.get<{ repo_id: number; path: string }>(
       'SELECT repo_id, path FROM live_documents WHERE id = ?',
       documentId,
@@ -1192,7 +1193,49 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     return mode ? { repoId: doc.repo_id, path: doc.path, mode } : null;
   };
 
-  return { app, repos, liveAccess };
+  const utf8 = new TextDecoder('utf-8', { fatal: true });
+
+  /** Live co-editing's way into Git: the access check above, reading a file, committing one. */
+  const live: LiveBackend = {
+    access: liveAccess,
+
+    async load(repoId, path) {
+      const row = repos.row(repoId);
+      if (!row) throw notFound();
+      const { repo, head } = await repos.fresh(row);
+      const entry = head ? (await repo.entriesAt(head, [path])).get(path) : undefined;
+      if (!entry) return { text: '', sha: null };
+      // A note that is not UTF-8 is not live; its connection fails to load.
+      return { text: utf8.decode(await repo.readBlob(entry.sha)), sha: entry.sha };
+    },
+
+    async commit(repoId, path, base, text, authors) {
+      const row = repos.row(repoId);
+      if (!row) throw notFound();
+      if (row.state === 'no_push') throw conflict('no_push', 'the service has lost push access to this repo');
+      const content = new TextEncoder().encode(text);
+      if (content.byteLength > config.maxFileBytes) {
+        throw new HttpError(413, 'file_too_large', `${path} is larger than ${mib(config.maxFileBytes)}`);
+      }
+      const people = authors
+        .map((id) => db.get<UserRow>('SELECT * FROM users WHERE id = ?', id))
+        .filter((u): u is UserRow => u !== undefined);
+      const [author, ...others] = people;
+      if (!author) throw new Error('a live commit needs an author');
+      // Design doc, Decisions: one commit per pause, the others as co-authors.
+      const trailers = others.map((u) => `Co-authored-by: ${u.author_name} <${u.author_email}>`).join('\n');
+      await repos.commit(row, {
+        changes: [base ? { op: 'update', path, sha: base, content } : { op: 'create', path, content }],
+        author: { name: author.author_name, email: author.author_email },
+        committer,
+        message: `${author.username}: 1 file, edited live via Vault Colab${trailers ? `\n\n${trailers}` : ''}`,
+      });
+      await refreshShares(row);
+      return gitBlobSha(content);
+    },
+  };
+
+  return { app, repos, live };
 }
 
 const mib = (bytes: number) => `${Math.round((bytes / 1024 ** 2) * 10) / 10} MiB`;

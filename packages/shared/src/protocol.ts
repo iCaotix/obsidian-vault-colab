@@ -200,6 +200,9 @@ export interface ErrorResponse {
 /** WebSocket path of the live documents, on the service's own port. */
 export const LIVE_PATH = '/live';
 
+/** Name of the Y.Text that holds a live note's text in its Yjs document. */
+export const LIVE_TEXT = 'content';
+
 /** POST /mounts/{id}/live: the live document of one Markdown note in the mount. */
 export interface LiveRequest {
   /** Mount path of the note. */

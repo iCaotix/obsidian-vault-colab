@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyEdits,
   caseCollisions,
   classify,
   gitBlobSha,
   normalizeFolderPath,
   normalizeRelPath,
   PathError,
+  rebaseText,
+  textEdits,
   toHex,
   toMountPath,
   toRepoPath,
@@ -94,5 +97,36 @@ describe('classify', () => {
     [null, null, null, 'none'],
   ] as const)('base %s, local %s, remote %s -> %s', (base, local, remote, action) => {
     expect(classify(base, local, remote)).toBe(action);
+  });
+});
+
+describe('rebaseText', () => {
+  it('takes changes to separate lines from both sides', () => {
+    expect(rebaseText('a\nb\nc\n', 'A\nb\nc\n', 'a\nb\nC\n')).toBe('A\nb\nC\n');
+  });
+
+  it('keeps both versions of a line both sides changed, the local one first', () => {
+    expect(rebaseText('a\nb\nc\n', 'a\nlocal\nc\n', 'a\nremote\nc\n')).toBe('a\nlocal\nremote\nc\n');
+  });
+
+  it('keeps a local line without a newline apart from the remote one', () => {
+    expect(rebaseText('a\nb', 'a\nlocal', 'a\nremote')).toBe('a\nlocal\nremote');
+  });
+});
+
+describe('textEdits', () => {
+  it('turns one text into the other, touching only lines that changed', () => {
+    const from = 'keep\nold\nkeep too\ngone\n';
+    const to = 'keep\nnew\nkeep too\nadded\nmore\n';
+    const edits = textEdits(from, to);
+    expect(applyEdits(from, edits)).toBe(to);
+    expect(edits.every((e) => !from.slice(e.index, e.index + e.remove).includes('keep'))).toBe(true);
+    expect(edits.map((e) => e.index)).toEqual([...edits.map((e) => e.index)].sort((a, b) => b - a));
+  });
+
+  it('handles empty texts', () => {
+    expect(applyEdits('', textEdits('', 'new\n'))).toBe('new\n');
+    expect(applyEdits('old\n', textEdits('old\n', ''))).toBe('');
+    expect(textEdits('same\n', 'same\n')).toEqual([]);
   });
 });

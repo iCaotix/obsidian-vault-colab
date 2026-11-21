@@ -1,36 +1,45 @@
-// Two Hocuspocus clients edit one document through the service's /live
-// WebSocket and must see each other's text. Run by smoke.sh against the
-// container; exits non-zero on failure.
+// Two Hocuspocus clients open one note through the service's /live WebSocket:
+// it loads from Git, each sees the other's text, and leaving commits it. Run
+// by smoke.sh against the container; exits non-zero on failure.
 //
-//   node scripts/docker/live-client.ts ws://127.0.0.1:18787/live <session token>
+//   node scripts/docker/live-client.ts http://127.0.0.1:18787 <session token> <mount id> <path>
 
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
 import * as Y from 'yjs';
 
-const [url, token] = process.argv.slice(2);
-if (!url || !token) throw new Error('usage: live-client.ts <ws url> <session token>');
-
-function client() {
-  const websocketProvider = new HocuspocusProviderWebsocket({ url, maxAttempts: 1 });
-  const document = new Y.Doc();
-  const provider = new HocuspocusProvider({ websocketProvider, name: 'smoke', document, token });
-  provider.attach();
-  const synced = new Promise<void>((resolve) => provider.on('synced', () => resolve()));
-  return { provider, websocketProvider, text: document.getText('content'), synced };
-}
+const [base, token, mount, path] = process.argv.slice(2);
+if (!base || !token || !mount || !path) throw new Error('usage: live-client.ts <base url> <token> <mount id> <path>');
 
 const timeout = setTimeout(() => {
   console.error('live: timed out');
   process.exit(1);
 }, 10_000);
 
+const res = await fetch(`${base}/mounts/${mount}/live`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+  body: JSON.stringify({ path }),
+});
+if (!res.ok) throw new Error(`live id: ${res.status} ${await res.text()}`);
+const { id } = (await res.json()) as { id: string };
+
+function client() {
+  const websocketProvider = new HocuspocusProviderWebsocket({ url: `${base.replace(/^http/, 'ws')}/live`, maxAttempts: 1 });
+  const document = new Y.Doc();
+  const provider = new HocuspocusProvider({ websocketProvider, name: id, document, token });
+  provider.attach();
+  const synced = new Promise<void>((resolve) => provider.on('synced', () => resolve()));
+  return { provider, websocketProvider, text: document.getText('content'), synced };
+}
+
 const [a, b] = [client(), client()];
 await Promise.all([a.synced, b.synced]);
-a.text.insert(0, 'live from the container\n');
-while (b.text.toString() !== 'live from the container\n') await new Promise((r) => setTimeout(r, 20));
-clearTimeout(timeout);
+const loaded = a.text.toString();
+a.text.insert(loaded.length, 'live from the container\n');
+while (b.text.toString() !== `${loaded}live from the container\n`) await new Promise((r) => setTimeout(r, 20));
 for (const c of [a, b]) {
   c.provider.destroy();
   c.websocketProvider.destroy();
 }
-console.log('live: two clients synced');
+clearTimeout(timeout);
+console.log(`live: two clients synced, loaded ${JSON.stringify(loaded)}`);

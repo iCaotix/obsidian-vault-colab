@@ -83,14 +83,6 @@ Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/s
 
 **Service**
 
-- [ ] `!M` **Load from Git and commit back.** Build a document from the blob at the head
-      and note its base. Commit after a pause and when the last editor leaves, through the
-      existing commit path with the base as the expected sha, the author and
-      `Co-authored-by:` trailers as decided. On a conflict, apply the change from base to the
-      new blob into the document as a text diff, and commit again. Commit open documents on
-      SIGTERM. **Check:** two test clients edit one note: one commit with both people, and a
-      push from outside in between appears in the document with nothing lost.
-
 - [ ] `!S` **Carry Git's changes into open documents.** After each fetch, a new blob for an
       open document is applied as above; a rename or delete closes the document and tells
       its editors. **Check:** a **Sync now** from a device that is not live shows up in the

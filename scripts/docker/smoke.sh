@@ -70,8 +70,16 @@ log=$(docker exec "$name" git -C /data/remote.git log -1 --format='%an|%cn|%s' m
 [[ "$log" == 'Smoke|Vault Colab|Initial import' ]] || fail "log: $log"
 
 step 'live documents on the same port'
-node scripts/docker/live-client.ts "ws://127.0.0.1:$port/live" "$user" | grep -q 'two clients synced' || fail 'live'
+out=$(node scripts/docker/live-client.ts "$base" "$user" "$mount" Hello.md) || fail "live: $out"
+[[ "$out" == *'loaded "hello from the container\n"'* ]] || fail "live did not load from Git: $out"
 [[ "$(curl -sS "$base/healthz")" == '{"ok":true}' ]] || fail 'healthz after live'
+# Leaving commits the note.
+for _ in $(seq 1 25); do
+  [[ "$(docker exec "$name" git -C /data/remote.git show main:Hello.md)" == *'live from the container'* ]] && break
+  sleep 0.2
+done
+[[ "$(docker exec "$name" git -C /data/remote.git log -1 --format=%s main)" == 'smoke: 1 file, edited live via Vault Colab' ]] \
+  || fail 'no live commit'
 
 step 'database snapshot'
 docker exec "$name" test -s /data/backup/vault-colab.sqlite || fail 'no snapshot after startup'
