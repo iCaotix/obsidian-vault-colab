@@ -87,13 +87,10 @@ repo.
       its public name (ruled on 2026-11-21), `mem_limit`, the
       uptime probe of `/healthz`, and the vaulted `vault_colab_master_key` and
       `vault_colab_admin_password`. `VAULT_COLAB_ALLOW_LOCAL_REMOTES` must not be set in
-      production: it lets any user read any path on the host as a repo.
-
-- [ ] `!S` **Back up the database consistently.** The service runs SQLite in WAL mode. A
-      plain file copy taken by restic while it writes can be unusable. Take a
-      `VACUUM INTO` or `.backup` copy before the backup, and back up that copy. Losing the
-      master key makes every stored credential unreadable, so it has to be recoverable from
-      the vault, not only from the host.
+      production: it lets any user read any path on the host as a repo. restic backs up
+      the snapshot `backup/vault-colab.sqlite`, never the live database file, and the
+      master key has to be recoverable from the vault, not only from the host: losing it
+      makes every stored credential unreadable.
 
 - [ ] `S` **Release builds of the plugin as Gitea release assets.** Ruled on 2026-11-21:
       for now, devices get the plugin by copying `main.js` and `manifest.json` from a

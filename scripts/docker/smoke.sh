@@ -69,6 +69,14 @@ head=$(api POST "/mounts/$mount/commit" "$user" "{\"changes\":[{\"op\":\"create\
 log=$(docker exec "$name" git -C /data/remote.git log -1 --format='%an|%cn|%s' main)
 [[ "$log" == 'Smoke|Vault Colab|smoke: 1 file via Vault Colab' ]] || fail "log: $log"
 
+step 'database snapshot'
+docker exec "$name" test -s /data/backup/vault-colab.sqlite || fail 'no snapshot after startup'
+docker exec "$name" node src/backup.ts | grep -q 'snapshot written' || fail 'backup command'
+users=$(docker exec "$name" node --input-type=module -e "import { DatabaseSync } from 'node:sqlite';
+  const db = new DatabaseSync('/data/backup/vault-colab.sqlite', { readOnly: true });
+  console.log(db.prepare('SELECT COUNT(*) AS n FROM users').get().n);")
+[[ "$users" == 2 ]] || fail "snapshot has $users users"
+
 step 'stop'
 start=$(date +%s)
 docker stop "$name" >/dev/null

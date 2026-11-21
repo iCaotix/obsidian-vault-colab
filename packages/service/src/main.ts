@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { serve } from '@hono/node-server';
 import { bootstrapAdmin, createApp } from './app.ts';
+import { snapshot } from './backup.ts';
 import { loadConfig } from './config.ts';
 import { Db } from './db.ts';
 
@@ -9,6 +10,15 @@ mkdirSync(config.dataDir, { recursive: true });
 const db = new Db(config.dbFile);
 await bootstrapAdmin(db, config);
 const { app } = createApp(db, config);
+
+// A consistent copy of the database for the host's backup, at startup and then
+// every backupIntervalMs (design doc: Deployment, backups).
+const takeSnapshot = () =>
+  snapshot(db.raw, config.backupDir).catch((e: unknown) => console.error('database snapshot failed:', e));
+if (config.backupIntervalMs > 0) {
+  void takeSnapshot();
+  setInterval(takeSnapshot, config.backupIntervalMs).unref();
+}
 
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`vault-colab service listening on :${info.port}`);

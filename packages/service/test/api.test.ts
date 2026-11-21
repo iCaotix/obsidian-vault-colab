@@ -85,6 +85,8 @@ beforeAll(async () => {
     adminPassword: 'admin-password-123',
     allowLocalRemotes: true,
     fetchIntervalMs: 0,
+    backupDir: join(root, 'backup'),
+    backupIntervalMs: 0,
   };
   db = new Db(config.dbFile);
   await bootstrapAdmin(db, config);

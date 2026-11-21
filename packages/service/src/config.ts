@@ -15,6 +15,10 @@ export interface Config {
   allowLocalRemotes: boolean;
   /** Minimum time between two fetches of one repo for reads. */
   fetchIntervalMs: number;
+  /** Where the database snapshot for backups goes. */
+  backupDir: string;
+  /** Time between two snapshots; 0 turns them off. */
+  backupIntervalMs: number;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -33,5 +37,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     adminPassword: env.VAULT_COLAB_ADMIN_PASSWORD ?? null,
     allowLocalRemotes: env.VAULT_COLAB_ALLOW_LOCAL_REMOTES === '1',
     fetchIntervalMs: Number(env.VAULT_COLAB_FETCH_INTERVAL_MS ?? 5000),
+    backupDir: join(dataDir, 'backup'),
+    backupIntervalMs: Number(env.VAULT_COLAB_BACKUP_INTERVAL_MS ?? 3_600_000),
   };
 }

@@ -53,6 +53,12 @@ PORT=8080 \
 The first start creates the user `admin`. Keep the master key: it encrypts
 every repo credential, and a new key makes them unreadable.
 
+**Backups.** Back up `<data dir>/backup/vault-colab.sqlite`, not the live
+database: the service writes that consistent snapshot at startup and every hour,
+and `node src/backup.ts` (in a container: `docker exec <container> node
+src/backup.ts`) writes one at once. `clones/` needs no backup. The master key
+belongs in a separate safe place: a restored database without it is useless.
+
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `VAULT_COLAB_MASTER_KEY` | none, required | Base64 of 32 random bytes |
@@ -60,6 +66,7 @@ every repo credential, and a new key makes them unreadable.
 | `VAULT_COLAB_DATA_DIR` | `./data` | SQLite database and the bare clones |
 | `VAULT_COLAB_PUBLIC_HOST` | `localhost` | Used in noreply addresses and the committer email |
 | `VAULT_COLAB_FETCH_INTERVAL_MS` | `5000` | Minimum time between fetches of one repo |
+| `VAULT_COLAB_BACKUP_INTERVAL_MS` | `3600000` | Time between database snapshots for backups; `0` turns them off |
 | `PORT` | `8080` | HTTP port |
 
 Invites are created through the API by the admin, `POST /invites`.
