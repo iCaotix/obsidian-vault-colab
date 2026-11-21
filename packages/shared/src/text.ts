@@ -1,4 +1,4 @@
-import { diff3Merge, diffIndices } from 'node-diff3';
+import { diff3Merge, diffComm, diffIndices } from 'node-diff3';
 
 // Text changes for live documents (design doc: Live co-editing): when Git
 // moved under an open document, and when a device brings offline edits in.
@@ -10,19 +10,24 @@ function lines(text: string): string[] {
 
 /**
  * Three-way merge of `local` and `remote` against `base`, line by line. Where
- * both changed the same lines, both versions are kept, local first: a live
- * document never drops anyone's text.
+ * both changed the same lines, every line of both stays, in order, local
+ * first where they differ, and a line both have once: a live document never
+ * drops anyone's text, and a device that saw some live edits before it went
+ * offline does not bring them in a second time.
  */
 export function rebaseText(base: string, local: string, remote: string): string {
-  let merged = '';
+  const merged: string[] = [];
   for (const region of diff3Merge(lines(local), lines(base), lines(remote), { excludeFalseConflicts: true })) {
-    if (region.ok) merged += region.ok.join('');
+    if (region.ok) merged.push(...region.ok);
     else {
-      const [a, b] = [region.conflict.a.join(''), region.conflict.b.join('')];
-      merged += a + (a !== '' && !a.endsWith('\n') && b !== '' ? '\n' : '') + b;
+      for (const part of diffComm(region.conflict.a, region.conflict.b)) {
+        if (part.common) merged.push(...part.common);
+        else merged.push(...part.buffer1, ...part.buffer2);
+      }
     }
   }
-  return merged;
+  // A last line without its newline that is no longer last gets one.
+  return merged.map((line, i) => (i < merged.length - 1 && !line.endsWith('\n') ? `${line}\n` : line)).join('');
 }
 
 /** One splice of a text: delete `remove` characters at `index`, then insert `insert` there. */

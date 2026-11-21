@@ -74,11 +74,6 @@ Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/s
 
 **Plugin**
 
-- [ ] `!M` **Bring offline edits into the live document.** On connecting, apply the diff
-      from the sync base to the local file to the document, as local edits; never replace
-      either side wholesale. **Check:** Bob edits offline while Alice edits live; when Bob
-      reconnects both edits are in the note, on both devices and in Git.
-
 - [ ] `!S` **Keep Sync now off live notes.** The engine leaves paths with a live session
       alone and records their base once the service has committed them. **Check:** a note
       edited live and then synced makes no conflict copy and no second commit.

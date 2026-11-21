@@ -1,6 +1,8 @@
 import { Compartment, EditorState, type Extension, Prec, Transaction } from '@codemirror/state';
 import { EditorView, keymap, ViewPlugin, type ViewUpdate } from '@codemirror/view';
+import { textEdits } from '@vault-colab/shared';
 import { yCollab, ySyncAnnotation, yUndoManagerKeymap } from 'y-codemirror.next';
+import { bringIn } from './bring-in.ts';
 import type { LiveNote } from './manager.ts';
 
 // The binding of live notes to Obsidian's editor (CodeMirror 6). Every editor
@@ -19,6 +21,13 @@ export interface LiveEditorHost {
    */
   acquire(path: string): Promise<LiveNote | null>;
   release(note: LiveNote): void;
+  /**
+   * The last text the file had in common with others: when it left live, or
+   * at the last Sync now. Null when there is none.
+   */
+  baseText(path: string): Promise<string | null>;
+  /** A note leaves live: what it had in common with the document is the base for edits after it. */
+  rememberBase(path: string, text: string): Promise<void>;
 }
 
 const compartment = new Compartment();
@@ -62,6 +71,8 @@ export function liveEditor(host: LiveEditorHost): Extension {
     private retry: ReturnType<typeof setTimeout> | null = null;
     private attempts = 0;
     private destroyed = false;
+    /** After a dropped connection: the text the service last had all of, for bringing in what came after. */
+    private synced: string | null = null;
 
     constructor(view: EditorView) {
       this.view = view;
@@ -85,6 +96,7 @@ export function liveEditor(host: LiveEditorHost): Extension {
       this.unbind();
       this.path = path;
       this.attempts = 0;
+      this.synced = null;
       if (path) void this.bind(path);
     }
 
@@ -102,12 +114,32 @@ export function liveEditor(host: LiveEditorHost): Extension {
         return;
       }
       // The editor must show exactly the document's text before they are bound.
-      // A note whose text differs here is left out for now; bringing the
-      // differences in is a step of its own (design doc: Offline edits).
+      // A device's own changes go into the document first (design doc: Offline edits).
       if (this.view.state.doc.toString() !== note.text.toString()) {
-        host.release(note);
-        return;
+        // A note new on this device and missing from Git has nothing to share yet: all of it is the device's.
+        const base =
+          this.synced ?? (await host.baseText(path).catch(() => null)) ?? (note.text.length === 0 ? '' : null);
+        if (this.destroyed || generation !== this.generation || note.ended) {
+          host.release(note);
+          return;
+        }
+        const local = this.view.state.doc.toString();
+        if (local !== note.text.toString()) {
+          // A read-only share takes no edits: the note stays as it is, and Sync now keeps it as a conflict copy.
+          if (note.mode === 'ro' || base === null) {
+            host.release(note);
+            return;
+          }
+          const merged = bringIn(note.text, base, local);
+          const changes = textEdits(local, merged).map((e) => ({
+            from: e.index,
+            to: e.index + e.remove,
+            insert: e.insert,
+          }));
+          this.view.dispatch({ changes, annotations: Transaction.addToHistory.of(false) });
+        }
       }
+      this.synced = null;
       this.note = note;
       this.attempts = 0;
       this.view.dispatch({ effects: compartment.reconfigure(liveExtensions(note)) });
@@ -115,6 +147,7 @@ export function liveEditor(host: LiveEditorHost): Extension {
       this.stopListening = note.onChange((n) => {
         if (n.ended) {
           const offline = n.ended === 'offline';
+          if (offline) this.synced = n.synced;
           this.unbind();
           if (offline && this.path === path) this.scheduleRetry(path);
         } else if (n.mode !== mode) {
@@ -132,6 +165,7 @@ export function liveEditor(host: LiveEditorHost): Extension {
       this.stopListening = null;
       const note = this.note;
       this.note = null;
+      if (note && this.path) void host.rememberBase(this.path, note.synced).catch(() => {});
       if (note) {
         if (!this.destroyed) this.view.dispatch({ effects: compartment.reconfigure([]) });
         host.release(note);

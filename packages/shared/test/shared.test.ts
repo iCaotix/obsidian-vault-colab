@@ -109,6 +109,14 @@ describe('rebaseText', () => {
     expect(rebaseText('a\nb\nc\n', 'a\nlocal\nc\n', 'a\nremote\nc\n')).toBe('a\nlocal\nremote\nc\n');
   });
 
+  it('keeps a line both sides added at the same place once', () => {
+    const base = '# Route\nNorth.\n';
+    const live = '# Route\nNorth.\nThen inland. (Alice)\n';
+    const device = '# Route\nNorth.\nThen inland. (Alice)\nAfter the restart. (Bob)\n';
+    expect(rebaseText(base, device, live)).toBe(device);
+    expect(rebaseText('a\nb\n', 'a\nX\nb\n', 'a\nX\nY\nb\n')).toBe('a\nX\nY\nb\n');
+  });
+
   it('keeps a local line without a newline apart from the remote one', () => {
     expect(rebaseText('a\nb', 'a\nlocal', 'a\nremote')).toBe('a\nlocal\nremote');
   });

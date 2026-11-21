@@ -33,6 +33,11 @@ export class LiveNote {
   readonly provider: HocuspocusProvider;
   mode: ShareMode;
   ended: EndReason | null = null;
+  /**
+   * The text when the service last had every change of this device: the base
+   * to bring in what was typed after the connection dropped.
+   */
+  synced = '';
   private readonly listeners = new Set<(note: LiveNote) => void>();
 
   constructor(id: string, path: string, mode: ShareMode, provider: (note: LiveNote) => HocuspocusProvider) {
@@ -196,6 +201,11 @@ export class LiveManager {
           }),
       );
       const timer = setTimeout(() => fail('offline'), SYNC_TIMEOUT_MS);
+      const track = () => {
+        if (!note.ended && note.provider.unsyncedChanges === 0) note.synced = note.text.toString();
+      };
+      note.ydoc.on('afterTransaction', track);
+      note.provider.on('unsyncedChanges', track);
       note.awareness.setLocalStateField('user', this.opts.user());
       note.onChange((n) => this.opts.changed?.(n));
       note.provider.attach();

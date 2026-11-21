@@ -10,6 +10,7 @@ import { Db } from '../../service/src/db.ts';
 import { git } from '../../service/src/git/exec.ts';
 import { LiveServer } from '../../service/src/live.ts';
 import { ApiClient, type Transport } from '../src/api.ts';
+import { bringIn } from '../src/live/bring-in.ts';
 import { type EndReason, LiveManager, type LiveNote } from '../src/live/manager.ts';
 
 // The plugin's live notes against the real service on a real port: what the
@@ -54,6 +55,7 @@ const alice = new Device('alice');
 const bob = new Device('bob');
 const mounts = { alice: 0, bob: 0 };
 let shareId = 0;
+let remote = '';
 
 async function startService(): Promise<void> {
   server = await new Promise<ServerType>((resolve) => {
@@ -108,7 +110,7 @@ beforeAll(async () => {
     await admin.register({ invite, username: d.username, password: `${d.username}-password`, author_name: d.username });
     await d.login();
   }
-  const remote = join(root, 'alice.git');
+  remote = join(root, 'alice.git');
   await git(['init', '--quiet', '--bare', '--initial-branch=main', remote]);
   const repo = await alice.api.createRepo({ url: remote, branch: 'main', auth_kind: 'none' });
   await alice.api.verifyRepo(repo.id);
@@ -185,5 +187,41 @@ describe('live notes on the device', () => {
     const route = await bob.manager.open(mounts.bob, 'Route.md', 'Trip/Route.md');
     await alice.api.deleteShare(shareId);
     expect(await until(() => route.ended === 'revoked')).toBe(true);
+  });
+});
+
+describe('offline edits', () => {
+  const phone = new Device('alice');
+
+  it("go into the live note as the device's own edits, next to the live ones", async () => {
+    await phone.login();
+    await alice.api.commit(mounts.alice, {
+      changes: [{ op: 'create', path: 'List.md', content: btoa('one\ntwo\nthree\n') }],
+    });
+    const laptop = await alice.manager.open(mounts.alice, 'List.md', 'List.md');
+    laptop.text.insert(0, 'live on the laptop\n');
+
+    // The phone was offline: its file has its own change against the last Sync now.
+    const onPhone = await phone.manager.open(mounts.alice, 'List.md', 'List.md');
+    expect(await until(() => onPhone.text.toString().startsWith('live on the laptop'))).toBe(true);
+    const merged = bringIn(onPhone.text, 'one\ntwo\nthree\n', 'one\ntwo\nthree, edited offline\n');
+    expect(merged).toBe('live on the laptop\none\ntwo\nthree, edited offline\n');
+    expect(await until(() => laptop.text.toString() === merged)).toBe(true);
+
+    phone.manager.release(onPhone);
+    alice.manager.release(laptop);
+    let inGit = '';
+    for (let i = 0; i < 50 && inGit !== merged; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      inGit = (await git(['show', 'main:List.md'], { cwd: remote })).stdout.toString();
+    }
+    expect(inGit).toBe(merged);
+  });
+
+  it('keep the text the service last had all of, as the base after a dropped connection', async () => {
+    const note = await phone.manager.open(mounts.alice, 'List.md', 'List.md');
+    note.text.insert(note.text.length, 'four\n');
+    expect(await until(() => note.synced === note.text.toString() && note.synced.endsWith('four\n'))).toBe(true);
+    phone.manager.release(note);
   });
 });

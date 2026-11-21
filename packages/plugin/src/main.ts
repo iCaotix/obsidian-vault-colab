@@ -1,5 +1,5 @@
 import type { EditorView } from '@codemirror/view';
-import { type MeResponse, type RepoInfo, syncLimits, type VaultInfo } from '@vault-colab/shared';
+import { gitBlobSha, type MeResponse, type RepoInfo, syncLimits, type VaultInfo } from '@vault-colab/shared';
 import {
   type App,
   editorInfoField,
@@ -49,6 +49,12 @@ interface Settings {
   sizeWarned: Record<string, number>;
   /** Live co-editing of open Markdown notes (design doc: Live co-editing). */
   live: boolean;
+  /**
+   * Per vault path, the blob sha of the text a note last had in common with
+   * its live document, kept in the base store: the base for edits made after
+   * it left live. Cleared by Sync now, whose base is newer.
+   */
+  liveBases: Record<string, string>;
 }
 
 const DEFAULTS: Settings = {
@@ -60,6 +66,7 @@ const DEFAULTS: Settings = {
   pendingRenames: [],
   sizeWarned: {},
   live: true,
+  liveBases: {},
 };
 
 const CONFLICT = / \(conflict \d{4}-\d{2}-\d{2} [^)]+\)/;
@@ -112,6 +119,8 @@ export default class VaultColabPlugin extends Plugin {
           this.live.release(note);
           this.renderLive();
         },
+        baseText: (path) => this.baseText(path),
+        rememberBase: (path, text) => this.rememberBase(path, text),
       }),
     );
     this.registerEvent(this.app.workspace.on('active-leaf-change', () => this.renderLive()));
@@ -167,18 +176,11 @@ export default class VaultColabPlugin extends Plugin {
    */
   private async acquireLive(path: string): Promise<LiveNote | null> {
     if (!this.settings.live || !this.settings.token || !path.toLowerCase().endsWith('.md')) return null;
-    const vault = this.currentVault() ?? ((await this.refreshMe()) && this.currentVault());
-    if (!vault) return null;
-    const contexts = mountContexts(vault, {
-      configDir: this.app.vault.configDir,
-      pluginDir: this.pluginDir,
-      username: this.settings.username,
-      renames: [],
-    });
-    const mount = contexts.find((m) => path.startsWith(m.folder) && !m.exclude(path));
+    if (!this.currentVault()) await this.refreshMe();
+    const mount = this.mountOf(path);
     if (!mount) return null;
     try {
-      const note = await this.live.open(mount.id, path.slice(mount.folder.length), path);
+      const note = await this.live.open(mount.id, mount.mountPath, path);
       this.renderLive();
       return note;
     } catch (e) {
@@ -187,6 +189,45 @@ export default class VaultColabPlugin extends Plugin {
       if (refused) return null;
       throw e;
     }
+  }
+
+  /** The mount a vault path belongs to, with its path inside the mount. */
+  private mountOf(path: string): { id: number; mountPath: string } | null {
+    const vault = this.currentVault();
+    if (!vault) return null;
+    const contexts = mountContexts(vault, {
+      configDir: this.app.vault.configDir,
+      pluginDir: this.pluginDir,
+      username: this.settings.username,
+      renames: [],
+    });
+    const mount = contexts.find((m) => path.startsWith(m.folder) && !m.exclude(path));
+    return mount ? { id: mount.id, mountPath: path.slice(mount.folder.length) } : null;
+  }
+
+  /**
+   * The last text a note had in common with others: what it had with its
+   * live document when it left live, or else its text at the last Sync now.
+   */
+  private async baseText(path: string): Promise<string | null> {
+    const mount = this.mountOf(path);
+    if (!mount) return null;
+    const sha = this.settings.liveBases[path] ?? (await this.state.load(mount.id))?.files[mount.mountPath]?.sha;
+    const bytes = sha ? await this.state.readBase(sha) : null;
+    if (!bytes) return null;
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch {
+      return null;
+    }
+  }
+
+  private async rememberBase(path: string, text: string): Promise<void> {
+    const bytes = new TextEncoder().encode(text);
+    const sha = await gitBlobSha(bytes);
+    await this.state.writeBase(sha, bytes);
+    this.settings.liveBases[path] = sha;
+    await this.saveSettings();
   }
 
   private liveEnded(note: LiveNote, reason: EndReason): void {
@@ -686,6 +727,11 @@ export default class VaultColabPlugin extends Plugin {
         }
       }
       this.settings.pendingRenames = renamesToKeep(this.settings.pendingRenames, synced, contexts, unfinished);
+      // A mount that synced has a newer base than the live ones.
+      for (const path of Object.keys(this.settings.liveBases)) {
+        const mount = this.mountOf(path);
+        if (!mount || !unfinished.has(mount.id)) delete this.settings.liveBases[path];
+      }
       await this.saveSettings();
       await this.collectBases(contexts.map((c) => c.id));
       this.report(results, errors, syncLimits(me.limits).maxFileBytes);
