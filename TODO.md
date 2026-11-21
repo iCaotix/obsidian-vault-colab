@@ -32,8 +32,9 @@ What is left of v1 needs the owner: accounts, devices, or the selfhosted repo.
    fine-grained token.
 2. [The `vault_colab` role](#p3--deployment) in the selfhosted repo, once it is
    decided where the image is built and stored.
-3. [Test on Obsidian mobile](#p3--deployment), iOS and Android.
-4. [Live co-editing](#live-co-editing-after-v1), after v1, starting with its two spikes.
+3. [Test on Obsidian mobile](#p3--deployment), iOS and Android, together with
+   [live editing on mobile](#live-co-editing-after-v1).
+4. [WebSockets on the server](#live-co-editing-after-v1), in the role.
 
 ---
 
@@ -54,8 +55,9 @@ repo.
       makes every stored credential unreadable.
 
 - [ ] `M` **Test against GitHub.** SSH deploy keys are proven against Gitea only, and HTTPS
-      tokens against nothing. The second host is GitHub (ruled on 2026-11-21): a deploy key
-      with write access, and a fine-grained token limited to the one repo.
+      tokens only against git's own smart HTTP server with basic auth, in the tests. The
+      second host is GitHub (ruled on 2026-11-21): a deploy key with write access, and a
+      fine-grained token limited to the one repo.
 
 - [ ] `M` **Test on Obsidian mobile, iOS and Android.** `requestUrl`, the DataAdapter on
       both, and base64 encoding of large files without `Buffer`, through the runtime's own
