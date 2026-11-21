@@ -25,7 +25,7 @@ import {
 } from './obsidian/modals.ts';
 import { mountContexts, renamesToKeep } from './sync/contexts.ts';
 import { SyncEngine } from './sync/engine.ts';
-import type { MountResult } from './sync/types.ts';
+import type { MountResult, PauseReason } from './sync/types.ts';
 
 interface Settings {
   serviceUrl: string;
@@ -441,11 +441,7 @@ export default class VaultColabPlugin extends Plugin {
           }
           if (r.paused) {
             unfinished.add(ctx.id);
-            const by = vault.mounts.find((m) => m.id === ctx.id)?.shared_by ?? 'its owner';
-            new Notice(
-              `${label} is paused: the folder is missing from ${by}'s vault. Your copy stays as it is until it is back.`,
-              15_000,
-            );
+            new Notice(this.pausedText(label, ctx.id, r.paused, vault), 15_000);
           }
           results.push(r);
         } catch (e) {
@@ -487,6 +483,21 @@ export default class VaultColabPlugin extends Plugin {
       this.syncing = false;
       this.renderStatus();
     }
+  }
+
+  private pausedText(label: string, mountId: number, reason: PauseReason, vault: VaultInfo): string {
+    const mount = vault.mounts.find((m) => m.id === mountId);
+    if (reason === 'share_broken') {
+      const by = mount?.shared_by ?? 'its owner';
+      return `${label} is paused: the folder is missing from ${by}'s vault. Your copy stays as it is until it is back.`;
+    }
+    if (mount?.kind === 'root') {
+      return (
+        "This vault's sync is paused: the repo's branch is gone from its host. Your files stay as they are. " +
+        'Push the branch to the host again to resume.'
+      );
+    }
+    return `${label} is paused: the owner's repo is missing its branch. Your copy stays as it is until it is back.`;
   }
 
   private report(results: MountResult[], errors: string[]): void {

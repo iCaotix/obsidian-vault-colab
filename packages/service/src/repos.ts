@@ -187,12 +187,18 @@ export class RepoManager {
   }
 
   /**
-   * Design doc: "History rewritten (force push)". When the head we last saw
+   * Design doc: "History rewritten (force push)" and "Branch deleted on the host". When the head we last saw
    * is not in the fetched history, log it and keep a note for the owners; the
    * new head is taken as it is, and plugins see the difference as remote changes.
    */
   private async checkHistory(id: number, repo: BareRepo, head: string | null): Promise<void> {
     const known = this.row(id)?.known_head ?? null;
+    if (known && !head) {
+      // An empty tree would read as "every file was deleted" and empty every
+      // device, and a commit would start the branch over with only its own
+      // files. Pause instead, keeping known_head, until the branch is back.
+      throw new HttpError(409, 'branch_missing', `the branch ${repo.branch} is missing on the host; syncs are paused`);
+    }
     if (!known || !head || known === head || (await repo.isAncestor(known, head))) return;
     const detail = `history rewritten at ${now()}: ${known.slice(0, 12)} is not in the history of ${head.slice(0, 12)}`;
     console.warn(`repo ${id}: ${detail}`);

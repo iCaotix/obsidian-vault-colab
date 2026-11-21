@@ -394,3 +394,31 @@ describe('history rewritten on the host', () => {
     expect(parent).toBe(third);
   });
 });
+
+describe('branch deleted on the host', () => {
+  it('pauses tree reads and commits instead of serving an empty tree, until it is back', async () => {
+    const remote = await newRemote('branchless');
+    const repo = await ok<RepoInfo>('marcel', 'POST', '/repos', { url: remote, auth_kind: 'none' });
+    await ok('marcel', 'POST', `/repos/${repo.id}/verify`);
+    const vault = await ok<VaultInfo>('marcel', 'POST', '/vaults', { name: 'Branchless' });
+    const mount = (await ok<VaultInfo>('marcel', 'PUT', `/vaults/${vault.id}/root`, { repo_id: repo.id })).mounts[0]!
+      .id;
+    const { head } = await ok<{ head: string }>('marcel', 'POST', `/mounts/${mount}/commit`, {
+      changes: [{ op: 'create', path: 'a.md', content: b64('a\n') }],
+    });
+
+    await git(['update-ref', '-d', 'refs/heads/main'], { cwd: remote });
+    const read = await call<{ error: string }>('marcel', 'GET', `/mounts/${mount}/tree`);
+    expect(read.status).toBe(409);
+    expect(read.json.error).toBe('branch_missing');
+    const write = await call<{ error: string }>('marcel', 'POST', `/mounts/${mount}/commit`, {
+      changes: [{ op: 'create', path: 'b.md', content: b64('b\n') }],
+    });
+    expect(write.json.error).toBe('branch_missing');
+    expect((await git(['for-each-ref', 'refs/heads'], { cwd: remote })).stdout.toString()).toBe('');
+
+    await git(['update-ref', 'refs/heads/main', head], { cwd: remote });
+    const back = await ok<TreeResponse>('marcel', 'GET', `/mounts/${mount}/tree`);
+    expect(back).toMatchObject({ head, files: [{ path: 'a.md' }] });
+  });
+});

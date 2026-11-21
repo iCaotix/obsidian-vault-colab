@@ -8,6 +8,7 @@ import type {
   MountContext,
   MountResult,
   MountState,
+  PauseReason,
   StateStore,
   SyncApi,
 } from './types.ts';
@@ -43,11 +44,14 @@ function emptyResult(): MountResult {
     readOnlyChanges: 0,
     changedLocally: [],
     gone: false,
-    paused: false,
+    paused: null,
   };
 }
 
-const isBroken = (e: unknown) => e instanceof ApiError && e.status === 409 && e.code === 'share_broken';
+/** The service's answers that pause a mount without touching local files. */
+const PAUSES = new Set<string>(['share_broken', 'branch_missing']);
+const pauseOf = (e: unknown): PauseReason | null =>
+  e instanceof ApiError && e.status === 409 && PAUSES.has(e.code) ? (e.code as PauseReason) : null;
 
 /**
  * The three-way sync of one mount (design doc: Sync algorithm). Pulls are
@@ -80,11 +84,9 @@ export class SyncEngine {
           await this.cleanUpGone(m, st, result);
           return result;
         }
-        // The owner's folder is missing: touch nothing until it is back.
-        if (isBroken(e)) {
-          result.paused = true;
-          return result;
-        }
+        // The shared folder or the whole branch is missing: touch nothing until it is back.
+        result.paused = pauseOf(e);
+        if (result.paused) return result;
         throw e;
       }
       const local = await this.scan(m, st, result);
@@ -116,10 +118,8 @@ export class SyncEngine {
       } catch (e) {
         await this.state.save(m.id, st);
         if (e instanceof ApiError && e.status === 409 && e.code === 'conflict' && attempt < MAX_ATTEMPTS) continue;
-        if (isBroken(e)) {
-          result.paused = true;
-          return result;
-        }
+        result.paused = pauseOf(e);
+        if (result.paused) return result;
         throw e;
       }
     }

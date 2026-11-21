@@ -87,6 +87,12 @@ export interface MountResult {
   changedLocally: string[];
   /** The share was revoked or left; the mount was cleaned up locally. */
   gone: boolean;
-  /** The shared folder is missing from the owner's repo; nothing was changed locally. */
-  paused: boolean;
+  /** Set when the mount is paused and nothing was changed locally. */
+  paused: PauseReason | null;
 }
+
+/**
+ * `share_broken`: the shared folder is missing from the owner's repo.
+ * `branch_missing`: the repo's branch is gone from its host.
+ */
+export type PauseReason = 'share_broken' | 'branch_missing';

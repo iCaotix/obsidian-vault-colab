@@ -299,14 +299,14 @@ describe('sync engine against the service', () => {
     for (const p of tripPaths) await marcel.files.remove(p);
     await marcel.sync();
     const [, share] = await anna.sync();
-    expect(share!.paused).toBe(true);
+    expect(share!.paused).toBe('share_broken');
     expect(anna.files.paths().filter((p) => p.startsWith('Trip/'))).toEqual(annaBefore);
 
     // Restoring it resumes the share with nothing lost.
     for (const [p, text] of saved) marcel.files.set(p, text);
     await marcel.sync();
     const [, resumed] = await anna.sync();
-    expect(resumed!.paused).toBe(false);
+    expect(resumed!.paused).toBeNull();
     expect(anna.files.paths().filter((p) => p.startsWith('Trip/'))).toEqual(annaBefore);
   });
 
@@ -377,5 +377,24 @@ describe('renamesToKeep', () => {
 
   it('keeps renames seen while the sync ran', () => {
     expect(renamesToKeep([...pending, ['x.md', 'y.md']], 3, contexts, new Set())).toEqual([['x.md', 'y.md']]);
+  });
+});
+
+describe('a branch deleted on the host', () => {
+  it("pauses the owner's sync and keeps every local file", async () => {
+    const before = marcel.files.paths();
+    expect(before.length).toBeGreaterThan(3);
+    const head = (await git(['rev-parse', 'main'], { cwd: remotes.marcel! })).stdout.toString().trim();
+    await git(['update-ref', '-d', 'refs/heads/main'], { cwd: remotes.marcel! });
+    try {
+      const [r] = await marcel.sync();
+      expect(r!.paused).toBe('branch_missing');
+      expect(marcel.files.paths()).toEqual(before);
+    } finally {
+      await git(['update-ref', 'refs/heads/main', head], { cwd: remotes.marcel! });
+    }
+    const [r] = await marcel.sync();
+    expect(r!.paused).toBeNull();
+    expect(marcel.files.paths()).toEqual(before);
   });
 });
