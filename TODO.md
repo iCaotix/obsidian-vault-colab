@@ -10,6 +10,7 @@ README.
 - [Order of work](#order-of-work)
 - [P3 — Deployment](#p3--deployment)
 - [Housekeeping](#housekeeping)
+- [Live co-editing (after v1)](#live-co-editing-after-v1)
 - [Parked](#parked)
 
 **Priorities.** P0 holds what stops the end-to-end test in Obsidian. P1 holds behaviour
@@ -26,13 +27,16 @@ is hard to see or hard to undo. `!` is about blast radius, not difficulty.
 
 ## Order of work
 
-What is left needs the owner: accounts, devices, or the selfhosted repo.
+The [Housekeeping](#housekeeping) items can go in at any time. The rest of v1 needs the
+owner: accounts, devices, or the selfhosted repo.
 
 1. [Test against GitHub](#p3--deployment): a throwaway repo, a deploy key and a
    fine-grained token.
 2. [The `vault_colab` role](#p3--deployment) in the selfhosted repo, once it is
    decided where the image is built and stored.
 3. [Test on Obsidian mobile](#p3--deployment), iOS and Android.
+4. [Live co-editing](#live-co-editing-after-v1), after v1: settle its open decisions,
+   then the two spikes.
 
 ---
 
@@ -84,6 +88,106 @@ hand-written on purpose; the README's *Dependencies* note says why.
       when they are missing. Mostly helps encoding files near 25 MB on phones.
       **Check:** the sync tests pass with the native path and with it removed.
 
+## Live co-editing (after v1)
+
+The mechanism is the draft in [docs/design.md](docs/design.md#live-co-editing-after-v1-draft); its open decisions come first,
+and two spikes test the riskiest parts before anything is built on them. Libraries, as of
+2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/server` and
+`@hocuspocus/provider` 4.9, which uses `crossws` for its WebSockets.
+
+**Decide**
+
+- [ ] `S` **Settle the draft's open decisions.** Hocuspocus or plain `y-websocket`, the
+      commit cadence and authorship, presence, own devices or shared folders only, and
+      desktop first or with mobile. They are listed at the end of the
+      [draft](docs/design.md#live-co-editing-after-v1-draft); each changes the tasks below.
+
+**Spikes**
+
+- [ ] `S` **Spike: Hocuspocus next to Hono on one port.** `@hono/node-ws` wants
+      `@hono/node-server` 1.x and the service runs 2.x, so attach Hocuspocus 4 through
+      `crossws`'s Node adapter to the server that `serve()` returns. **Check:** a Node test
+      client syncs a Yjs document through `/live` while the JSON API answers on the same
+      port, in the container too.
+
+- [ ] `M` **Spike: `yCollab` in Obsidian's editor.** Register the binding with
+      `registerEditorExtension` in a `Compartment` per `EditorView`, rebind when Obsidian
+      reuses a view for another file, replace Obsidian's history with Yjs's `UndoManager` in
+      live notes, and make a read-only note not editable. **Check:** in the dev vaults, Alice
+      and Bob type in one note and see each other's text and cursors, and undo only undoes
+      one's own edits.
+
+**Service**
+
+- [ ] `!M` **Live documents and their access rules.** `POST /mounts/{id}/live` with the
+      path check, Markdown only, answering the opaque document id (HMAC of repo id and repo
+      path under a key derived from the master key). WebSocket authentication with the
+      session token in the first message, documents limited to the ids issued to that user,
+      read-only connections for read-only shares. **Check:** API tests: a recipient and the
+      owner get the same id for one file; another user, another path, a stale or ended
+      session, and writes over a read-only connection are all refused.
+
+- [ ] `!M` **Load from Git and commit back.** Build a document from the blob at the head
+      and note its base. Commit after a pause and when the last editor leaves, through the
+      existing commit path with the base as the expected sha, the author and
+      `Co-authored-by:` trailers as decided. On a conflict, apply the change from base to the
+      new blob into the document as a text diff, and commit again. Commit open documents on
+      SIGTERM. **Check:** two test clients edit one note: one commit with both people, and a
+      push from outside in between appears in the document with nothing lost.
+
+- [ ] `!S` **Carry Git's changes into open documents.** After each fetch, a new blob for an
+      open document is applied as above; a rename or delete closes the document and tells
+      its editors. **Check:** a **Sync now** from a device that is not live shows up in the
+      open note within one fetch.
+
+- [ ] `!S` **Keep uncommitted edits across a crash.** Yjs updates in SQLite until committed,
+      through Hocuspocus's database extension on `node:sqlite` (not its SQLite extension,
+      which needs the native `better-sqlite3`). On load, apply them if their base is still
+      the head's blob; otherwise keep their text as a conflict copy. **Check:** kill the
+      service mid-edit; after a restart the edit is there, or in a conflict copy.
+
+- [ ] `!S` **Act on open connections.** Stopping a share, making it read-only, removing an
+      owner, disabling an account and ending a session close the affected connections or
+      turn them read-only at once. **Check:** an API test per case against a connected client.
+
+- [ ] `S` **Limits for live documents.** Documents per connection, connections per user,
+      messages per second and a size cap for one document, in the spirit of the API's rate
+      limits. **Check:** a client over each limit is refused or slowed, and others are not.
+
+**Plugin**
+
+- [ ] `M` **Live editing of open notes.** Connect when a Markdown note in a mount opens in
+      an editor, over one WebSocket for all documents; disconnect when it closes; reconnect
+      after sleep or a lost network. Show in the note's status who else is in it.
+      **Check:** in the dev vaults, a note shared between Alice and Bob is live in both
+      windows, and keeps working after the service restarts.
+
+- [ ] `!M` **Bring offline edits into the live document.** On connecting, apply the diff
+      from the sync base to the local file to the document, as local edits; never replace
+      either side wholesale. **Check:** Bob edits offline while Alice edits live; when Bob
+      reconnects both edits are in the note, on both devices and in Git.
+
+- [ ] `!S` **Keep Sync now off live notes.** The engine leaves paths with a live session
+      alone and records their base once the service has committed them. **Check:** a note
+      edited live and then synced makes no conflict copy and no second commit.
+
+- [ ] `S` **Presence and read-only shares.** Cursors and selections with usernames, one
+      colour per person, from Yjs awareness and never stored (if presence is decided for);
+      read-only shares see the live text in an editor that cannot be edited.
+
+**Tests, docs and deployment**
+
+- [ ] `M` **Tests and walkthrough steps.** Service tests with in-process Hocuspocus clients;
+      plugin tests of the binding in a headless CodeMirror view; README walkthrough steps
+      for live editing, run in Obsidian as for v1. The design doc's draft becomes the design,
+      and live co-editing leaves the non-goals.
+
+- [ ] `S` **WebSockets on the server.** Caddy proxies them already; check the idle timeout and
+      memory under `mem_limit`, in the role in the selfhosted repo (owner).
+
+- [ ] `S` **Live editing on mobile.** Reconnecting after the app was in the background,
+      and typing on iOS and Android, if mobile is decided for.
+
 ## Parked
 
 The design doc's [open questions](docs/design.md#open-questions) and the work it puts
@@ -95,4 +199,3 @@ after v1.
 - **Login through an identity provider (OIDC).** Planned for after v1.
 - **Automatic sync, after v1, as a setting** (ruled on 2026-11-21): for example a sync after
   a minute without typing, and one at startup. v1 syncs only on **Sync now**.
-- **Live co-editing.** A non-goal of v1; Yjs on top of this sync is the candidate.

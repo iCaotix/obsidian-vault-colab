@@ -24,7 +24,7 @@ Three pieces do this: the Vault Colab service with invite-only accounts, the Vau
 
 **Non-goals for v1**
 
-- Live co-editing, cursors or presence.
+- Live co-editing, cursors or presence. Planned after v1: see [Live co-editing](#live-co-editing-after-v1-draft).
 - History access for recipients.
 - Re-sharing, nested shares, or sharing single files.
 - Automatic background sync.
@@ -394,6 +394,49 @@ The service is one small container on the owner's server, deployed by its own An
 - **Limits:** `mem_limit` 256m to start, since the server has no swap. Fetches of large repos may need more.
 - **Monitoring:** an uptime probe of `/healthz` in the existing uptime monitoring.
 - **Plugin releases:** Gitea releases of this repo, tagged `plugin-<version>`, with `main.js` and `manifest.json` attached; `npm run release:plugin` builds them without a source map. Devices install by copying the two files; BRAT and the community catalogue may follow.
+
+## Live co-editing (after v1, draft)
+
+A draft, with the decisions still open listed at its end. Live co-editing lets several people type in one note at once and see each other's cursors, on top of the sync above, without changing what is stored where. Git stays the source of truth: the live state of a note is a cache that the service commits like any other change.
+
+**Pieces.** The note's text lives in a [Yjs](https://yjs.dev) document, a CRDT that merges concurrent edits without a server-side decision. The plugin binds it to Obsidian's editor (CodeMirror 6) with `y-codemirror.next`, which also draws the other people's cursors from Yjs *awareness*. The service runs a [Hocuspocus](https://tiptap.dev/docs/hocuspocus) server for the documents at `/live`, a WebSocket on the service's own port, so Caddy needs nothing beyond proxying WebSockets.
+
+**Which notes.** Markdown files (`.md`) in any mount, opened in an editor while the device is online and logged in. Other files, and notes that are closed, sync only through **Sync now**, as before. `.canvas` and other JSON would need a structured document instead of text, and come later if at all.
+
+**One document per file in the repo, not per mount.** When the owner edits `Projects/Trip/Packing.md` through their root mount and a recipient edits `Packing.md` through a share mount, both must reach the same document. The plugin asks for it with `POST /mounts/{id}/live {path}`, which runs the usual access rules and path check and answers an opaque document id. That id is an HMAC of repo id and repo path under a key derived from the master key, so it is the same for everyone with access, and tells a recipient nothing about the repo or the path.
+
+**Access over the WebSocket**, the Access rules applied per connection:
+
+1. The plugin authenticates each connection with its session token, in Hocuspocus's first message, never in the URL.
+2. Each document a connection opens is checked against the ids that `POST /mounts/{id}/live` issued to that user; anything else is refused.
+3. A read-only share opens the document as a read-only connection, whose updates the service drops; the plugin makes the editor not editable as well.
+4. Stopping a share, making it read-only, removing an owner, disabling an account and ending a session act on open connections at once: they are closed, or turned read-only.
+5. Limits: documents per connection, connections per user, messages per second, and a size cap for one document.
+
+**Loading and committing.**
+
+- **Load:** a document that no one has open is built from the file's blob at the branch head. The service notes that blob's sha as the document's *base*.
+- **Commit:** after a pause in typing (for example 10 seconds, at most every 60 seconds) and when the last editor leaves, the service commits the document's text through the existing commit path, with the base as the expected sha. The author is the person who typed most since the last commit; the others go into `Co-authored-by:` trailers. The committer is Vault Colab, as always.
+- **Git moved meanwhile** (a **Sync now** from a device that is not live, or a push from another Git client): the commit answers a conflict. The service takes the change from the base to the new blob as a text diff, applies it to the document as an edit of its own, and commits again. Editors see that change appear live. The same happens without a conflict when a fetch shows a new blob for an open document.
+- **Renamed or deleted in Git:** the document closes, and the plugin tells its editors.
+- **Crash safety:** until a document is committed, its Yjs updates are kept in SQLite, through Hocuspocus's database extension with `node:sqlite` (its SQLite extension needs the native `better-sqlite3`, which the image avoids). On load, kept updates whose base is still the blob at the head are applied; others are dropped after their text is turned into a conflict copy.
+
+**On the device.**
+
+- **Offline edits:** a note edited while the device was offline differs from the live document. On connecting, the plugin applies the local changes since the sync base (a diff of base and file) to the document, as edits of its own. It never replaces the document with the file, or the file with the document.
+- **Sync now and live notes:** while a note is live, the service commits it. **Sync now** leaves such paths alone, and records their base at the next sync after the service has committed them. That way a note edited live never ends in a conflict copy of itself, and is never committed twice.
+- **Undo:** in a live note it undoes only one's own edits (Yjs's `UndoManager`), not other people's, which Obsidian's built-in history would do.
+- **Reconnecting:** after sleep, a lost network or a phone app in the background, the plugin reconnects and catches up; edits made in between merge as above.
+
+**What a recipient can and can't see** gains one row: the usernames and cursors of the others in the same note, while they are in it. Nothing about presence is stored.
+
+**Open decisions**
+
+- Hocuspocus, or Yjs's plain `y-websocket` protocol with our own server code. Hocuspocus brings the authentication hooks, read-only connections, debounced storing and the database extension; the draft assumes it.
+- The commit cadence, and one commit per pause with co-authors, or one commit per person.
+- Whether presence (cursors with names) is wanted, or only the live text.
+- Whether live notes include the owner's own devices (two devices of one user), or only shared folders. The draft includes both, since the mechanism is the same.
+- Desktop first, or desktop and mobile together.
 
 ## Development and testing
 
