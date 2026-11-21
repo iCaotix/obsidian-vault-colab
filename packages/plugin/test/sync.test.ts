@@ -398,3 +398,28 @@ describe('a branch deleted on the host', () => {
     expect(marcel.files.paths()).toEqual(before);
   });
 });
+
+describe('a repo that lost push access', () => {
+  it('still pulls, holds the local changes back without an error, and sends them once it is fixed', async () => {
+    await marcel.sync();
+    await phone.sync();
+    phone.files.set('From phone.md', 'phone\n');
+    await phone.sync();
+
+    const repoId = (await marcel.api.me()).repos[0]!.id;
+    db.run("UPDATE repos SET state = 'no_push' WHERE id = ?", repoId);
+    marcel.files.set('From laptop.md', 'laptop\n');
+    const [held] = await marcel.sync();
+    // From laptop.md, plus the laptop's own workspace.json, where the local version always wins.
+    expect(held!.noPush).toBe(2);
+    expect(held!.pulled).toBe(1);
+    expect(marcel.files.text('From phone.md')).toBe('phone\n');
+    expect(await remoteFile('marcel', 'From laptop.md')).toBeNull();
+
+    db.run("UPDATE repos SET state = 'ok' WHERE id = ?", repoId);
+    const [sent] = await marcel.sync();
+    expect(sent!.noPush).toBe(0);
+    expect(sent!.pushed).toBe(2);
+    expect(await remoteFile('marcel', 'From laptop.md')).toBe('laptop\n');
+  });
+});

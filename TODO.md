@@ -55,11 +55,6 @@ This comes first.
 
 ## P1 — Correctness
 
-- [ ] `S` **Say clearly when a repo lost push access.** A `no_push` repo makes the commit
-      request fail with `409 no_push`; pulls still ran, but the notice shows a generic
-      "did not sync". The design doc wants syncs that only pull, with a notice naming the
-      repo, until an owner fixes the credential.
-
 - [ ] `M` **Test what the end-to-end tests do not cover yet.** A merge in a read-only share,
       more than 50 changes split into several commits, a case collision coming back from
       the service, a clean revoked mount being deleted, and two devices of one user

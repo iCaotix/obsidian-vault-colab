@@ -443,6 +443,10 @@ export default class VaultColabPlugin extends Plugin {
             unfinished.add(ctx.id);
             new Notice(this.pausedText(label, ctx.id, r.paused, vault), 15_000);
           }
+          if (r.noPush > 0) {
+            unfinished.add(ctx.id);
+            new Notice(this.noPushText(label, ctx.id, r.noPush, me), 20_000);
+          }
           results.push(r);
         } catch (e) {
           unfinished.add(ctx.id);
@@ -498,6 +502,23 @@ export default class VaultColabPlugin extends Plugin {
       );
     }
     return `${label} is paused: the owner's repo is missing its branch. Your copy stays as it is until it is back.`;
+  }
+
+  /**
+   * Design doc: "Push access lost". Owners learn which repo and what to do;
+   * a recipient learns only whose folder it is, never where the repo lives.
+   */
+  private noPushText(label: string, mountId: number, changes: number, me: MeResponse): string {
+    const mount = this.currentVault()?.mounts.find((m) => m.id === mountId);
+    const held = `${changes} local change${changes === 1 ? ' was' : 's were'} not uploaded; pulling still works.`;
+    if (mount?.kind === 'root') {
+      const repo = me.repos.find((r) => r.id === mount.repo_id);
+      return (
+        `Vault Colab can no longer push to ${repo?.url ?? "this vault's repo"}. ${held} ` +
+        'Check the deploy key or token on the Git host, then verify the repo in the Vault Colab settings.'
+      );
+    }
+    return `${label}: ${mount?.shared_by ?? 'the owner'}'s repo no longer accepts changes. ${held} They have to fix its access.`;
   }
 
   private report(results: MountResult[], errors: string[]): void {

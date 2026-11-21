@@ -83,6 +83,8 @@ export interface MountResult {
   skipped: string[];
   /** Local changes that a read-only share kept from uploading. */
   readOnlyChanges: number;
+  /** Local changes not uploaded because the service lost push access to the repo; the pulls still ran. */
+  noPush: number;
   /** Vault paths the sync wrote or deleted on this device. */
   changedLocally: string[];
   /** The share was revoked or left; the mount was cleaned up locally. */

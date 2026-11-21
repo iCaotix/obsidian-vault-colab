@@ -42,6 +42,7 @@ function emptyResult(): MountResult {
     conflicts: [],
     skipped: [],
     readOnlyChanges: 0,
+    noPush: 0,
     changedLocally: [],
     gone: false,
     paused: null,
@@ -52,6 +53,8 @@ function emptyResult(): MountResult {
 const PAUSES = new Set<string>(['share_broken', 'branch_missing']);
 const pauseOf = (e: unknown): PauseReason | null =>
   e instanceof ApiError && e.status === 409 && PAUSES.has(e.code) ? (e.code as PauseReason) : null;
+/** 409 when the repo is already known to be `no_push`, 502 when this very push was refused. */
+const isNoPush = (e: unknown) => e instanceof ApiError && e.code === 'no_push';
 
 /**
  * The three-way sync of one mount (design doc: Sync algorithm). Pulls are
@@ -110,6 +113,7 @@ export class SyncEngine {
         await this.state.save(m.id, st);
         return result;
       }
+      const pushedBefore = result.pushed;
       try {
         await this.push(m, st, result, pushes);
         renames = [];
@@ -120,6 +124,12 @@ export class SyncEngine {
         if (e instanceof ApiError && e.status === 409 && e.code === 'conflict' && attempt < MAX_ATTEMPTS) continue;
         result.paused = pauseOf(e);
         if (result.paused) return result;
+        // Design doc: "Push access lost". The pulls stand; the local changes
+        // keep their old base, so the next sync offers them again.
+        if (isNoPush(e)) {
+          result.noPush = pushes.length - (result.pushed - pushedBefore);
+          return result;
+        }
         throw e;
       }
     }
