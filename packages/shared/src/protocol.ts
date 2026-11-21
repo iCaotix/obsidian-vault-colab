@@ -1,14 +1,42 @@
 // JSON shapes exchanged between the plugin and the service (design doc:
 // Service API). Field names are snake_case on the wire.
 
+/**
+ * Defaults. A service reports the limits it runs with in `MeResponse.limits`;
+ * the maximum file size is a setting there (VAULT_COLAB_MAX_FILE_MB).
+ */
 export const LIMITS = {
   /** Files above this size are skipped by the plugin and refused by the service. */
   maxFileBytes: 25 * 1024 * 1024,
   /** Changes per commit request; the plugin splits larger change sets. */
   maxChangesPerCommit: 50,
-  /** Decoded content per commit request. */
+  /** Decoded content per commit request; a single file up to maxFileBytes may exceed it, alone. */
   maxCommitBytes: 20 * 1024 * 1024,
 } as const;
+
+/** The limits a service runs with, as it reports them in GET /me. */
+export interface ServiceLimits {
+  max_file_bytes: number;
+  max_commit_bytes: number;
+  max_changes_per_commit: number;
+}
+
+/** The limits the sync engine works with. */
+export interface SyncLimits {
+  maxFileBytes: number;
+  maxCommitBytes: number;
+  maxChangesPerCommit: number;
+}
+
+/** A service's reported limits, or the defaults for a service too old to report them. */
+export function syncLimits(reported: ServiceLimits | undefined): SyncLimits {
+  if (!reported) return { ...LIMITS };
+  return {
+    maxFileBytes: reported.max_file_bytes,
+    maxCommitBytes: reported.max_commit_bytes,
+    maxChangesPerCommit: reported.max_changes_per_commit,
+  };
+}
 
 export type ShareMode = 'rw' | 'ro';
 export type MountKind = 'root' | 'share';
@@ -124,6 +152,8 @@ export interface MeResponse {
   repos: RepoInfo[];
   shares_owned: OwnedShareInfo[];
   shares_offered: OfferedShareInfo[];
+  /** Missing from services older than this field: then the defaults in LIMITS apply. */
+  limits?: ServiceLimits;
 }
 
 // --- sync -----------------------------------------------------------------

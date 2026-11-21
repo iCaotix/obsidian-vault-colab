@@ -1,4 +1,4 @@
-import { type ChangeOp, classify, gitBlobSha, LIMITS, type SyncAction, type TreeFile } from '@vault-colab/shared';
+import { type ChangeOp, classify, gitBlobSha, type SyncAction, type TreeFile } from '@vault-colab/shared';
 import { ApiError, toBase64 } from '../api.ts';
 import { conflictPath, isTextPath, mergeText } from './merge.ts';
 import type {
@@ -156,7 +156,7 @@ export class SyncEngine {
     for (const f of await this.fs.list(m.folder)) {
       if (m.exclude(f.path)) continue;
       const mountPath = f.path.slice(m.folder.length).normalize('NFC');
-      if (f.size > LIMITS.maxFileBytes) {
+      if (f.size > m.limits.maxFileBytes) {
         if (!result.skipped.includes(f.path)) result.skipped.push(f.path);
         continue;
       }
@@ -347,7 +347,9 @@ export class SyncEngine {
       bytes = 0;
     };
     for (const p of pushes) {
-      if (chunk.length >= LIMITS.maxChangesPerCommit || (chunk.length > 0 && bytes + p.bytes > LIMITS.maxCommitBytes)) {
+      // A file larger than the budget goes alone, which the service accepts.
+      const full = chunk.length >= m.limits.maxChangesPerCommit;
+      if (full || (chunk.length > 0 && bytes + p.bytes > m.limits.maxCommitBytes)) {
         await flush();
       }
       chunk.push(p);

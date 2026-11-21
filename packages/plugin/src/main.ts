@@ -1,4 +1,4 @@
-import type { MeResponse, RepoInfo, VaultInfo } from '@vault-colab/shared';
+import { type MeResponse, type RepoInfo, syncLimits, type VaultInfo } from '@vault-colab/shared';
 import {
   type App,
   Notice,
@@ -567,6 +567,7 @@ export default class VaultColabPlugin extends Plugin {
         pluginDir: this.pluginDir,
         username: me.user.username,
         renames: [...this.settings.pendingRenames],
+        limits: syncLimits(me.limits),
       });
 
       const results: MountResult[] = [];
@@ -598,7 +599,7 @@ export default class VaultColabPlugin extends Plugin {
       this.settings.pendingRenames = renamesToKeep(this.settings.pendingRenames, synced, contexts, unfinished);
       await this.saveSettings();
       await this.collectBases(contexts.map((c) => c.id));
-      this.report(results, errors);
+      this.report(results, errors, syncLimits(me.limits).maxFileBytes);
       await this.sizeAlerts(me);
       const broken = ((await this.refreshMe())?.shares_owned ?? []).filter((s) => s.state === 'broken');
       if (broken.length > 0) {
@@ -663,7 +664,7 @@ export default class VaultColabPlugin extends Plugin {
     return `${label}: ${mount?.shared_by ?? 'the owner'}'s repo no longer accepts changes. ${held} They have to fix its access.`;
   }
 
-  private report(results: MountResult[], errors: string[]): void {
+  private report(results: MountResult[], errors: string[], maxFileBytes: number): void {
     const sum = (k: 'pulled' | 'pushed' | 'merged' | 'deletedLocally' | 'readOnlyChanges') =>
       results.reduce((n, r) => n + r[k], 0);
     const conflicts = results.flatMap((r) => r.conflicts);
@@ -673,7 +674,10 @@ export default class VaultColabPlugin extends Plugin {
     if (sum('deletedLocally')) parts.push(`${sum('deletedLocally')} deleted`);
     new Notice(`Vault Colab: ${parts.join(', ')}.`);
     if (conflicts.length) new Notice(`Conflicts, both versions kept:\n${conflicts.join('\n')}`, 15_000);
-    if (skipped.length) new Notice(`Skipped, over 25 MB:\n${skipped.join('\n')}`, 15_000);
+    if (skipped.length) {
+      const mib = Math.round((maxFileBytes / 1024 ** 2) * 10) / 10;
+      new Notice(`Skipped, larger than the service's limit of ${mib} MiB:\n${skipped.join('\n')}`, 15_000);
+    }
     const collisions = results.flatMap((r) => r.caseCollisions);
     if (collisions.length) {
       new Notice(

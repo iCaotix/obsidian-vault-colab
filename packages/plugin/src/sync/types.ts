@@ -1,4 +1,4 @@
-import type { CommitRequest, CommitResponse, TreeResponse } from '@vault-colab/shared';
+import type { CommitRequest, CommitResponse, SyncLimits, TreeResponse } from '@vault-colab/shared';
 
 // The sync engine talks to the outside world only through these interfaces,
 // so it runs the same inside Obsidian and in tests against the real service.
@@ -70,6 +70,8 @@ export interface MountContext {
   ownsRename: (from: string, to: string) => boolean;
   /** Used in conflict copy names. */
   username: string;
+  /** The service's limits: files above maxFileBytes are skipped, pushes are split by the others. */
+  limits: SyncLimits;
 }
 
 export interface MountResult {

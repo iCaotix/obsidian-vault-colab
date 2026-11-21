@@ -1,4 +1,4 @@
-import { isInFolder, type VaultInfo } from '@vault-colab/shared';
+import { isInFolder, LIMITS, type SyncLimits, type VaultInfo } from '@vault-colab/shared';
 import type { MountContext } from './types.ts';
 
 export interface ContextOptions {
@@ -9,6 +9,8 @@ export interface ContextOptions {
   username: string;
   /** Renames seen since the last sync, as vault paths, oldest first. */
   renames: ReadonlyArray<readonly [string, string]>;
+  /** The service's limits; the defaults when it does not report them. */
+  limits?: SyncLimits;
 }
 
 /**
@@ -46,6 +48,7 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
       renames: opts.renames.filter(([a, b]) => ownsRename(a, b)),
       ownsRename,
       username: opts.username,
+      limits: opts.limits ?? { ...LIMITS },
     });
   }
   for (const m of shares) {
@@ -62,6 +65,7 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
         .map(([a, b]) => [a.slice(folder.length), b.slice(folder.length)] as const),
       ownsRename,
       username: opts.username,
+      limits: opts.limits ?? { ...LIMITS },
     });
   }
   return contexts;

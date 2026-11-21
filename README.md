@@ -86,6 +86,7 @@ belongs in a separate safe place: a restored database without it is useless.
 | `VAULT_COLAB_PUBLIC_HOST` | `localhost` | Used in noreply addresses and the committer email |
 | `VAULT_COLAB_FETCH_INTERVAL_MS` | `5000` | Minimum time between fetches of one repo |
 | `VAULT_COLAB_BACKUP_INTERVAL_MS` | `3600000` | Time between database snapshots for backups; `0` turns them off |
+| `VAULT_COLAB_MAX_FILE_MB` | `25` | Largest file the service accepts, in MiB (1 to 2048); the plugin skips larger ones with a notice. Allow the container about four times this in memory |
 | `VAULT_COLAB_TRUST_PROXY` | unset | `1` behind a reverse proxy such as Caddy: the login limit per client address then uses the last `X-Forwarded-For` entry |
 | `PORT` | `8080` | HTTP port |
 

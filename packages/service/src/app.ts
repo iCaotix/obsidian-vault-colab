@@ -437,6 +437,11 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
         state: s.state,
       }));
     const me: MeResponse = {
+      limits: {
+        max_file_bytes: config.maxFileBytes,
+        max_commit_bytes: LIMITS.maxCommitBytes,
+        max_changes_per_commit: LIMITS.maxChangesPerCommit,
+      },
       user: userInfo(user),
       vaults,
       repos: repoRows.map((r) => repos.info(r)),
@@ -1007,7 +1012,9 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     let total = 0;
     const decode = (b64: string, path: string) => {
       const buf = Buffer.from(b64, 'base64');
-      if (buf.length > LIMITS.maxFileBytes) throw new HttpError(413, 'file_too_large', path);
+      if (buf.length > config.maxFileBytes) {
+        throw new HttpError(413, 'file_too_large', `${path} is larger than ${mib(config.maxFileBytes)}`);
+      }
       total += buf.length;
       return new Uint8Array(buf);
     };
@@ -1031,7 +1038,8 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       if (ch.content !== undefined) rename.content = decode(ch.content, ch.path);
       return rename;
     });
-    if (total > LIMITS.maxCommitBytes) throw new HttpError(413, 'commit_too_large');
+    // A file larger than the per-request budget travels alone (design doc: Commit request).
+    if (total > LIMITS.maxCommitBytes && changes.length > 1) throw new HttpError(413, 'commit_too_large');
     const touched = changes.flatMap((ch) => (ch.op === 'rename' ? [ch.fromPath, ch.path] : [ch.path]));
     if (new Set(touched).size !== touched.length) throw badRequest('a path appears twice in one commit');
 
@@ -1084,6 +1092,8 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
 
   return { app, repos };
 }
+
+const mib = (bytes: number) => `${Math.round((bytes / 1024 ** 2) * 10) / 10} MiB`;
 
 /** Verified against when the username is unknown; never matches. */
 const DUMMY_HASH = '$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';

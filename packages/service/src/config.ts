@@ -25,6 +25,8 @@ export interface Config {
    * per-address login limit. Only behind a proxy that sets that header, such as Caddy.
    */
   trustProxy?: boolean;
+  /** Largest file the service accepts, in bytes (VAULT_COLAB_MAX_FILE_MB); larger ones are skipped by the plugin. */
+  maxFileBytes: number;
   /** Overrides of the design doc's limits; tests use small ones. */
   rateLimits?: Partial<RateLimits>;
 }
@@ -48,5 +50,20 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     backupDir: join(dataDir, 'backup'),
     backupIntervalMs: Number(env.VAULT_COLAB_BACKUP_INTERVAL_MS ?? 3_600_000),
     trustProxy: env.VAULT_COLAB_TRUST_PROXY === '1',
+    maxFileBytes: maxFileMb(env.VAULT_COLAB_MAX_FILE_MB) * 1024 * 1024,
   };
+}
+
+/**
+ * VAULT_COLAB_MAX_FILE_MB: a whole number of MiB, 25 by default. The service
+ * holds a file in memory a few times over while it commits it (the JSON body,
+ * its base64, the bytes), so the container's memory limit has to allow for it.
+ */
+function maxFileMb(raw: string | undefined): number {
+  if (raw === undefined || raw === '') return 25;
+  const mb = Number(raw);
+  if (!Number.isInteger(mb) || mb < 1 || mb > 2048) {
+    throw new Error('VAULT_COLAB_MAX_FILE_MB must be a whole number of MiB from 1 to 2048');
+  }
+  return mb;
 }

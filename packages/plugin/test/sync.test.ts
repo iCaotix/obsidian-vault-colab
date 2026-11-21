@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { syncLimits } from '@vault-colab/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bootstrapAdmin, createApp } from '../../service/src/app.ts';
 import type { Config } from '../../service/src/config.ts';
@@ -49,9 +50,11 @@ class Device {
 
   /** What the plugin's Sync now does for the current vault; throws the first mount's error at the end. */
   async sync(): Promise<MountResult[]> {
-    const vault = (await this.api.me()).vaults.find((v) => v.id === this.vaultId)!;
+    const me = await this.api.me();
+    const vault = me.vaults.find((v) => v.id === this.vaultId)!;
     const synced = this.renames.length;
     const contexts = mountContexts(vault, {
+      limits: syncLimits(me.limits),
       configDir: '.obsidian',
       pluginDir: '.obsidian/plugins/vault-colab',
       username: this.username,
@@ -107,6 +110,7 @@ beforeAll(async () => {
     fetchIntervalMs: 0,
     backupDir: join(root, 'backup'),
     backupIntervalMs: 0,
+    maxFileBytes: 1024 * 1024,
   };
   db = new Db(config.dbFile);
   await bootstrapAdmin(db, config);
@@ -533,5 +537,16 @@ describe('recordRename', () => {
     for (const f of ['Packing.md', 'Route.md']) p = recordRename(p, `Trip/${f}`, `Journey/${f}`);
     for (const f of ['Packing.md', 'Route.md']) p = recordRename(p, `Journey/${f}`, `Trip/${f}`);
     expect(p).toEqual([]);
+  });
+});
+
+describe("the service's maximum file size", () => {
+  it('skips a larger file and syncs the rest', async () => {
+    marcel.files.set('Media/big.bin', 'x'.repeat(1024 * 1024 + 1));
+    marcel.files.set('Media/small.bin', 'y'.repeat(1024 * 1024));
+    const [r] = await marcel.sync();
+    expect(r!.skipped).toEqual(['Media/big.bin']);
+    expect(await remoteFile('marcel', 'Media/small.bin')).toHaveLength(1024 * 1024);
+    expect(await remoteFile('marcel', 'Media/big.bin')).toBeNull();
   });
 });

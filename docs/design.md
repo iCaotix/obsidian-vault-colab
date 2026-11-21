@@ -254,7 +254,7 @@ Root mounts and share mounts have ids from the same table, so every sync call lo
 5. Push with the repo's credential, never with force. If the host rejects the push because someone else pushed in between, go back to step 2, up to three times.
 6. Store the new head in `known_head`, update `size_bytes`, and return the head.
 
-The plugin sends at most 50 changes or 20 MB per request, and splits larger change sets into several commits.
+The plugin sends at most 50 changes or 20 MB per request, and splits larger change sets into several commits. A single file larger than 20 MB, up to the maximum file size, goes in a request of its own. The service reports these limits in `GET /me` as `limits`, and the plugin follows them; with a service too old to report them it uses the defaults.
 
 **Fetching.** The service fetches before every tree read and commit, at most once every 5 seconds per repo. A push from any other Git client therefore shows up at the next sync like any other remote change. After each fetch, the service records the packed size from `git count-objects -v`. The blob check (Access rules, step 5) reuses the subtree that the tree read listed at the same head, so the blob reads of a sync list the tree once per head, not once per file.
 
@@ -348,7 +348,8 @@ The service enforces every access rule itself and holds the only credentials. Re
 - TLS ends at Caddy. Connections to Git hosts use SSH or HTTPS.
 - The service operator can read every connected vault. This is accepted for v1 (Non-goals).
 - Revoking a share takes effect on the recipient's next request, since every call checks the share state.
-- Rate limits, as token buckets that allow a burst up to the limit and refill over a minute: 60 commit requests and 600 other requests per user and minute; `/login` and `/register` 10 attempts per minute per client address, and `/login` 10 per username. Over a limit the answer is `429 rate_limited` with `Retry-After`. The plugin waits and retries, so a large first sync slows down instead of failing. Behind Caddy the client address is the last `X-Forwarded-For` entry (`VAULT_COLAB_TRUST_PROXY=1`). The buckets live in memory. Maximum file size: 25 MB.
+- Rate limits, as token buckets that allow a burst up to the limit and refill over a minute: 60 commit requests and 600 other requests per user and minute; `/login` and `/register` 10 attempts per minute per client address, and `/login` 10 per username. Over a limit the answer is `429 rate_limited` with `Retry-After`. The plugin waits and retries, so a large first sync slows down instead of failing. Behind Caddy the client address is the last `X-Forwarded-For` entry (`VAULT_COLAB_TRUST_PROXY=1`). The buckets live in memory.
+- Maximum file size: 25 MiB by default, set with `VAULT_COLAB_MAX_FILE_MB` (1 to 2048). The service holds a file in memory a few times over while it commits it, so a larger maximum needs a larger container memory limit.
 
 ## Rules for edge cases
 
@@ -370,7 +371,7 @@ Each rule picks the simpler option, so v1 has fewer states to get right.
 | Workspace files | `.obsidian/workspace.json` and `workspace-mobile.json`: the local version wins, never a conflict copy. |
 | Empty folders | Not synced, since Git doesn't track them. |
 | Line endings | Bytes are stored as they are, with no conversion. |
-| Large files | Files over the 25 MB limit are skipped, with a notice. Git LFS support follows after v1. |
+| Large files | Files over the service's maximum file size (25 MiB by default, a server setting) are skipped, with a notice that names the limit. Git LFS support follows after v1. |
 | Repo grows large | Every owner gets a warning in the plugin each time the repo's packed size passes another step: 1 GB by default, set per repo. Nothing is blocked. |
 | Owner pushes from another Git client | Allowed. The next fetch picks it up, and every plugin sees it as a remote change. |
 | History rewritten (force push) | After every fetch, for tree reads and commits alike: if the stored head is no longer an ancestor of the fetched one, the service logs it, notes it in the repo's `state_detail` for its owners, and takes the new head. Plugins see the difference as remote changes, and local edits merge as usual. |
@@ -391,7 +392,7 @@ The service is one small container on the owner's server, deployed by its own An
 - **Network:** joins the reverse proxy's network, and Caddy serves the public name. Outbound traffic goes to each Git host over SSH (port 22, or a custom port such as Gitea's 2222) or HTTPS. A repo on a Gitea on the same server is reached by its public name, like any other host.
 - **DNS:** one new record for the service's public name.
 - **Secrets**, vaulted in the host's Ansible vars: `vault_colab_master_key` (encrypts repo credentials; the vault is its backup, since a database restored without it holds only unreadable credentials) and `vault_colab_admin_password` (the first admin).
-- **Limits:** `mem_limit` 256m to start, since the server has no swap. Fetches of large repos may need more.
+- **Limits:** `mem_limit` 256m to start, since the server has no swap. Fetches of large repos may need more, and so does a maximum file size above the default.
 - **Monitoring:** an uptime probe of `/healthz` in the existing uptime monitoring.
 - **Plugin releases:** Gitea releases of this repo, tagged `plugin-<version>`, with `main.js` and `manifest.json` attached; `npm run release:plugin` builds them without a source map. Devices install by copying the two files; BRAT and the community catalogue may follow.
 

@@ -85,6 +85,7 @@ beforeAll(async () => {
     fetchIntervalMs: 0,
     backupDir: join(root, 'backup'),
     backupIntervalMs: 0,
+    maxFileBytes: 25 * 1024 * 1024,
   };
   db = new Db(config.dbFile);
   await bootstrapAdmin(db, config);

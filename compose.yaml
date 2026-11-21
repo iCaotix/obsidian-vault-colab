@@ -12,6 +12,7 @@ services:
       VAULT_COLAB_MASTER_KEY: ${VAULT_COLAB_MASTER_KEY:?base64 of 32 random bytes; keep it}
       VAULT_COLAB_ADMIN_PASSWORD: ${VAULT_COLAB_ADMIN_PASSWORD:-}
       VAULT_COLAB_PUBLIC_HOST: ${VAULT_COLAB_PUBLIC_HOST:-localhost}
+      VAULT_COLAB_MAX_FILE_MB: ${VAULT_COLAB_MAX_FILE_MB:-25}
     volumes:
       - data:/data
     mem_limit: 256m

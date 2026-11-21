@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import type { MeResponse, OwnedShareInfo, RepoInfo, SessionInfo, TreeResponse, VaultInfo } from '@vault-colab/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bootstrapAdmin, createApp } from '../src/app.ts';
-import type { Config } from '../src/config.ts';
+import { type Config, loadConfig } from '../src/config.ts';
 import { Db } from '../src/db.ts';
 import { git } from '../src/git/exec.ts';
 import { BareRepo } from '../src/git/repo.ts';
@@ -89,6 +89,7 @@ beforeAll(async () => {
     fetchIntervalMs: 0,
     backupDir: join(root, 'backup'),
     backupIntervalMs: 0,
+    maxFileBytes: 25 * 1024 * 1024,
   };
   db = new Db(config.dbFile);
   await bootstrapAdmin(db, config);
@@ -703,5 +704,38 @@ describe('admin page', () => {
     )!;
     await ok('admin', 'DELETE', `/admin/sessions/${target.id}`);
     expect((await call('marcelExtra', 'GET', '/me')).status).toBe(401);
+  });
+});
+
+describe('file sizes', () => {
+  it('reports the limits, and takes one file larger than the per-request budget on its own', async () => {
+    const me = await ok<MeResponse>('marcel', 'GET', '/me');
+    expect(me.limits).toEqual({
+      max_file_bytes: 25 * 1024 * 1024,
+      max_commit_bytes: 20 * 1024 * 1024,
+      max_changes_per_commit: 50,
+    });
+    const mib = (n: number, fill: number) => Buffer.alloc(n * 1024 * 1024, fill).toString('base64');
+    const commit = (changes: unknown[]) =>
+      call<{ error: string }>('marcel', 'POST', `/mounts/${marcelRoot}/commit`, { changes });
+
+    const alone = await commit([{ op: 'create', path: 'Media/photo.png', content: mib(22, 1) }]);
+    expect(alone.status).toBe(200);
+    const split = await commit([
+      { op: 'create', path: 'Media/a.png', content: mib(11, 2) },
+      { op: 'create', path: 'Media/b.png', content: mib(11, 3) },
+    ]);
+    expect([split.status, split.json.error]).toEqual([413, 'commit_too_large']);
+    const huge = await commit([{ op: 'create', path: 'Media/video.mp4', content: mib(26, 4) }]);
+    expect([huge.status, huge.json.error]).toEqual([413, 'file_too_large']);
+  });
+
+  it('takes the maximum from VAULT_COLAB_MAX_FILE_MB', () => {
+    const env = { VAULT_COLAB_MASTER_KEY: Buffer.alloc(32).toString('base64') };
+    expect(loadConfig(env).maxFileBytes).toBe(25 * 1024 * 1024);
+    expect(loadConfig({ ...env, VAULT_COLAB_MAX_FILE_MB: '100' }).maxFileBytes).toBe(100 * 1024 * 1024);
+    for (const bad of ['0', '1.5', 'lots', '4096']) {
+      expect(() => loadConfig({ ...env, VAULT_COLAB_MAX_FILE_MB: bad }), bad).toThrow(/VAULT_COLAB_MAX_FILE_MB/);
+    }
   });
 });
