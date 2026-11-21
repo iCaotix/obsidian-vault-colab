@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Vault Colab admin</title>
+    <link rel="stylesheet" href="/admin/admin.css" />
+    <script src="/admin/admin.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <h1>Vault Colab admin</h1>
+      <div id="who" hidden>
+        <span id="who-name"></span>
+        <button type="button" id="logout">Log out</button>
+      </div>
+    </header>
+
+    <main>
+      <form id="login" hidden>
+        <h2>Log in</h2>
+        <label>Username <input name="username" autocomplete="username" required /></label>
+        <label>Password <input name="password" type="password" autocomplete="current-password" required /></label>
+        <button type="submit">Log in</button>
+        <p class="error" id="login-error" role="alert"></p>
+      </form>
+
+      <div id="app" hidden>
+        <p class="error" id="error" role="alert"></p>
+
+        <section>
+          <div class="section-head">
+            <h2>Invites</h2>
+            <button type="button" id="new-invite">Create invite</button>
+          </div>
+          <div id="new-invite-result" class="notice" hidden>
+            <p>New invite code. It is shown only now, works once, and expires on <span id="invite-expires"></span>.</p>
+            <code id="invite-token"></code>
+            <button type="button" id="copy-invite">Copy</button>
+          </div>
+          <div id="invites"></div>
+        </section>
+
+        <section>
+          <h2>Accounts</h2>
+          <div id="users"></div>
+        </section>
+
+        <section>
+          <h2>Sessions</h2>
+          <div id="sessions"></div>
+        </section>
+
+        <section>
+          <h2>Vaults</h2>
+          <div id="vaults"></div>
+        </section>
+
+        <section>
+          <h2>Repos</h2>
+          <div id="repos"></div>
+        </section>
+
+        <section>
+          <h2>Shares</h2>
+          <div id="shares"></div>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

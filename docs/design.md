@@ -85,7 +85,7 @@ Accounts are invite-only, and the service doesn't depend on any one Git host. Ea
 - **Passwords** are stored as Argon2id hashes.
 - **Login:** the plugin's **Log in** command asks for the service URL, username and password, and calls `POST /login` with a device name. The service returns a session token (32 random bytes, stored as SHA-256, 90-day sliding expiry). The plugin keeps it in its `data.json`, which never syncs, and sends `Authorization: Bearer <token>` on every call. Its **Logged-in devices** command lists the user's sessions and ends one, for a lost device; expired sessions are removed at each login.
 - **Author identity:** the name and email go into every commit the user makes, in any repo. The default email is `<username>@users.noreply.<service host>`, so a real address only shows up in someone's history if the user sets one.
-- **Admin page** at `/admin`: create and revoke invites, disable accounts, end sessions, and see users, vaults, repos and shares. It never shows note content.
+- **Admin page** at `/admin`, a plain web page that needs no Obsidian: create and revoke invites, disable and enable accounts, end sessions, and see users, vaults, repos and shares. It never shows note content, invite tokens after their creation, or credentials. It logs in through `/login` and keeps its token for the browser tab only. A strict content security policy allows only its own script and stylesheet, and it renders every value as text. Invites can also be created from the plugin.
 
 **Vaults**
 
@@ -227,7 +227,8 @@ The plugin uses a JSON API of about twenty-five endpoints. Everything except reg
 | `GET /mounts/{id}/tree` | vault's user | `{head, files:[{path, sha, size}]}`, paths relative to the mount | `git fetch`, `git ls-tree -r -l <head> -- <path>` |
 | `GET /mounts/{id}/blob/{sha}` | vault's user | Raw content, only if `sha` is in the mount's current subtree | `git cat-file blob <sha>` |
 | `POST /mounts/{id}/commit` | vault's user, `rw` for shares | Apply changes as one commit, returns the new `head` | see below |
-| `/admin/…` | admin | The admin page | none |
+| `GET /admin` | anyone | The admin page; it logs in through `/login` and needs an admin | none |
+| `/admin/…` | admin | JSON for the page: `invites`, `users` (disable, enable), `sessions` (end), `overview` of vaults, repos and shares | none |
 
 Root mounts and share mounts have ids from the same table, so every sync call looks the same.
 

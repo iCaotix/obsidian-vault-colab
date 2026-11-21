@@ -57,11 +57,6 @@ This comes first.
 
 ## P2 — Missing from the design
 
-- [ ] `M` **An admin page.** Ruled on 2026-11-21: a web page at `/admin`, usable without
-      Obsidian, for invites, accounts and sessions, as the design doc describes. The admin
-      endpoints exist as JSON only today; invites can also be created from the plugin.
-      Invites stay admin-only.
-
 ## P3 — Deployment
 
 Milestone 7 of the design doc. The deploy itself is run by the owner from the selfhosted

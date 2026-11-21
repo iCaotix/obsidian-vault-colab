@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import {
   type ChangeOp,
@@ -268,6 +269,28 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
 
   app.get('/healthz', (c) => c.json({ ok: true }));
 
+  // The admin page (design doc: Accounts): static files, served without a
+  // session; the page logs in through /login and only an admin gets further.
+  const adminHeaders = {
+    'content-security-policy':
+      "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; " +
+      "form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'no-referrer',
+    'cache-control': 'no-store',
+  };
+  for (const [path, file, type] of [
+    ['/admin', 'index.html', 'text/html; charset=utf-8'],
+    ['/admin/admin.js', 'admin.js', 'text/javascript; charset=utf-8'],
+    ['/admin/admin.css', 'admin.css', 'text/css; charset=utf-8'],
+  ] as const) {
+    const content = readFileSync(new URL(`./admin/${file}`, import.meta.url));
+    app.get(path, (c) => c.body(new Uint8Array(content), 200, { ...adminHeaders, 'content-type': type }));
+  }
+  app.get('/admin/', (c) => c.redirect('/admin', 301));
+  // Browsers ask for it on their own; without this it would answer 401.
+  app.get('/favicon.ico', (c) => c.body(null, 204));
+
   app.post('/register', async (c) => {
     limit(loginByAddress, clientAddress(c));
     const b = await body(c, RegisterBody);
@@ -510,6 +533,59 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     requireAdmin(c);
     db.run("UPDATE users SET state = 'active' WHERE id = ?", param(c, 'id'));
     return c.body(null, 204);
+  });
+
+  /** Invites without their tokens, which exist only as hashes. */
+  app.get('/admin/invites', (c) => {
+    requireAdmin(c);
+    return c.json(
+      db.all(
+        `SELECT i.id, c.username AS created_by, i.created_at, i.expires_at, u.username AS used_by, i.used_at
+         FROM invites i JOIN users c ON c.id = i.created_by LEFT JOIN users u ON u.id = i.used_by
+         ORDER BY i.id DESC`,
+      ),
+    );
+  });
+
+  app.get('/admin/sessions', (c) => {
+    requireAdmin(c);
+    return c.json(
+      db
+        .all<{ id: number; token_hash: string }>(
+          `SELECT s.id, s.token_hash, u.username, s.device_name, s.created_at, s.last_used_at, s.expires_at
+           FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.expires_at >= ? ORDER BY s.last_used_at DESC`,
+          now(),
+        )
+        .map(({ token_hash, ...s }) => ({ ...s, current: token_hash === c.get('sessionHash') })),
+    );
+  });
+
+  app.delete('/admin/sessions/:id', (c) => {
+    requireAdmin(c);
+    if (db.run('DELETE FROM sessions WHERE id = ?', param(c, 'id')).changes === 0) throw notFound();
+    return c.body(null, 204);
+  });
+
+  /** Vaults, repos and shares, for the admin page. Never note content, never credentials. */
+  app.get('/admin/overview', (c) => {
+    requireAdmin(c);
+    const vaults = db.all(
+      `SELECT v.id, u.username, v.name,
+         (SELECT COUNT(*) FROM mounts m WHERE m.vault_id = v.id AND m.kind = 'share') AS shared_folders,
+         (SELECT r.url FROM mounts m JOIN repos r ON r.id = m.repo_id WHERE m.vault_id = v.id AND m.kind = 'root') AS repo
+       FROM vaults v JOIN users u ON u.id = v.user_id ORDER BY u.username, v.name`,
+    );
+    const repoRows = db.all<RepoRow>('SELECT * FROM repos ORDER BY id').map((r) => {
+      const { public_key: _, ...info } = repos.info(r);
+      return info;
+    });
+    const shares = db.all(
+      `SELECT s.id, r.url AS repo, s.path, o.username AS shared_by, u.username AS recipient, s.mode, s.state,
+         s.created_at, s.accepted_at, s.revoked_at
+       FROM shares s JOIN repos r ON r.id = s.repo_id JOIN users o ON o.id = s.created_by
+       JOIN users u ON u.id = s.recipient_id ORDER BY s.id DESC`,
+    );
+    return c.json({ vaults, repos: repoRows, shares });
   });
 
   // --- vaults ----------------------------------------------------------------

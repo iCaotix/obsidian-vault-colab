@@ -649,3 +649,52 @@ describe('repo management', () => {
     await ok('marcel', 'DELETE', `/repos/${repo.id}`);
   });
 });
+
+describe('admin page', () => {
+  it('serves the page without a session, with a strict content security policy', async () => {
+    const page = await app.request('/admin');
+    expect(page.status).toBe(200);
+    expect(page.headers.get('content-type')).toContain('text/html');
+    expect(page.headers.get('content-security-policy')).toContain("script-src 'self'");
+    expect(page.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+    expect(await page.text()).toContain('<script src="/admin/admin.js" defer></script>');
+    expect((await app.request('/admin/admin.js')).headers.get('content-type')).toContain('javascript');
+    expect((await app.request('/admin/admin.css')).status).toBe(200);
+  });
+
+  it('lists invites, sessions, vaults, repos and shares for the admin only, without secrets', async () => {
+    for (const path of ['/admin/invites', '/admin/sessions', '/admin/overview', '/admin/users']) {
+      expect((await call('anna', 'GET', path)).status, path).toBe(403);
+    }
+    const invites = await ok<{ used_by: string | null }[]>('admin', 'GET', '/admin/invites');
+    expect(invites.some((i) => i.used_by === 'anna')).toBe(true);
+    expect(JSON.stringify(invites)).not.toMatch(/token/);
+
+    const sessions = await ok<{ id: number; username: string; current: boolean }[]>('admin', 'GET', '/admin/sessions');
+    expect(sessions.filter((s) => s.current).map((s) => s.username)).toEqual(['admin']);
+    expect(JSON.stringify(sessions)).not.toMatch(/token_hash/);
+
+    const overview = await ok<{ vaults: unknown[]; repos: Record<string, unknown>[]; shares: unknown[] }>(
+      'admin',
+      'GET',
+      '/admin/overview',
+    );
+    expect(overview.vaults.length).toBeGreaterThan(0);
+    expect(overview.shares.length).toBeGreaterThan(0);
+    expect(overview.repos[0]).not.toHaveProperty('public_key');
+    expect(JSON.stringify(overview)).not.toMatch(/secret/);
+
+    // Ending someone's session logs that device out.
+    const extra = await ok<{ token: string }>(null, 'POST', '/login', {
+      username: 'marcel',
+      password: 'marcel-password',
+      device_name: 'to be ended',
+    });
+    tokens.marcelExtra = extra.token;
+    const target = (await ok<{ id: number; device_name: string }[]>('admin', 'GET', '/admin/sessions')).find(
+      (s) => s.device_name === 'to be ended',
+    )!;
+    await ok('admin', 'DELETE', `/admin/sessions/${target.id}`);
+    expect((await call('marcelExtra', 'GET', '/me')).status).toBe(401);
+  });
+});

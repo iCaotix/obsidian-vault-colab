@@ -70,7 +70,7 @@ belongs in a separate safe place: a restored database without it is useless.
 | `VAULT_COLAB_TRUST_PROXY` | unset | `1` behind a reverse proxy such as Caddy: the login limit per client address then uses the last `X-Forwarded-For` entry |
 | `PORT` | `8080` | HTTP port |
 
-Invites are created through the API by the admin, `POST /invites`.
+The admin page is at `/admin` (for the dev server, `http://localhost:8787/admin`): invites, accounts, sessions, and an overview of vaults, repos and shares.
 
 ## Running in a container
 
