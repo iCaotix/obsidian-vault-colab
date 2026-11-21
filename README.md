@@ -58,8 +58,49 @@ every repo credential, and a new key makes them unreadable.
 
 Invites are created through the API by the admin, `POST /invites`.
 
-## Trying the plugin
+## End-to-end test in Obsidian
 
-Build it, then copy `packages/plugin/dist/main.js` and `manifest.json` into a
-test vault at `.obsidian/plugins/vault-colab/` and enable the plugin. **Log in**
-asks for the service URL; then choose or create the vault and connect its repo.
+Everything runs on this machine: the service, two local bare repos as the Git
+hosts, and two test vaults, Alice and Bob, with the plugin installed. All of it
+lives in `dev/`, which Git ignores.
+
+```sh
+npm run dev:server      # terminal 1: the service on http://localhost:8787, admin / admin-password
+npm run dev:setup       # terminal 2: build the plugin, create repos, vaults and accounts
+```
+
+In Obsidian, **Open folder as vault** on `dev/vaults/Alice`, and again on
+`dev/vaults/Bob`, each in its own window. Trust the author when asked, so the
+plugin loads. The commands are in the command palette under *Vault Colab*.
+
+| Step | In | Do | Expect |
+| --- | --- | --- | --- |
+| 1 | Alice | **Log in** as `alice` / `alice-password`, use the vault *Alice* | Status bar: not synced yet |
+| 2 | Alice | **Sync now** (or the ribbon icon) | `dev/remotes/alice.git` holds the notes and `.obsidian/`, never `plugins/vault-colab/data.json` |
+| 3 | Alice | Right-click `Projects/Trip`, **Share folder…** to `bob`, can edit | Notice: shared |
+| 4 | Bob | **Log in** as `bob` / `bob-password`, use the vault *Bob* | |
+| 5 | Bob | **Add a folder shared with you**, keep the name *Trip* | `Trip/` appears with Packing.md and Route.md; `Private/` does not |
+| 6 | Bob | Edit `Trip/Packing.md`, **Sync now** | |
+| 7 | Alice | **Sync now** | Bob's edit in `Projects/Trip/Packing.md` |
+| 8 | both | Edit different lines of one note, sync Alice, then Bob | Bob's sync merges both edits |
+| 9 | both | Edit the same line, sync Alice, then Bob | A `(conflict … bob)` copy next to the note, in both vaults after the next sync |
+| 10 | Bob | Rename the `Trip` folder | The mount follows the new name; nothing changes in Alice's repo |
+| 11 | Alice | Rename `Projects/Trip` | Refused with a notice: unshare first |
+| 12 | Alice | **Manage shares**, *Make read only*; then Bob edits and syncs | Bob's notice: changes in read-only folders were not uploaded |
+| 13 | Alice | **Manage shares**, *Stop sharing*; then Bob syncs | Bob's shared folder is removed, or kept as `… (unshared)` if it had unsynced edits |
+
+To see who wrote what in Alice's repo:
+
+```sh
+git -C dev/remotes/alice.git log --format='%h %an (committed by %cn): %s'
+```
+
+`npm run dev:setup:manual` sets up only the repos and the vault folders and
+prints two invite codes. Then try the flows the quick setup skips: **Log in**
+with *I have an invite* to create the account, and **Connect this vault's
+repo** with *Local path, no credential* and the printed repo path. The admin
+can create more invites with **Create an invite (admin)**.
+
+After changing the plugin, `npm run dev:plugin` rebuilds it and copies it into
+both vaults; reload Obsidian (Cmd+R) in each. `npm run dev:reset` deletes
+`dev/` after you stop the server.

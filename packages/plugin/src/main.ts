@@ -7,7 +7,9 @@ import {
   ConfirmModal,
   ConnectRepoModal,
   DeployKeyModal,
+  InviteModal,
   LoginModal,
+  ManageSharesModal,
   ShareModal,
   VaultPickerModal,
 } from './obsidian/modals.ts';
@@ -75,6 +77,8 @@ export default class VaultColabPlugin extends Plugin {
     this.addCommand({ id: 'accept-shares', name: 'Add a folder shared with you', callback: () => void this.acceptShares() });
     this.addCommand({ id: 'show-conflicts', name: 'Show conflicts', callback: () => this.showConflicts() });
     this.addCommand({ id: 'connect-repo', name: "Connect this vault's repo", callback: () => void this.connectRepo() });
+    this.addCommand({ id: 'create-invite', name: 'Create an invite (admin)', callback: () => void this.createInvite() });
+    this.addCommand({ id: 'manage-shares', name: 'Manage shares', callback: () => void this.manageShares() });
 
     this.registerEvent(
       this.app.workspace.on('file-menu', (menu, file) => {
@@ -136,16 +140,43 @@ export default class VaultColabPlugin extends Plugin {
     const input = await new LoginModal(this.app, this.settings.serviceUrl, this.settings.username).ask();
     if (!input) return;
     this.api.baseUrl = input.serviceUrl.replace(/\/+$/, '');
+    this.api.token = null;
     try {
+      if (input.invite) {
+        await this.api.register({
+          invite: input.invite,
+          username: input.username,
+          password: input.password,
+          author_name: input.authorName || input.username,
+        });
+      }
       const { token, user } = await this.api.login(input.username, input.password, this.settings.deviceName);
       this.api.token = token;
       Object.assign(this.settings, { serviceUrl: this.api.baseUrl, username: user.username, token });
       await this.saveSettings();
       await this.chooseVault();
     } catch (e) {
-      new Notice(`Login failed: ${message(e)}`);
+      new Notice(`${input.invite ? 'Creating the account' : 'Login'} failed: ${message(e)}`, 10_000);
     }
     this.renderStatus();
+  }
+
+  async createInvite(): Promise<void> {
+    const me = await this.refreshMe();
+    if (!me) {
+      new Notice('Log in to Vault Colab first.');
+      return;
+    }
+    if (!me.user.is_admin) {
+      new Notice('Only the admin can create invites.');
+      return;
+    }
+    try {
+      const invite = await this.api.createInvite();
+      await new InviteModal(this.app, invite.token, invite.expires_at).ask();
+    } catch (e) {
+      new Notice(`Could not create an invite: ${message(e)}`);
+    }
   }
 
   async logOut(): Promise<void> {
@@ -184,16 +215,22 @@ export default class VaultColabPlugin extends Plugin {
       if (input.authKind === 'https') Object.assign(body, { username: input.username, token: input.token });
       const repo = await this.api.createRepo(body);
       if (repo.public_key && !(await new DeployKeyModal(this.app, repo.public_key).ask())) {
+        await this.refreshMe();
         new Notice('The repo is connected but not verified. Verify it from the settings when the key is added.');
         return;
       }
-      await this.api.verifyRepo(repo.id);
-      await this.api.setRoot(this.settings.vaultId!, repo.id);
-      await this.refreshMe();
-      new Notice('Repo connected. Run Sync now to upload this vault.');
+      await this.verifyAndAttach(repo.id);
     } catch (e) {
       new Notice(`Could not connect the repo: ${message(e)}`, 10_000);
     }
+  }
+
+  /** Verify a repo and make it this vault's root (design doc: Connecting a repo, steps 4 and 5). */
+  async verifyAndAttach(repoId: number): Promise<void> {
+    await this.api.verifyRepo(repoId);
+    await this.api.setRoot(this.settings.vaultId!, repoId);
+    await this.refreshMe();
+    new Notice('Repo connected. Run Sync now to upload this vault.');
   }
 
   private requireVault(): boolean {
@@ -243,6 +280,36 @@ export default class VaultColabPlugin extends Plugin {
       await this.syncNow();
     } catch (e) {
       new Notice(`Could not add the folder: ${message(e)}`, 10_000);
+    }
+  }
+
+  async manageShares(): Promise<void> {
+    const me = await this.refreshMe();
+    if (!me) {
+      new Notice('Log in to Vault Colab first.');
+      return;
+    }
+    const action = await new ManageSharesModal(
+      this.app,
+      me.shares_owned.filter((s) => s.state !== 'revoked'),
+      me.shares_offered.filter((s) => s.state !== 'revoked'),
+    ).ask();
+    if (!action) return;
+    try {
+      if (action.kind === 'mode') {
+        await this.api.setShareMode(action.shareId, action.mode);
+        new Notice(action.mode === 'ro' ? 'The share is read only now.' : 'The recipient can edit again.');
+      } else {
+        await this.api.deleteShare(action.shareId);
+        new Notice(
+          action.kind === 'stop'
+            ? 'Stopped sharing. The folder leaves their vault at their next sync.'
+            : 'Left the share. Sync to remove the folder from this vault.',
+        );
+      }
+      await this.refreshMe();
+    } catch (e) {
+      new Notice(`Could not change the share: ${message(e)}`);
     }
   }
 
@@ -473,17 +540,34 @@ class VaultColabSettingTab extends PluginSettingTab {
           this.display();
         }),
       );
-    if (repo && repo.state !== 'ok') {
-      new Setting(containerEl).setName('Verify the repo').addButton((b) =>
-        b.setButtonText('Verify').onClick(async () => {
-          try {
-            await this.plugin.api.verifyRepo(repo.id);
-            new Notice('Repo verified.');
-          } catch (e) {
-            new Notice(`Verification failed: ${message(e)}`, 10_000);
-          }
-          this.display();
-        }),
+    // A repo connected but never verified is not the vault's root yet; offer to finish it.
+    const pending = repo ?? (root ? undefined : this.plugin.me?.repos.findLast((r) => r.state === 'unverified'));
+    if (pending && pending.state !== 'ok') {
+      const setting = new Setting(containerEl)
+        .setName('Verify the repo')
+        .setDesc(`${pending.url} is ${pending.state}.`);
+      if (pending.public_key) {
+        setting.addButton((b) =>
+          b.setButtonText('Copy deploy key').onClick(() => navigator.clipboard.writeText(pending.public_key!)),
+        );
+      }
+      setting.addButton((b) =>
+        b
+          .setButtonText('Verify')
+          .setCta()
+          .onClick(async () => {
+            try {
+              if (root) {
+                await this.plugin.api.verifyRepo(pending.id);
+                new Notice('Repo verified.');
+              } else {
+                await this.plugin.verifyAndAttach(pending.id);
+              }
+            } catch (e) {
+              new Notice(`Verification failed: ${message(e)}`, 10_000);
+            }
+            this.display();
+          }),
       );
     }
 
@@ -496,6 +580,13 @@ class VaultColabSettingTab extends PluginSettingTab {
           .join(', ') || 'None',
       )
       .addButton((b) => b.setButtonText('Add').onClick(() => void this.plugin.acceptShares()));
+
+    if (this.plugin.me?.user.is_admin) {
+      new Setting(containerEl)
+        .setName('Invites')
+        .setDesc('Accounts are invite-only. An invite works once and for 7 days.')
+        .addButton((b) => b.setButtonText('Create invite').onClick(() => void this.plugin.createInvite()));
+    }
   }
 }
 

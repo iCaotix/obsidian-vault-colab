@@ -1,0 +1,13 @@
+// The obsidian npm package ships types only. Tests import the plugin's
+// Obsidian layer through this stub (see vitest.config.ts).
+export const requestUrl = () => {
+  throw new Error('requestUrl is not available in tests');
+};
+export class Modal {}
+export class Plugin {}
+export class PluginSettingTab {}
+export class Setting {}
+export class Notice {}
+export class TFile {}
+export class TFolder {}
+export const Platform = { isMobile: false };

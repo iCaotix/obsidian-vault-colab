@@ -48,12 +48,18 @@ export class AdapterFiles implements FileStore {
   }
 
   async write(path: string, data: Uint8Array): Promise<LocalFile> {
-    const dir = parent(path);
-    if (dir !== '' && !(await this.adapter.exists(dir))) await this.adapter.mkdir(dir);
+    await this.ensureFolder(parent(path));
     await this.adapter.writeBinary(path, toArrayBuffer(data));
     const st = await this.stat(path);
     if (!st) throw new Error(`write did not produce ${path}`);
     return st;
+  }
+
+  /** mkdir is not documented as recursive, so create each missing level. */
+  private async ensureFolder(folder: string): Promise<void> {
+    if (folder === '' || (await this.adapter.exists(folder))) return;
+    await this.ensureFolder(parent(folder));
+    await this.adapter.mkdir(folder);
   }
 
   async remove(path: string): Promise<void> {
@@ -87,8 +93,10 @@ export class AdapterState implements StateStore {
     return `${this.dir}/mount-${id}.json`;
   }
 
-  private async ensure(dir: string) {
-    if (!(await this.adapter.exists(dir))) await this.adapter.mkdir(dir);
+  private async ensure(dir: string): Promise<void> {
+    if (await this.adapter.exists(dir)) return;
+    await this.ensure(parent(dir));
+    await this.adapter.mkdir(dir);
   }
 
   async load(id: number): Promise<MountState | null> {

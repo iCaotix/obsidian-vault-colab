@@ -2,13 +2,16 @@ import type {
   CommitRequest,
   CommitResponse,
   ErrorResponse,
+  InviteResponse,
   LoginResponse,
   MeResponse,
   MountInfo,
   OwnedShareInfo,
+  RegisterRequest,
   RepoInfo,
   ShareMode,
   TreeResponse,
+  UserInfo,
   VaultInfo,
 } from '@vault-colab/shared';
 import type { SyncApi } from './sync/types.ts';
@@ -92,6 +95,14 @@ export class ApiClient implements SyncApi {
     return this.json('POST', '/logout');
   }
 
+  register(input: RegisterRequest): Promise<UserInfo> {
+    return this.json('POST', '/register', input);
+  }
+
+  createInvite(): Promise<InviteResponse> {
+    return this.json('POST', '/invites');
+  }
+
   me(): Promise<MeResponse> {
     return this.json('GET', '/me');
   }
@@ -109,7 +120,8 @@ export class ApiClient implements SyncApi {
   createRepo(input: {
     url: string;
     branch: string;
-    auth_kind: 'ssh' | 'https';
+    /** `none`: a local path on the service host, accepted only by a service started for tests. */
+    auth_kind: 'ssh' | 'https' | 'none';
     username?: string;
     token?: string;
   }): Promise<RepoInfo> {
@@ -124,6 +136,15 @@ export class ApiClient implements SyncApi {
 
   createShare(repoId: number, path: string, recipient: string, mode: ShareMode): Promise<OwnedShareInfo> {
     return this.json('POST', '/shares', { repo_id: repoId, path, recipient, mode });
+  }
+
+  /** Owner: stop sharing. Recipient: leave. */
+  deleteShare(shareId: number): Promise<void> {
+    return this.json('DELETE', `/shares/${shareId}`);
+  }
+
+  setShareMode(shareId: number, mode: ShareMode): Promise<void> {
+    return this.json('PATCH', `/shares/${shareId}`, { mode });
   }
 
   mountShare(shareId: number, vaultId: number, name: string): Promise<MountInfo> {

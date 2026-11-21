@@ -1,4 +1,4 @@
-import type { OfferedShareInfo, ShareMode, VaultInfo } from '@vault-colab/shared';
+import type { OfferedShareInfo, OwnedShareInfo, ShareMode, VaultInfo } from '@vault-colab/shared';
 import { type App, Modal, Setting } from 'obsidian';
 
 /** A small form: one Setting per field, a submit button, and a promise for the values. */
@@ -29,6 +29,10 @@ export interface LoginInput {
   serviceUrl: string;
   username: string;
   password: string;
+  /** Set when creating a new account with an invite. */
+  invite: string;
+  /** Name for commits; only used with an invite. */
+  authorName: string;
 }
 
 export class LoginModal extends FormModal<LoginInput> {
@@ -36,11 +40,13 @@ export class LoginModal extends FormModal<LoginInput> {
 
   constructor(app: App, serviceUrl: string, username: string) {
     super(app);
-    this.values = { serviceUrl, username, password: '' };
+    this.values = { serviceUrl, username, password: '', invite: '', authorName: '' };
   }
 
   override onOpen(): void {
     this.titleEl.setText('Log in to Vault Colab');
+    const newAccount = this.contentEl.createDiv();
+    newAccount.hide();
     new Setting(this.contentEl).setName('Service URL').addText((t) =>
       t.setPlaceholder('https://colab.example.org').setValue(this.values.serviceUrl).onChange((v) => {
         this.values.serviceUrl = v.trim();
@@ -57,12 +63,72 @@ export class LoginModal extends FormModal<LoginInput> {
         this.values.password = v;
       });
     });
-    new Setting(this.contentEl).addButton((b) =>
-      b
-        .setButtonText('Log in')
-        .setCta()
-        .onClick(() => this.finish(this.values)),
+
+    let submit: { setButtonText(text: string): unknown } | null = null;
+    new Setting(this.contentEl)
+      .setName('I have an invite')
+      .setDesc('Create a new account with an invite code from the admin.')
+      .addToggle((t) =>
+        t.onChange((on) => {
+          if (on) newAccount.show();
+          else {
+            newAccount.hide();
+            this.values.invite = '';
+          }
+          submit?.setButtonText(on ? 'Create account' : 'Log in');
+        }),
+      );
+    this.contentEl.appendChild(newAccount);
+    new Setting(newAccount).setName('Invite code').addText((t) =>
+      t.onChange((v) => {
+        this.values.invite = v.trim();
+      }),
     );
+    new Setting(newAccount)
+      .setName('Your name')
+      .setDesc('Shown as the author of your changes in the history of repos you edit.')
+      .addText((t) =>
+        t.onChange((v) => {
+          this.values.authorName = v.trim();
+        }),
+      );
+
+    new Setting(this.contentEl).addButton((b) => {
+      submit = b;
+      b.setButtonText('Log in')
+        .setCta()
+        .onClick(() => this.finish(this.values));
+    });
+  }
+}
+
+/** Shows a new invite code once; the service keeps only its hash. */
+export class InviteModal extends FormModal<true> {
+  private readonly token: string;
+  private readonly expires: string;
+
+  constructor(app: App, token: string, expires: string) {
+    super(app);
+    this.token = token;
+    this.expires = expires;
+  }
+
+  override onOpen(): void {
+    this.titleEl.setText('New invite');
+    this.contentEl.createEl('p', {
+      text: `Single use, valid until ${new Date(this.expires).toLocaleString()}. It is shown only now.`,
+    });
+    const pre = this.contentEl.createEl('pre');
+    pre.setText(this.token);
+    pre.style.userSelect = 'text';
+    new Setting(this.contentEl)
+      .addButton((b) => b.setButtonText('Copy').onClick(() => navigator.clipboard.writeText(this.token)))
+      .addButton((b) =>
+        b
+          .setButtonText('Done')
+          .setCta()
+          .onClick(() => this.finish(true)),
+      );
   }
 }
 
@@ -163,10 +229,63 @@ export class AcceptSharesModal extends FormModal<{ shareId: number; name: string
   }
 }
 
+export type ShareAction =
+  | { kind: 'stop'; shareId: number }
+  | { kind: 'mode'; shareId: number; mode: ShareMode }
+  | { kind: 'leave'; shareId: number };
+
+/** Folders this user shares, and folders shared with them. */
+export class ManageSharesModal extends FormModal<ShareAction> {
+  private readonly owned: OwnedShareInfo[];
+  private readonly offered: OfferedShareInfo[];
+
+  constructor(app: App, owned: OwnedShareInfo[], offered: OfferedShareInfo[]) {
+    super(app);
+    this.owned = owned;
+    this.offered = offered;
+  }
+
+  override onOpen(): void {
+    this.titleEl.setText('Shares');
+    this.contentEl.createEl('h4', { text: 'Shared by you' });
+    if (this.owned.length === 0) this.contentEl.createEl('p', { text: 'None.' });
+    for (const s of this.owned) {
+      const other: ShareMode = s.mode === 'rw' ? 'ro' : 'rw';
+      new Setting(this.contentEl)
+        .setName(`${s.path} with ${s.recipient}`)
+        .setDesc(`${s.mode === 'rw' ? 'Can edit' : 'Read only'}, ${s.state}`)
+        .addButton((b) =>
+          b
+            .setButtonText(other === 'ro' ? 'Make read only' : 'Allow editing')
+            .onClick(() => this.finish({ kind: 'mode', shareId: s.id, mode: other })),
+        )
+        .addButton((b) =>
+          b
+            .setButtonText('Stop sharing')
+            .setWarning()
+            .onClick(() => this.finish({ kind: 'stop', shareId: s.id })),
+        );
+    }
+    this.contentEl.createEl('h4', { text: 'Shared with you' });
+    if (this.offered.length === 0) this.contentEl.createEl('p', { text: 'None.' });
+    for (const s of this.offered) {
+      new Setting(this.contentEl)
+        .setName(`${s.folder_name} from ${s.shared_by}`)
+        .setDesc(`${s.mode === 'rw' ? 'Can edit' : 'Read only'}, ${s.state}`)
+        .addButton((b) =>
+          b
+            .setButtonText('Leave')
+            .setWarning()
+            .onClick(() => this.finish({ kind: 'leave', shareId: s.id })),
+        );
+    }
+  }
+}
+
 export interface RepoInput {
   url: string;
   branch: string;
-  authKind: 'ssh' | 'https';
+  authKind: 'ssh' | 'https' | 'none';
   username: string;
   token: string;
 }
@@ -177,7 +296,9 @@ export class ConnectRepoModal extends FormModal<RepoInput> {
     const v: RepoInput = { url: '', branch: 'main', authKind: 'ssh', username: '', token: '' };
     new Setting(this.contentEl)
       .setName('Clone URL')
-      .setDesc('ssh://git@host:port/owner/repo.git, git@host:owner/repo.git or https://…')
+      .setDesc(
+        'ssh://git@host:port/owner/repo.git, git@host:owner/repo.git or https://…; for a local test, a path on the service host',
+      )
       .addText((t) => t.onChange((x) => (v.url = x.trim())));
     new Setting(this.contentEl).setName('Branch').addText((t) => t.setValue(v.branch).onChange((x) => (v.branch = x.trim())));
     const https = this.contentEl.createDiv();
@@ -186,9 +307,10 @@ export class ConnectRepoModal extends FormModal<RepoInput> {
       d
         .addOption('ssh', 'SSH deploy key (recommended)')
         .addOption('https', 'HTTPS token')
+        .addOption('none', 'Local path, no credential (test setups only)')
         .setValue('ssh')
         .onChange((x) => {
-          v.authKind = x as 'ssh' | 'https';
+          v.authKind = x as RepoInput['authKind'];
           if (v.authKind === 'https') https.show();
           else https.hide();
         }),

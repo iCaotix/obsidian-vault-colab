@@ -11,7 +11,12 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -p packages/shared && tsc -p packages/service && tsc -p packages/plugin && tsc -p packages/plugin/tsconfig.test.json",
-    "build:plugin": "npm run build -w @vault-colab/plugin"
+    "build:plugin": "npm run build -w @vault-colab/plugin",
+    "dev:server": "scripts/dev/server.sh",
+    "dev:setup": "node scripts/dev/setup.ts",
+    "dev:setup:manual": "node scripts/dev/setup.ts --manual",
+    "dev:plugin": "node scripts/dev/setup.ts --plugin",
+    "dev:reset": "rm -rf dev"
   },
   "devDependencies": {
     "@types/node": "24.19.2",

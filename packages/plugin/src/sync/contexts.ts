@@ -11,7 +11,13 @@ export interface ContextOptions {
   renames: ReadonlyArray<readonly [string, string]>;
 }
 
-const hasGitSegment = (p: string) => p.split('/').some((s) => s.toLowerCase() === '.git');
+/**
+ * Never synced, in any mount: Git metadata, and Finder's .DS_Store, which
+ * macOS writes into every folder it shows and which would only produce
+ * binary conflict copies between Macs.
+ */
+const hasGitSegment = (p: string) =>
+  p.split('/').some((s) => s.toLowerCase() === '.git') || p === '.DS_Store' || p.endsWith('/.DS_Store');
 
 /**
  * The sync contexts of one vault: the root mount first, then the share mounts
