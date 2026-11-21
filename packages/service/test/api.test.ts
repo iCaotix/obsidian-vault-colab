@@ -207,11 +207,16 @@ describe('shares', () => {
     const travel = (await ok<MeResponse>('anna', 'GET', '/me')).vaults[0]!;
     const clash = await call('anna', 'POST', `/shares/${shareId}/mounts`, { vault_id: travel.id, name: 'ideas' });
     expect(clash.status).toBe(409);
+    for (const name of ['.obsidian', '.trash', 'a/b']) {
+      const bad = await call('anna', 'POST', `/shares/${shareId}/mounts`, { vault_id: travel.id, name });
+      expect(bad.status, name).toBe(400);
+    }
     const mount = await ok<{ id: number }>('anna', 'POST', `/shares/${shareId}/mounts`, { vault_id: travel.id, name: 'Trip' });
     annaTrip = mount.id;
 
     const tree = await ok<TreeResponse>('anna', 'GET', `/mounts/${annaTrip}/tree`);
     expect(tree.files.map((f) => f.path)).toEqual(['Packing.md']);
+    expect((await call('anna', 'PATCH', `/mounts/${annaTrip}`, { name: '.obsidian' })).status).toBe(400);
 
     // The root mount refuses writes into the share mount's folder.
     const intoMount = await call('anna', 'POST', `/mounts/${annaRoot}/commit`, {
@@ -266,6 +271,49 @@ describe('shares', () => {
       });
       expect(r.status, path).toBe(400);
     }
+  });
+
+  it('refuses to let the recipient delete the last file', async () => {
+    const tree = await ok<TreeResponse>('anna', 'GET', `/mounts/${annaTrip}/tree`);
+    const r = await call<{ error: string }>('anna', 'POST', `/mounts/${annaTrip}/commit`, {
+      base_head: null,
+      changes: tree.files.map((f) => ({ op: 'delete', path: f.path, sha: f.sha })),
+    });
+    expect(r.status).toBe(409);
+    expect(r.json.error).toBe('would_empty_share');
+  });
+
+  it('pauses a share whose folder the owner removed, and resumes when it is back', async () => {
+    const owner = await ok<TreeResponse>('marcel', 'GET', `/mounts/${marcelRoot}/tree`);
+    const trip = owner.files.filter((f) => f.path.startsWith('Projects/Trip/'));
+    expect(trip.length).toBeGreaterThan(0);
+    const contents = new Map<string, string>();
+    for (const f of trip) {
+      const res = await app.request(`/mounts/${marcelRoot}/blob/${f.sha}`, {
+        headers: { authorization: `Bearer ${tokens.marcel}` },
+      });
+      contents.set(f.path, await res.text());
+    }
+    await ok('marcel', 'POST', `/mounts/${marcelRoot}/commit`, {
+      base_head: null,
+      changes: trip.map((f) => ({ op: 'delete', path: f.path, sha: f.sha })),
+    });
+
+    // The owner's commit already marked it; the recipient gets no empty tree.
+    expect((await ok<MeResponse>('marcel', 'GET', '/me')).shares_owned[0]!.state).toBe('broken');
+    const paused = await call<{ error: string }>('anna', 'GET', `/mounts/${annaTrip}/tree`);
+    expect(paused.status).toBe(409);
+    expect(paused.json.error).toBe('share_broken');
+    const mount = (await ok<MeResponse>('anna', 'GET', '/me')).vaults[0]!.mounts.find((m) => m.id === annaTrip);
+    expect(mount?.state).toBe('broken');
+
+    await ok('marcel', 'POST', `/mounts/${marcelRoot}/commit`, {
+      base_head: null,
+      changes: [...contents].map(([path, text]) => ({ op: 'create', path, content: b64(text) })),
+    });
+    expect((await ok<MeResponse>('marcel', 'GET', '/me')).shares_owned[0]!.state).toBe('active');
+    const back = await ok<TreeResponse>('anna', 'GET', `/mounts/${annaTrip}/tree`);
+    expect(back.files.map((f) => f.path).sort()).toEqual(['Packing.md', 'Route.md']);
   });
 
   it('enforces read-only and revocation', async () => {

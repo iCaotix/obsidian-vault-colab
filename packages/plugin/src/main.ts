@@ -406,6 +406,13 @@ export default class VaultColabPlugin extends Plugin {
             await this.api.deleteMount(ctx.id);
             new Notice(`${label} is no longer shared with you.`);
           }
+          if (r.paused) {
+            const by = vault.mounts.find((m) => m.id === ctx.id)?.shared_by ?? 'its owner';
+            new Notice(
+              `${label} is paused: the folder is missing from ${by}'s vault. Your copy stays as it is until it is back.`,
+              15_000,
+            );
+          }
           results.push(r);
         } catch (e) {
           errors.push(`${label}: ${message(e)}`);
@@ -416,6 +423,15 @@ export default class VaultColabPlugin extends Plugin {
       await this.collectBases(contexts.map((c) => c.id));
       this.report(results, errors);
       await this.sizeAlerts(me);
+      const broken = ((await this.refreshMe())?.shares_owned ?? []).filter((s) => s.state === 'broken');
+      if (broken.length > 0) {
+        new Notice(
+          `Shared folders missing from your repo, so their recipients are paused:\n${broken
+            .map((s) => `${s.path} (with ${s.recipient})`)
+            .join('\n')}\nRestore the folder, or stop sharing it in Manage shares.`,
+          20_000,
+        );
+      }
       this.lastSync = new Date();
 
       const configDir = `${this.app.vault.configDir}/`;

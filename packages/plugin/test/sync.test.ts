@@ -257,6 +257,29 @@ describe('sync engine against the service', () => {
     expect(await remoteFile('marcel', '.obsidian/workspace.json')).toBe('{"phone":true}');
   });
 
+  it("pauses a share whose folder is gone from the owner's repo, leaving the copy alone", async () => {
+    await marcel.sync();
+    await anna.sync();
+    const tripPaths = marcel.files.paths().filter((p) => p.startsWith('Projects/Trip/'));
+    const saved = new Map(tripPaths.map((p) => [p, marcel.files.text(p)!]));
+    const annaBefore = anna.files.paths().filter((p) => p.startsWith('Trip/'));
+    expect(annaBefore.length).toBeGreaterThan(0);
+
+    // The owner deletes the shared folder, e.g. outside Obsidian.
+    for (const p of tripPaths) await marcel.files.remove(p);
+    await marcel.sync();
+    const [, share] = await anna.sync();
+    expect(share!.paused).toBe(true);
+    expect(anna.files.paths().filter((p) => p.startsWith('Trip/'))).toEqual(annaBefore);
+
+    // Restoring it resumes the share with nothing lost.
+    for (const [p, text] of saved) marcel.files.set(p, text);
+    await marcel.sync();
+    const [, resumed] = await anna.sync();
+    expect(resumed!.paused).toBe(false);
+    expect(anna.files.paths().filter((p) => p.startsWith('Trip/'))).toEqual(annaBefore);
+  });
+
   it('cleans up a revoked share, keeping unsynced local edits', async () => {
     await anna.sync();
     anna.files.set('Trip/Notes.md', 'not yet synced\n');

@@ -34,8 +34,11 @@ function emptyResult(): MountResult {
     readOnlyChanges: 0,
     changedLocally: [],
     gone: false,
+    paused: false,
   };
 }
+
+const isBroken = (e: unknown) => e instanceof ApiError && e.status === 409 && e.code === 'share_broken';
 
 /**
  * The three-way sync of one mount (design doc: Sync algorithm). Pulls are
@@ -66,6 +69,11 @@ export class SyncEngine {
       } catch (e) {
         if (e instanceof ApiError && e.status === 410) {
           await this.cleanUpGone(m, st, result);
+          return result;
+        }
+        // The owner's folder is missing: touch nothing until it is back.
+        if (isBroken(e)) {
+          result.paused = true;
           return result;
         }
         throw e;
@@ -99,6 +107,10 @@ export class SyncEngine {
       } catch (e) {
         await this.state.save(m.id, st);
         if (e instanceof ApiError && e.status === 409 && e.code === 'conflict' && attempt < MAX_ATTEMPTS) continue;
+        if (isBroken(e)) {
+          result.paused = true;
+          return result;
+        }
         throw e;
       }
     }

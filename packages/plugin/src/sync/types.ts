@@ -85,4 +85,6 @@ export interface MountResult {
   changedLocally: string[];
   /** The share was revoked or left; the mount was cleaned up locally. */
   gone: boolean;
+  /** The shared folder is missing from the owner's repo; nothing was changed locally. */
+  paused: boolean;
 }

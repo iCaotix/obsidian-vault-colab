@@ -358,9 +358,11 @@ Each rule picks the simpler option, so v1 has fewer states to get right.
 | Nested shares | Within one repo, active share paths can't contain each other. The same folder can go to several recipients. |
 | Re-sharing | Not possible. The plugin offers **Share folder…** only inside a root mount whose repo the user owns. |
 | Mount name clash | The name can't match an existing top-level folder in the vault's root repo or another mount in that vault. Both the plugin and the service check. |
+| Mount name is a dot-folder | Refused. A mount named `.obsidian` would drop the shared notes into the config folder and stop the root mount from syncing it. |
 | Recipient renames the mount folder | The plugin sees the rename and updates the mount's name through `PATCH /mounts/{id}`. Nothing moves in the owner's repo. |
-| Owner renames or moves a shared folder | The plugin blocks it in Obsidian with a notice to unshare first. If it's done outside Obsidian, the next tree read can't find the path and the share becomes `broken`. Recipients' syncs of it then pause until an owner fixes the path or revokes. |
+| Owner renames or moves a shared folder | The plugin blocks it in Obsidian with a notice to unshare first. If it's done outside Obsidian, the share becomes `broken` at the next commit or tree read that sees the folder missing. A recipient's tree read then answers `409 share_broken` instead of an empty list, so their sync pauses and changes nothing locally. The owner's plugin names the broken share after each sync. The share is `active` again as soon as the folder is back at its path; otherwise an owner stops sharing it. |
 | Owner deletes the shared folder | Same as a missing path: `broken`. |
+| Recipient deletes every file of a share | Refused with `409 would_empty_share`. Git has no empty folders, so the shared folder would vanish for everyone and read as broken. |
 | Share revoked or left | On the next sync, a mount with no unsynced changes is deleted locally. One with local changes is renamed to `<name> (unshared)` and becomes part of the vault's own content. |
 | Excluded from sync | Only `.git/` and the plugin's own `data.json` and `state/`. Everything else syncs, including `.obsidian/` and `.trash/`. |
 | Workspace files | `.obsidian/workspace.json` and `workspace-mobile.json`: the local version wins, never a conflict copy. |

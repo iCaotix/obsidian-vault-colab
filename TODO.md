@@ -28,11 +28,9 @@ is hard to see or hard to undo. `!` is about blast radius, not difficulty.
 
 ## Order of work
 
-These come first, in this order.
+This comes first.
 
 1. [Run the end-to-end walkthrough in Obsidian](#p0--running-in-obsidian)
-2. [Pause a share whose folder is gone instead of emptying it](#p1--correctness)
-3. [Refuse mount names that are dot-folders](#p1--correctness)
 
 ---
 
@@ -61,23 +59,6 @@ These come first, in this order.
       design doc's "Excluded from sync" row names it, or the exclusion goes.
 
 ## P1 — Correctness
-
-- [ ] `!S` **Pause a share whose folder is gone instead of emptying it.** The design doc
-      sets such a share to `broken` and pauses its recipients' syncs. The service never
-      sets `broken`: when the owner deletes or renames the shared folder outside Obsidian,
-      `GET /mounts/{id}/tree` returns an empty list, and every recipient's next sync deletes
-      all unchanged files in the mount as remote deletions. The notes survive only in the
-      owner's history. Fix in the tree read: a share prefix with no files at a head where
-      it had files before becomes `broken`, and a broken mount answers `410`-like without
-      touching local files. Recipients deleting every file themselves is the hard case.
-      **Check:** a test removes the shared folder in the owner's repo with plain git; the
-      recipient's sync deletes nothing and reports the share as broken.
-
-- [ ] `!S` **Refuse mount names that are dot-folders.** `POST /shares/{id}/mounts` and
-      `PATCH /mounts/{id}` accept any single segment, so a recipient can name a mount
-      `.obsidian` or `.trash`. The root mount then stops syncing that folder, and the
-      shared notes land in the config folder. Refuse names starting with `.`, in the
-      service and in the dialog. **Check:** an API test gets `400` for `.obsidian`.
 
 - [ ] `S` **Keep pending renames for a mount whose sync failed.** `syncNow` clears
       `pendingRenames` after every run, even when a mount threw. The rename then goes out

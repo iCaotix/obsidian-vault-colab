@@ -602,8 +602,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     if (!share || share.recipient_id !== user.id || !['offered', 'active'].includes(share.state)) throw notFound();
     const b = await body(c, MountBody);
     const vault = ownVault(b.vault_id, user.id);
-    const name = normalizeRelPath(b.name);
-    if (name.includes('/')) throw badRequest('a mount name is a single folder name');
+    const name = mountName(b.name);
     if (shareMountNames(vault.id).some((n) => n.toLowerCase() === name.toLowerCase())) throw conflict('name_clash');
     const root = rootRepoOfVault(vault.id);
     if (root && (await topLevelFolders(root)).has(name.toLowerCase())) {
@@ -618,7 +617,19 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
 
   // --- mounts ----------------------------------------------------------------
 
-  const ownMount = (mountId: number, userId: number) => {
+  /**
+   * A share mount's folder name: one segment, and not a dot-folder. A mount
+   * named `.obsidian` would drop the shared notes into the config folder and
+   * stop the root mount from syncing it; `.trash` and the like are no better.
+   */
+  function mountName(raw: string): string {
+    const name = normalizeRelPath(raw.trim());
+    if (name.includes('/')) throw badRequest('a mount name is a single folder name');
+    if (name.startsWith('.')) throw badRequest('a mount name cannot start with "."');
+    return name;
+  }
+
+  const ownMount =(mountId: number, userId: number) => {
     const m = db.get<MountRow & { user_id: number }>(
       'SELECT m.*, v.user_id FROM mounts m JOIN vaults v ON v.id = m.vault_id WHERE m.id = ?',
       mountId,
@@ -630,8 +641,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   app.patch('/mounts/:id', async (c) => {
     const m = ownMount(param(c, 'id'), c.get('user').id);
     if (m.kind !== 'share') throw badRequest('only share mounts have a name');
-    const name = normalizeRelPath((await body(c, NameBody)).name);
-    if (name.includes('/')) throw badRequest('a mount name is a single folder name');
+    const name = mountName((await body(c, NameBody)).name);
     const others = shareMountNames(m.vault_id).filter((n) => n !== m.name);
     if (others.some((n) => n.toLowerCase() === name.toLowerCase())) throw conflict('name_clash');
     const root = rootRepoOfVault(m.vault_id);
@@ -652,6 +662,8 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     mode: ShareMode;
     /** Root mounts: top-level folders that belong to share mounts, lower case. */
     excluded: Set<string>;
+    /** Share mounts: the share, whose folder must exist. */
+    share: ShareRow | null;
   }
 
   /** Design doc: Access rules, steps 1 to 3. */
@@ -661,13 +673,33 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       const repo = repos.row(m.repo_id!);
       if (!repo || !isOwner(repo.id, userId)) throw notFound();
       const excluded = new Set(shareMountNames(m.vault_id).map((n) => n.toLowerCase()));
-      return { repo, prefix: '', mode: 'rw', excluded };
+      return { repo, prefix: '', mode: 'rw', excluded, share: null };
     }
     const share = shareFor(m.share_id!)!;
-    if (share.recipient_id !== userId || share.state !== 'active') {
+    // A broken share still resolves: mountTree decides whether it has recovered.
+    if (share.recipient_id !== userId || (share.state !== 'active' && share.state !== 'broken')) {
       throw new HttpError(410, 'mount_gone', `the share is ${share.state}`);
     }
-    return { repo: repos.row(share.repo_id)!, prefix: share.path, mode: share.mode, excluded: new Set() };
+    return { repo: repos.row(share.repo_id)!, prefix: share.path, mode: share.mode, excluded: new Set(), share };
+  }
+
+  /**
+   * Design doc: "Owner renames or moves a shared folder". A share whose folder
+   * is missing at the head is broken, and recovers when the folder is back.
+   * The folder never vanishes from a recipient's own commits (would_empty_share),
+   * so an empty prefix always means the owner's side moved or deleted it.
+   */
+  function setShareHealth(share: ShareRow, present: boolean): void {
+    if (!present && share.state === 'active') db.run("UPDATE shares SET state = 'broken' WHERE id = ?", share.id);
+    if (present && share.state === 'broken') db.run("UPDATE shares SET state = 'active' WHERE id = ?", share.id);
+  }
+
+  /** Re-check every accepted share of a repo after its head moved. */
+  async function refreshShares(row: RepoRow): Promise<void> {
+    const shares = db.all<ShareRow>("SELECT * FROM shares WHERE repo_id = ? AND state IN ('active', 'broken')", row.id);
+    if (shares.length === 0) return;
+    const { repo, head } = await repos.fresh(row);
+    for (const s of shares) setShareHealth(s, head !== null && (await repo.listTree(head, s.path)).length > 0);
   }
 
   const isExcluded = (r: Resolved, mountPath: string) => {
@@ -680,10 +712,20 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
 
   async function mountTree(r: Resolved) {
     const { repo, head } = await repos.fresh(r.repo);
-    if (!head) return { repo, head, files: [] as TreeResponse['files'] };
-    const files = (await repo.listTree(head, r.prefix))
-      .map((e) => ({ path: toMountPath(r.prefix, e.path)!, sha: e.sha, size: e.size }))
-      .filter((f) => !isExcluded(r, f.path));
+    const files = head
+      ? (await repo.listTree(head, r.prefix))
+          .map((e) => ({ path: toMountPath(r.prefix, e.path)!, sha: e.sha, size: e.size }))
+          .filter((f) => !isExcluded(r, f.path))
+      : [];
+    if (r.share) {
+      setShareHealth(r.share, files.length > 0);
+      // Never hand a recipient an empty tree for a missing folder: their sync
+      // would read it as "everything was deleted" and empty their copy.
+      if (files.length === 0) {
+        throw conflict('share_broken', "the shared folder is missing from the owner's repo; the share is paused");
+      }
+    }
+    if (!head) return { repo, head, files };
     const key = `${r.repo.id}:${head}:${r.prefix}`;
     subtreeCache.set(key, new Set(files.map((f) => f.sha)));
     if (subtreeCache.size > 200) subtreeCache.delete(subtreeCache.keys().next().value!);
@@ -693,6 +735,8 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   app.get('/mounts/:id/tree', async (c) => {
     const r = resolveMount(param(c, 'id'), c.get('user').id);
     const { head, files } = await mountTree(r);
+    // The owner's sync notices too, e.g. after a push from another Git client.
+    if (!r.share) await refreshShares(r.repo);
     return c.json({ head, files } satisfies TreeResponse);
   });
 
@@ -765,6 +809,14 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
         paths: collisions.flat().map((p) => toMountPath(r.prefix, p)),
       });
     }
+    // Git has no empty folders: a recipient deleting the last file would make
+    // the shared folder disappear for everyone, which reads as a broken share.
+    if (r.share && result.size === 0) {
+      throw conflict(
+        'would_empty_share',
+        'the last file of a shared folder cannot be deleted; restore one, or leave the share',
+      );
+    }
 
     const n = changes.length;
     try {
@@ -774,6 +826,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
         committer,
         message: `${user.username}: ${n} ${n === 1 ? 'file' : 'files'} via Vault Colab`,
       });
+      await refreshShares(r.repo);
       return c.json({ head });
     } catch (e) {
       if (e instanceof ConflictError) {
