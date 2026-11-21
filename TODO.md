@@ -55,12 +55,6 @@ This comes first.
 
 ## P1 — Correctness
 
-- [ ] `S` **Serve blobs without listing the whole tree each time.** `GET /mounts/{id}/blob`
-      calls `mountTree`, which runs `git ls-tree -r` over the mount for every single file.
-      A first sync of a large vault pulls one blob per file. Use the subtree cache the
-      endpoint already fills, keyed by head. **Check:** pulling 1000 files runs one
-      `ls-tree` per head, not 1000.
-
 - [ ] `S` **Say clearly when a repo lost push access.** A `no_push` repo makes the commit
       request fail with `409 no_push`; pulls still ran, but the notice shows a generic
       "did not sync". The design doc wants syncs that only pull, with a notice naming the

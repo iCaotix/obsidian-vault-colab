@@ -767,8 +767,15 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     return top !== null && r.excluded.has(top.toLowerCase());
   };
 
-  /** Blob shas in a mount's subtree at a head, for the blob check (Access rules, step 5). */
+  /**
+   * Blob shas in a mount's subtree at a head, for the blob check (Access
+   * rules, step 5). A tree read fills it, so the blob reads of a sync that
+   * follow cost one ls-tree per head, not one per file. Least recently used
+   * entries go first.
+   */
   const subtreeCache = new Map<string, Set<string>>();
+  const subtreeKey = (r: Resolved, head: string) =>
+    `${r.repo.id}:${head}:${r.prefix}:${[...r.excluded].sort().join('/')}`;
 
   async function mountTree(r: Resolved) {
     const { repo, head } = await repos.fresh(r.repo);
@@ -786,10 +793,23 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       }
     }
     if (!head) return { repo, head, files };
-    const key = `${r.repo.id}:${head}:${r.prefix}`;
-    subtreeCache.set(key, new Set(files.map((f) => f.sha)));
+    subtreeCache.set(subtreeKey(r, head), new Set(files.map((f) => f.sha)));
     if (subtreeCache.size > 200) subtreeCache.delete(subtreeCache.keys().next().value!);
     return { repo, head, files };
+  }
+
+  /** The blob shas a mount may read at its current head, from the cache when it has them. */
+  async function mountShas(r: Resolved) {
+    const { repo, head } = await repos.fresh(r.repo);
+    const key = head ? subtreeKey(r, head) : null;
+    const cached = key ? subtreeCache.get(key) : undefined;
+    if (key && cached) {
+      subtreeCache.delete(key);
+      subtreeCache.set(key, cached);
+      return { repo, shas: cached };
+    }
+    const tree = await mountTree(r);
+    return { repo: tree.repo, shas: new Set(tree.files.map((f) => f.sha)) };
   }
 
   app.get('/mounts/:id/tree', async (c) => {
@@ -804,8 +824,8 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     const r = resolveMount(param(c, 'id'), c.get('user').id);
     const sha = c.req.param('sha');
     if (!/^[0-9a-f]{40}$/.test(sha)) throw notFound();
-    const { repo, head, files } = await mountTree(r);
-    if (!head || !files.some((f) => f.sha === sha)) throw notFound('blob_not_in_mount');
+    const { repo, shas } = await mountShas(r);
+    if (!shas.has(sha)) throw notFound('blob_not_in_mount');
     const content = await repo.readBlob(sha);
     return c.body(new Uint8Array(content), 200, { 'content-type': 'application/octet-stream' });
   });

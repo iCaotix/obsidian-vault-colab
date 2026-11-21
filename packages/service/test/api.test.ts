@@ -2,11 +2,12 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { MeResponse, OwnedShareInfo, RepoInfo, TreeResponse, VaultInfo } from '@vault-colab/shared';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bootstrapAdmin, createApp } from '../src/app.ts';
 import type { Config } from '../src/config.ts';
 import { Db } from '../src/db.ts';
 import { git } from '../src/git/exec.ts';
+import { BareRepo } from '../src/git/repo.ts';
 
 let root: string;
 let db: Db;
@@ -420,5 +421,39 @@ describe('branch deleted on the host', () => {
     await git(['update-ref', 'refs/heads/main', head], { cwd: remote });
     const back = await ok<TreeResponse>('marcel', 'GET', `/mounts/${mount}/tree`);
     expect(back).toMatchObject({ head, files: [{ path: 'a.md' }] });
+  });
+});
+
+describe('blob reads', () => {
+  it('list the tree once per head, not once per blob', async () => {
+    const remote = await newRemote('many');
+    const repo = await ok<RepoInfo>('marcel', 'POST', '/repos', { url: remote, auth_kind: 'none' });
+    await ok('marcel', 'POST', `/repos/${repo.id}/verify`);
+    const vault = await ok<VaultInfo>('marcel', 'POST', '/vaults', { name: 'Many' });
+    const mount = (await ok<VaultInfo>('marcel', 'PUT', `/vaults/${vault.id}/root`, { repo_id: repo.id })).mounts[0]!
+      .id;
+    for (let batch = 0; batch < 3; batch++) {
+      const changes = Array.from({ length: 40 }, (_, i) => ({
+        op: 'create',
+        path: `n/${batch}-${i}.md`,
+        content: b64(`note ${batch}-${i}\n`),
+      }));
+      await ok('marcel', 'POST', `/mounts/${mount}/commit`, { changes });
+    }
+    const tree = await ok<TreeResponse>('marcel', 'GET', `/mounts/${mount}/tree`);
+    expect(tree.files).toHaveLength(120);
+
+    const listTree = vi.spyOn(BareRepo.prototype, 'listTree');
+    try {
+      for (const f of tree.files) {
+        const res = await app.request(`/mounts/${mount}/blob/${f.sha}`, {
+          headers: { authorization: `Bearer ${tokens.marcel}` },
+        });
+        expect(res.status).toBe(200);
+      }
+      expect(listTree).not.toHaveBeenCalled();
+    } finally {
+      listTree.mockRestore();
+    }
   });
 });

@@ -253,7 +253,7 @@ Root mounts and share mounts have ids from the same table, so every sync call lo
 
 The plugin sends at most 50 changes or 20 MB per request, and splits larger change sets into several commits.
 
-**Fetching.** The service fetches before every tree read and commit, at most once every 5 seconds per repo. A push from any other Git client therefore shows up at the next sync like any other remote change. After each fetch, the service records the packed size from `git count-objects -v`.
+**Fetching.** The service fetches before every tree read and commit, at most once every 5 seconds per repo. A push from any other Git client therefore shows up at the next sync like any other remote change. After each fetch, the service records the packed size from `git count-objects -v`. The blob check (Access rules, step 5) reuses the subtree that the tree read listed at the same head, so the blob reads of a sync list the tree once per head, not once per file.
 
 ## Sync algorithm
 
