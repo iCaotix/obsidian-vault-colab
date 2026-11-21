@@ -8,6 +8,7 @@ README.
 **Contents**
 
 - [Order of work](#order-of-work)
+- [P1 — Correctness](#p1--correctness)
 - [P3 — Deployment](#p3--deployment)
 - [Housekeeping](#housekeeping)
 - [Live co-editing (after v1)](#live-co-editing-after-v1)
@@ -16,8 +17,8 @@ README.
 **Priorities.** P0 holds what stops the end-to-end test in Obsidian. P1 holds behaviour
 that is wrong today, P2 what the design doc describes but the code does not have yet, and
 P3 milestone 7. [Housekeeping](#housekeeping) is the repo itself. [Parked](#parked) holds the
-design's open questions and the work after v1. P0, P1 and P2 are empty, and their headings
-come back with their next item.
+design's open questions and the work after v1. P0 and P2 are empty, and their headings come
+back with their next item.
 
 **Sizing.** `S` is hours, `M` is about a day, and `L` spans several sessions. A leading `!`
 marks work whose mistake loses or overwrites notes, or leaks a credential, in a way that
@@ -27,8 +28,8 @@ is hard to see or hard to undo. `!` is about blast radius, not difficulty.
 
 ## Order of work
 
-The [Housekeeping](#housekeeping) items can go in at any time. The rest of v1 needs the
-owner: accounts, devices, or the selfhosted repo.
+[P1](#p1--correctness) comes first, and the [Housekeeping](#housekeeping) items can go in at
+any time. The rest of v1 needs the owner: accounts, devices, or the selfhosted repo.
 
 1. [Test against GitHub](#p3--deployment): a throwaway repo, a deploy key and a
    fine-grained token.
@@ -38,6 +39,16 @@ owner: accounts, devices, or the selfhosted repo.
 4. [Live co-editing](#live-co-editing-after-v1), after v1, starting with its two spikes.
 
 ---
+
+## P1 — Correctness
+
+- [ ] `S` **Merge `.base` files as YAML, not JSON.** Obsidian writes Bases as YAML, but
+      `mergeText` lists `.base` with the JSON files and checks the merged result with
+      `JSON.parse`. That always fails, so every concurrent edit of a base ends in a conflict
+      copy, even two edits lines apart; nothing is lost. Check the result with Obsidian's
+      `parseYaml` instead, handed to the engine, which stays free of Obsidian imports.
+      **Check:** two edits of one base on separate lines merge; a merge that breaks the YAML
+      ends in a conflict copy.
 
 ## P3 — Deployment
 
@@ -60,7 +71,9 @@ repo.
       with write access, and a fine-grained token limited to the one repo.
 
 - [ ] `M` **Test on Obsidian mobile, iOS and Android.** `requestUrl`, the DataAdapter on
-      both, and base64 encoding of large files without `Buffer`.
+      both, and base64 encoding of large files without `Buffer`. The plugin holds a file in
+      memory whole while it hashes, encodes and sends it; try files at the maximum file size,
+      25 MiB by default and more where `VAULT_COLAB_MAX_FILE_MB` raises it, on an older phone.
 
 ## Housekeeping
 
@@ -186,6 +199,13 @@ Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/s
 - [ ] `S` **WebSockets on the server.** Caddy proxies them already; check the idle timeout and
       memory under `mem_limit`, in the role in the selfhosted repo (owner).
 
+- [ ] `S` **Name the file-type limits in the design doc.** Every file syncs as bytes, but
+      three limits are written down nowhere: text files that are not UTF-8 (an old UTF-16
+      CSV, say) are never merged and end in a conflict copy; symlinks and submodules in a repo
+      are left out of the service's tree listing, so they never reach a device (what the
+      plugin does with a symlink in a vault is untested); new files are committed without the
+      executable bit, while existing ones keep their mode. Add them to *Rules for edge cases*.
+
 ## Parked
 
 The design doc's [open questions](docs/design.md#open-questions) and the work it puts
@@ -194,6 +214,18 @@ after v1.
 - **Git LFS, after v1** (ruled on 2026-11-21). Open: whether the service fetches and pushes
   LFS objects through its clones, and which hosts it must support. Files over the maximum
   file size (`VAULT_COLAB_MAX_FILE_MB`, 25 MiB by default) are skipped until then.
+- **Canvas merges by card, after v1.** A canvas merges line by line today, which works when
+  two people change cards that are not next to each other. When both add a card, both
+  change the line before it (its trailing comma), and the result is a conflict copy. A
+  three-way merge of the `nodes` and `edges` arrays by `id` would merge both. Open: worth it,
+  or are canvas conflicts rare enough.
+- **Live editing of canvases and bases.** Live co-editing covers Markdown only (ruled on
+  2026-11-21). A canvas needs a structured document, a Yjs map per card, not text; a base is
+  YAML text, but a half-typed base breaks its view. Open: whether either is wanted.
+- **Large files without holding them in memory.** A commit carries files as base64 in JSON,
+  so the service holds each one in memory a few times over, and the container needs about
+  four times the maximum file size. Streaming uploads, for example one raw request per large
+  file, would lift that, together with Git LFS.
 - **Login through an identity provider (OIDC).** Planned for after v1.
 - **Automatic sync, after v1, as a setting** (ruled on 2026-11-21): for example a sync after
   a minute without typing, and one at startup. v1 syncs only on **Sync now**.
