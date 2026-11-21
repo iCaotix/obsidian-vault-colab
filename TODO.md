@@ -81,12 +81,6 @@ Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/s
       **Check:** in the dev vaults, Alice and Bob type in one note and see each other's text
       and cursors, and undo only undoes one's own edits; the same with Bob on a phone.
 
-**Service**
-
-- [ ] `S` **Limits for live documents.** Documents per connection, connections per user,
-      messages per second and a size cap for one document, in the spirit of the API's rate
-      limits. **Check:** a client over each limit is refused or slowed, and others are not.
-
 **Plugin**
 
 - [ ] `M` **Live editing of open notes.** Connect when a Markdown note in a mount opens in

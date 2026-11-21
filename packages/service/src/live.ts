@@ -6,6 +6,7 @@ import nodeAdapter from 'crossws/adapters/node';
 import type { Db } from './db.ts';
 import { ConflictError } from './git/commit.ts';
 import { type LiveBase, LiveStore } from './live-store.ts';
+import { RateLimiter } from './ratelimit.ts';
 import { sessionActive, sessionUser } from './session.ts';
 
 // Live co-editing (design doc: Live co-editing): Hocuspocus serves Yjs
@@ -62,7 +63,27 @@ export interface LiveOptions {
   retryMs?: number;
   /** Fetch every repo with an open document this often, for pushes from other Git clients. */
   pollMs?: number;
+  limits?: Partial<LiveLimits>;
 }
+
+/** Design doc: Access over the WebSocket, step 5. */
+export interface LiveLimits {
+  /** Documents one WebSocket may have open. */
+  documentsPerSocket: number;
+  /** WebSockets one user may have open, across devices. */
+  socketsPerUser: number;
+  /** Messages per WebSocket and minute, typing and cursors together, as a token bucket. */
+  messagesPerMinute: number;
+  /** Characters of one live note; a longer note is not live, and a document past it takes no more edits. */
+  maxDocumentChars: number;
+}
+
+export const DEFAULT_LIVE_LIMITS: LiveLimits = {
+  documentsPerSocket: 50,
+  socketsPerUser: 20,
+  messagesPerMinute: 3000,
+  maxDocumentChars: 2 * 1024 * 1024,
+};
 
 /**
  * A stateless message to a document's editors. `gone`: the file was renamed
@@ -97,7 +118,12 @@ const MAX_REBASES = 5;
  * A refusal the client sees as its reason. Hocuspocus logs a hook's error with
  * its stack when it has a message; a refusal is routine and stays quiet.
  */
-const refused = (reason: 'unauthenticated' | 'forbidden') => Object.assign(new Error(), { reason });
+const refused = (reason: 'unauthenticated' | 'forbidden' | 'too_many_documents' | 'too_many_connections') =>
+  Object.assign(new Error(), { reason });
+
+/** Closes one document's connection, with a code and reason the client sees. */
+const closing = (code: number, reason: 'rate_limited' | 'too_large') =>
+  Object.assign(new Error(reason), { code, reason });
 
 /** The largest WebSocket message; it applies before authentication, too. */
 const MAX_MESSAGE_BYTES = 4 * 1024 * 1024;
@@ -120,11 +146,15 @@ export class LiveServer {
   private readonly poll: NodeJS.Timeout;
   /** Set by close(): no more work that would reach Git or the database. */
   private closed = false;
+  /** Open WebSockets: their user and the documents they have open, for the limits. */
+  private readonly sockets = new Map<string, { userId: number; documents: Set<string> }>();
 
   constructor(db: Db, backend: LiveBackend, options: LiveOptions = {}) {
     this.backend = backend;
     this.store = new LiveStore(db);
     const retryMs = options.retryMs ?? 30_000;
+    const limits = { ...DEFAULT_LIVE_LIMITS, ...options.limits };
+    const messages = new RateLimiter(limits.messagesPerMinute);
     this.hocuspocus = new Hocuspocus<LiveContext>({
       name: 'vault-colab',
       quiet: true,
@@ -137,11 +167,17 @@ export class LiveServer {
       // is authenticated on its own: the session token from Hocuspocus's first
       // message, never the URL; an id issued to this user through a mount that
       // still reaches the file; read-only for a read-only share.
-      async onAuthenticate({ token, documentName, connectionConfig }): Promise<LiveContext> {
+      onAuthenticate: async ({ token, documentName, connectionConfig, socketId }): Promise<LiveContext> => {
         const session = sessionUser(db, token);
         if (!session) throw refused('unauthenticated');
         const granted = backend.access(session.user.id, documentName);
         if (!granted) throw refused('forbidden');
+        const socket = this.sockets.get(socketId);
+        if (socket && !socket.documents.has(documentName) && socket.documents.size >= limits.documentsPerSocket) {
+          throw refused('too_many_documents');
+        }
+        const userSockets = [...this.sockets.values()].filter((s) => s.userId === session.user.id).length;
+        if (!socket && userSockets >= limits.socketsPerUser) throw refused('too_many_connections');
         if (granted.mode === 'ro') connectionConfig.readOnly = true;
         return {
           userId: session.user.id,
@@ -151,12 +187,30 @@ export class LiveServer {
         };
       },
 
+      connected: async ({ socketId, documentName, context }) => {
+        const socket = this.sockets.get(socketId) ?? { userId: (context as LiveContext).userId, documents: new Set() };
+        socket.documents.add(documentName);
+        this.sockets.set(socketId, socket);
+      },
+
+      onDisconnect: async ({ socketId, documentName }) => {
+        const socket = this.sockets.get(socketId);
+        socket?.documents.delete(documentName);
+        if (socket?.documents.size === 0) this.sockets.delete(socketId);
+      },
+
+      beforeHandleMessage: async ({ socketId, document }) => {
+        if (messages.take(socketId) > 0) throw closing(4429, 'rate_limited');
+        if (document.getText(LIVE_TEXT).length > limits.maxDocumentChars) throw closing(4413, 'too_large');
+      },
+
       // Load: the file's blob at the head, noted as the document's base. What
       // a crash left of the document is saved to Git first.
       onLoadDocument: async ({ documentName, document, context }) => {
         const { repoId, path } = context as LiveContext;
         await this.recoverOne(documentName);
         const base = await backend.load(repoId, path);
+        if (base.text.length > limits.maxDocumentChars) throw closing(4413, 'too_large');
         document.getText(LIVE_TEXT).insert(0, base.text);
         const doc: OpenDocument = { repoId, path, base, typed: new Map(), dirty: false };
         this.open.set(documentName, doc);

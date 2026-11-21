@@ -443,7 +443,7 @@ Not built yet; the decisions are at the end of this section. Live co-editing let
 2. Each document a connection opens is checked against the ids that `POST /mounts/{id}/live` issued to that user, and the access rules of the mount it was issued through run again; anything else is refused. A refused document reports `unauthenticated` or `forbidden` to the client.
 3. A read-only share opens the document as a read-only connection, whose updates the service drops; the plugin makes the editor not editable as well.
 4. Stopping a share, making it read-only, removing an owner, disabling an account and ending a session act on open connections at once: they are closed, or turned read-only. After every API request that changes something, except commits and live ids, the service runs steps 1 to 3 again for each open connection: one that fails gets a stateless `{"event": "revoked"}` and is closed, and one whose share changed mode gets `{"event": "mode", "mode": "ro"}` (or `"rw"`) and turns read-only, or editable again.
-5. Limits: documents per connection, connections per user, messages per second, and a size cap for one document.
+5. Limits: 50 documents per WebSocket and 20 WebSockets per user, past which a document is refused as `too_many_documents` or `too_many_connections`; 3000 messages per WebSocket and minute, typing and cursors together, as a token bucket, past which the document's connection closes as `rate_limited` and the plugin reconnects; and 2 Mi characters for one note: a longer note is not live (`too_large`), and a document that grows past it takes no more edits. Before authentication, a message is at most 4 MiB, and Hocuspocus's own limits on unauthenticated queues apply.
 
 **Loading and committing.**
 
