@@ -82,11 +82,6 @@ repo.
 
 ## Housekeeping
 
-- [ ] `S` **Describe the dev setup in the design doc.** `docs/design.md` is the source of
-      truth (ruled on 2026-11-21; the claude.ai copy is retired). It does not describe the
-      repo access type `none` for local test repos, `VAULT_COLAB_ALLOW_LOCAL_REMOTES`, or
-      the **Manage shares** command.
-
 ## Parked
 
 The design doc's [open questions](docs/design.md#open-questions) and the work it puts

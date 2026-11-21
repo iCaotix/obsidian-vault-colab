@@ -73,7 +73,7 @@ When Anna edits a file under `Trip/`, the commit goes to Marcel's repo, pushed w
 
 - **Git hosts** hold the repos and their history. The service uses only the Git protocol and no host API, so Gitea, Forgejo, GitLab, GitHub and a plain SSH server all work.
 - **Vault Colab service** (TypeScript on Node.js) holds accounts, invites, vaults, shares and repo credentials. It keeps a full bare clone of every connected repo, checks every path, and makes every commit by running `git`. It shares hashing and path code with the plugin.
-- **Vault Colab plugin** (TypeScript) scans the vault through Obsidian's file-system adapter, so hidden folders like `.obsidian/` are included. It runs the three-way sync, writes conflict copies, and adds the commands **Log in**, **Sync now**, **Share folder…** and **Show conflicts**.
+- **Vault Colab plugin** (TypeScript) scans the vault through Obsidian's file-system adapter, so hidden folders like `.obsidian/` are included. It runs the three-way sync, writes conflict copies, and adds the commands **Log in**, **Sync now**, **Share folder…** (also in a folder's menu), **Add a folder shared with you**, **Manage shares**, **Show conflicts**, **Connect this vault's repo**, **Manage this vault's repo**, **Logged-in devices**, **Create an invite (admin)** and **Log out**.
 
 ## Accounts, vaults and repos
 
@@ -151,7 +151,7 @@ The service keeps eight tables in SQLite and one full bare clone per connected r
 | --- | --- | --- |
 | `id` | integer | Primary key |
 | `url`, `branch` | text | Clone URL and branch |
-| `auth_kind` | text | `ssh` or `https` |
+| `auth_kind` | text | `ssh` or `https`; `none` only on a service started for tests (Development and testing) |
 | `secret_enc` | blob | SSH private key or HTTPS token, encrypted with AES-256-GCM under the master key |
 | `public_key` | text | SSH only, shown to the owners |
 | `host_key` | text | Pinned SSH host key |
@@ -394,6 +394,18 @@ The service is one small container on the owner's server, deployed by its own An
 - **Limits:** `mem_limit` 256m to start, since the server has no swap. Fetches of large repos may need more.
 - **Monitoring:** an uptime probe of `/healthz` in the existing uptime monitoring.
 - **Plugin releases:** Gitea releases of this repo, tagged `plugin-<version>`, with `main.js` and `manifest.json` attached; `npm run release:plugin` builds them without a source map. Devices install by copying the two files; BRAT and the community catalogue may follow.
+
+## Development and testing
+
+The proof of concept is tested at three levels, all on one machine and without a Git host:
+
+- **Unit and API tests** (`npm test`) run the service in-process against bare repos in a temporary folder. The plugin's sync engine runs against that same service, with the vault's files in memory or on disk, so it is tested end to end except for the Obsidian shell itself.
+- **The container** (`npm run docker:smoke`) builds the image and runs one commit through `git` inside it.
+- **Obsidian** (`npm run dev:server`, `npm run dev:setup`, the walkthrough in the README) runs the service from source with its data under `dev/`, and prepares two vaults, Alice and Bob, with the plugin installed.
+
+**Local repos.** A test needs Git hosts nobody has to set up, so the service can take a local bare repo as a remote: `POST /repos` with `auth_kind` `none` and a path on the service's host as `url`, with no credential. It is accepted only when the service runs with `VAULT_COLAB_ALLOW_LOCAL_REMOTES=1`, which `npm run dev:server` and the tests set. It must never be set in production: it would let any user read any path on the host as a repo. The plugin offers it in **Connect this vault's repo** as *Local path, no credential (test setups only)*.
+
+**Owner tools in the walkthrough.** **Manage shares** lists the folders a user shares and the folders shared with them. An owner makes a share read-only or editable again, or stops sharing it; a recipient leaves one. The walkthrough uses it for the read-only and revocation steps.
 
 ## Milestones and effort
 
