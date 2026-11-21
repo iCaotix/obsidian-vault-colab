@@ -67,7 +67,7 @@ content=$(printf 'hello from the container\n' | base64)
 head=$(api POST "/mounts/$mount/commit" "$user" "{\"changes\":[{\"op\":\"create\",\"path\":\"Hello.md\",\"content\":\"$content\"}]}" | json .head)
 [[ "$(api GET "/mounts/$mount/tree" "$user" | json .head)" == "$head" ]] || fail 'tree head'
 log=$(docker exec "$name" git -C /data/remote.git log -1 --format='%an|%cn|%s' main)
-[[ "$log" == 'Smoke|Vault Colab|smoke: 1 file via Vault Colab' ]] || fail "log: $log"
+[[ "$log" == 'Smoke|Vault Colab|Initial import' ]] || fail "log: $log"
 
 step 'database snapshot'
 docker exec "$name" test -s /data/backup/vault-colab.sqlite || fail 'no snapshot after startup'

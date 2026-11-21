@@ -449,7 +449,12 @@ export class ManageRepoModal extends FormModal<RepoAction> {
   override onOpen(): void {
     const r = this.repo;
     this.titleEl.setText('Manage the repo');
-    const size = r.size_bytes === null ? 'not measured yet' : `${(r.size_bytes / 1024 ** 3).toFixed(2)} GiB`;
+    const size =
+      r.size_bytes === null
+        ? 'not measured yet'
+        : r.size_bytes >= 1024 ** 3
+          ? `${(r.size_bytes / 1024 ** 3).toFixed(2)} GiB`
+          : `${(r.size_bytes / 1024 ** 2).toFixed(1)} MiB`;
     this.contentEl.createEl('p', { text: `${r.url}, branch ${r.branch}: ${r.state}. Size ${size}.` });
     if (r.state_detail) this.contentEl.createEl('p', { text: r.state_detail, cls: 'mod-warning' });
 

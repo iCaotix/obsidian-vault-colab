@@ -608,6 +608,13 @@ describe('repo management', () => {
     await ok('marcel', 'POST', `/mounts/${mount}/commit`, {
       changes: [{ op: 'create', path: 'Shared/a.md', content: b64('a\n') }],
     });
+    const subject = async () =>
+      (await git(['log', '-1', '--format=%s', 'main'], { cwd: remote })).stdout.toString().trim();
+    expect(await subject()).toBe('Initial import');
+    await ok('marcel', 'POST', `/mounts/${mount}/commit`, {
+      changes: [{ op: 'create', path: 'Shared/b.md', content: b64('b\n') }],
+    });
+    expect(await subject()).toBe('marcel: 1 file via Vault Colab');
 
     const step = 5 * 1024 ** 3;
     expect(

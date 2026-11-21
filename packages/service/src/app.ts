@@ -1036,7 +1036,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     if (new Set(touched).size !== touched.length) throw badRequest('a path appears twice in one commit');
 
     // Access rules, step 6: no two paths that differ only in case.
-    const { files } = await mountTree(r);
+    const { files, head: before } = await mountTree(r);
     const result = new Set(files.map((f) => toRepoPath(r.prefix, f.path)));
     for (const ch of changes) {
       if (ch.op === 'delete') result.delete(ch.path);
@@ -1066,7 +1066,9 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
         changes,
         author: { name: user.author_name, email: user.author_email },
         committer,
-        message: `${user.username}: ${n} ${n === 1 ? 'file' : 'files'} via Vault Colab`,
+        // Design doc: First sync on a device. The first commit into an empty repo is the import.
+        message:
+          before === null ? 'Initial import' : `${user.username}: ${n} ${n === 1 ? 'file' : 'files'} via Vault Colab`,
       });
       await refreshShares(r.repo);
       return c.json({ head });
