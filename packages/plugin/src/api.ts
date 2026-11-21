@@ -47,15 +47,22 @@ export class ApiError extends Error {
 
 const decoder = new TextDecoder();
 
+/** How often one request waits out a 429 before it gives up. */
+const RATE_LIMIT_RETRIES = 5;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 export class ApiClient implements SyncApi {
   baseUrl: string;
   token: string | null;
   private readonly transport: Transport;
+  private readonly wait: (ms: number) => Promise<void>;
 
-  constructor(baseUrl: string, token: string | null, transport: Transport) {
+  constructor(baseUrl: string, token: string | null, transport: Transport, wait = sleep) {
     this.baseUrl = baseUrl.replace(/\/+$/, '');
     this.token = token;
     this.transport = transport;
+    this.wait = wait;
   }
 
   private async request(method: string, path: string, body?: unknown): Promise<HttpResponse> {
@@ -66,17 +73,23 @@ export class ApiClient implements SyncApi {
       headers['content-type'] = 'application/json';
       req.body = JSON.stringify(body);
     }
-    const res = await this.transport(req);
-    if (res.status >= 400) {
+    for (let attempt = 0; ; attempt++) {
+      const res = await this.transport(req);
+      if (res.status < 400) return res;
       let parsed: ErrorResponse | null = null;
       try {
         parsed = JSON.parse(decoder.decode(res.bytes)) as ErrorResponse;
       } catch {
         // not a JSON error body
       }
+      // Rate limited (design doc: Trust boundaries): a big first sync slows
+      // down instead of failing.
+      if (res.status === 429 && attempt < RATE_LIMIT_RETRIES) {
+        await this.wait(Math.min(parsed?.retry_after ?? 1, 60) * 1000);
+        continue;
+      }
       throw new ApiError(res.status, parsed);
     }
-    return res;
   }
 
   private async json<T>(method: string, path: string, body?: unknown): Promise<T> {

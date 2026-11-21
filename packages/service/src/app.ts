@@ -1,3 +1,4 @@
+import { getConnInfo } from '@hono/node-server/conninfo';
 import {
   type ChangeOp,
   caseCollisions,
@@ -25,6 +26,7 @@ import { type Db, inDays, now } from './db.ts';
 import { badRequest, conflict, forbidden, HttpError, notFound } from './errors.ts';
 import { type CheckedChange, ConflictError } from './git/commit.ts';
 import { generateDeployKey, parseSshTarget } from './git/ssh.ts';
+import { DEFAULT_RATE_LIMITS, RateLimiter } from './ratelimit.ts';
 import { RepoManager, type RepoRow } from './repos.ts';
 import { encryptSecret, hashPassword, randomToken, tokenHash, verifyPassword } from './security.ts';
 
@@ -157,8 +159,39 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   const app = new Hono<Env>();
   const committer = { name: 'Vault Colab', email: `noreply@${config.publicHost}` };
 
+  // --- rate limits (design doc: Trust boundaries) -----------------------------
+
+  const limits = { ...DEFAULT_RATE_LIMITS, ...config.rateLimits };
+  const commitLimit = new RateLimiter(limits.commitsPerMinute);
+  const readLimit = new RateLimiter(limits.readsPerMinute);
+  const loginByAddress = new RateLimiter(limits.loginsPerMinute);
+  const loginByName = new RateLimiter(limits.loginsPerMinute);
+
+  const limit = (limiter: RateLimiter, key: string) => {
+    const wait = limiter.take(key);
+    if (wait > 0) {
+      throw new HttpError(429, 'rate_limited', `too many requests; try again in ${wait} s`, { retry_after: wait });
+    }
+  };
+
+  const clientAddress = (c: Context): string => {
+    if (config.trustProxy) {
+      // Caddy replaces the header from untrusted clients, so its last entry is the client.
+      const last = c.req.header('x-forwarded-for')?.split(',').pop()?.trim();
+      if (last) return last;
+    }
+    try {
+      return getConnInfo(c).remote.address ?? 'unknown';
+    } catch {
+      return 'unknown'; // no socket, as in tests
+    }
+  };
+
   app.onError((err, c) => {
-    if (err instanceof HttpError) return c.json({ error: err.code, message: err.message, ...err.extra }, err.status);
+    if (err instanceof HttpError) {
+      if (err.status === 429) c.header('retry-after', String(err.extra.retry_after));
+      return c.json({ error: err.code, message: err.message, ...err.extra }, err.status);
+    }
     if (err instanceof PathError) return c.json({ error: 'bad_path', message: err.message, path: err.path }, 400);
     console.error(err);
     return c.json({ error: 'internal', message: 'internal error' }, 500);
@@ -218,6 +251,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   app.get('/healthz', (c) => c.json({ ok: true }));
 
   app.post('/register', async (c) => {
+    limit(loginByAddress, clientAddress(c));
     const b = await body(c, RegisterBody);
     const hash = tokenHash(b.invite);
     const pwHash = await hashPassword(b.password);
@@ -246,7 +280,9 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   });
 
   app.post('/login', async (c) => {
+    limit(loginByAddress, clientAddress(c));
     const b = await body(c, LoginBody);
+    limit(loginByName, b.username.toLowerCase());
     const user = userByName(b.username);
     // Verify against a dummy hash for unknown users so timing does not reveal them.
     const ok = await verifyPassword(b.password, user?.password_hash ?? DUMMY_HASH);
@@ -287,6 +323,8 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     }
     c.set('user', row);
     c.set('sessionHash', hash);
+    const isCommit = c.req.method === 'POST' && /^\/mounts\/[^/]+\/commit$/.test(c.req.path);
+    limit(isCommit ? commitLimit : readLimit, String(row.id));
     await next();
   });
 

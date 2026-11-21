@@ -57,10 +57,6 @@ This comes first.
 
 ## P2 — Missing from the design
 
-- [ ] `!S` **Rate-limit the API.** The design doc sets 60 commit requests and 600 reads per
-      user and minute. Nothing limits anything today, including `/login` and `/register`,
-      which are open to password guessing.
-
 - [ ] `M` **Repo management in the plugin.** The API can rotate the deploy key, change the
       URL or branch, change the size alert step, add or remove a co-owner, and disconnect
       a repo. The plugin offers none of it; the settings only connect and verify.
@@ -87,7 +83,8 @@ repo.
       its public name (ruled on 2026-11-21), `mem_limit`, the
       uptime probe of `/healthz`, and the vaulted `vault_colab_master_key` and
       `vault_colab_admin_password`. `VAULT_COLAB_ALLOW_LOCAL_REMOTES` must not be set in
-      production: it lets any user read any path on the host as a repo. restic backs up
+      production: it lets any user read any path on the host as a repo; `VAULT_COLAB_TRUST_PROXY=1`
+      must be, so the login limit sees each client's address instead of Caddy's. restic backs up
       the snapshot `backup/vault-colab.sqlite`, never the live database file, and the
       master key has to be recoverable from the vault, not only from the host: losing it
       makes every stored credential unreadable.

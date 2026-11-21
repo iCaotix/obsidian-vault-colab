@@ -345,7 +345,7 @@ The service enforces every access rule itself and holds the only credentials. Re
 - TLS ends at Caddy. Connections to Git hosts use SSH or HTTPS.
 - The service operator can read every connected vault. This is accepted for v1 (Non-goals).
 - Revoking a share takes effect on the recipient's next request, since every call checks the share state.
-- Per-user rate limit: 60 commit requests and 600 reads per minute. Maximum file size: 25 MB.
+- Rate limits, as token buckets that allow a burst up to the limit and refill over a minute: 60 commit requests and 600 other requests per user and minute; `/login` and `/register` 10 attempts per minute per client address, and `/login` 10 per username. Over a limit the answer is `429 rate_limited` with `Retry-After`. The plugin waits and retries, so a large first sync slows down instead of failing. Behind Caddy the client address is the last `X-Forwarded-For` entry (`VAULT_COLAB_TRUST_PROXY=1`). The buckets live in memory. Maximum file size: 25 MB.
 
 ## Rules for edge cases
 

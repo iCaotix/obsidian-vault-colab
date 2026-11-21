@@ -150,4 +150,6 @@ export interface ErrorResponse {
   message?: string;
   /** For `conflict`: the mount paths whose expected sha no longer matched. */
   paths?: string[];
+  /** For `rate_limited` (429): seconds until the next request is accepted. */
+  retry_after?: number;
 }

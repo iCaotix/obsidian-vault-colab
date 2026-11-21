@@ -12,6 +12,7 @@ import { BareRepo } from '../src/git/repo.ts';
 let root: string;
 let db: Db;
 let app: ReturnType<typeof createApp>['app'];
+let config: Config;
 const tokens: Record<string, string> = {};
 
 const b64 = (s: string) => Buffer.from(s).toString('base64');
@@ -75,7 +76,7 @@ let marcelRemote: string;
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'vault-colab-api-'));
-  const config: Config = {
+  config = {
     port: 0,
     dataDir: root,
     dbFile: join(root, 'db.sqlite'),
@@ -457,5 +458,55 @@ describe('blob reads', () => {
     } finally {
       listTree.mockRestore();
     }
+  });
+});
+
+describe('rate limits', () => {
+  const limited = () =>
+    createApp(db, { ...config, trustProxy: true, rateLimits: { commitsPerMinute: 2, loginsPerMinute: 3 } }).app;
+  const post = (a: ReturnType<typeof limited>, path: string, body: unknown, headers: Record<string, string> = {}) =>
+    a.request(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+    });
+
+  it('limits login attempts per client address and per username', async () => {
+    const a = limited();
+    const attempt = (from: string, username = 'marcel') =>
+      post(
+        a,
+        '/login',
+        { username, password: 'wrong-password', device_name: 'x' },
+        { 'x-forwarded-for': `10.0.0.9, ${from}` },
+      );
+    for (let i = 0; i < 3; i++) expect((await attempt('192.0.2.1', `nobody${i}`)).status).toBe(401);
+    const blocked = await attempt('192.0.2.1', 'someone');
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect(await blocked.json()).toMatchObject({ error: 'rate_limited' });
+
+    // Other addresses are fine, until one username has had its attempts.
+    for (let i = 0; i < 3; i++) expect((await attempt(`198.51.100.${i}`)).status).toBe(401);
+    expect((await attempt('198.51.100.200')).status).toBe(429);
+  });
+
+  it('limits commits per user', async () => {
+    const a = limited();
+    const commit = (path: string) =>
+      post(
+        a,
+        `/mounts/${marcelRoot}/commit`,
+        { changes: [{ op: 'create', path, content: b64('x\n') }] },
+        { authorization: `Bearer ${tokens.marcel}` },
+      );
+    expect((await commit('Limited/1.md')).status).toBe(200);
+    expect((await commit('Limited/2.md')).status).toBe(200);
+    expect((await commit('Limited/3.md')).status).toBe(429);
+    // Reads have their own budget.
+    const tree = await a.request(`/mounts/${marcelRoot}/tree`, {
+      headers: { authorization: `Bearer ${tokens.marcel}` },
+    });
+    expect(tree.status).toBe(200);
   });
 });

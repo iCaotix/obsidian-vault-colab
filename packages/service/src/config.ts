@@ -1,4 +1,5 @@
 import { join, resolve } from 'node:path';
+import type { RateLimits } from './ratelimit.ts';
 
 export interface Config {
   port: number;
@@ -19,6 +20,13 @@ export interface Config {
   backupDir: string;
   /** Time between two snapshots; 0 turns them off. */
   backupIntervalMs: number;
+  /**
+   * Take the client address from the last X-Forwarded-For entry, for the
+   * per-address login limit. Only behind a proxy that sets that header, such as Caddy.
+   */
+  trustProxy?: boolean;
+  /** Overrides of the design doc's limits; tests use small ones. */
+  rateLimits?: Partial<RateLimits>;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -39,5 +47,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     fetchIntervalMs: Number(env.VAULT_COLAB_FETCH_INTERVAL_MS ?? 5000),
     backupDir: join(dataDir, 'backup'),
     backupIntervalMs: Number(env.VAULT_COLAB_BACKUP_INTERVAL_MS ?? 3_600_000),
+    trustProxy: env.VAULT_COLAB_TRUST_PROXY === '1',
   };
 }
