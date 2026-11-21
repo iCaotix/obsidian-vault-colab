@@ -85,3 +85,17 @@ export function renamesToKeep(
   const open = contexts.filter((c) => unfinished.has(c.id));
   return pending.filter(([a, b], i) => i >= synced || open.some((c) => c.ownsRename(a, b))).map(([a, b]) => [a, b]);
 }
+
+/**
+ * Add a rename seen through the vault's `rename` event to the pending list.
+ * A file renamed again joins its earlier rename (a→b, b→c is a→c), and one
+ * renamed back to where it started drops out. That also undoes the child
+ * renames Obsidian reports before a folder rename the plugin reverts.
+ */
+export function recordRename(pending: [string, string][], from: string, to: string): [string, string][] {
+  const earlier = pending.findIndex(([, b]) => b === from);
+  if (earlier === -1) return [...pending, [from, to]];
+  const start = pending[earlier]![0];
+  const rest = pending.filter((_, i) => i !== earlier);
+  return start === to ? rest : [...rest, [start, to]];
+}

@@ -7,7 +7,7 @@ import type { Config } from '../../service/src/config.ts';
 import { Db } from '../../service/src/db.ts';
 import { git } from '../../service/src/git/exec.ts';
 import { ApiClient, type Transport } from '../src/api.ts';
-import { mountContexts, renamesToKeep } from '../src/sync/contexts.ts';
+import { mountContexts, recordRename, renamesToKeep } from '../src/sync/contexts.ts';
 import { SyncEngine } from '../src/sync/engine.ts';
 import { conflictPath, mergeText } from '../src/sync/merge.ts';
 import type { MountResult } from '../src/sync/types.ts';
@@ -513,5 +513,25 @@ describe('cases beyond the walkthrough', () => {
     await marcel.files.remove('Bulk/1.MD');
     const [clean] = await marcel.sync();
     expect(clean!.caseCollisions).toEqual([]);
+  });
+});
+
+describe('recordRename', () => {
+  it('joins a chain of renames and drops one that comes back', () => {
+    let p = recordRename([], 'a.md', 'b.md');
+    p = recordRename(p, 'x.md', 'y.md');
+    p = recordRename(p, 'b.md', 'c.md');
+    expect(p).toEqual([
+      ['x.md', 'y.md'],
+      ['a.md', 'c.md'],
+    ]);
+    expect(recordRename(p, 'y.md', 'x.md')).toEqual([['a.md', 'c.md']]);
+  });
+
+  it('leaves nothing behind for a folder rename that was reverted', () => {
+    let p: [string, string][] = [];
+    for (const f of ['Packing.md', 'Route.md']) p = recordRename(p, `Trip/${f}`, `Journey/${f}`);
+    for (const f of ['Packing.md', 'Route.md']) p = recordRename(p, `Journey/${f}`, `Trip/${f}`);
+    expect(p).toEqual([]);
   });
 });

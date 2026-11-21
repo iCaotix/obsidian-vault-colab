@@ -25,7 +25,7 @@ import {
   ShareModal,
   VaultPickerModal,
 } from './obsidian/modals.ts';
-import { mountContexts, renamesToKeep } from './sync/contexts.ts';
+import { mountContexts, recordRename, renamesToKeep } from './sync/contexts.ts';
 import { SyncEngine } from './sync/engine.ts';
 import type { MountResult, PauseReason } from './sync/types.ts';
 
@@ -538,7 +538,7 @@ export default class VaultColabPlugin extends Plugin {
     }
 
     if (file instanceof TFile) {
-      this.settings.pendingRenames.push([oldPath, file.path]);
+      this.settings.pendingRenames = recordRename(this.settings.pendingRenames, oldPath, file.path);
       await this.saveSettings();
     }
   }
