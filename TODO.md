@@ -82,10 +82,6 @@ This comes first.
 Milestone 7 of the design doc. The deploy itself is run by the owner from the selfhosted
 repo.
 
-- [ ] `M` **A container image for the service.** Node 24 with `git` and `openssh-client`,
-      pinned to an exact version tag. Where it is built and stored is an
-      [open question](docs/design.md#open-questions), decided after the proof of concept.
-
 - [ ] `S` **Confirm the Node built-ins are stable enough.** The service uses
       `node:sqlite` and `crypto.argon2`. Check their stability in the Node release the
       image pins, and pin that release.

@@ -10,6 +10,20 @@ const db = new Db(config.dbFile);
 await bootstrapAdmin(db, config);
 const { app } = createApp(db, config);
 
-serve({ fetch: app.fetch, port: config.port }, (info) => {
+const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`vault-colab service listening on :${info.port}`);
 });
+
+// `docker stop` sends SIGTERM: finish the requests in flight, then close the
+// database so its WAL is checkpointed. A request that hangs gets 10 seconds.
+for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+  process.once(signal, () => {
+    console.log(`${signal}: shutting down`);
+    setTimeout(() => process.exit(1), 10_000).unref();
+    server.close(() => {
+      db.close();
+      process.exit(0);
+    });
+    if ('closeIdleConnections' in server) server.closeIdleConnections();
+  });
+}

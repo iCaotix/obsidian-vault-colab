@@ -19,7 +19,8 @@
     "dev:setup": "node scripts/dev/setup.ts",
     "dev:setup:manual": "node scripts/dev/setup.ts --manual",
     "dev:plugin": "node scripts/dev/setup.ts --plugin",
-    "dev:reset": "rm -rf dev"
+    "dev:reset": "rm -rf dev",
+    "docker:smoke": "scripts/docker/smoke.sh"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.6",

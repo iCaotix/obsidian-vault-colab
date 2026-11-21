@@ -1,0 +1,12 @@
+# Only package.json files and the service's and shared sources go into the image.
+**/node_modules
+**/dist
+**/data
+dev
+.git
+packages/plugin/*
+!packages/plugin/package.json
+packages/*/test
+packages/service/scripts
+*.log
+.DS_Store

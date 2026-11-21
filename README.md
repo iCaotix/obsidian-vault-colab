@@ -64,6 +64,22 @@ every repo credential, and a new key makes them unreadable.
 
 Invites are created through the API by the admin, `POST /invites`.
 
+## Running in a container
+
+The [Dockerfile](Dockerfile) builds the service's image: Node 24.22.3 on Debian
+trixie, pinned by tag and digest, with `git` and `openssh-client`. It runs as
+the user `node`, keeps its data in the volume `/data`, listens on 8080 and
+checks itself on `/healthz`. The variables are the ones in the table above.
+
+```sh
+export VAULT_COLAB_MASTER_KEY="$(openssl rand -base64 32)"   # keep it
+VAULT_COLAB_ADMIN_PASSWORD='choose-one' docker compose up --build
+```
+
+[compose.yaml](compose.yaml) serves it on `http://localhost:8080` with a named
+volume. `npm run docker:smoke` builds the image, starts it, runs one commit
+through `git` inside it, stops it and removes everything again.
+
 ## End-to-end test in Obsidian
 
 Everything runs on this machine: the service, two local bare repos as the Git
