@@ -5,7 +5,8 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
-    "build": "node esbuild.config.mjs"
+    "build": "node esbuild.config.mjs",
+    "release": "node esbuild.config.mjs --release"
   },
   "dependencies": {
     "@vault-colab/shared": "0.0.0",

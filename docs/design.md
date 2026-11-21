@@ -393,6 +393,7 @@ The service is one small container on the owner's server, deployed by its own An
 - **Secrets**, vaulted in the host's Ansible vars: `vault_colab_master_key` (encrypts repo credentials; the vault is its backup, since a database restored without it holds only unreadable credentials) and `vault_colab_admin_password` (the first admin).
 - **Limits:** `mem_limit` 256m to start, since the server has no swap. Fetches of large repos may need more.
 - **Monitoring:** an uptime probe of `/healthz` in the existing uptime monitoring.
+- **Plugin releases:** Gitea releases of this repo, tagged `plugin-<version>`, with `main.js` and `manifest.json` attached; `npm run release:plugin` builds them without a source map. Devices install by copying the two files; BRAT and the community catalogue may follow.
 
 ## Milestones and effort
 

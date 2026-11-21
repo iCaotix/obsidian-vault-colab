@@ -73,12 +73,6 @@ repo.
       master key has to be recoverable from the vault, not only from the host: losing it
       makes every stored credential unreadable.
 
-- [ ] `S` **Release builds of the plugin as Gitea release assets.** Ruled on 2026-11-21:
-      for now, devices get the plugin by copying `main.js` and `manifest.json` from a
-      release by hand; BRAT and the community catalogue may come later. The release build
-      drops the inline
-      source map (`esbuild.config.mjs`).
-
 - [ ] `M` **Test against GitHub.** SSH deploy keys are proven against Gitea only, and HTTPS
       tokens against nothing. The second host is GitHub (ruled on 2026-11-21): a deploy key
       with write access, and a fine-grained token limited to the one repo.

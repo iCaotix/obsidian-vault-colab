@@ -72,6 +72,21 @@ belongs in a separate safe place: a restored database without it is useless.
 
 The admin page is at `/admin` (for the dev server, `http://localhost:8787/admin`): invites, accounts, sessions, and an overview of vaults, repos and shares.
 
+## Releasing the plugin
+
+For now devices get the plugin from a Gitea release, by hand; BRAT and the
+community catalogue may come later.
+
+1. Raise `version` in [packages/plugin/manifest.json](packages/plugin/manifest.json).
+2. `npm run release:plugin` builds `packages/plugin/dist/main.js` without the
+   development build's inline source map, and copies `manifest.json` next to it.
+3. Tag the commit `plugin-<version>`, push the tag, create a Gitea release from
+   it, and attach `main.js` and `manifest.json`.
+
+To install, copy both files into `<vault>/.obsidian/plugins/vault-colab/` and
+enable the plugin. The plugin's files sync like any other, so the other
+devices of a vault get updates at their next sync.
+
 ## Running in a container
 
 The [Dockerfile](Dockerfile) builds the service's image: Node 24.22.3 on Debian
