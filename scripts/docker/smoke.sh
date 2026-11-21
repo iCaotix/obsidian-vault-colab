@@ -77,6 +77,12 @@ users=$(docker exec "$name" node --input-type=module -e "import { DatabaseSync }
   console.log(db.prepare('SELECT COUNT(*) AS n FROM users').get().n);")
 [[ "$users" == 2 ]] || fail "snapshot has $users users"
 
+step 'access log'
+logs=$(docker logs "$name" 2>&1)
+grep -q '^--> POST /login 200 ' <<<"$logs" || fail 'no access log line for /login'
+! grep -q 'healthz' <<<"$logs" || fail 'health checks are in the access log'
+! grep -q $'\e' <<<"$logs" || fail 'colour codes in the access log'
+
 step 'stop'
 start=$(date +%s)
 docker stop "$name" >/dev/null

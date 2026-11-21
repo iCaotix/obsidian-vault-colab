@@ -23,6 +23,8 @@ import {
 } from '@vault-colab/shared';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { logger } from 'hono/logger';
+import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 import type { Config } from './config.ts';
 import { type Db, inDays, now } from './db.ts';
@@ -203,6 +205,17 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   const app = new Hono<Env>();
   const committer = { name: 'Vault Colab', email: `noreply@${config.publicHost}` };
 
+  // --- access log --------------------------------------------------------------
+
+  // One line per request when it is answered: method, path, status, time. Never
+  // bodies or headers. Health checks come every 30 s and are left out.
+  if (config.accessLog) {
+    const log = logger((line) => {
+      if (line.startsWith('-->')) console.log(line);
+    });
+    app.use('*', (c, next) => (c.req.path === '/healthz' ? next() : log(c, next)));
+  }
+
   // --- rate limits (design doc: Trust boundaries) -----------------------------
 
   const limits = { ...DEFAULT_RATE_LIMITS, ...config.rateLimits };
@@ -304,21 +317,29 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
 
   // The admin page (design doc: Accounts): static files, served without a
   // session; the page logs in through /login and only an admin gets further.
-  const adminHeaders = {
-    'content-security-policy':
-      "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; " +
-      "form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
-    'x-content-type-options': 'nosniff',
-    'referrer-policy': 'no-referrer',
-    'cache-control': 'no-store',
-  };
+  const adminHeaders = secureHeaders({
+    contentSecurityPolicy: {
+      defaultSrc: ["'none'"],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'"],
+      connectSrc: ["'self'"],
+      imgSrc: ["'self'"],
+      formAction: ["'self'"],
+      frameAncestors: ["'none'"],
+      baseUri: ["'none'"],
+    },
+    xFrameOptions: 'DENY',
+    referrerPolicy: 'no-referrer',
+  });
   for (const [path, file, type] of [
     ['/admin', 'index.html', 'text/html; charset=utf-8'],
     ['/admin/admin.js', 'admin.js', 'text/javascript; charset=utf-8'],
     ['/admin/admin.css', 'admin.css', 'text/css; charset=utf-8'],
   ] as const) {
     const content = readFileSync(new URL(`./admin/${file}`, import.meta.url));
-    app.get(path, (c) => c.body(new Uint8Array(content), 200, { ...adminHeaders, 'content-type': type }));
+    app.get(path, adminHeaders, (c) =>
+      c.body(new Uint8Array(content), 200, { 'content-type': type, 'cache-control': 'no-store' }),
+    );
   }
   app.get('/admin/', (c) => c.redirect('/admin', 301));
   // Browsers ask for it on their own; without this it would answer 401.

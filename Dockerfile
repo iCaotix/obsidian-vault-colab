@@ -24,7 +24,9 @@ RUN npm ci --omit=dev --ignore-scripts --workspace @vault-colab/service \
 COPY packages/shared/src packages/shared/src
 COPY packages/service/src packages/service/src
 
+# NO_COLOR keeps colour codes out of the access log.
 ENV NODE_ENV=production \
+  NO_COLOR=1 \
   VAULT_COLAB_DATA_DIR=/data \
   PORT=8080
 RUN mkdir /data && chown node:node /data

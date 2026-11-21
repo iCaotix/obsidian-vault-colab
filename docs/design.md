@@ -85,7 +85,7 @@ Accounts are invite-only, and the service doesn't depend on any one Git host. Ea
 - **Passwords** are stored as Argon2id hashes.
 - **Login:** the plugin's **Log in** command asks for the service URL, username and password, and calls `POST /login` with a device name. The service returns a session token (32 random bytes, stored as SHA-256, 90-day sliding expiry). The plugin keeps it in its `data.json`, which never syncs, and sends `Authorization: Bearer <token>` on every call. Its **Logged-in devices** command lists the user's sessions and ends one, for a lost device; expired sessions are removed at each login.
 - **Author identity:** the name and email go into every commit the user makes, in any repo. The default email is `<username>@users.noreply.<service host>`, so a real address only shows up in someone's history if the user sets one.
-- **Admin page** at `/admin`, a plain web page that needs no Obsidian: create and revoke invites, disable and enable accounts, end sessions, and see users, vaults, repos and shares. It never shows note content, invite tokens after their creation, or credentials. It logs in through `/login` and keeps its token for the browser tab only. A strict content security policy allows only its own script and stylesheet, and it renders every value as text. Invites can also be created from the plugin.
+- **Admin page** at `/admin`, a plain web page that needs no Obsidian: create and revoke invites, disable and enable accounts, end sessions, and see users, vaults, repos and shares. It never shows note content, invite tokens after their creation, or credentials. It logs in through `/login` and keeps its token for the browser tab only. A strict content security policy allows only its own script and stylesheet, and it renders every value as text. Its files carry Hono's `secureHeaders` with that policy. Invites can also be created from the plugin.
 
 **Vaults**
 
@@ -396,6 +396,7 @@ The service is one small container on the owner's server, deployed by its own An
 - **Secrets**, vaulted in the host's Ansible vars: `vault_colab_master_key` (encrypts repo credentials; the vault is its backup, since a database restored without it holds only unreadable credentials) and `vault_colab_admin_password` (the first admin).
 - **Limits:** `mem_limit` 256m to start, since the server has no swap. Fetches of large repos may need more, and so does a maximum file size above the default.
 - **Monitoring:** an uptime probe of `/healthz` in the existing uptime monitoring.
+- **Logs:** the container log has one line per answered request, `--> POST /mounts/3/commit 200 41ms`: method, path, status and time, never bodies or headers (Hono's `logger`). Health checks are left out.
 - **Plugin releases:** Gitea releases of this repo, tagged `plugin-<version>`, with `main.js` and `manifest.json` attached; `npm run release:plugin` builds them without a source map. Devices install by copying the two files; BRAT and the community catalogue may follow.
 
 ## Live co-editing (after v1)

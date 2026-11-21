@@ -27,6 +27,8 @@ export interface Config {
   trustProxy?: boolean;
   /** Largest file the service accepts, in bytes (VAULT_COLAB_MAX_FILE_MB); larger ones are skipped by the plugin. */
   maxFileBytes: number;
+  /** Write one line per request to stdout. On in the service, off in tests. */
+  accessLog?: boolean;
   /** Overrides of the design doc's limits; tests use small ones. */
   rateLimits?: Partial<RateLimits>;
 }
@@ -51,6 +53,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     backupIntervalMs: Number(env.VAULT_COLAB_BACKUP_INTERVAL_MS ?? 3_600_000),
     trustProxy: env.VAULT_COLAB_TRUST_PROXY === '1',
     maxFileBytes: maxFileMb(env.VAULT_COLAB_MAX_FILE_MB) * 1024 * 1024,
+    accessLog: true,
   };
 }
 

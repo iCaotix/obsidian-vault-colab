@@ -69,12 +69,6 @@ repo.
 From a review on 2026-11-21 of the code that a library could replace. The rest stays
 hand-written on purpose; the README's *Dependencies* note says why.
 
-- [ ] `S` **Use Hono's `logger` and `secureHeaders`.** The service writes no access log, so
-      the container log shows nothing about requests; `hono/logger` adds one line per request
-      (method, path, status, time; never bodies or the `Authorization` header). The admin
-      page's hand-written security headers become `hono/secure-headers` with the same policy.
-      **Check:** the admin page tests still pass unchanged, and `docker logs` shows requests.
-
 - [ ] `S` **Native base64 and hex in the plugin.** `toBase64` builds a string with
       `String.fromCharCode` in 32 KB chunks, and `gitBlobSha` formats hex by hand.
       `Uint8Array.prototype.toBase64()` and `toHex()` do both natively in Obsidian 1.15's

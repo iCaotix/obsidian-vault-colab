@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { stripVTControlCharacters } from 'node:util';
 import type { MeResponse, OwnedShareInfo, RepoInfo, SessionInfo, TreeResponse, VaultInfo } from '@vault-colab/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bootstrapAdmin, createApp, maxCommitBodyBytes } from '../src/app.ts';
@@ -668,6 +669,29 @@ describe('admin page', () => {
     expect(await page.text()).toContain('<script src="/admin/admin.js" defer></script>');
     expect((await app.request('/admin/admin.js')).headers.get('content-type')).toContain('javascript');
     expect((await app.request('/admin/admin.css')).status).toBe(200);
+  });
+
+  it('writes one access log line per request, without bodies or headers, and none for health checks', async () => {
+    const lines: string[] = [];
+    const spy = vi.spyOn(console, 'log').mockImplementation((line: string) => void lines.push(line));
+    try {
+      const logged = createApp(db, { ...config, accessLog: true }).app;
+      await logged.request('/healthz');
+      await logged.request('/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ username: 'marcel', password: 'wrong-password', device_name: 'log test' }),
+      });
+      await logged.request('/me', { headers: { authorization: `Bearer ${tokens.marcel}` } });
+    } finally {
+      spy.mockRestore();
+    }
+    const plain = lines.map(stripVTControlCharacters);
+    expect(plain).toEqual([
+      expect.stringMatching(/^--> POST \/login 401 \d+m?s$/),
+      expect.stringMatching(/^--> GET \/me 200 /),
+    ]);
+    expect(lines.join('\n')).not.toMatch(/wrong-password|Bearer/);
   });
 
   it('lists invites, sessions, vaults, repos and shares for the admin only, without secrets', async () => {
