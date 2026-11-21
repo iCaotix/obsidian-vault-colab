@@ -1199,6 +1199,13 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   const live: LiveBackend = {
     access: liveAccess,
 
+    onHeadChange: (listener) => repos.onHeadChange(listener),
+
+    async refresh(repoId) {
+      const row = repos.row(repoId);
+      if (row) await repos.fresh(row);
+    },
+
     async load(repoId, path) {
       const row = repos.row(repoId);
       if (!row) throw notFound();

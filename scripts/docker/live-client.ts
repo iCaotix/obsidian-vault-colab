@@ -24,7 +24,10 @@ if (!res.ok) throw new Error(`live id: ${res.status} ${await res.text()}`);
 const { id } = (await res.json()) as { id: string };
 
 function client() {
-  const websocketProvider = new HocuspocusProviderWebsocket({ url: `${base.replace(/^http/, 'ws')}/live`, maxAttempts: 1 });
+  const websocketProvider = new HocuspocusProviderWebsocket({
+    url: `${base.replace(/^http/, 'ws')}/live`,
+    maxAttempts: 1,
+  });
   const document = new Y.Doc();
   const provider = new HocuspocusProvider({ websocketProvider, name: id, document, token });
   provider.attach();

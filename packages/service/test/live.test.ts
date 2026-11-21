@@ -27,6 +27,7 @@ let shareToAnna = 0;
 let remote = '';
 const providers: HocuspocusProvider[] = [];
 let plan: Record<'marcel' | 'anna', ReturnType<typeof connect>>;
+let notes: ReturnType<typeof connect>;
 
 async function call<T>(who: string | null, method: string, path: string, body?: unknown) {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
@@ -89,7 +90,7 @@ beforeAll(async () => {
     const s = serve({ fetch: app.fetch, port: 0, hostname: '127.0.0.1' }, () => resolve(s));
   });
   // Commits 3 s after the last edit here, instead of 10.
-  live = new LiveServer(db, backend, { debounceMs: 3000, maxDebounceMs: 20_000, retryMs: 500 });
+  live = new LiveServer(db, backend, { debounceMs: 3000, maxDebounceMs: 20_000, retryMs: 500, pollMs: 300 });
   live.attach(server);
   base = `127.0.0.1:${(server.address() as AddressInfo).port}`;
 
@@ -328,6 +329,52 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
       committed = (await inGit('Projects/Trip/Plan.md')).startsWith('# Plan\n');
     }
     expect(committed).toBe(true);
+  });
+
+  it('show a Sync now from a device that is not live in the open note', async () => {
+    await ok('marcel', 'POST', `/mounts/${mounts.marcel}/commit`, {
+      changes: [{ op: 'create', path: 'Projects/Trip/Notes.md', content: b64('a\nb\n') }],
+    });
+    const { id } = await liveId('anna', 'anna', 'Notes.md');
+    notes = connect(id, 'anna');
+    await notes.synced;
+    expect(notes.text.toString()).toBe('a\nb\n');
+    const tree = await ok<{ files: { path: string; sha: string }[] }>('marcel', 'GET', `/mounts/${mounts.marcel}/tree`);
+    const sha = tree.files.find((f) => f.path === 'Projects/Trip/Notes.md')!.sha;
+    await ok('marcel', 'POST', `/mounts/${mounts.marcel}/commit`, {
+      changes: [{ op: 'update', path: 'Projects/Trip/Notes.md', sha, content: b64('a\nb\nfrom a sync\n') }],
+    });
+    expect(await until(() => notes.text.toString() === 'a\nb\nfrom a sync\n')).toBe(true);
+  });
+
+  it('show a push from another Git client after the next fetch', async () => {
+    const clone = join(root, 'outside');
+    const env = {
+      GIT_AUTHOR_NAME: 'Outside',
+      GIT_AUTHOR_EMAIL: 'o@x',
+      GIT_COMMITTER_NAME: 'Outside',
+      GIT_COMMITTER_EMAIL: 'o@x',
+    };
+    await git(['pull', '--quiet', '--rebase', 'origin', 'main'], { cwd: clone, env });
+    const { readFile, writeFile } = await import('node:fs/promises');
+    const path = join(clone, 'Projects/Trip/Notes.md');
+    await writeFile(path, `from outside\n${await readFile(path, 'utf8')}`);
+    await git(['commit', '--quiet', '-am', 'from outside'], { cwd: clone, env });
+    await git(['push', '--quiet', 'origin', 'main'], { cwd: clone });
+    expect(await until(() => notes.text.toString() === 'from outside\na\nb\nfrom a sync\n', 3000)).toBe(true);
+  });
+
+  it('tell the editors of a note deleted in Git, and close it', async () => {
+    const gone = new Promise<string>((resolve) =>
+      notes.provider.on('stateless', ({ payload }: { payload: string }) => resolve(payload)),
+    );
+    const tree = await ok<{ files: { path: string; sha: string }[] }>('marcel', 'GET', `/mounts/${mounts.marcel}/tree`);
+    const sha = tree.files.find((f) => f.path === 'Projects/Trip/Notes.md')!.sha;
+    await ok('marcel', 'POST', `/mounts/${mounts.marcel}/commit`, {
+      changes: [{ op: 'delete', path: 'Projects/Trip/Notes.md', sha }],
+    });
+    expect(JSON.parse(await gone)).toEqual({ event: 'gone' });
+    expect(await until(() => !live.hocuspocus.documents.has(notes.provider.configuration.name))).toBe(true);
   });
 
   it('check the share again on every connection', async () => {

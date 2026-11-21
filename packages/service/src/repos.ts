@@ -94,9 +94,21 @@ export class RepoManager {
   }
 
   private async recordHead(id: number, repo: BareRepo, head: string | null): Promise<void> {
+    const before = this.row(id)?.known_head ?? null;
     const size = await repo.packedSize();
     this.db.run('UPDATE repos SET known_head = ?, size_bytes = ? WHERE id = ?', head, size, id);
     this.lastFetch.set(id, Date.now());
+    if (head !== before) for (const listener of this.headListeners) listener(id);
+  }
+
+  private readonly headListeners = new Set<(repoId: number) => void>();
+
+  /**
+   * Called whenever a fetch or a commit moves a repo's head. The listener runs
+   * while the repo's lock is held, so it must not wait for the repo itself.
+   */
+  onHeadChange(listener: (repoId: number) => void): void {
+    this.headListeners.add(listener);
   }
 
   /**

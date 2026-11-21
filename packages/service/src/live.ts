@@ -32,6 +32,10 @@ export interface LiveContext extends LiveGrant {
 /** The service's side of live documents: access rules, reading and committing files (createApp). */
 export interface LiveBackend {
   access(userId: number, documentId: string): LiveGrant | null;
+  /** Called whenever a fetch or a commit moves a repo's head; the listener must not wait for the repo. */
+  onHeadChange(listener: (repoId: number) => void): void;
+  /** Fetch the repo, at most once per fetch interval; a new head reaches onHeadChange. */
+  refresh(repoId: number): Promise<void>;
   /** The file's text and blob sha at the branch head; empty text and a null sha when it is missing. */
   load(repoId: number, path: string): Promise<{ text: string; sha: string | null }>;
   /**
@@ -50,6 +54,16 @@ export interface LiveOptions {
   maxDebounceMs?: number;
   /** Try a failed commit again after this long. */
   retryMs?: number;
+  /** Fetch every repo with an open document this often, for pushes from other Git clients. */
+  pollMs?: number;
+}
+
+/**
+ * A stateless message to a document's editors: `gone` when the file was
+ * renamed or deleted in Git, just before the service closes the document.
+ */
+export interface LiveNotice {
+  event: 'gone';
 }
 
 /** An open document's link to Git. */
@@ -89,6 +103,7 @@ export class LiveServer {
   private readonly open = new Map<string, OpenDocument>();
   /** Commits under way, so shutdown can wait for them. */
   private readonly storing = new Set<Promise<void>>();
+  private readonly poll: NodeJS.Timeout;
 
   constructor(db: Db, backend: LiveBackend, options: LiveOptions = {}) {
     this.backend = backend;
@@ -156,6 +171,17 @@ export class LiveServer {
       },
     });
 
+    // Design doc: Git moved meanwhile. A new head from any fetch or commit is
+    // checked against every open document of the repo, and repos with open
+    // documents are fetched regularly, so a push from another client shows too.
+    backend.onHeadChange((repoId) => void this.followGit(repoId));
+    this.poll = setInterval(() => {
+      for (const repoId of new Set([...this.open.values()].map((d) => d.repoId))) {
+        backend.refresh(repoId).catch(() => {});
+      }
+    }, options.pollMs ?? 15_000);
+    this.poll.unref();
+
     const connections = new WeakMap<object, ReturnType<Hocuspocus<LiveContext>['handleConnection']>>();
     this.ws = nodeAdapter({
       serverOptions: { maxPayload: MAX_MESSAGE_BYTES },
@@ -210,6 +236,32 @@ export class LiveServer {
     throw new Error(`live document ${doc.repoId}:${doc.path} kept changing in Git`);
   }
 
+  /** After the repo's head moved: bring each open document of it up to date with Git. */
+  private async followGit(repoId: number): Promise<void> {
+    for (const [name, doc] of this.open) {
+      const document = this.hocuspocus.documents.get(name);
+      if (doc.repoId !== repoId || !document) continue;
+      try {
+        // After any commit of this document under way, which moves its base.
+        await document.saveMutex.runExclusive(async () => {
+          const remote = await this.backend.load(doc.repoId, doc.path);
+          if (remote.sha === doc.base.sha) return;
+          const unsaved = document.getText(LIVE_TEXT).toString() !== doc.base.text;
+          if (remote.sha === null && !unsaved) {
+            // Renamed or deleted in Git: the editors are told, and the document closes.
+            document.broadcastStateless(JSON.stringify({ event: 'gone' } satisfies LiveNotice));
+            this.hocuspocus.closeConnections(name);
+            return;
+          }
+          // With live edits not committed yet, a delete loses to them, as in Sync now.
+          this.takeFromGit(document, doc, remote);
+        });
+      } catch (e) {
+        console.error(`live document ${doc.repoId}:${doc.path}: following Git failed:`, e);
+      }
+    }
+  }
+
   /** Bring a newer blob of the file into the open document, keeping every live edit. */
   private takeFromGit(document: Document, doc: OpenDocument, remote: { text: string; sha: string | null }): void {
     if (remote.sha === null) {
@@ -246,6 +298,7 @@ export class LiveServer {
 
   /** For shutdown: commit every document with pending edits, then close every connection. */
   async close(): Promise<void> {
+    clearInterval(this.poll);
     for (const document of this.hocuspocus.documents.values()) {
       const pending = this.hocuspocus.debouncer.executeNow(`onStoreDocument-${document.name}`);
       if (pending) this.storing.add(Promise.resolve(pending).then(() => {}));
