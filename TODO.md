@@ -68,7 +68,7 @@ repo.
 The mechanism and its decisions (ruled on 2026-11-21) are in
 [docs/design.md](docs/design.md#live-co-editing-after-v1): Hocuspocus, commits after a pause
 with co-authors, cursors with names, every Markdown note in any mount, and desktop and
-mobile together. Both spikes are done; the editor binding is checked on desktop so far.
+mobile together. Built and checked on desktop; what is left is mobile, and the deployment.
 Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/server` and
 `@hocuspocus/provider` 4.9, which uses `crossws` for its WebSockets.
 
@@ -82,11 +82,6 @@ Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/s
       desktop, come back: the phone catches up and nothing is lost.
 
 **Tests, docs and deployment**
-
-- [ ] `M` **Tests and walkthrough steps.** Service tests with in-process Hocuspocus clients;
-      plugin tests of the binding in a headless CodeMirror view; README walkthrough steps
-      for live editing, run in Obsidian as for v1. The design doc's section drops "not built
-      yet", and live co-editing leaves the non-goals.
 
 - [ ] `S` **WebSockets on the server.** Caddy proxies them already; check the idle timeout and
       memory under `mem_limit`, in the role in the selfhosted repo (owner).

@@ -1,4 +1,4 @@
-import type { EditorView } from '@codemirror/view';
+import type { EditorState } from '@codemirror/state';
 import { gitBlobSha, type MeResponse, type RepoInfo, syncLimits, type VaultInfo } from '@vault-colab/shared';
 import {
   type App,
@@ -112,8 +112,8 @@ export default class VaultColabPlugin extends Plugin {
     this.registerEditorExtension(
       liveEditor({
         // obsidian.d.ts and this file see @codemirror/state's typings twice, as CJS and ESM.
-        fileOf: (view: EditorView) =>
-          (view.state.field(editorInfoField as never, false) as MarkdownFileInfo | undefined)?.file?.path ?? null,
+        fileOf: (state: EditorState) =>
+          (state.field(editorInfoField as never, false) as MarkdownFileInfo | undefined)?.file?.path ?? null,
         acquire: (path) => this.acquireLive(path),
         release: (note) => {
           this.live.release(note);

@@ -117,6 +117,15 @@ describe('rebaseText', () => {
     expect(rebaseText('a\nb\n', 'a\nX\nb\n', 'a\nX\nY\nb\n')).toBe('a\nX\nY\nb\n');
   });
 
+  it('does not bring back a base line one side changed, next to a line the other added', () => {
+    expect(rebaseText('a\nb\n', 'a\nb, edited\n', 'a\nb\nlive\n')).toBe('a\nb, edited\nlive\n');
+    expect(rebaseText('a\nb\n', 'a\nlive\nb\n', 'a\nb, edited\n')).toBe('a\nlive\nb, edited\n');
+  });
+
+  it('lets an edit of a line win over its deletion', () => {
+    expect(rebaseText('a\nx\nb\n', 'a\nb\n', 'a\nx, edited\nb\n')).toBe('a\nx, edited\nb\n');
+  });
+
   it('keeps a local line without a newline apart from the remote one', () => {
     expect(rebaseText('a\nb', 'a\nlocal', 'a\nremote')).toBe('a\nlocal\nremote');
   });

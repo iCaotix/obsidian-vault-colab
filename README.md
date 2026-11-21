@@ -154,6 +154,20 @@ plugin loads. The commands are in the command palette under *Vault Colab*.
 | 12 | Alice | **Manage shares**, *Make read only*; then Bob edits and syncs | Bob's notice: changes in read-only folders were not uploaded |
 | 13 | Alice | **Manage shares**, *Stop sharing*; then Bob syncs | Bob's shared folder is removed, or kept as `… (unshared)` if it had unsynced edits |
 
+**Live editing.** Run these between steps 11 and 12, while the share is active
+and editable. A note is live while it is open in an editor; the status bar
+says so.
+
+| Step | In | Do | Expect |
+| --- | --- | --- | --- |
+| L1 | both | Open `Projects/Trip/Packing.md` (Alice) and `Trip/Packing.md` (Bob) | Status bar: `● Live with bob` and `● Live with alice` |
+| L2 | both | Type in the note, Alice more than Bob | Each sees the other's text, and the other's cursor with their name. About 10 s after the last edit, one commit in Alice's repo by Alice, with `Co-authored-by: Bob` |
+| L3 | Alice | Cmd+Z, and **Edit → Undo** | Only Alice's own edits go; Bob's stay |
+| L4 | Alice | **Manage shares**, *Make read only*; then *Allow editing* | Bob's status says `read only` and his editor takes no input; then editable again |
+| L5 | Bob | Open `Trip/Route.md` in the same tab | The tab follows: Route is live, Packing is left as it was |
+| L6 | — | Stop the service (Ctrl+C in terminal 1); Bob types a line; start the service again | Within a minute both are live again, Bob's line in both windows and in Git, once |
+| L7 | both | **Sync now** while the note is live | No conflict copy, and no commit besides the service's live one |
+
 To see who wrote what in Alice's repo:
 
 ```sh

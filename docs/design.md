@@ -24,7 +24,6 @@ Three pieces do this: the Vault Colab service with invite-only accounts, the Vau
 
 **Non-goals for v1**
 
-- Live co-editing, cursors or presence. Planned after v1: see [Live co-editing](#live-co-editing-after-v1).
 - History access for recipients.
 - Re-sharing, nested shares, or sharing single files.
 - Automatic background sync.
@@ -429,7 +428,7 @@ The service is one small container on the owner's server, deployed by its own An
 
 ## Live co-editing (after v1)
 
-Not built yet; the decisions are at the end of this section. Live co-editing lets several people type in one note at once and see each other's cursors, on top of the sync above, without changing what is stored where. Git stays the source of truth: the live state of a note is a cache that the service commits like any other change.
+Built, and checked in Obsidian 1.15.1 on macOS; not yet on iOS and Android, and live editing ships only together with them. The decisions are at the end of this section. Live co-editing lets several people type in one note at once and see each other's cursors, on top of the sync above, without changing what is stored where. Git stays the source of truth: the live state of a note is a cache that the service commits like any other change.
 
 **Pieces.** The note's text lives in a [Yjs](https://yjs.dev) document, a CRDT that merges concurrent edits without a server-side decision. The plugin binds it to Obsidian's editor (CodeMirror 6) with `y-codemirror.next`, which also draws the other people's cursors from Yjs *awareness*. The service runs a [Hocuspocus](https://tiptap.dev/docs/hocuspocus) server for the documents at `/live`, a WebSocket on the service's own port, so Caddy needs nothing beyond proxying WebSockets. Hono's node-server answers HTTP, and the service takes the server's `upgrade` events itself: `/live` goes to Hocuspocus through `crossws`'s Node adapter, the same one Hocuspocus's own server uses, and any other path gets `404`. (`@hono/node-ws` wants node-server 1.x, and Hocuspocus's own server would need a port of its own.) A WebSocket message is at most 4 MiB, and a socket that has not authenticated within 10 seconds is closed.
 

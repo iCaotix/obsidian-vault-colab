@@ -12,8 +12,8 @@ import type { LiveNote } from './manager.ts';
 
 /** What the editor binding needs from the plugin. */
 export interface LiveEditorHost {
-  /** The vault path of the file an editor shows, or null. */
-  fileOf(view: EditorView): string | null;
+  /** The vault path of the file an editor state shows, or null. */
+  fileOf(state: EditorState): string | null;
   /**
    * The live note for a vault path; null when the file can't be live (not
    * Markdown, outside every mount, logged out, refused). Rejects when the
@@ -47,8 +47,14 @@ const readOnly: Extension = [
   Prec.highest([EditorView.editable.of(false), EditorView.contentAttributes.of({ contenteditable: 'false' })]),
 ];
 
-function liveExtensions(note: LiveNote): Extension {
+function liveExtensions(host: LiveEditorHost, note: LiveNote): Extension {
   return [
+    // A change that arrives once the editor shows another file is that file's,
+    // never the note's: the note is unbound in the same transaction, before
+    // yCollab could send the change to it.
+    EditorState.transactionFilter.of((tr) =>
+      tr.docChanged && host.fileOf(tr.startState) !== note.path ? [tr, { effects: compartment.reconfigure([]) }] : tr,
+    ),
     yCollab(note.text, note.awareness, { undoManager: note.undoManager }),
     // Mod-z and Mod-Shift-z undo one's own live edits, before Obsidian's history sees them.
     Prec.highest(keymap.of(yUndoManagerKeymap)),
@@ -81,7 +87,7 @@ export function liveEditor(host: LiveEditorHost): Extension {
 
     update(_update: ViewUpdate): void {
       // Obsidian reuses the editor when another file opens in the tab.
-      if (host.fileOf(this.view) !== this.path) queueMicrotask(() => this.follow());
+      if (host.fileOf(this.view.state) !== this.path) queueMicrotask(() => this.follow());
     }
 
     destroy(): void {
@@ -91,7 +97,7 @@ export function liveEditor(host: LiveEditorHost): Extension {
 
     private follow(): void {
       if (this.destroyed) return;
-      const path = host.fileOf(this.view);
+      const path = host.fileOf(this.view.state);
       if (path === this.path) return;
       this.unbind();
       this.path = path;
@@ -142,7 +148,7 @@ export function liveEditor(host: LiveEditorHost): Extension {
       this.synced = null;
       this.note = note;
       this.attempts = 0;
-      this.view.dispatch({ effects: compartment.reconfigure(liveExtensions(note)) });
+      this.view.dispatch({ effects: compartment.reconfigure(liveExtensions(host, note)) });
       let mode = note.mode;
       this.stopListening = note.onChange((n) => {
         if (n.ended) {
@@ -152,7 +158,7 @@ export function liveEditor(host: LiveEditorHost): Extension {
           if (offline && this.path === path) this.scheduleRetry(path);
         } else if (n.mode !== mode) {
           mode = n.mode;
-          this.view.dispatch({ effects: compartment.reconfigure(liveExtensions(n)) });
+          this.view.dispatch({ effects: compartment.reconfigure(liveExtensions(host, n)) });
         }
       });
     }

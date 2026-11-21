@@ -8,22 +8,43 @@ function lines(text: string): string[] {
   return text === '' ? [] : text.split(/(?<=\n)/);
 }
 
+/** For each line of `side`: true when it is a line of `base` the side kept, false when the side added it. */
+function keptFromBase(base: readonly string[], side: readonly string[]): boolean[] {
+  const kept: boolean[] = [];
+  for (const part of diffComm(base, side)) {
+    if (part.common) kept.push(...part.common.map(() => true));
+    else kept.push(...part.buffer2.map(() => false));
+  }
+  return kept;
+}
+
 /**
  * Three-way merge of `local` and `remote` against `base`, line by line. Where
- * both changed the same lines, every line of both stays, in order, local
- * first where they differ, and a line both have once: a live document never
- * drops anyone's text, and a device that saw some live edits before it went
- * offline does not bring them in a second time.
+ * both changed the same lines, every line either side added stays, in order,
+ * local first, and a line both have appears once; a base line one side
+ * changed or deleted does not come back through the other. So a live
+ * document never drops anyone's text, and a device that saw some live edits
+ * before it went offline does not bring them in a second time.
  */
 export function rebaseText(base: string, local: string, remote: string): string {
   const merged: string[] = [];
   for (const region of diff3Merge(lines(local), lines(base), lines(remote), { excludeFalseConflicts: true })) {
-    if (region.ok) merged.push(...region.ok);
-    else {
-      for (const part of diffComm(region.conflict.a, region.conflict.b)) {
-        if (part.common) merged.push(...part.common);
-        else merged.push(...part.buffer1, ...part.buffer2);
+    if (region.ok) {
+      merged.push(...region.ok);
+      continue;
+    }
+    const { a, o, b } = region.conflict;
+    const [keptA, keptB] = [keptFromBase(o, a), keptFromBase(o, b)];
+    let [i, j] = [0, 0];
+    for (const part of diffComm(a, b)) {
+      if (part.common) {
+        merged.push(...part.common);
+        i += part.common.length;
+        j += part.common.length;
+        continue;
       }
+      for (const line of part.buffer1) if (!keptA[i++]) merged.push(line);
+      for (const line of part.buffer2) if (!keptB[j++]) merged.push(line);
     }
   }
   // A last line without its newline that is no longer last gets one.
