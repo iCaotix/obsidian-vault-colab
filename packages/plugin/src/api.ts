@@ -155,6 +155,34 @@ export class ApiClient implements SyncApi {
     return this.json('POST', `/repos/${repoId}/verify`, acceptHistory ? { accept_history: true } : undefined);
   }
 
+  /** Change the URL or branch, rotate the deploy key, replace the HTTPS token, or set the size alert step. */
+  updateRepo(
+    repoId: number,
+    change: {
+      url?: string;
+      branch?: string;
+      rotate_key?: boolean;
+      username?: string;
+      token?: string;
+      size_alert_step?: number;
+    },
+  ): Promise<RepoInfo> {
+    return this.json('PATCH', `/repos/${repoId}`, change);
+  }
+
+  /** Disconnect: the service forgets the repo and its credential; the repo itself stays on its host. */
+  deleteRepo(repoId: number): Promise<void> {
+    return this.json('DELETE', `/repos/${repoId}`);
+  }
+
+  addOwner(repoId: number, username: string): Promise<RepoInfo> {
+    return this.json('POST', `/repos/${repoId}/owners`, { username });
+  }
+
+  removeOwner(repoId: number, username: string): Promise<RepoInfo> {
+    return this.json('DELETE', `/repos/${repoId}/owners/${encodeURIComponent(username)}`);
+  }
+
   // --- shares and mounts ---
 
   createShare(repoId: number, path: string, recipient: string, mode: ShareMode): Promise<OwnedShareInfo> {

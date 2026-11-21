@@ -596,3 +596,56 @@ describe('sessions', () => {
     migrated.close();
   });
 });
+
+describe('repo management', () => {
+  it('changes the alert step, co-owners and the key, and disconnects only an unshared repo', async () => {
+    const remote = await newRemote('managed');
+    const repo = await ok<RepoInfo>('marcel', 'POST', '/repos', { url: remote, auth_kind: 'none' });
+    await ok('marcel', 'POST', `/repos/${repo.id}/verify`);
+    const vault = await ok<VaultInfo>('marcel', 'POST', '/vaults', { name: 'Managed' });
+    const mount = (await ok<VaultInfo>('marcel', 'PUT', `/vaults/${vault.id}/root`, { repo_id: repo.id })).mounts[0]!
+      .id;
+    await ok('marcel', 'POST', `/mounts/${mount}/commit`, {
+      changes: [{ op: 'create', path: 'Shared/a.md', content: b64('a\n') }],
+    });
+
+    const step = 5 * 1024 ** 3;
+    expect(
+      (await ok<RepoInfo>('marcel', 'PATCH', `/repos/${repo.id}`, { size_alert_step: step })).size_alert_step,
+    ).toBe(step);
+    expect((await ok<RepoInfo>('marcel', 'POST', `/repos/${repo.id}/owners`, { username: 'anna' })).owners).toEqual([
+      'anna',
+      'marcel',
+    ]);
+    expect((await ok<RepoInfo>('anna', 'DELETE', `/repos/${repo.id}/owners/anna`)).owners).toEqual(['marcel']);
+    expect((await call('marcel', 'DELETE', `/repos/${repo.id}/owners/marcel`)).status).toBe(409);
+
+    const share = await ok<OwnedShareInfo>('marcel', 'POST', '/shares', {
+      repo_id: repo.id,
+      path: 'Shared',
+      recipient: 'anna',
+      mode: 'rw',
+    });
+    const refused = await call<{ error: string }>('marcel', 'DELETE', `/repos/${repo.id}`);
+    expect(refused.json.error).toBe('repo_shared');
+    await ok('marcel', 'DELETE', `/shares/${share.id}`);
+    await ok('marcel', 'DELETE', `/repos/${repo.id}`);
+    expect((await ok<MeResponse>('marcel', 'GET', '/me')).repos.some((r) => r.id === repo.id)).toBe(false);
+  });
+
+  it('rotates an SSH deploy key, which needs verifying again', async () => {
+    const repo = await ok<RepoInfo>('marcel', 'POST', '/repos', { url: 'git@host.invalid:x/y.git', auth_kind: 'ssh' });
+    const rotated = await ok<RepoInfo>('marcel', 'PATCH', `/repos/${repo.id}`, { rotate_key: true });
+    expect(rotated.public_key).toMatch(/^ssh-ed25519 /);
+    expect(rotated.public_key).not.toBe(repo.public_key);
+    expect(rotated.state).toBe('unverified');
+    expect((await call('marcel', 'PATCH', `/repos/${repo.id}`, { url: 'https://host.invalid/x.git' })).status).toBe(
+      400,
+    );
+    const moved = await ok<RepoInfo>('marcel', 'PATCH', `/repos/${repo.id}`, {
+      url: 'ssh://git@other.invalid:2222/x.git',
+    });
+    expect(moved.public_key).toBe(rotated.public_key);
+    await ok('marcel', 'DELETE', `/repos/${repo.id}`);
+  });
+});

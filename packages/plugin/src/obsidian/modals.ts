@@ -1,4 +1,11 @@
-import type { OfferedShareInfo, OwnedShareInfo, SessionInfo, ShareMode, VaultInfo } from '@vault-colab/shared';
+import type {
+  OfferedShareInfo,
+  OwnedShareInfo,
+  RepoInfo,
+  SessionInfo,
+  ShareMode,
+  VaultInfo,
+} from '@vault-colab/shared';
 import { type App, Modal, Setting } from 'obsidian';
 
 /** A small form: one Setting per field, a submit button, and a promise for the values. */
@@ -416,5 +423,120 @@ export class SessionsModal extends FormModal<SessionInfo> {
             .onClick(() => this.finish(s)),
         );
     }
+  }
+}
+
+export type RepoAction =
+  | { kind: 'move'; url: string; branch: string }
+  | { kind: 'rotate-key' }
+  | { kind: 'token'; username: string; token: string }
+  | { kind: 'size-step'; gib: number }
+  | { kind: 'add-owner'; username: string }
+  | { kind: 'remove-owner'; username: string }
+  | { kind: 'disconnect' };
+
+/** One repo's settings: where it lives, its credential, its owners (design doc: Co-owners). */
+export class ManageRepoModal extends FormModal<RepoAction> {
+  private readonly repo: RepoInfo;
+  private readonly me: string;
+
+  constructor(app: App, repo: RepoInfo, me: string) {
+    super(app);
+    this.repo = repo;
+    this.me = me;
+  }
+
+  override onOpen(): void {
+    const r = this.repo;
+    this.titleEl.setText('Manage the repo');
+    const size = r.size_bytes === null ? 'not measured yet' : `${(r.size_bytes / 1024 ** 3).toFixed(2)} GiB`;
+    this.contentEl.createEl('p', { text: `${r.url}, branch ${r.branch}: ${r.state}. Size ${size}.` });
+    if (r.state_detail) this.contentEl.createEl('p', { text: r.state_detail, cls: 'mod-warning' });
+
+    let url = r.url;
+    let branch = r.branch;
+    new Setting(this.contentEl)
+      .setName('Location')
+      .setDesc('After a move, the service clones the repo again from here. Verify it afterwards.')
+      .addText((t) => t.setValue(url).onChange((v) => (url = v.trim())))
+      .addText((t) => t.setValue(branch).onChange((v) => (branch = v.trim())))
+      .addButton((b) =>
+        b.setButtonText('Move').onClick(() => {
+          if (url && branch && (url !== r.url || branch !== r.branch)) this.finish({ kind: 'move', url, branch });
+        }),
+      );
+
+    if (r.auth_kind === 'ssh') {
+      new Setting(this.contentEl)
+        .setName('Deploy key')
+        .setDesc('A new key replaces the old one. Syncs pause until it is added on the host and verified.')
+        .addButton((b) => b.setButtonText('Copy').onClick(() => navigator.clipboard.writeText(r.public_key ?? '')))
+        .addButton((b) => b.setButtonText('New key').onClick(() => this.finish({ kind: 'rotate-key' })));
+    } else if (r.auth_kind === 'https') {
+      let username = '';
+      let token = '';
+      new Setting(this.contentEl)
+        .setName('Token')
+        .setDesc('A new username and token, limited to this repo.')
+        .addText((t) => t.setPlaceholder('username').onChange((v) => (username = v.trim())))
+        .addText((t) => {
+          t.inputEl.type = 'password';
+          t.setPlaceholder('token').onChange((v) => (token = v.trim()));
+        })
+        .addButton((b) =>
+          b.setButtonText('Replace').onClick(() => {
+            if (username && token) this.finish({ kind: 'token', username, token });
+          }),
+        );
+    }
+
+    let gib = r.size_alert_step / 1024 ** 3;
+    new Setting(this.contentEl)
+      .setName('Size alert')
+      .setDesc('Every owner is warned each time the repo grows past another step of this many GiB.')
+      .addText((t) => {
+        t.inputEl.type = 'number';
+        t.setValue(String(gib)).onChange((v) => (gib = Number(v)));
+      })
+      .addButton((b) =>
+        b.setButtonText('Save').onClick(() => {
+          if (gib > 0) this.finish({ kind: 'size-step', gib });
+        }),
+      );
+
+    this.contentEl.createEl('h4', { text: 'Owners' });
+    for (const owner of r.owners) {
+      const s = new Setting(this.contentEl).setName(owner === this.me ? `${owner} (you)` : owner);
+      if (r.owners.length > 1) {
+        s.addButton((b) =>
+          b
+            .setButtonText('Remove')
+            .setWarning()
+            .onClick(() => this.finish({ kind: 'remove-owner', username: owner })),
+        );
+      }
+    }
+    let newOwner = '';
+    new Setting(this.contentEl)
+      .setName('Add an owner')
+      .setDesc('Owners can use the repo as a vault root, share its folders and manage it, all of it.')
+      .addText((t) => t.setPlaceholder('username').onChange((v) => (newOwner = v.trim())))
+      .addButton((b) =>
+        b.setButtonText('Add').onClick(() => {
+          if (newOwner) this.finish({ kind: 'add-owner', username: newOwner });
+        }),
+      );
+
+    new Setting(this.contentEl)
+      .setName('Disconnect')
+      .setDesc(
+        'The service forgets the repo and its credential, for every owner. The repo and its history stay on the host.',
+      )
+      .addButton((b) =>
+        b
+          .setButtonText('Disconnect')
+          .setWarning()
+          .onClick(() => this.finish({ kind: 'disconnect' })),
+      );
   }
 }

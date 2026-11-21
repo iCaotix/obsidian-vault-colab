@@ -1,4 +1,4 @@
-import type { MeResponse, VaultInfo } from '@vault-colab/shared';
+import type { MeResponse, RepoInfo, VaultInfo } from '@vault-colab/shared';
 import {
   type App,
   Notice,
@@ -19,6 +19,7 @@ import {
   DeployKeyModal,
   InviteModal,
   LoginModal,
+  ManageRepoModal,
   ManageSharesModal,
   SessionsModal,
   ShareModal,
@@ -99,6 +100,7 @@ export default class VaultColabPlugin extends Plugin {
     });
     this.addCommand({ id: 'manage-shares', name: 'Manage shares', callback: () => void this.manageShares() });
     this.addCommand({ id: 'devices', name: 'Logged-in devices', callback: () => void this.manageSessions() });
+    this.addCommand({ id: 'manage-repo', name: "Manage this vault's repo", callback: () => void this.manageRepo() });
 
     this.registerEvent(
       this.app.workspace.on('file-menu', (menu, file) => {
@@ -296,6 +298,95 @@ export default class VaultColabPlugin extends Plugin {
       await this.api.verifyRepo(repoId, true);
       return true;
     }
+  }
+
+  /** This vault's repo, or the last one connected but not verified yet. */
+  managedRepo(): RepoInfo | null {
+    const root = this.currentVault()?.mounts.find((m) => m.kind === 'root');
+    const repos = this.me?.repos ?? [];
+    if (root) return repos.find((r) => r.id === root.repo_id) ?? null;
+    return repos.findLast((r) => r.state === 'unverified') ?? null;
+  }
+
+  /** Design doc: Co-owners, and "Repo moves to another host". */
+  async manageRepo(): Promise<void> {
+    if (!this.requireVault() || !(await this.refreshMe())) return;
+    const repo = this.managedRepo();
+    if (!repo) {
+      new Notice("This vault has no repo. Use Connect this vault's repo.");
+      return;
+    }
+    const action = await new ManageRepoModal(this.app, repo, this.me!.user.username).ask();
+    if (!action) return;
+    try {
+      switch (action.kind) {
+        case 'move': {
+          const moved = await this.api.updateRepo(repo.id, { url: action.url, branch: action.branch });
+          // An SSH repo keeps its deploy key: the owner adds the same key on the new host.
+          if (moved.public_key && !(await new DeployKeyModal(this.app, moved.public_key).ask())) break;
+          if (await this.verifyRepo(repo.id)) new Notice('The repo is verified at its new location.');
+          break;
+        }
+        case 'rotate-key': {
+          const ok = await new ConfirmModal(
+            this.app,
+            'The service makes a new deploy key. Nothing syncs with this repo until the new key is added on the host and verified. Remove the old key there afterwards.',
+            'Make a new key',
+          ).ask();
+          if (!ok) return;
+          const rotated = await this.api.updateRepo(repo.id, { rotate_key: true });
+          if (rotated.public_key && (await new DeployKeyModal(this.app, rotated.public_key).ask())) {
+            if (await this.verifyRepo(repo.id)) new Notice('The new deploy key works.');
+          }
+          break;
+        }
+        case 'token':
+          await this.api.updateRepo(repo.id, { username: action.username, token: action.token });
+          if (await this.verifyRepo(repo.id)) new Notice('The new token works.');
+          break;
+        case 'size-step': {
+          const step = Math.max(1024 ** 2, Math.round(action.gib * 1024 ** 3));
+          const updated = await this.api.updateRepo(repo.id, { size_alert_step: step });
+          this.settings.sizeWarned[repo.id] = Math.floor((updated.size_bytes ?? 0) / step);
+          await this.saveSettings();
+          new Notice(`Owners are warned at every ${action.gib} GiB.`);
+          break;
+        }
+        case 'add-owner':
+          await this.api.addOwner(repo.id, action.username);
+          new Notice(`${action.username} is an owner of the repo now.`);
+          break;
+        case 'remove-owner': {
+          const self = action.username === this.me!.user.username;
+          const ok = await new ConfirmModal(
+            this.app,
+            self
+              ? 'You stop owning this repo. This vault stops syncing with it; your files stay on this device.'
+              : `${action.username} stops owning this repo, and their vaults stop syncing with it.`,
+            'Remove',
+          ).ask();
+          if (!ok) return;
+          await this.api.removeOwner(repo.id, action.username);
+          new Notice(`${action.username} is no longer an owner.`);
+          break;
+        }
+        case 'disconnect': {
+          const ok = await new ConfirmModal(
+            this.app,
+            `Disconnect ${repo.url}? The service forgets it and its credential, for every owner, and no vault syncs with it any more. Files stay on the devices, and the repo stays on its host. Remove the deploy key or token there too.`,
+            'Disconnect',
+          ).ask();
+          if (!ok) return;
+          await this.api.deleteRepo(repo.id);
+          new Notice('The repo is disconnected.');
+          break;
+        }
+      }
+    } catch (e) {
+      const hint = e instanceof ApiError && e.code === 'repo_shared' ? ' Use Manage shares to stop sharing.' : '';
+      new Notice(`Could not change the repo: ${message(e)}.${hint}`, 10_000);
+    }
+    await this.refreshMe();
   }
 
   /** Verify a repo and make it this vault's root (design doc: Connecting a repo, steps 4 and 5). */
@@ -681,15 +772,23 @@ class VaultColabSettingTab extends PluginSettingTab {
 
     const root = vault?.mounts.find((m) => m.kind === 'root');
     const repo = this.plugin.me?.repos.find((r) => r.id === root?.repo_id);
-    new Setting(containerEl)
+    const repoRow = new Setting(containerEl)
       .setName('Repo')
-      .setDesc(repo ? `${repo.url} (${repo.state})` : 'None: only folders shared with you sync')
-      .addButton((b) =>
-        b.setButtonText(repo ? 'Connect another' : 'Connect').onClick(async () => {
-          await this.plugin.connectRepo();
+      .setDesc(repo ? `${repo.url} (${repo.state})` : 'None: only folders shared with you sync');
+    if (this.plugin.managedRepo()) {
+      repoRow.addButton((b) =>
+        b.setButtonText('Manage').onClick(async () => {
+          await this.plugin.manageRepo();
           this.display();
         }),
       );
+    }
+    repoRow.addButton((b) =>
+      b.setButtonText(repo ? 'Connect another' : 'Connect').onClick(async () => {
+        await this.plugin.connectRepo();
+        this.display();
+      }),
+    );
     // A repo connected but never verified is not the vault's root yet; offer to finish it.
     const pending = repo ?? (root ? undefined : this.plugin.me?.repos.findLast((r) => r.state === 'unverified'));
     if (pending && pending.state !== 'ok') {

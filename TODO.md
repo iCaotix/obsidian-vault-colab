@@ -57,10 +57,6 @@ This comes first.
 
 ## P2 — Missing from the design
 
-- [ ] `M` **Repo management in the plugin.** The API can rotate the deploy key, change the
-      URL or branch, change the size alert step, add or remove a co-owner, and disconnect
-      a repo. The plugin offers none of it; the settings only connect and verify.
-
 - [ ] `M` **An admin page.** Ruled on 2026-11-21: a web page at `/admin`, usable without
       Obsidian, for invites, accounts and sessions, as the design doc describes. The admin
       endpoints exist as JSON only today; invites can also be created from the plugin.

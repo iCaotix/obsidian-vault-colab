@@ -100,7 +100,7 @@ Accounts are invite-only, and the service doesn't depend on any one Git host. Ea
 4. The service clones the repo and pins the host's SSH key. To confirm write access, it pushes a probe ref `refs/vault-colab/probe` and deletes it again.
 5. An empty repo is fine. The first sync from a vault that uses it as root becomes the `Initial import` commit.
 
-**Co-owners.** Any owner can add another user as owner by username. Co-owners can use the repo as a vault root, share its folders and manage its credential, and their commits carry their own names. An owner can change the URL, rotate the key, or disconnect the repo at any time. Removing the deploy key on the host cuts the service off.
+**Co-owners.** Any owner can add another user as owner by username. Co-owners can use the repo as a vault root, share its folders and manage its credential, and their commits carry their own names. An owner can change the URL, rotate the key, or disconnect the repo at any time, from the plugin's **Manage this vault's repo** (also in its settings), which also sets the size alert step and adds or removes owners. Disconnecting needs every share of the repo stopped first, so recipients get the usual clean-up at their next sync. Removing the deploy key on the host cuts the service off.
 
 ## Data model
 
@@ -216,7 +216,7 @@ The plugin uses a JSON API of about twenty-five endpoints. Everything except reg
 | `POST /vaults`, `PATCH /vaults/{id}`, `DELETE /vaults/{id}` | vault's user | Create, rename or delete a vault. Deleting removes its mounts, never a repo. | none |
 | `POST /repos` | any user | Connect `{url, branch, auth_kind}`; the caller becomes owner. For SSH it returns the public key. | none |
 | `POST /repos/{id}/verify` | repo owner | Clone, pin the host key, probe push | `git clone --bare`, `git push` and delete of `refs/vault-colab/probe` |
-| `PATCH /repos/{id}`, `DELETE /repos/{id}` | repo owner | Change URL, branch, credential or size alert step; disconnect | re-verify on change |
+| `PATCH /repos/{id}`, `DELETE /repos/{id}` | repo owner | Change URL, branch, credential or size alert step; disconnect, which is refused with `409 repo_shared` while any of its folders is shared | re-verify on change |
 | `POST /repos/{id}/owners`, `DELETE /repos/{id}/owners/{user}` | repo owner | Add or remove a co-owner. The last owner can't be removed. | none |
 | `PUT /vaults/{id}/root` | vault's user, repo owner | Set or clear the vault's root repo | none |
 | `POST /shares` | repo owner | Offer `{repo_id, path, recipient, mode}` | `git ls-tree` to check that `path` exists |

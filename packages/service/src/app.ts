@@ -607,6 +607,12 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     if (b.size_alert_step) db.run('UPDATE repos SET size_alert_step = ? WHERE id = ?', b.size_alert_step, row.id);
     const url = b.url ?? row.url;
     const moved = b.url !== undefined || b.branch !== undefined;
+    if (b.url !== undefined && row.auth_kind === 'ssh' && !parseSshTarget(url)) {
+      throw badRequest('an SSH repo needs an ssh:// or user@host:path URL');
+    }
+    if (b.url !== undefined && row.auth_kind === 'https' && !url.startsWith('https://')) {
+      throw badRequest('an HTTPS repo needs an https:// URL');
+    }
     // A moved SSH repo keeps its deploy key: the owner adds the same key on the new host.
     const newCred =
       row.auth_kind !== 'none' && (b.rotate_key === true || b.username !== undefined || b.token !== undefined);
@@ -629,6 +635,14 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
 
   app.delete('/repos/:id', async (c) => {
     const row = ownedRepo(param(c, 'id'), c.get('user').id);
+    // Deleting the repo would take its shares and their mounts with it, and a
+    // recipient's folder would quietly become part of their own vault. Stopping
+    // the shares first gives recipients the usual clean-up at their next sync.
+    const open = db.get<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM shares WHERE repo_id = ? AND state IN ('offered', 'active', 'broken')",
+      row.id,
+    )!.n;
+    if (open > 0) throw conflict('repo_shared', `stop sharing its ${open} shared folder(s) first`);
     db.run('DELETE FROM repos WHERE id = ?', row.id);
     await repos.removeClone(row.id);
     return c.body(null, 204);
