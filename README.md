@@ -38,6 +38,25 @@ loopback ports and removes it afterwards (needs Docker):
 packages/service/scripts/spike-gitea.sh
 ```
 
+## Dependencies
+
+Few, on purpose: Hono and zod in the service, `node-diff3` in the plugin, and
+Node's built-ins (`node:sqlite`, `crypto.argon2`, WebCrypto) for the rest. Some
+things are hand-written although a library exists, because the library would
+not fit better:
+
+- **Git** runs as the `git` command, not through a library such as
+  isomorphic-git, for SSH, pack performance and the host's own Git behaviour.
+- **Deploy keys** come from `ssh-keygen`: Node can make Ed25519 keys, but not
+  write them in OpenSSH's private key format.
+- **Rate limits** are token buckets with `Retry-After` per user and category;
+  `hono-rate-limiter` counts in fixed windows.
+- **The per-repo lock and the subtree cache** are a few lines each;
+  `async-mutex` has no lock per key, and `lru-cache` would add a dependency for
+  a map of 200 entries.
+- **Path checks** are the core of the access rules, and stay in our own code
+  where every rule is visible and tested.
+
 ## Running the service locally
 
 ```sh

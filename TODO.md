@@ -9,12 +9,13 @@ README.
 
 - [Order of work](#order-of-work)
 - [P3 — Deployment](#p3--deployment)
+- [Housekeeping](#housekeeping)
 - [Parked](#parked)
 
 **Priorities.** P0 holds what stops the end-to-end test in Obsidian. P1 holds behaviour
 that is wrong today, P2 what the design doc describes but the code does not have yet, and
-P3 milestone 7. Housekeeping is the repo itself. [Parked](#parked) holds the design's open
-questions and the work after v1. P0, P1, P2 and Housekeeping are empty, and their headings
+P3 milestone 7. [Housekeeping](#housekeeping) is the repo itself. [Parked](#parked) holds the
+design's open questions and the work after v1. P0, P1 and P2 are empty, and their headings
 come back with their next item.
 
 **Sizing.** `S` is hours, `M` is about a day, and `L` spans several sessions. A leading `!`
@@ -57,6 +58,31 @@ repo.
 
 - [ ] `M` **Test on Obsidian mobile, iOS and Android.** `requestUrl`, the DataAdapter on
       both, and base64 encoding of large files without `Buffer`.
+
+## Housekeeping
+
+From a review on 2026-11-21 of the code that a library could replace. The rest stays
+hand-written on purpose; the README's *Dependencies* note says why.
+
+- [ ] `!S` **Limit request body sizes with Hono's `bodyLimit`.** The service parses a JSON
+      body of any size before it checks the decoded content against `LIMITS`, so one
+      authenticated client can make it buffer as much as it sends. `hono/body-limit` ships
+      with Hono: about 28 MB for `POST /mounts/{id}/commit` (20 MB of content as base64,
+      plus JSON), 64 KB for every other route, answered with `413`. **Check:** a 30 MB commit
+      body is refused before it is read in full, and the largest valid commit still passes.
+
+- [ ] `S` **Use Hono's `logger` and `secureHeaders`.** The service writes no access log, so
+      the container log shows nothing about requests; `hono/logger` adds one line per request
+      (method, path, status, time; never bodies or the `Authorization` header). The admin
+      page's hand-written security headers become `hono/secure-headers` with the same policy.
+      **Check:** the admin page tests still pass unchanged, and `docker logs` shows requests.
+
+- [ ] `S` **Native base64 and hex in the plugin.** `toBase64` builds a string with
+      `String.fromCharCode` in 32 KB chunks, and `gitBlobSha` formats hex by hand.
+      `Uint8Array.prototype.toBase64()` and `toHex()` do both natively in Obsidian 1.15's
+      Chrome 150, Safari 18.2 and Android WebView 140; keep the current code as the fallback
+      when they are missing. Mostly helps encoding files near 25 MB on phones.
+      **Check:** the sync tests pass with the native path and with it removed.
 
 ## Parked
 
