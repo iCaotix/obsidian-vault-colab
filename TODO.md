@@ -61,7 +61,8 @@ repo.
 
 - [ ] `M` **Test on Obsidian mobile, iOS and Android.** `requestUrl`, the DataAdapter on
       both, and base64 encoding of large files without `Buffer`, through the runtime's own
-      `Uint8Array.toBase64()` and `toHex()`; the tests run only stand-ins for them. The plugin holds a file in
+      `Uint8Array.toBase64()` and `toHex()`, which match the fallback in desktop Obsidian's
+      Chrome 150 but are untried in Safari and Android's WebView. The plugin holds a file in
       memory whole while it hashes, encodes and sends it; try files at the maximum file size,
       25 MiB by default and more where `VAULT_COLAB_MAX_FILE_MB` raises it, on an older phone.
 
