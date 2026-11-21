@@ -1,0 +1,411 @@
+# Obsidian Vault Colab: vault sharing on any Git host
+
+As of 2026-11-21.
+
+## Summary
+
+Obsidian Vault Colab keeps Obsidian vaults in Git repos on whatever host their owners choose, such as Gitea, GitLab, GitHub or a plain SSH server. Users can share single folders with each other. The service needs only push access to each repo, which one of the repo's owners grants.
+
+A recipient mounts a shared folder as a top-level folder in one of their vaults and can read, edit, create and delete files in it. Their changes are pushed with the repo's credential, with the recipient as author. Only people with access to the repo on its host see that history.
+
+Three pieces do this: the Vault Colab service with invite-only accounts, the Vault Colab plugin with a **Sync now** command, and the Git hosts the users already have. The plugin's ID is `vault-colab`, because Obsidian's community plugin rules don't allow "obsidian" in a plugin ID.
+
+**Goals**
+
+- Every file in a vault syncs, including `.obsidian/` with its settings, themes and plugins.
+- A user can have several vaults, and a repo can have several owners.
+- A vault's root lives in a Git repo on any host that speaks Git over SSH or HTTPS. The service needs only push access to it.
+- An owner shares a folder at any depth. The recipient mounts it at the top level of one of their vaults, under a name they choose.
+- Recipients' edits are committed with the recipient as author, and pushed with the repo's credential.
+- Recipients never get access to the owner's repo, its address or its history.
+- It works on desktop and mobile with no Git on the device.
+- Sync runs when the user triggers it.
+- Owners are warned when a repo grows past a size threshold.
+
+**Non-goals for v1**
+
+- Live co-editing, cursors or presence.
+- History access for recipients.
+- Re-sharing, nested shares, or sharing single files.
+- Automatic background sync.
+- Login through an external identity provider such as OIDC. This is planned for later.
+- Commit signing.
+- Host-specific features: no host APIs, webhooks or pull requests. Git LFS may follow after v1.
+- End-to-end encryption: whoever runs the service can read every connected vault.
+
+## Concepts
+
+Everything the plugin syncs is a **mount**: a folder in one Git repo, mapped to a place in a local vault. A vault's root mount maps a repo's root to the vault root. A share the user accepted into that vault maps someone else's folder to a top-level folder.
+
+| Term | Meaning |
+| --- | --- |
+| User | An account on the service, created from an invite: username, password, and the author name and email that go into commits. |
+| Vault | A named sync target of a user, one per Obsidian vault. It has an optional root repo and any number of share mounts. A user can have several vaults. |
+| Repo | A Git repo connected to the service: clone URL, branch, credential. A repo can have several owners, and each of them can use it as the root of one of their vaults. |
+| Repo owner | A user with full rights on a repo: use it as a vault root, share its folders, manage its credential, add other owners. |
+| Repo credential | An SSH deploy key the service generates (recommended) or an HTTPS token. It belongs to the repo and is used for every commit to it, whoever made the change. |
+| Share | An offer of one folder in a repo, made by one of its owners, to one recipient, with mode `rw` or `ro`. |
+| Mount | A repo folder placed in a vault: the root mount (a repo's root at the vault root) or a share mount (a shared folder at a top-level folder named by the recipient). |
+| Base | For each mount and file, the blob hash and (for text) the content as of the last successful sync. Kept by the plugin on each device. |
+
+**Example.** Marcel's vault Personal has a repo on his Gitea as its root, and he shares `Projects/Trip/` with Anna. Anna has two vaults. She accepts the share into her vault Travel, whose root repo is on GitHub, and names the mount `Trip`. Her `Trip/Packing.md` is then `Projects/Trip/Packing.md` in Marcel's repo. When she syncs an edit, the service pushes a commit to Marcel's repo with that repo's deploy key, authored by Anna. Marcel sees it in his history on Gitea. Anna sees only the current files under `Trip/`, and never learns where Marcel's repo lives.
+
+## Architecture
+
+The plugin never talks to a Git host. It calls the share service, which checks access, works on its own clone of each vault repo, and pushes with that repo owner's credential.
+
+```mermaid
+flowchart LR
+  M["Marcel, owner<br/>Root mount at the vault root<br/>Shares Projects/Trip/"] -->|HTTPS| S
+  A["Anna, recipient<br/>Root mount + mount Trip/<br/>Edits Trip/ in place"] -->|HTTPS| S
+  S["Vault Colab service<br/>Accounts and shares<br/>Checks every path<br/>Pushes as the owner,<br/>author = editing user"]
+  S -->|as Marcel| RM
+  S -->|as Anna| RA
+  subgraph HA["Host A, e.g. Gitea"]
+    RM["marcel/vault<br/>Projects/Trip/ shared<br/>History: Marcel only"]
+  end
+  subgraph HB["Host B, e.g. GitHub"]
+    RA["anna/vault<br/>Only her own notes"]
+  end
+```
+
+When Anna edits a file under `Trip/`, the commit goes to Marcel's repo, pushed with Marcel's credential, with Anna as author. Owners browse history wherever their repo is hosted; recipients never learn where that is.
+
+- **Git hosts** hold the repos and their history. The service uses only the Git protocol and no host API, so Gitea, Forgejo, GitLab, GitHub and a plain SSH server all work.
+- **Vault Colab service** (TypeScript on Node.js) holds accounts, invites, vaults, shares and repo credentials. It keeps a full bare clone of every connected repo, checks every path, and makes every commit by running `git`. It shares hashing and path code with the plugin.
+- **Vault Colab plugin** (TypeScript) scans the vault through Obsidian's file-system adapter, so hidden folders like `.obsidian/` are included. It runs the three-way sync, writes conflict copies, and adds the commands **Log in**, **Sync now**, **Share folder…** and **Show conflicts**.
+
+## Accounts, vaults and repos
+
+Accounts are invite-only, and the service doesn't depend on any one Git host. Each user creates vaults, and connects repos by giving the service push access to them.
+
+**Accounts**
+
+- **Invites:** the admin creates single-use invite links that expire after 7 days. Redeeming one creates the account with a username, password, author name and author email. The first admin is created at deploy time from a vaulted password.
+- **Passwords** are stored as Argon2id hashes.
+- **Login:** the plugin's **Log in** command asks for the service URL, username and password, and calls `POST /login` with a device name. The service returns a session token (32 random bytes, stored as SHA-256, 90-day sliding expiry). The plugin keeps it in its `data.json`, which never syncs, and sends `Authorization: Bearer <token>` on every call.
+- **Author identity:** the name and email go into every commit the user makes, in any repo. The default email is `<username>@users.noreply.<service host>`, so a real address only shows up in someone's history if the user sets one.
+- **Admin page** at `/admin`: create and revoke invites, disable accounts, end sessions, and see users, vaults, repos and shares. It never shows note content.
+
+**Vaults**
+
+- After logging in inside an Obsidian vault, the plugin asks which of the user's vaults this is, or creates a new one. The choice is stored in `data.json`, so each device picks once per Obsidian vault.
+- A vault without a root repo is allowed. Its own files stay on the device, and only its share mounts sync.
+
+**Connecting a repo**
+
+1. In the plugin's settings, the user enters the clone URL and branch, and optionally picks a vault to use it as root. The user becomes the repo's first owner.
+2. **SSH (recommended):** the service generates an Ed25519 key pair for this repo and shows the public key. The owner adds it on their host as a deploy key with write access. Gitea, Forgejo, GitLab and GitHub all have deploy keys; on a plain SSH server it's an `authorized_keys` entry.
+3. **HTTPS (alternative):** the owner pastes a username and token. The service can do anything the token allows, so the plugin asks for a token limited to this one repo.
+4. The service clones the repo and pins the host's SSH key. To confirm write access, it pushes a probe ref `refs/vault-colab/probe` and deletes it again.
+5. An empty repo is fine. The first sync from a vault that uses it as root becomes the `Initial import` commit.
+
+**Co-owners.** Any owner can add another user as owner by username. Co-owners can use the repo as a vault root, share its folders and manage its credential, and their commits carry their own names. An owner can change the URL, rotate the key, or disconnect the repo at any time. Removing the deploy key on the host cuts the service off.
+
+## Data model
+
+The service keeps eight tables in SQLite and one full bare clone per connected repo. Note content lives only in the Git repos and their clones.
+
+**users**
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | integer | Primary key |
+| `username` | text | Unique |
+| `password_hash` | text | Argon2id |
+| `author_name`, `author_email` | text | Used in every commit the user makes |
+| `is_admin` | boolean | |
+| `state` | text | `active`, `disabled` |
+| `invited_by` | integer | References `users` |
+
+**invites**
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `token_hash` | text | Primary key, SHA-256 of the invite token |
+| `created_by` | integer | References `users` (an admin) |
+| `expires_at` | timestamp | 7 days after creation |
+| `used_by`, `used_at` | integer, timestamp | Set when redeemed; an invite works once |
+
+**sessions**
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `token_hash` | text | Primary key, SHA-256 of the token |
+| `user_id` | integer | References `users` |
+| `device_name` | text | Sent by the plugin, shown in a session list |
+| `last_used_at`, `expires_at` | timestamp | 90-day sliding expiry |
+
+**vaults**
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | integer | Primary key |
+| `user_id` | integer | References `users` |
+| `name` | text | Unique per user |
+
+**repos**
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | integer | Primary key |
+| `url`, `branch` | text | Clone URL and branch |
+| `auth_kind` | text | `ssh` or `https` |
+| `secret_enc` | blob | SSH private key or HTTPS token, encrypted with AES-256-GCM under the master key |
+| `public_key` | text | SSH only, shown to the owners |
+| `host_key` | text | Pinned SSH host key |
+| `known_head` | text | Last head the service fetched or pushed |
+| `size_bytes` | integer | Packed size of the clone after the last fetch or push, for the size alert |
+| `size_alert_step` | integer | Bytes between warnings, default 1 GB |
+| `state` | text | `unverified`, `ok`, `no_push`, `unreachable` |
+
+**repo_owners**
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `repo_id`, `user_id` | integer | Together the primary key: many users per repo, many repos per user |
+| `added_by` | integer | References `users` |
+
+**shares**
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | integer | Primary key |
+| `repo_id` | integer | References `repos` |
+| `path` | text | Folder in the repo, normalised, ends with `/` |
+| `created_by` | integer | The owner who offered it |
+| `recipient_id` | integer | References `users` |
+| `mode` | text | `rw` or `ro` |
+| `state` | text | `offered`, `active`, `broken`, `revoked` |
+| `created_at`, `accepted_at`, `revoked_at` | timestamp | |
+
+**mounts**
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | integer | Primary key, the id every sync call uses |
+| `vault_id` | integer | References `vaults` |
+| `kind` | text | `root` or `share` |
+| `repo_id` | integer | Root mounts: the repo at the vault root |
+| `share_id` | integer | Share mounts: the accepted share |
+| `name` | text | Share mounts: the top-level folder name |
+
+Constraints: a vault has at most one root mount, and only an owner of the repo can create it. A share mount's name is unique within its vault and can't match a top-level folder in the vault's root repo. A recipient can mount the same share into several of their vaults. There is at most one active or offered share per (`repo_id`, `path`, `recipient_id`).
+
+**Clones.** One full bare clone per repo, with all history and blobs, at `clones/<repo id>.git` in the service's data directory. They are caches: a lost clone is fetched again.
+
+**Plugin state, per device.** The plugin keeps its state in its own plugin folder, `<config dir>/plugins/vault-colab/`: `data.json` (session token, vault id) and `state/`. Both are excluded from sync. The plugin's code files (`main.js`, `manifest.json`, `styles.css`) sync like any other file. `state/` holds:
+
+- for each mount: the head commit as of the last sync, plus a map `path → {sha, size, mtime}`;
+- for text files: a copy of the base content, so merges work offline;
+- renames seen through the vault's `rename` event since the last sync.
+
+## Service API
+
+The plugin uses a JSON API of about twenty-five endpoints. Everything except registering with an invite and logging in needs a session. Each mount request goes through the path check in Access rules before the service touches a clone.
+
+| Method and path | Caller | Does | Git work |
+| --- | --- | --- | --- |
+| `POST /invites`, `DELETE /invites/{id}` | admin | Create an invite link, or revoke an unused one | none |
+| `POST /register` | invite holder | `{invite, username, password, author_name, author_email}` creates the account | none |
+| `POST /login`, `POST /logout` | any user | Create or end a device session | none |
+| `GET /me` | any user | Profile, vaults with their mounts, repos owned, offered shares | none |
+| `PATCH /me` | any user | Change author name, email or password | none |
+| `POST /vaults`, `PATCH /vaults/{id}`, `DELETE /vaults/{id}` | vault's user | Create, rename or delete a vault. Deleting removes its mounts, never a repo. | none |
+| `POST /repos` | any user | Connect `{url, branch, auth_kind}`; the caller becomes owner. For SSH it returns the public key. | none |
+| `POST /repos/{id}/verify` | repo owner | Clone, pin the host key, probe push | `git clone --bare`, `git push` and delete of `refs/vault-colab/probe` |
+| `PATCH /repos/{id}`, `DELETE /repos/{id}` | repo owner | Change URL, branch, credential or size alert step; disconnect | re-verify on change |
+| `POST /repos/{id}/owners`, `DELETE /repos/{id}/owners/{user}` | repo owner | Add or remove a co-owner. The last owner can't be removed. | none |
+| `PUT /vaults/{id}/root` | vault's user, repo owner | Set or clear the vault's root repo | none |
+| `POST /shares` | repo owner | Offer `{repo_id, path, recipient, mode}` | `git ls-tree` to check that `path` exists |
+| `GET /shares` | any user | Shares of repos I own, and shares offered to me | none |
+| `PATCH /shares/{id}`, `DELETE /shares/{id}` | repo owner or recipient | Owner changes `mode` or revokes; recipient leaves | none |
+| `POST /shares/{id}/mounts` | recipient | Mount into `{vault_id, name}` | `git ls-tree` of the vault's root repo, to reject a name clash |
+| `PATCH /mounts/{id}`, `DELETE /mounts/{id}` | vault's user | Rename a share mount, or remove it from this vault | none |
+| `GET /mounts/{id}/tree` | vault's user | `{head, files:[{path, sha, size}]}`, paths relative to the mount | `git fetch`, `git ls-tree -r -l <head> -- <path>` |
+| `GET /mounts/{id}/blob/{sha}` | vault's user | Raw content, only if `sha` is in the mount's current subtree | `git cat-file blob <sha>` |
+| `POST /mounts/{id}/commit` | vault's user, `rw` for shares | Apply changes as one commit, returns the new `head` | see below |
+| `/admin/…` | admin | The admin page | none |
+
+Root mounts and share mounts have ids from the same table, so every sync call looks the same.
+
+**Commit request**
+
+```json
+{
+  "base_head": "9f3c…",
+  "changes": [
+    {"op": "update", "path": "Packing.md", "sha": "a1b2…", "content": "<base64>"},
+    {"op": "create", "path": "Maps/route.png", "content": "<base64>"},
+    {"op": "rename", "from_path": "Old.md", "path": "New.md", "sha": "c3d4…"},
+    {"op": "delete", "path": "Draft.md", "sha": "e5f6…"}
+  ]
+}
+```
+
+**How the service commits**
+
+1. Add the share's path prefix to every path, and take the repo's lock. One commit per repo runs at a time.
+2. `git fetch`, then check that each `sha` matches the blob now at its path, and that a `create` path is free. Any mismatch returns `409` with the paths involved, and the plugin syncs again.
+3. Build the commit without a working tree: `git hash-object -w` for new content, then a temporary index (`GIT_INDEX_FILE`) read from the head and changed with `git update-index`. Then `git write-tree` and `git commit-tree`.
+4. Set the author to the editing user's name and email. Set the committer to `Vault Colab <noreply@<service host>>`. The message reads like `Anna: 4 files via Vault Colab`.
+5. Push with the repo's credential, never with force. If the host rejects the push because someone else pushed in between, go back to step 2, up to three times.
+6. Store the new head in `known_head`, update `size_bytes`, and return the head.
+
+The plugin sends at most 50 changes or 20 MB per request, and splits larger change sets into several commits.
+
+**Fetching.** The service fetches before every tree read and commit, at most once every 5 seconds per repo. A push from any other Git client therefore shows up at the next sync like any other remote change. After each fetch, the service records the packed size from `git count-objects -v`.
+
+## Sync algorithm
+
+**Sync now** runs a three-way comparison per file and per mount of the current vault. It covers the root mount first, then each share mount in name order. One mount failing doesn't stop the others.
+
+1. **Scan local.** List every file under the mount's folder through Obsidian's file-system adapter (`app.vault.adapter.list`, recursively), because the vault API hides dot-folders such as `.obsidian/`. For the root mount, skip share-mount folders and the plugin's own `data.json` and `state/`. Normalise each path to NFC. Hash each file as a Git blob, `sha1("blob <size>\0" + content)`. If size and mtime match the base, reuse the base hash.
+2. **Read remote.** `GET /mounts/{id}/tree` returns `head` and the remote hashes.
+3. **Classify.** Compare base B, local L and remote R for each path, using the table below.
+4. **Pull.** Download changed blobs and write them through the adapter. Just before writing, hash the local file again; if it changed during the sync, skip it until the next run. Each pulled file updates its base immediately.
+5. **Push.** Send every local change of this mount in one `POST /mounts/{id}/commit`, with the expected remote `sha` on each update, rename and delete.
+6. **On 409,** go back to step 2. Pulled files are already recorded, so a retry only redoes what is left. After three retries, stop with a notice.
+7. **On success,** store the new `head` and set the base of every pushed file to what was pushed.
+
+| Local (L vs B) | Remote (R vs B) | Action |
+| --- | --- | --- |
+| unchanged | unchanged | nothing |
+| changed | unchanged | push update |
+| unchanged | changed | pull |
+| changed | changed, R = L | record as base |
+| changed | changed, R ≠ L | merge (Conflict handling) |
+| deleted | unchanged | push delete |
+| unchanged | deleted | delete local |
+| deleted | changed | pull: an edit wins over a delete |
+| changed | deleted | push create: an edit wins over a delete |
+| deleted | deleted | drop the base |
+| new, no base | absent | push create |
+| absent, no base | new | pull |
+| new, no base | new, R ≠ L | merge with an empty base |
+
+**Renames.** The plugin records the vault's `rename` events between syncs. If the old path's remote file is unchanged, the rename goes out as a `rename` op and history keeps the file's identity. Otherwise it falls back to a delete plus a create. A move between two mounts is always a delete in one and a create in the other.
+
+**Config folder.** `.obsidian/` syncs like any other folder, including themes, snippets and every plugin's code and `data.json`, except the plugin's own `data.json` and `state/`. Obsidian reads most settings and plugin code only at startup. When a sync pulls anything under `.obsidian/`, the plugin offers to reload Obsidian.
+
+**First sync on a device.** No base exists yet, so every file is new on both sides. Files with equal hashes become the base, and differing files go through the merge. An empty repo makes it a plain upload, committed as `Initial import`. Each device keeps its own base, so a user with a laptop and a phone is two clients of the same mount.
+
+**Feedback.** A status bar item shows the last sync time and counts (pulled, pushed, conflicts). A notice lists files that need attention.
+
+## Conflict handling
+
+Text files are merged automatically when the edits don't overlap. Everything else ends in a conflict copy, so nobody's work is lost. Since sync is manual, two people editing the same note between syncs is common, so this path is core, not a rare case.
+
+- **Text files** (`.md`, `.txt`, `.canvas`, `.base`, `.csv`, `.css`; the list is a setting): a three-way line merge of B, L and R, using a diff3 implementation such as `node-diff3`. A clean merge is written locally and pushed as an update with `sha` = R.
+- **Overlapping edits:** the remote version stays at the path. The local version is saved as `<name> (conflict <date> <user>).<ext>` next to it, and both are pushed. That way the other side sees the conflict too.
+- **`.canvas` and other JSON:** after a clean line merge, the result must pass `JSON.parse`, or it falls back to a conflict copy.
+- **Binary files:** never merged. The remote wins at the path, and the local version becomes a conflict copy.
+- **Edit against delete:** the edit wins (table in Sync algorithm). The deleted file reappears with the edit.
+
+**Workspace files.** `.obsidian/workspace.json` and `workspace-mobile.json` change with every click and differ per device. They never produce conflict copies: the local version wins and is pushed.
+
+Conflict markers (`<<<<<<<`) are never written. They break the rendered note and JSON files.
+
+A **Show conflicts** command lists the conflict copies in the vault. Resolving one means editing the note and deleting the copy, which syncs like any other change. The owner can always restore an older version from the repo's history on their Git host.
+
+## Access rules and security
+
+The service enforces every access rule itself and holds the only credentials. Recipients never get a credential for the owner's repo, or its address. All reads and writes go through the service's clone, after the checks below.
+
+**Per request**
+
+1. Look up the session from the bearer token. No session, an expired one, or a disabled account gives `401`.
+2. Resolve the mount. It must belong to one of the caller's vaults. A root mount also requires the caller to be an owner of its repo. A share mount requires the share to be `active` with the caller as recipient. Anything else gives `404`, so nobody can probe other mounts or shares.
+3. Writes on an `ro` share give `403`.
+4. **Path check** on every `path` and `from_path`:
+    - reject empty segments, `.` or `..`, a leading `/`, a backslash, NUL, and any segment named `.git`;
+    - normalise to NFC;
+    - prefix with the share path, and confirm the result still starts with it;
+    - for a root mount, reject paths inside the vault's share-mount folders.
+5. For a blob read, the requested `sha` must appear in the mount's subtree at the current head.
+6. Inside one mount, reject two paths that differ only in letter case. macOS and Windows can't hold both.
+
+**What a recipient can and can't see**
+
+| Can | Cannot |
+| --- | --- |
+| Current files under the shared folder | Commits, messages, authors, diffs, older versions |
+| The owner's username and the shared folder's name | Any other path in the owner's repo, or where the repo is hosted |
+| That `head` changed between syncs | Who else the folder is shared with |
+
+**Credentials**
+
+- The service holds push access to every connected repo, which makes it the most valuable target in the system. Credentials are encrypted at rest with a master key from the deployment's secrets, never stored next to the database.
+- SSH deploy keys are the default because each one opens a single repo. An HTTPS token reaches whatever its owner allowed, so the plugin asks for one limited to that repo.
+- The service pins each host's SSH key on first connect, and stops with `unreachable` if it changes.
+- The service never force-pushes, so it can't erase history, even with a credential that would allow it.
+- A recipient's edit uses the owner's credential, but only through a commit the service built and path-checked. The recipient can't run arbitrary Git commands with it.
+
+**Trust boundaries**
+
+- TLS ends at Caddy. Connections to Git hosts use SSH or HTTPS.
+- The service operator can read every connected vault. This is accepted for v1 (Non-goals).
+- Revoking a share takes effect on the recipient's next request, since every call checks the share state.
+- Per-user rate limit: 60 commit requests and 600 reads per minute. Maximum file size: 25 MB.
+
+## Rules for edge cases
+
+Each rule picks the simpler option, so v1 has fewer states to get right.
+
+| Situation | Rule |
+| --- | --- |
+| What can be shared | Folders only, never single files, never a repo's root. |
+| Nested shares | Within one repo, active share paths can't contain each other. The same folder can go to several recipients. |
+| Re-sharing | Not possible. The plugin offers **Share folder…** only inside a root mount whose repo the user owns. |
+| Mount name clash | The name can't match an existing top-level folder in the vault's root repo or another mount in that vault. Both the plugin and the service check. |
+| Recipient renames the mount folder | The plugin sees the rename and updates the mount's name through `PATCH /mounts/{id}`. Nothing moves in the owner's repo. |
+| Owner renames or moves a shared folder | The plugin blocks it in Obsidian with a notice to unshare first. If it's done outside Obsidian, the next tree read can't find the path and the share becomes `broken`. Recipients' syncs of it then pause until an owner fixes the path or revokes. |
+| Owner deletes the shared folder | Same as a missing path: `broken`. |
+| Share revoked or left | On the next sync, a mount with no unsynced changes is deleted locally. One with local changes is renamed to `<name> (unshared)` and becomes part of the vault's own content. |
+| Excluded from sync | Only `.git/` and the plugin's own `data.json` and `state/`. Everything else syncs, including `.obsidian/` and `.trash/`. |
+| Workspace files | `.obsidian/workspace.json` and `workspace-mobile.json`: the local version wins, never a conflict copy. |
+| Empty folders | Not synced, since Git doesn't track them. |
+| Line endings | Bytes are stored as they are, with no conversion. |
+| Large files | Files over the 25 MB limit are skipped, with a notice. Git LFS may come after v1. |
+| Repo grows large | Every owner gets a warning in the plugin each time the repo's packed size passes another step: 1 GB by default, set per repo. Nothing is blocked. |
+| Owner pushes from another Git client | Allowed. The next fetch picks it up, and every plugin sees it as a remote change. |
+| History rewritten (force push) | If the stored head is no longer an ancestor of the fetched one, the service logs it and takes the new head. Plugins see the difference as remote changes, and local edits merge as usual. |
+| Push access lost | Key removed or token expired: the repo becomes `no_push`. Syncs of it, by owners and recipients, only pull, with a notice, until an owner fixes the credential. If fetching fails too, it becomes `unreachable`. |
+| Repo moves to another host | An owner changes the URL. The service clones it again and checks that the stored head is in the new history; if not, the owner confirms first. Recipients notice nothing. |
+| Owner removed from a repo | Their vaults lose the root mount for it. Local files stay on their device. The last owner can't be removed. |
+| Vault without a root repo | Allowed. Its own files stay on the device, and only its share mounts sync. |
+| Offline | Sync fails with a notice and changes nothing. Local edits wait for the next run. |
+
+## Deployment
+
+The service is one small container on the owner's server, deployed by its own Ansible role like the other services. No Git host needs any setup beyond each repo's deploy key. The server's disk holds a full clone of every connected repo, all history and blobs included.
+
+- **Role** `vault_colab`, with every variable prefixed `vault_colab_`. The stack lives in `/srv/vault_colab`: the SQLite database and `clones/`. The database goes into restic's backup paths. The clones stay out, since they are caches and the repos themselves live on their hosts.
+- **Image:** Node.js with `git` and `openssh-client`, pinned to an exact version tag. Where it's built and stored is decided after the proof of concept.
+- **Network:** joins the reverse proxy's network, and Caddy serves the public name. Outbound traffic goes to each Git host over SSH (port 22, or a custom port such as Gitea's 2222) or HTTPS. A repo on a Gitea on the same server is reached by its public name, like any other host.
+- **DNS:** one new record for the service's public name.
+- **Secrets**, vaulted in the host's Ansible vars: `vault_colab_master_key` (encrypts repo credentials) and `vault_colab_admin_password` (the first admin).
+- **Limits:** `mem_limit` 256m to start, since the server has no swap. Fetches of large repos may need more.
+- **Monitoring:** an uptime probe of `/healthz` in the existing uptime monitoring.
+
+## Milestones and effort
+
+Milestones 1 to 5 are the proof of concept, about 5 to 6 weekends of work. Conflict handling and the edge-case rules add 1 to 2 more. The estimates assume someone comfortable with TypeScript and Obsidian's plugin API.
+
+1. **Git spike** (1 evening): a script that builds a commit on a bare clone through a temporary index, with separate author and committer. It pushes with a deploy key and recovers from a rejected push. Run it against a throwaway local Gitea container and one other host.
+2. **Accounts** (1 weekend): invites, registration, login, sessions, and the admin page.
+3. **Repos, vaults and root mounts** (1 to 2 weekends): connecting a repo, co-owners, key generation, encrypted credentials, the probe push, vaults, the clone cache with its per-repo lock, and `tree`, `blob` and `commit` with path checks.
+4. **Plugin sync, root mount** (1 to 2 weekends): login, choosing the vault, adapter scan with a hash cache (`.obsidian/` included), the classification table, pull, push, retry, base storage, **Sync now**, and the status bar.
+5. **Shares** (1 weekend): the share endpoints, **Share folder…** in the file menu, mounting into a chosen vault, and excluding mounts from the root sync.
+6. **Conflicts and edge cases** (1 to 2 weekends): diff3 merge, conflict copies, workspace files, renames, revoke cleanup, letter case and Unicode, lost push access, and the size alert.
+7. **Deployment:** the `vault_colab` role, the Caddy site, the DNS record, backup paths and the uptime probe.
+
+Once milestone 5 is done, two people with repos on different hosts can test one shared folder.
+
+## Open questions
+
+- [ ] Where is the image built and stored? To decide after the proof of concept.
+- [ ] The service's hostname.
+- [ ] Git LFS after v1: does the service fetch and push LFS objects through its clones, and which hosts must it support?
+- [ ] Is a 1 GB step the right default for the size alert?
+- [ ] Can regular users create invites, or only the admin?
