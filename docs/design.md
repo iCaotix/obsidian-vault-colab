@@ -373,6 +373,9 @@ Each rule picks the simpler option, so v1 has fewer states to get right.
 | Workspace files | `.obsidian/workspace.json` and `workspace-mobile.json`: the local version wins, never a conflict copy. |
 | Empty folders | Not synced, since Git doesn't track them. |
 | Line endings | Bytes are stored as they are, with no conversion. |
+| Text that is not UTF-8 | Synced as bytes like any file, but never merged. A text file that isn't valid UTF-8, such as an old UTF-16 CSV, ends in a conflict copy when two sides change it. |
+| Symlinks and submodules in a repo | Left out of the service's tree listing, so they never reach a device. What the plugin does with a symlink inside a vault is untested. |
+| Executable bit | A new file is committed without it (`100644`). An existing file keeps its mode through updates and renames, so a script made executable with another Git client stays executable. |
 | Large files | Files over the service's maximum file size (25 MiB by default, a server setting) are skipped, with a notice that names the limit. Git LFS support follows after v1. |
 | Repo grows large | Every owner gets a warning in the plugin each time the repo's packed size passes another step: 1 GB by default, set per repo. Nothing is blocked. |
 | Owner pushes from another Git client | Allowed. The next fetch picks it up, and every plugin sees it as a remote change. |

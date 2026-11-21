@@ -161,13 +161,6 @@ Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/s
 - [ ] `S` **WebSockets on the server.** Caddy proxies them already; check the idle timeout and
       memory under `mem_limit`, in the role in the selfhosted repo (owner).
 
-- [ ] `S` **Name the file-type limits in the design doc.** Every file syncs as bytes, but
-      three limits are written down nowhere: text files that are not UTF-8 (an old UTF-16
-      CSV, say) are never merged and end in a conflict copy; symlinks and submodules in a repo
-      are left out of the service's tree listing, so they never reach a device (what the
-      plugin does with a symlink in a vault is untested); new files are committed without the
-      executable bit, while existing ones keep their mode. Add them to *Rules for edge cases*.
-
 ## Parked
 
 The design doc's [open questions](docs/design.md#open-questions) and the work it puts
