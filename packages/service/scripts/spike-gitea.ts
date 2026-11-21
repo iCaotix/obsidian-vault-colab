@@ -73,8 +73,18 @@ try {
   assert.equal(commit.commit.committer.name, 'Vault Colab');
   step('Gitea shows Anna as author and Vault Colab as committer');
 
-  const bogus = knownHosts.replace(/ssh-ed25519 \S+/, 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBogusBogusBogusBogusBogusBogusBogusBogus0');
-  const pinned = { kind: 'ssh' as const, privateKey: key.privateKey, knownHosts: bogus.split('\n').filter((l) => l.includes('ssh-ed25519')).join('\n') + '\n' };
+  const bogus = knownHosts.replace(
+    /ssh-ed25519 \S+/,
+    'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBogusBogusBogusBogusBogusBogusBogusBogus0',
+  );
+  const pinned = {
+    kind: 'ssh' as const,
+    privateKey: key.privateKey,
+    knownHosts: `${bogus
+      .split('\n')
+      .filter((l) => l.includes('ssh-ed25519'))
+      .join('\n')}\n`,
+  };
   await assert.rejects(BareRepo.clone(url, join(root, 'mitm.git'), 'main', pinned));
   step('a changed host key is refused');
 

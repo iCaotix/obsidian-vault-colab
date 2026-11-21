@@ -12,6 +12,8 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -p packages/shared && tsc -p packages/service && tsc -p packages/plugin && tsc -p packages/plugin/tsconfig.test.json",
+    "check": "biome check",
+    "fix": "biome check --write",
     "build:plugin": "npm run build -w @vault-colab/plugin",
     "dev:server": "scripts/dev/server.sh",
     "dev:setup": "node scripts/dev/setup.ts",
@@ -20,6 +22,7 @@
     "dev:reset": "rm -rf dev"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.6",
     "@types/node": "24.19.2",
     "typescript": "7.0.2",
     "vitest": "5.1.1"

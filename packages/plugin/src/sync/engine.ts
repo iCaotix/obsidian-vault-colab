@@ -1,7 +1,16 @@
 import { type ChangeOp, classify, gitBlobSha, LIMITS, type SyncAction, type TreeFile } from '@vault-colab/shared';
 import { ApiError, toBase64 } from '../api.ts';
 import { conflictPath, isTextPath, mergeText } from './merge.ts';
-import type { BaseEntry, FileStore, LocalFile, MountContext, MountResult, MountState, StateStore, SyncApi } from './types.ts';
+import type {
+  BaseEntry,
+  FileStore,
+  LocalFile,
+  MountContext,
+  MountResult,
+  MountState,
+  StateStore,
+  SyncApi,
+} from './types.ts';
 
 interface ScannedFile extends LocalFile {
   /** Mount path. */
@@ -129,8 +138,11 @@ export class SyncEngine {
       }
       const base = st.files[mountPath];
       const sha =
-        base && base.size === f.size && base.mtime === f.mtime ? base.sha : await gitBlobSha(await this.fs.read(f.path));
-      if (base && sha === base.sha && base.mtime !== f.mtime) st.files[mountPath] = { sha, size: f.size, mtime: f.mtime };
+        base && base.size === f.size && base.mtime === f.mtime
+          ? base.sha
+          : await gitBlobSha(await this.fs.read(f.path));
+      if (base && sha === base.sha && base.mtime !== f.mtime)
+        st.files[mountPath] = { sha, size: f.size, mtime: f.mtime };
       files.set(mountPath, { ...f, mountPath, sha });
     }
     return files;

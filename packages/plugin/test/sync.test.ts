@@ -242,7 +242,9 @@ describe('sync engine against the service', () => {
     expect(r!.pushed).toBe(1);
     expect(await remoteFile('marcel', 'Archive/Inbox.md')).toBe('private\n');
     expect(await remoteFile('marcel', 'Inbox.md')).toBeNull();
-    const status = (await git(['show', '--name-status', '--format=', '-M', 'main'], { cwd: remotes.marcel! })).stdout.toString();
+    const status = (
+      await git(['show', '--name-status', '--format=', '-M', 'main'], { cwd: remotes.marcel! })
+    ).stdout.toString();
     expect(status).toMatch(/^R100\tInbox\.md\tArchive\/Inbox\.md/m);
   });
 

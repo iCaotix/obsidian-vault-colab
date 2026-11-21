@@ -156,7 +156,9 @@ describe('the plugin file layer on disk', () => {
     await bob.sync();
     await alice.sync();
     expect(await alice.text('Projects/Trip/Packing.md')).toBe('- tent\n- stove\n');
-    const log = (await git(['log', '-1', '--format=%an|%cn', 'main'], { cwd: remotes.alice! })).stdout.toString().trim();
+    const log = (await git(['log', '-1', '--format=%an|%cn', 'main'], { cwd: remotes.alice! })).stdout
+      .toString()
+      .trim();
     expect(log).toBe('bob|Vault Colab');
   });
 

@@ -13,8 +13,8 @@ import {
   type ShareState,
   type TreeResponse,
   toMountPath,
-  toRepoPath,
   topLevelFolder,
+  toRepoPath,
   type UserInfo,
   type VaultInfo,
 } from '@vault-colab/shared';
@@ -25,7 +25,7 @@ import { type Db, inDays, now } from './db.ts';
 import { badRequest, conflict, forbidden, HttpError, notFound } from './errors.ts';
 import { type CheckedChange, ConflictError } from './git/commit.ts';
 import { generateDeployKey, parseSshTarget } from './git/ssh.ts';
-import { type RepoRow, RepoManager } from './repos.ts';
+import { RepoManager, type RepoRow } from './repos.ts';
 import { encryptSecret, hashPassword, randomToken, tokenHash, verifyPassword } from './security.ts';
 
 interface UserRow {
@@ -90,15 +90,27 @@ const NameBody = z.object({ name: z.string().min(1).max(200) });
 const RootBody = z.object({ repo_id: id.nullable() });
 const RepoBody = z.object({
   url: z.string().min(1).max(2000),
-  branch: z.string().regex(/^[A-Za-z0-9._/-]+$/).max(200).default('main'),
+  branch: z
+    .string()
+    .regex(/^[A-Za-z0-9._/-]+$/)
+    .max(200)
+    .default('main'),
   auth_kind: z.enum(['ssh', 'https', 'none']),
   username: z.string().optional(),
   token: z.string().optional(),
 });
 const PatchRepoBody = z.object({
   url: z.string().min(1).max(2000).optional(),
-  branch: z.string().regex(/^[A-Za-z0-9._/-]+$/).max(200).optional(),
-  size_alert_step: z.number().int().min(1024 * 1024).optional(),
+  branch: z
+    .string()
+    .regex(/^[A-Za-z0-9._/-]+$/)
+    .max(200)
+    .optional(),
+  size_alert_step: z
+    .number()
+    .int()
+    .min(1024 * 1024)
+    .optional(),
   rotate_key: z.boolean().optional(),
   username: z.string().optional(),
   token: z.string().optional(),
@@ -182,7 +194,9 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   };
 
   const shareMountNames = (vaultId: number) =>
-    db.all<{ name: string }>("SELECT name FROM mounts WHERE vault_id = ? AND kind = 'share'", vaultId).map((m) => m.name);
+    db
+      .all<{ name: string }>("SELECT name FROM mounts WHERE vault_id = ? AND kind = 'share'", vaultId)
+      .map((m) => m.name);
 
   const rootRepoOfVault = (vaultId: number) => {
     const m = db.get<MountRow>("SELECT * FROM mounts WHERE vault_id = ? AND kind = 'root'", vaultId);
@@ -265,7 +279,12 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     );
     if (!row || row.expires_at < now()) throw new HttpError(401, 'unauthenticated');
     if (Date.parse(row.last_used_at) < Date.now() - 3_600_000) {
-      db.run('UPDATE sessions SET last_used_at = ?, expires_at = ? WHERE token_hash = ?', now(), inDays(SESSION_DAYS), hash);
+      db.run(
+        'UPDATE sessions SET last_used_at = ?, expires_at = ? WHERE token_hash = ?',
+        now(),
+        inDays(SESSION_DAYS),
+        hash,
+      );
     }
     c.set('user', row);
     c.set('sessionHash', hash);
@@ -298,7 +317,14 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
          WHERE s.state != 'revoked' ORDER BY s.id`,
         user.id,
       )
-      .map((s) => ({ id: s.id, repo_id: s.repo_id, path: s.path, recipient: s.recipient, mode: s.mode, state: s.state }));
+      .map((s) => ({
+        id: s.id,
+        repo_id: s.repo_id,
+        path: s.path,
+        recipient: s.recipient,
+        mode: s.mode,
+        state: s.state,
+      }));
     const offered: OfferedShareInfo[] = db
       .all<ShareRow & { shared_by: string }>(
         `SELECT s.*, u.username AS shared_by FROM shares s JOIN users u ON u.id = s.created_by
@@ -326,13 +352,29 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     return db.all<MountRow>('SELECT * FROM mounts WHERE vault_id = ? ORDER BY kind, name', vaultId).map((m) => {
       if (m.kind === 'root') {
         const repo = repos.row(m.repo_id!);
-        return { id: m.id, kind: 'root', name: null, mode: 'rw', shared_by: null, repo_id: m.repo_id, state: repo!.state };
+        return {
+          id: m.id,
+          kind: 'root',
+          name: null,
+          mode: 'rw',
+          shared_by: null,
+          repo_id: m.repo_id,
+          state: repo!.state,
+        };
       }
       const s = db.get<ShareRow & { shared_by: string }>(
         'SELECT s.*, u.username AS shared_by FROM shares s JOIN users u ON u.id = s.created_by WHERE s.id = ?',
         m.share_id!,
       )!;
-      return { id: m.id, kind: 'share', name: m.name, mode: s.mode, shared_by: s.shared_by, repo_id: null, state: s.state };
+      return {
+        id: m.id,
+        kind: 'share',
+        name: m.name,
+        mode: s.mode,
+        shared_by: s.shared_by,
+        repo_id: null,
+        state: s.state,
+      };
     });
   }
 
@@ -400,7 +442,8 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   app.post('/vaults', async (c) => {
     const { name } = await body(c, NameBody);
     const userId = c.get('user').id;
-    if (db.get('SELECT 1 AS x FROM vaults WHERE user_id = ? AND name = ?', userId, name)) throw conflict('vault_exists');
+    if (db.get('SELECT 1 AS x FROM vaults WHERE user_id = ? AND name = ?', userId, name))
+      throw conflict('vault_exists');
     const { id: vaultId } = db.run('INSERT INTO vaults (user_id, name) VALUES (?, ?)', userId, name);
     return c.json({ id: vaultId, name, mounts: [] } satisfies VaultInfo, 201);
   });
@@ -489,7 +532,8 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     const url = b.url ?? row.url;
     const moved = b.url !== undefined || b.branch !== undefined;
     // A moved SSH repo keeps its deploy key: the owner adds the same key on the new host.
-    const newCred = row.auth_kind !== 'none' && (b.rotate_key === true || b.username !== undefined || b.token !== undefined);
+    const newCred =
+      row.auth_kind !== 'none' && (b.rotate_key === true || b.username !== undefined || b.token !== undefined);
     if (moved || newCred) {
       const cred = newCred
         ? await credential(row.auth_kind, url, b)
@@ -520,7 +564,12 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     const b = await body(c, OwnerBody);
     const other = userByName(b.username);
     if (!other) throw notFound('user_not_found');
-    db.run('INSERT OR IGNORE INTO repo_owners (repo_id, user_id, added_by) VALUES (?, ?, ?)', row.id, other.id, user.id);
+    db.run(
+      'INSERT OR IGNORE INTO repo_owners (repo_id, user_id, added_by) VALUES (?, ?, ?)',
+      row.id,
+      other.id,
+      user.id,
+    );
     return c.json(repos.info(row));
   });
 
@@ -609,10 +658,22 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       throw conflict('name_clash', `the vault already has a top-level folder ${name}`);
     }
     const { id: mountId } = db.tx(() => {
-      db.run("UPDATE shares SET state = 'active', accepted_at = COALESCE(accepted_at, ?) WHERE id = ?", now(), share.id);
-      return db.run("INSERT INTO mounts (vault_id, kind, share_id, name) VALUES (?, 'share', ?, ?)", vault.id, share.id, name);
+      db.run(
+        "UPDATE shares SET state = 'active', accepted_at = COALESCE(accepted_at, ?) WHERE id = ?",
+        now(),
+        share.id,
+      );
+      return db.run(
+        "INSERT INTO mounts (vault_id, kind, share_id, name) VALUES (?, 'share', ?, ?)",
+        vault.id,
+        share.id,
+        name,
+      );
     });
-    return c.json(mountsOf(vault.id).find((m) => m.id === mountId), 201);
+    return c.json(
+      mountsOf(vault.id).find((m) => m.id === mountId),
+      201,
+    );
   });
 
   // --- mounts ----------------------------------------------------------------
@@ -629,7 +690,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     return name;
   }
 
-  const ownMount =(mountId: number, userId: number) => {
+  const ownMount = (mountId: number, userId: number) => {
     const m = db.get<MountRow & { user_id: number }>(
       'SELECT m.*, v.user_id FROM mounts m JOIN vaults v ON v.id = m.vault_id WHERE m.id = ?',
       mountId,
@@ -770,24 +831,19 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       return toRepoPath(r.prefix, p);
     };
     const changes: CheckedChange[] = b.changes.map((ch: ChangeOp): CheckedChange => {
-      switch (ch.op) {
-        case 'create':
-          return { op: 'create', path: toRepo(ch.path), content: decode(ch.content, ch.path) };
-        case 'update':
-          return { op: 'update', path: toRepo(ch.path), sha: ch.sha, content: decode(ch.content, ch.path) };
-        case 'delete':
-          return { op: 'delete', path: toRepo(ch.path), sha: ch.sha };
-        case 'rename':
-          return ch.content === undefined
-            ? { op: 'rename', fromPath: toRepo(ch.from_path), path: toRepo(ch.path), sha: ch.sha }
-            : {
-                op: 'rename',
-                fromPath: toRepo(ch.from_path),
-                path: toRepo(ch.path),
-                sha: ch.sha,
-                content: decode(ch.content, ch.path),
-              };
+      if (ch.op === 'create') return { op: 'create', path: toRepo(ch.path), content: decode(ch.content, ch.path) };
+      if (ch.op === 'update') {
+        return { op: 'update', path: toRepo(ch.path), sha: ch.sha, content: decode(ch.content, ch.path) };
       }
+      if (ch.op === 'delete') return { op: 'delete', path: toRepo(ch.path), sha: ch.sha };
+      const rename: CheckedChange = {
+        op: 'rename',
+        fromPath: toRepo(ch.from_path),
+        path: toRepo(ch.path),
+        sha: ch.sha,
+      };
+      if (ch.content !== undefined) rename.content = decode(ch.content, ch.path);
+      return rename;
     });
     if (total > LIMITS.maxCommitBytes) throw new HttpError(413, 'commit_too_large');
     const touched = changes.flatMap((ch) => (ch.op === 'rename' ? [ch.fromPath, ch.path] : [ch.path]));
@@ -842,8 +898,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
 }
 
 /** Verified against when the username is unknown; never matches. */
-const DUMMY_HASH =
-  '$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+const DUMMY_HASH = '$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 
 /** Create the first admin when the database has no users (design doc: Accounts). */
 export async function bootstrapAdmin(db: Db, config: Config): Promise<void> {

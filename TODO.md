@@ -154,10 +154,6 @@ repo.
       repo access type `none` for local test repos, `VAULT_COLAB_ALLOW_LOCAL_REMOTES`, or
       the **Manage shares** command.
 
-- [ ] `S` **Set up Biome.** Ruled on 2026-11-21: Biome formats and lints. There is no CI,
-      following the selfhosted repo's standing decision, so `npm run typecheck`, `npm test`
-      and the Biome check are run by hand before pushing; the README says so.
-
 ## Parked
 
 The design doc's [open questions](docs/design.md#open-questions) and the work it puts

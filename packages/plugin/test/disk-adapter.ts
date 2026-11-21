@@ -21,7 +21,12 @@ export function diskAdapter(root: string): DataAdapter {
     async stat(path: string) {
       try {
         const s = await stat(abs(path));
-        return { type: s.isDirectory() ? 'folder' : 'file', ctime: s.ctimeMs, mtime: Math.floor(s.mtimeMs), size: s.size };
+        return {
+          type: s.isDirectory() ? 'folder' : 'file',
+          ctime: s.ctimeMs,
+          mtime: Math.floor(s.mtimeMs),
+          size: s.size,
+        };
       } catch {
         return null;
       }

@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { commitChanges, ConflictError, KeyedMutex } from '../src/git/commit.ts';
+import { ConflictError, commitChanges, KeyedMutex } from '../src/git/commit.ts';
 import { git } from '../src/git/exec.ts';
 import { BareRepo, PushRejectedError } from '../src/git/repo.ts';
 import { parseSshTarget } from '../src/git/ssh.ts';

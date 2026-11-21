@@ -3,7 +3,7 @@ import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ZERO_SHA } from '@vault-colab/shared';
 import { type RepoAuth, withAuth } from './auth.ts';
-import { git, GitError } from './exec.ts';
+import { GitError, git } from './exec.ts';
 
 export interface TreeEntry {
   /** Full path in the repo. */

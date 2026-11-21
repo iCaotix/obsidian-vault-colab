@@ -124,7 +124,9 @@ describe('accounts', () => {
 
     expect((await call('anna', 'POST', '/invites')).status).toBe(403);
     expect((await call(null, 'GET', '/me')).status).toBe(401);
-    expect((await call(null, 'POST', '/login', { username: 'anna', password: 'nope-nope-nope', device_name: 'x' })).status).toBe(401);
+    expect(
+      (await call(null, 'POST', '/login', { username: 'anna', password: 'nope-nope-nope', device_name: 'x' })).status,
+    ).toBe(401);
 
     const me = await ok<MeResponse>('anna', 'GET', '/me');
     expect(me.user.author_email).toBe('anna@users.noreply.colab.example');
@@ -153,12 +155,17 @@ describe('repos, vaults and root mounts', () => {
     });
     const tree = await ok<TreeResponse>('marcel', 'GET', `/mounts/${marcelRoot}/tree`);
     expect(tree.head).toBe(head);
-    expect(tree.files.map((f) => f.path).sort()).toEqual(['.obsidian/app.json', 'Inbox.md', 'Projects/Trip/Packing.md']);
+    expect(tree.files.map((f) => f.path).sort()).toEqual([
+      '.obsidian/app.json',
+      'Inbox.md',
+      'Projects/Trip/Packing.md',
+    ]);
 
     const annaRepo = await ok<RepoInfo>('anna', 'POST', '/repos', { url: await newRemote('anna'), auth_kind: 'none' });
     await ok('anna', 'POST', `/repos/${annaRepo.id}/verify`);
     const travel = await ok<VaultInfo>('anna', 'POST', '/vaults', { name: 'Travel' });
-    annaRoot = (await ok<VaultInfo>('anna', 'PUT', `/vaults/${travel.id}/root`, { repo_id: annaRepo.id })).mounts[0]!.id;
+    annaRoot = (await ok<VaultInfo>('anna', 'PUT', `/vaults/${travel.id}/root`, { repo_id: annaRepo.id })).mounts[0]!
+      .id;
     await ok('anna', 'POST', `/mounts/${annaRoot}/commit`, {
       base_head: null,
       changes: [{ op: 'create', path: 'Ideas/List.md', content: b64('ideas\n') }],
@@ -183,8 +190,13 @@ describe('repos, vaults and root mounts', () => {
 describe('shares', () => {
   it('offers a folder, which the recipient sees without its path', async () => {
     const repoId = (await ok<MeResponse>('marcel', 'GET', '/me')).repos[0]!.id;
-    expect((await call('marcel', 'POST', '/shares', { repo_id: repoId, path: '', recipient: 'anna', mode: 'rw' })).status).toBe(400);
-    expect((await call('marcel', 'POST', '/shares', { repo_id: repoId, path: 'Nope', recipient: 'anna', mode: 'rw' })).status).toBe(404);
+    expect(
+      (await call('marcel', 'POST', '/shares', { repo_id: repoId, path: '', recipient: 'anna', mode: 'rw' })).status,
+    ).toBe(400);
+    expect(
+      (await call('marcel', 'POST', '/shares', { repo_id: repoId, path: 'Nope', recipient: 'anna', mode: 'rw' }))
+        .status,
+    ).toBe(404);
 
     const share = await ok<OwnedShareInfo>('marcel', 'POST', '/shares', {
       repo_id: repoId,
@@ -195,7 +207,12 @@ describe('shares', () => {
     shareId = share.id;
     expect(share.path).toBe('Projects/Trip/');
 
-    const nested = await call('marcel', 'POST', '/shares', { repo_id: repoId, path: 'Projects', recipient: 'admin', mode: 'ro' });
+    const nested = await call('marcel', 'POST', '/shares', {
+      repo_id: repoId,
+      path: 'Projects',
+      recipient: 'admin',
+      mode: 'ro',
+    });
     expect(nested.status).toBe(409);
 
     const offered = (await ok<MeResponse>('anna', 'GET', '/me')).shares_offered;
@@ -211,7 +228,10 @@ describe('shares', () => {
       const bad = await call('anna', 'POST', `/shares/${shareId}/mounts`, { vault_id: travel.id, name });
       expect(bad.status, name).toBe(400);
     }
-    const mount = await ok<{ id: number }>('anna', 'POST', `/shares/${shareId}/mounts`, { vault_id: travel.id, name: 'Trip' });
+    const mount = await ok<{ id: number }>('anna', 'POST', `/shares/${shareId}/mounts`, {
+      vault_id: travel.id,
+      name: 'Trip',
+    });
     annaTrip = mount.id;
 
     const tree = await ok<TreeResponse>('anna', 'GET', `/mounts/${annaTrip}/tree`);
@@ -249,7 +269,9 @@ describe('shares', () => {
     const log = (await git(['log', '-1', '--format=%an <%ae>|%cn <%ce>|%s', 'main'], { cwd: marcelRemote })).stdout
       .toString()
       .trim();
-    expect(log).toBe('Anna <anna@users.noreply.colab.example>|Vault Colab <noreply@colab.example>|anna: 2 files via Vault Colab');
+    expect(log).toBe(
+      'Anna <anna@users.noreply.colab.example>|Vault Colab <noreply@colab.example>|anna: 2 files via Vault Colab',
+    );
 
     const marcelTree = await ok<TreeResponse>('marcel', 'GET', `/mounts/${marcelRoot}/tree`);
     expect(marcelTree.files.map((f) => f.path).sort()).toContain('Projects/Trip/Route.md');

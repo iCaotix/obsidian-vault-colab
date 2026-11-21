@@ -1,5 +1,15 @@
 import type { MeResponse, VaultInfo } from '@vault-colab/shared';
-import { type App, Notice, Platform, Plugin, PluginSettingTab, Setting, type TAbstractFile, TFile, TFolder } from 'obsidian';
+import {
+  type App,
+  Notice,
+  Platform,
+  Plugin,
+  PluginSettingTab,
+  Setting,
+  type TAbstractFile,
+  TFile,
+  TFolder,
+} from 'obsidian';
 import { ApiClient, ApiError } from './api.ts';
 import { AdapterFiles, AdapterState, obsidianTransport } from './obsidian/adapters.ts';
 import {
@@ -74,10 +84,18 @@ export default class VaultColabPlugin extends Plugin {
     this.addCommand({ id: 'sync-now', name: 'Sync now', callback: () => void this.syncNow() });
     this.addCommand({ id: 'log-in', name: 'Log in', callback: () => void this.logIn() });
     this.addCommand({ id: 'log-out', name: 'Log out', callback: () => void this.logOut() });
-    this.addCommand({ id: 'accept-shares', name: 'Add a folder shared with you', callback: () => void this.acceptShares() });
+    this.addCommand({
+      id: 'accept-shares',
+      name: 'Add a folder shared with you',
+      callback: () => void this.acceptShares(),
+    });
     this.addCommand({ id: 'show-conflicts', name: 'Show conflicts', callback: () => this.showConflicts() });
     this.addCommand({ id: 'connect-repo', name: "Connect this vault's repo", callback: () => void this.connectRepo() });
-    this.addCommand({ id: 'create-invite', name: 'Create an invite (admin)', callback: () => void this.createInvite() });
+    this.addCommand({
+      id: 'create-invite',
+      name: 'Create an invite (admin)',
+      callback: () => void this.createInvite(),
+    });
     this.addCommand({ id: 'manage-shares', name: 'Manage shares', callback: () => void this.manageShares() });
 
     this.registerEvent(
@@ -199,7 +217,7 @@ export default class VaultColabPlugin extends Plugin {
     if (vault && !vault.mounts.some((m) => m.kind === 'root')) {
       const ok = await new ConfirmModal(
         this.app,
-        "This vault has no repo yet. Connect one now? Without it only folders shared with you sync.",
+        'This vault has no repo yet. Connect one now? Without it only folders shared with you sync.',
         'Connect a repo',
       ).ask();
       if (ok) await this.connectRepo();
@@ -211,7 +229,11 @@ export default class VaultColabPlugin extends Plugin {
     const input = await new ConnectRepoModal(this.app).ask();
     if (!input) return;
     try {
-      const body: Parameters<ApiClient['createRepo']>[0] = { url: input.url, branch: input.branch, auth_kind: input.authKind };
+      const body: Parameters<ApiClient['createRepo']>[0] = {
+        url: input.url,
+        branch: input.branch,
+        auth_kind: input.authKind,
+      };
       if (input.authKind === 'https') Object.assign(body, { username: input.username, token: input.token });
       const repo = await this.api.createRepo(body);
       if (repo.public_key && !(await new DeployKeyModal(this.app, repo.public_key).ask())) {
@@ -263,7 +285,8 @@ export default class VaultColabPlugin extends Plugin {
       new Notice(`Shared ${path} with ${input.recipient}.`);
       await this.refreshMe();
     } catch (e) {
-      const hint = e instanceof ApiError && e.code === 'folder_not_found' ? ' Sync first, so the folder exists in the repo.' : '';
+      const hint =
+        e instanceof ApiError && e.code === 'folder_not_found' ? ' Sync first, so the folder exists in the repo.' : '';
       new Notice(`Could not share: ${message(e)}.${hint}`, 10_000);
     }
   }
@@ -272,7 +295,10 @@ export default class VaultColabPlugin extends Plugin {
     if (!this.requireVault()) return;
     const me = await this.refreshMe();
     if (!me) return;
-    const choice = await new AcceptSharesModal(this.app, me.shares_offered.filter((s) => s.state !== 'revoked')).ask();
+    const choice = await new AcceptSharesModal(
+      this.app,
+      me.shares_offered.filter((s) => s.state !== 'revoked'),
+    ).ask();
     if (!choice) return;
     try {
       await this.api.mountShare(choice.shareId, this.settings.vaultId!, choice.name);
@@ -385,7 +411,11 @@ export default class VaultColabPlugin extends Plugin {
       const me = await this.refreshMe();
       const vault = me && this.currentVault();
       if (!me || !vault) {
-        new Notice(me ? 'The vault chosen for this device no longer exists. Choose another in the settings.' : 'Could not reach Vault Colab.');
+        new Notice(
+          me
+            ? 'The vault chosen for this device no longer exists. Choose another in the settings.'
+            : 'Could not reach Vault Colab.',
+        );
         return;
       }
       const contexts = mountContexts(vault, {
@@ -441,7 +471,10 @@ export default class VaultColabPlugin extends Plugin {
           'Settings or plugins changed on another device. Obsidian reads most of them only at startup.',
           'Reload Obsidian',
         ).ask();
-        if (reload) (this.app as App & { commands: { executeCommandById(id: string): void } }).commands.executeCommandById('app:reload');
+        if (reload)
+          (this.app as App & { commands: { executeCommandById(id: string): void } }).commands.executeCommandById(
+            'app:reload',
+          );
       }
     } catch (e) {
       new Notice(`Sync failed: ${message(e)}`, 10_000);
@@ -462,7 +495,8 @@ export default class VaultColabPlugin extends Plugin {
     new Notice(`Vault Colab: ${parts.join(', ')}.`);
     if (conflicts.length) new Notice(`Conflicts, both versions kept:\n${conflicts.join('\n')}`, 15_000);
     if (skipped.length) new Notice(`Skipped, over 25 MB:\n${skipped.join('\n')}`, 15_000);
-    if (sum('readOnlyChanges')) new Notice(`${sum('readOnlyChanges')} change(s) in read-only folders were not uploaded.`);
+    if (sum('readOnlyChanges'))
+      new Notice(`${sum('readOnlyChanges')} change(s) in read-only folders were not uploaded.`);
     if (errors.length) new Notice(`Some folders did not sync:\n${errors.join('\n')}`, 15_000);
   }
 
@@ -590,8 +624,8 @@ class VaultColabSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName('Folders shared with you')
       .setDesc(
-        vault
-          ?.mounts.filter((m) => m.kind === 'share')
+        vault?.mounts
+          .filter((m) => m.kind === 'share')
           .map((m) => `${m.name} from ${m.shared_by}${m.mode === 'ro' ? ' (read only)' : ''}`)
           .join(', ') || 'None',
       )

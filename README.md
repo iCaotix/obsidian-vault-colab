@@ -23,8 +23,13 @@ build step. The plugin is bundled with esbuild.
 npm install
 npm test                 # unit, API and end-to-end sync tests
 npm run typecheck
+npm run check            # Biome: formatting and lint
+npm run fix              # Biome: apply formatting and safe fixes
 npm run build:plugin     # packages/plugin/dist/main.js and manifest.json
 ```
+
+There is no CI. Run `npm run typecheck`, `npm test` and `npm run check` before
+pushing. Biome's settings are in [biome.json](biome.json); it leaves Markdown alone.
 
 The Git spike from milestone 1 runs against a throwaway Gitea container on
 loopback ports and removes it afterwards (needs Docker):

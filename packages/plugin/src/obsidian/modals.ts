@@ -48,9 +48,12 @@ export class LoginModal extends FormModal<LoginInput> {
     const newAccount = this.contentEl.createDiv();
     newAccount.hide();
     new Setting(this.contentEl).setName('Service URL').addText((t) =>
-      t.setPlaceholder('https://colab.example.org').setValue(this.values.serviceUrl).onChange((v) => {
-        this.values.serviceUrl = v.trim();
-      }),
+      t
+        .setPlaceholder('https://colab.example.org')
+        .setValue(this.values.serviceUrl)
+        .onChange((v) => {
+          this.values.serviceUrl = v.trim();
+        }),
     );
     new Setting(this.contentEl).setName('Username').addText((t) =>
       t.setValue(this.values.username).onChange((v) => {
@@ -176,11 +179,14 @@ export class ShareModal extends FormModal<{ recipient: string; mode: ShareMode }
     this.titleEl.setText(`Share ${this.folder}`);
     let recipient = '';
     let mode: ShareMode = 'rw';
-    new Setting(this.contentEl).setName('Recipient').setDesc('Their Vault Colab username').addText((t) =>
-      t.onChange((v) => {
-        recipient = v.trim();
-      }),
-    );
+    new Setting(this.contentEl)
+      .setName('Recipient')
+      .setDesc('Their Vault Colab username')
+      .addText((t) =>
+        t.onChange((v) => {
+          recipient = v.trim();
+        }),
+      );
     new Setting(this.contentEl).setName('Access').addDropdown((d) =>
       d
         .addOption('rw', 'Can edit')
@@ -300,7 +306,9 @@ export class ConnectRepoModal extends FormModal<RepoInput> {
         'ssh://git@host:port/owner/repo.git, git@host:owner/repo.git or https://…; for a local test, a path on the service host',
       )
       .addText((t) => t.onChange((x) => (v.url = x.trim())));
-    new Setting(this.contentEl).setName('Branch').addText((t) => t.setValue(v.branch).onChange((x) => (v.branch = x.trim())));
+    new Setting(this.contentEl)
+      .setName('Branch')
+      .addText((t) => t.setValue(v.branch).onChange((x) => (v.branch = x.trim())));
     const https = this.contentEl.createDiv();
     https.hide();
     new Setting(this.contentEl).setName('Access').addDropdown((d) =>
