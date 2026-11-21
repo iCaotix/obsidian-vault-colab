@@ -1,4 +1,13 @@
-import { argon2, createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import {
+  argon2,
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  createHmac,
+  hkdfSync,
+  randomBytes,
+  timingSafeEqual,
+} from 'node:crypto';
 
 /** A random bearer secret, URL-safe. */
 export function randomToken(bytes = 32): string {
@@ -62,4 +71,16 @@ export function decryptSecret(masterKey: Buffer, blob: Uint8Array): string {
   const decipher = createDecipheriv('aes-256-gcm', masterKey, buf.subarray(0, 12));
   decipher.setAuthTag(buf.subarray(12, 28));
   return Buffer.concat([decipher.update(buf.subarray(28)), decipher.final()]).toString('utf8');
+}
+
+// --- live document ids -------------------------------------------------------
+
+/**
+ * The opaque id of a file's live document: an HMAC of repo id and repo path
+ * under a key derived from the master key. Everyone with access to the file
+ * gets the same id, and it tells nothing about the repo or the path.
+ */
+export function liveDocumentId(masterKey: Buffer, repoId: number, repoPath: string): string {
+  const key = Buffer.from(hkdfSync('sha256', masterKey, '', 'vault-colab live document id', 32));
+  return createHmac('sha256', key).update(`${repoId}\0${repoPath}`).digest('base64url');
 }

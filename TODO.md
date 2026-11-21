@@ -83,14 +83,6 @@ Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/s
 
 **Service**
 
-- [ ] `!M` **Live documents and their access rules.** `POST /mounts/{id}/live` with the
-      path check, Markdown only, answering the opaque document id (HMAC of repo id and repo
-      path under a key derived from the master key). WebSocket authentication with the
-      session token in the first message, documents limited to the ids issued to that user,
-      read-only connections for read-only shares. **Check:** API tests: a recipient and the
-      owner get the same id for one file; another user, another path, a stale or ended
-      session, and writes over a read-only connection are all refused.
-
 - [ ] `!M` **Load from Git and commit back.** Build a document from the blob at the head
       and note its base. Commit after a pause and when the last editor leaves, through the
       existing commit path with the base as the expected sha, the author and

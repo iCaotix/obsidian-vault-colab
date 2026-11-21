@@ -10,7 +10,7 @@ const config = loadConfig();
 mkdirSync(config.dataDir, { recursive: true });
 const db = new Db(config.dbFile);
 await bootstrapAdmin(db, config);
-const { app } = createApp(db, config);
+const { app, liveAccess } = createApp(db, config);
 
 // A consistent copy of the database for the host's backup, at startup and then
 // every backupIntervalMs (design doc: Deployment, backups).
@@ -25,7 +25,7 @@ const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`vault-colab service listening on :${info.port}`);
 });
 // Live documents share the port: WebSocket upgrades to /live go to Hocuspocus.
-const live = new LiveServer(db);
+const live = new LiveServer(db, liveAccess);
 live.attach(server);
 
 // `docker stop` sends SIGTERM: finish the requests in flight, then close the

@@ -115,7 +115,25 @@ ALTER TABLE sessions_v2 RENAME TO sessions;
 CREATE INDEX sessions_user ON sessions (user_id);
 `;
 
-const MIGRATIONS = [SCHEMA_V1, SCHEMA_V2];
+// Live co-editing: one document per file in a repo, behind an opaque id, and
+// the ids each user was issued, through which mount (design doc: Live co-editing).
+const SCHEMA_V3 = `
+CREATE TABLE live_documents (
+  id TEXT PRIMARY KEY,
+  repo_id INTEGER NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
+  path TEXT NOT NULL,
+  UNIQUE (repo_id, path)
+);
+CREATE TABLE live_grants (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  document_id TEXT NOT NULL REFERENCES live_documents(id) ON DELETE CASCADE,
+  mount_id INTEGER NOT NULL REFERENCES mounts(id) ON DELETE CASCADE,
+  issued_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, document_id, mount_id)
+);
+`;
+
+const MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3];
 
 export type Row = Record<string, SQLInputValue>;
 

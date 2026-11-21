@@ -193,6 +193,17 @@ The service keeps eight tables in SQLite and one full bare clone per connected r
 
 Constraints: a vault has at most one root mount, and only an owner of the repo can create it. A share mount's name is unique within its vault and can't match a top-level folder in the vault's root repo. A recipient can mount the same share into several of their vaults. There is at most one active or offered share per (`repo_id`, `path`, `recipient_id`).
 
+**live_documents** and **live_grants** (Live co-editing)
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `live_documents.id` | text | Primary key, the opaque document id |
+| `live_documents.repo_id`, `path` | integer, text | The file in the repo; unique together |
+| `live_grants.user_id`, `document_id`, `mount_id` | integer, text, integer | Together the primary key: the ids `POST /mounts/{id}/live` issued to a user, through which mount |
+| `live_grants.issued_at` | timestamp | |
+
+A grant only names the mount: when a connection opens a document, the mount's access rules run again, so a grant through a share that ended, or a mount that was removed, opens nothing.
+
 **Clones.** One full bare clone per repo, with all history and blobs, at `clones/<repo id>.git` in the service's data directory. They are caches: a lost clone is fetched again.
 
 **Plugin state, per device.** The plugin keeps its state in its own plugin folder, `<config dir>/plugins/vault-colab/`: `data.json` (session token, vault id) and `state/`. Both are excluded from sync. The plugin's code files (`main.js`, `manifest.json`, `styles.css`) sync like any other file. `state/` holds:
@@ -227,6 +238,8 @@ The plugin uses a JSON API of about twenty-five endpoints. Everything except reg
 | `GET /mounts/{id}/tree` | vault's user | `{head, files:[{path, sha, size}]}`, paths relative to the mount | `git fetch`, `git ls-tree -r -l <head> -- <path>` |
 | `GET /mounts/{id}/blob/{sha}` | vault's user | Raw content, only if `sha` is in the mount's current subtree | `git cat-file blob <sha>` |
 | `POST /mounts/{id}/commit` | vault's user, `rw` for shares | Apply changes as one commit, returns the new `head` | see below |
+| `POST /mounts/{id}/live` | vault's user | `{path}` of a Markdown note in the mount: `{id, mode}`, its live document's id, and `ro` for a read-only share (Live co-editing) | none |
+| `GET /live` (WebSocket) | vault's user | The live documents, through Hocuspocus | see Live co-editing |
 | `GET /admin` | anyone | The admin page; it logs in through `/login` and needs an admin | none |
 | `/admin/…` | admin | JSON for the page: `invites`, `users` (disable, enable), `sessions` (end), `overview` of vaults, repos and shares | none |
 
@@ -415,7 +428,7 @@ Not built yet; the decisions are at the end of this section. Live co-editing let
 **Access over the WebSocket**, the Access rules applied per connection:
 
 1. The plugin authenticates each connection with its session token, in Hocuspocus's first message, never in the URL.
-2. Each document a connection opens is checked against the ids that `POST /mounts/{id}/live` issued to that user; anything else is refused.
+2. Each document a connection opens is checked against the ids that `POST /mounts/{id}/live` issued to that user, and the access rules of the mount it was issued through run again; anything else is refused. A refused document reports `unauthenticated` or `forbidden` to the client.
 3. A read-only share opens the document as a read-only connection, whose updates the service drops; the plugin makes the editor not editable as well.
 4. Stopping a share, making it read-only, removing an owner, disabling an account and ending a session act on open connections at once: they are closed, or turned read-only.
 5. Limits: documents per connection, connections per user, messages per second, and a size cap for one document.

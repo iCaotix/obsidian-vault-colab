@@ -1,6 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { Hocuspocus, type WebSocketLike } from '@hocuspocus/server';
+import { LIVE_PATH, type ShareMode } from '@vault-colab/shared';
 import nodeAdapter from 'crossws/adapters/node';
 import type { Db } from './db.ts';
 import { sessionUser } from './session.ts';
@@ -10,14 +11,28 @@ import { sessionUser } from './session.ts';
 // node-server answers HTTP; this module takes the server's upgrade requests,
 // through crossws's Node adapter, which Hocuspocus itself is built on.
 
-export const LIVE_PATH = '/live';
-
-/** What a live connection knows about its user, set when it authenticates. */
+/** What a live connection knows about its user and document, set when it authenticates. */
 export interface LiveContext {
   userId: number;
   username: string;
   sessionHash: string;
+  repoId: number;
+  /** Repo path of the document's file. */
+  path: string;
+  mode: ShareMode;
 }
+
+/** A user's access to a live document now, or null; createApp's liveAccess. */
+export type LiveAccess = (
+  userId: number,
+  documentId: string,
+) => { repoId: number; path: string; mode: ShareMode } | null;
+
+/**
+ * A refusal the client sees as its reason. Hocuspocus logs a hook's error with
+ * its stack when it has a message; a refusal is routine and stays quiet.
+ */
+const refused = (reason: 'unauthenticated' | 'forbidden') => Object.assign(new Error(), { reason });
 
 /** The largest WebSocket message; it applies before authentication, too. */
 const MAX_MESSAGE_BYTES = 4 * 1024 * 1024;
@@ -31,17 +46,28 @@ export class LiveServer {
   readonly hocuspocus: Hocuspocus<LiveContext>;
   private readonly ws: ReturnType<typeof nodeAdapter>;
 
-  constructor(db: Db) {
+  constructor(db: Db, access: LiveAccess) {
     this.hocuspocus = new Hocuspocus<LiveContext>({
       name: 'vault-colab',
       quiet: true,
       // A socket that has not authenticated within this time is closed.
       authenticationTimeout: 10_000,
-      // The plugin sends its session token in Hocuspocus's first message, never in the URL.
-      async onAuthenticate({ token }) {
+      // Design doc: Access over the WebSocket. Every document a connection opens
+      // is authenticated on its own: the session token from Hocuspocus's first
+      // message, never the URL; an id issued to this user through a mount that
+      // still reaches the file; read-only for a read-only share.
+      async onAuthenticate({ token, documentName, connectionConfig }): Promise<LiveContext> {
         const session = sessionUser(db, token);
-        if (!session) throw new Error('unauthenticated');
-        return { userId: session.user.id, username: session.user.username, sessionHash: session.sessionHash };
+        if (!session) throw refused('unauthenticated');
+        const granted = access(session.user.id, documentName);
+        if (!granted) throw refused('forbidden');
+        if (granted.mode === 'ro') connectionConfig.readOnly = true;
+        return {
+          userId: session.user.id,
+          username: session.user.username,
+          sessionHash: session.sessionHash,
+          ...granted,
+        };
       },
     });
 

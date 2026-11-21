@@ -4,6 +4,7 @@ import {
   type ChangeOp,
   caseCollisions,
   LIMITS,
+  type LiveResponse,
   type MeResponse,
   type MountInfo,
   normalizeFolderPath,
@@ -31,9 +32,10 @@ import { type Db, inDays, now } from './db.ts';
 import { badRequest, conflict, forbidden, HttpError, notFound } from './errors.ts';
 import { type CheckedChange, ConflictError } from './git/commit.ts';
 import { generateDeployKey, parseSshTarget } from './git/ssh.ts';
+import type { LiveAccess } from './live.ts';
 import { DEFAULT_RATE_LIMITS, RateLimiter } from './ratelimit.ts';
 import { RepoManager, type RepoRow } from './repos.ts';
-import { encryptSecret, hashPassword, randomToken, tokenHash, verifyPassword } from './security.ts';
+import { encryptSecret, hashPassword, liveDocumentId, randomToken, tokenHash, verifyPassword } from './security.ts';
 import { SESSION_DAYS, sessionUser, type UserRow } from './session.ts';
 
 interface VaultRow {
@@ -130,6 +132,7 @@ const ChangeBody = z.discriminatedUnion('op', [
     content: z.string().optional(),
   }),
 ]);
+const LiveBody = z.object({ path: z.string().min(1).max(4096) });
 const CommitBody = z.object({
   changes: z.array(ChangeBody).min(1).max(LIMITS.maxChangesPerCommit),
 });
@@ -1119,7 +1122,77 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     }
   });
 
-  return { app, repos };
+  // --- live documents (design doc: Live co-editing) ----------------------------
+
+  const isMarkdown = (path: string) => path.toLowerCase().endsWith('.md');
+
+  /** The repo path a mount path stands for, when the mount reaches it as a live note; else null. */
+  const livePath = (r: Resolved, mountPath: string): string | null => {
+    if (r.share && r.share.state !== 'active') return null;
+    if (!isMarkdown(mountPath) || isExcluded(r, mountPath)) return null;
+    return toRepoPath(r.prefix, mountPath);
+  };
+
+  app.post('/mounts/:id/live', async (c) => {
+    const user = c.get('user');
+    const mountId = param(c, 'id');
+    const r = resolveMount(mountId, user.id);
+    const b = await body(c, LiveBody);
+    const mountPath = normalizeRelPath(b.path);
+    if (r.share && r.share.state !== 'active') {
+      throw conflict('share_broken', "the shared folder is missing from the owner's repo; the share is paused");
+    }
+    if (!isMarkdown(mountPath)) throw badRequest('only Markdown notes are live');
+    const path = livePath(r, mountPath);
+    if (path === null) throw badRequest(`${mountPath} belongs to a share mount`);
+    const id = liveDocumentId(config.masterKey, r.repo.id, path);
+    db.tx(() => {
+      db.run('INSERT OR IGNORE INTO live_documents (id, repo_id, path) VALUES (?, ?, ?)', id, r.repo.id, path);
+      db.run(
+        'INSERT OR REPLACE INTO live_grants (user_id, document_id, mount_id, issued_at) VALUES (?, ?, ?, ?)',
+        user.id,
+        id,
+        mountId,
+        now(),
+      );
+    });
+    return c.json({ id, mode: r.mode } satisfies LiveResponse);
+  });
+
+  /**
+   * Access over the WebSocket, step 2: the document must have been issued to
+   * this user, through a mount that still reaches the file under the access
+   * rules now. Read-write wins when several mounts reach it.
+   */
+  const liveAccess: LiveAccess = (userId, documentId) => {
+    const doc = db.get<{ repo_id: number; path: string }>(
+      'SELECT repo_id, path FROM live_documents WHERE id = ?',
+      documentId,
+    );
+    if (!doc) return null;
+    const grants = db.all<{ mount_id: number }>(
+      'SELECT mount_id FROM live_grants WHERE user_id = ? AND document_id = ?',
+      userId,
+      documentId,
+    );
+    let mode: ShareMode | null = null;
+    for (const { mount_id } of grants) {
+      let r: Resolved;
+      try {
+        r = resolveMount(mount_id, userId);
+      } catch {
+        continue;
+      }
+      if (r.repo.id !== doc.repo_id) continue;
+      const mountPath = toMountPath(r.prefix, doc.path);
+      if (mountPath === null || livePath(r, mountPath) !== doc.path) continue;
+      if (r.mode === 'rw') return { repoId: doc.repo_id, path: doc.path, mode: 'rw' };
+      mode = r.mode;
+    }
+    return mode ? { repoId: doc.repo_id, path: doc.path, mode } : null;
+  };
+
+  return { app, repos, liveAccess };
 }
 
 const mib = (bytes: number) => `${Math.round((bytes / 1024 ** 2) * 10) / 10} MiB`;

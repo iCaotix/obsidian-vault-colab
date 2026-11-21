@@ -194,3 +194,21 @@ export interface ErrorResponse {
   /** For `rate_limited` (429): seconds until the next request is accepted. */
   retry_after?: number;
 }
+
+// --- live co-editing --------------------------------------------------------
+
+/** WebSocket path of the live documents, on the service's own port. */
+export const LIVE_PATH = '/live';
+
+/** POST /mounts/{id}/live: the live document of one Markdown note in the mount. */
+export interface LiveRequest {
+  /** Mount path of the note. */
+  path: string;
+}
+
+export interface LiveResponse {
+  /** Opaque document id, the same for everyone who can reach the file. */
+  id: string;
+  /** `ro`: the connection is read-only, and the editor should be too. */
+  mode: ShareMode;
+}
