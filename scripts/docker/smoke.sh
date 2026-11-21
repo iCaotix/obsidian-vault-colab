@@ -69,6 +69,10 @@ head=$(api POST "/mounts/$mount/commit" "$user" "{\"changes\":[{\"op\":\"create\
 log=$(docker exec "$name" git -C /data/remote.git log -1 --format='%an|%cn|%s' main)
 [[ "$log" == 'Smoke|Vault Colab|Initial import' ]] || fail "log: $log"
 
+step 'live documents on the same port'
+node scripts/docker/live-client.ts "ws://127.0.0.1:$port/live" "$user" | grep -q 'two clients synced' || fail 'live'
+[[ "$(curl -sS "$base/healthz")" == '{"ok":true}' ]] || fail 'healthz after live'
+
 step 'database snapshot'
 docker exec "$name" test -s /data/backup/vault-colab.sqlite || fail 'no snapshot after startup'
 docker exec "$name" node src/backup.ts | grep -q 'snapshot written' || fail 'backup command'

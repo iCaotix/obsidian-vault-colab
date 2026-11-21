@@ -74,12 +74,6 @@ Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/s
 
 **Spikes**
 
-- [ ] `S` **Spike: Hocuspocus next to Hono on one port.** `@hono/node-ws` wants
-      `@hono/node-server` 1.x and the service runs 2.x, so attach Hocuspocus 4 through
-      `crossws`'s Node adapter to the server that `serve()` returns. **Check:** a Node test
-      client syncs a Yjs document through `/live` while the JSON API answers on the same
-      port, in the container too.
-
 - [ ] `M` **Spike: `yCollab` in Obsidian's editor.** Register the binding with
       `registerEditorExtension` in a `Compartment` per `EditorView`, rebind when Obsidian
       reuses a view for another file, replace Obsidian's history with Yjs's `UndoManager` in

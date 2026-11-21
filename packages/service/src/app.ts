@@ -34,16 +34,7 @@ import { generateDeployKey, parseSshTarget } from './git/ssh.ts';
 import { DEFAULT_RATE_LIMITS, RateLimiter } from './ratelimit.ts';
 import { RepoManager, type RepoRow } from './repos.ts';
 import { encryptSecret, hashPassword, randomToken, tokenHash, verifyPassword } from './security.ts';
-
-interface UserRow {
-  id: number;
-  username: string;
-  password_hash: string;
-  author_name: string;
-  author_email: string;
-  is_admin: number;
-  state: 'active' | 'disabled';
-}
+import { SESSION_DAYS, sessionUser, type UserRow } from './session.ts';
 
 interface VaultRow {
   id: number;
@@ -72,7 +63,6 @@ interface ShareRow {
 
 type Env = { Variables: { user: UserRow; sessionHash: string } };
 
-const SESSION_DAYS = 90;
 const INVITE_DAYS = 7;
 
 const username = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{1,38}$/, 'letters, digits, . _ -, 2 to 39 characters');
@@ -401,25 +391,11 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   app.use('*', async (c, next) => {
     const header = c.req.header('authorization') ?? '';
     const m = /^Bearer (.+)$/.exec(header);
-    if (!m) throw new HttpError(401, 'unauthenticated');
-    const hash = tokenHash(m[1]!);
-    const row = db.get<UserRow & { last_used_at: string; expires_at: string }>(
-      `SELECT u.*, s.last_used_at, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id
-       WHERE s.token_hash = ? AND u.state = 'active'`,
-      hash,
-    );
-    if (!row || row.expires_at < now()) throw new HttpError(401, 'unauthenticated');
-    if (Date.parse(row.last_used_at) < Date.now() - 3_600_000) {
-      db.run(
-        'UPDATE sessions SET last_used_at = ?, expires_at = ? WHERE token_hash = ?',
-        now(),
-        inDays(SESSION_DAYS),
-        hash,
-      );
-    }
-    c.set('user', row);
-    c.set('sessionHash', hash);
-    limit(isCommit(c) ? commitLimit : readLimit, String(row.id));
+    const session = m ? sessionUser(db, m[1]!) : null;
+    if (!session) throw new HttpError(401, 'unauthenticated');
+    c.set('user', session.user);
+    c.set('sessionHash', session.sessionHash);
+    limit(isCommit(c) ? commitLimit : readLimit, String(session.user.id));
     await next();
   });
 
