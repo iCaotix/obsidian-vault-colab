@@ -35,8 +35,7 @@ owner: accounts, devices, or the selfhosted repo.
 2. [The `vault_colab` role](#p3--deployment) in the selfhosted repo, once it is
    decided where the image is built and stored.
 3. [Test on Obsidian mobile](#p3--deployment), iOS and Android.
-4. [Live co-editing](#live-co-editing-after-v1), after v1: settle its open decisions,
-   then the two spikes.
+4. [Live co-editing](#live-co-editing-after-v1), after v1, starting with its two spikes.
 
 ---
 
@@ -90,17 +89,12 @@ hand-written on purpose; the README's *Dependencies* note says why.
 
 ## Live co-editing (after v1)
 
-The mechanism is the draft in [docs/design.md](docs/design.md#live-co-editing-after-v1-draft); its open decisions come first,
-and two spikes test the riskiest parts before anything is built on them. Libraries, as of
-2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/server` and
+The mechanism and its decisions (ruled on 2026-11-21) are in
+[docs/design.md](docs/design.md#live-co-editing-after-v1): Hocuspocus, commits after a pause
+with co-authors, cursors with names, every Markdown note in any mount, and desktop and
+mobile together. Two spikes test the riskiest parts before anything is built on them.
+Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/server` and
 `@hocuspocus/provider` 4.9, which uses `crossws` for its WebSockets.
-
-**Decide**
-
-- [ ] `S` **Settle the draft's open decisions.** Hocuspocus or plain `y-websocket`, the
-      commit cadence and authorship, presence, own devices or shared folders only, and
-      desktop first or with mobile. They are listed at the end of the
-      [draft](docs/design.md#live-co-editing-after-v1-draft); each changes the tasks below.
 
 **Spikes**
 
@@ -113,9 +107,9 @@ and two spikes test the riskiest parts before anything is built on them. Librari
 - [ ] `M` **Spike: `yCollab` in Obsidian's editor.** Register the binding with
       `registerEditorExtension` in a `Compartment` per `EditorView`, rebind when Obsidian
       reuses a view for another file, replace Obsidian's history with Yjs's `UndoManager` in
-      live notes, and make a read-only note not editable. **Check:** in the dev vaults, Alice
-      and Bob type in one note and see each other's text and cursors, and undo only undoes
-      one's own edits.
+      live notes, and make a read-only note not editable, on desktop and in Obsidian mobile.
+      **Check:** in the dev vaults, Alice and Bob type in one note and see each other's text
+      and cursors, and undo only undoes one's own edits; the same with Bob on a phone.
 
 **Service**
 
@@ -172,21 +166,24 @@ and two spikes test the riskiest parts before anything is built on them. Librari
       edited live and then synced makes no conflict copy and no second commit.
 
 - [ ] `S` **Presence and read-only shares.** Cursors and selections with usernames, one
-      colour per person, from Yjs awareness and never stored (if presence is decided for);
-      read-only shares see the live text in an editor that cannot be edited.
+      colour per person, from Yjs awareness and never stored; read-only shares see the live
+      text in an editor that cannot be edited.
+
+- [ ] `M` **Live editing on mobile.** Reconnecting after the app was in the background or
+      the network changed, catching up on what happened meanwhile, and typing and cursors
+      on iOS and Android. Live editing ships only once this works. **Check:** on a phone and
+      a tablet, edit a note live with a desktop, put the app in the background, edit on the
+      desktop, come back: the phone catches up and nothing is lost.
 
 **Tests, docs and deployment**
 
 - [ ] `M` **Tests and walkthrough steps.** Service tests with in-process Hocuspocus clients;
       plugin tests of the binding in a headless CodeMirror view; README walkthrough steps
-      for live editing, run in Obsidian as for v1. The design doc's draft becomes the design,
-      and live co-editing leaves the non-goals.
+      for live editing, run in Obsidian as for v1. The design doc's section drops "not built
+      yet", and live co-editing leaves the non-goals.
 
 - [ ] `S` **WebSockets on the server.** Caddy proxies them already; check the idle timeout and
       memory under `mem_limit`, in the role in the selfhosted repo (owner).
-
-- [ ] `S` **Live editing on mobile.** Reconnecting after the app was in the background,
-      and typing on iOS and Android, if mobile is decided for.
 
 ## Parked
 

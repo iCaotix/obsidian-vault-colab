@@ -24,7 +24,7 @@ Three pieces do this: the Vault Colab service with invite-only accounts, the Vau
 
 **Non-goals for v1**
 
-- Live co-editing, cursors or presence. Planned after v1: see [Live co-editing](#live-co-editing-after-v1-draft).
+- Live co-editing, cursors or presence. Planned after v1: see [Live co-editing](#live-co-editing-after-v1).
 - History access for recipients.
 - Re-sharing, nested shares, or sharing single files.
 - Automatic background sync.
@@ -395,9 +395,9 @@ The service is one small container on the owner's server, deployed by its own An
 - **Monitoring:** an uptime probe of `/healthz` in the existing uptime monitoring.
 - **Plugin releases:** Gitea releases of this repo, tagged `plugin-<version>`, with `main.js` and `manifest.json` attached; `npm run release:plugin` builds them without a source map. Devices install by copying the two files; BRAT and the community catalogue may follow.
 
-## Live co-editing (after v1, draft)
+## Live co-editing (after v1)
 
-A draft, with the decisions still open listed at its end. Live co-editing lets several people type in one note at once and see each other's cursors, on top of the sync above, without changing what is stored where. Git stays the source of truth: the live state of a note is a cache that the service commits like any other change.
+Not built yet; the decisions are at the end of this section. Live co-editing lets several people type in one note at once and see each other's cursors, on top of the sync above, without changing what is stored where. Git stays the source of truth: the live state of a note is a cache that the service commits like any other change.
 
 **Pieces.** The note's text lives in a [Yjs](https://yjs.dev) document, a CRDT that merges concurrent edits without a server-side decision. The plugin binds it to Obsidian's editor (CodeMirror 6) with `y-codemirror.next`, which also draws the other people's cursors from Yjs *awareness*. The service runs a [Hocuspocus](https://tiptap.dev/docs/hocuspocus) server for the documents at `/live`, a WebSocket on the service's own port, so Caddy needs nothing beyond proxying WebSockets.
 
@@ -430,13 +430,14 @@ A draft, with the decisions still open listed at its end. Live co-editing lets s
 
 **What a recipient can and can't see** gains one row: the usernames and cursors of the others in the same note, while they are in it. Nothing about presence is stored.
 
-**Open decisions**
+**Decisions** (ruled on 2026-11-21)
 
-- Hocuspocus, or Yjs's plain `y-websocket` protocol with our own server code. Hocuspocus brings the authentication hooks, read-only connections, debounced storing and the database extension; the draft assumes it.
-- The commit cadence, and one commit per pause with co-authors, or one commit per person.
-- Whether presence (cursors with names) is wanted, or only the live text.
-- Whether live notes include the owner's own devices (two devices of one user), or only shared folders. The draft includes both, since the mechanism is the same.
-- Desktop first, or desktop and mobile together.
+- **Hocuspocus** serves the documents, not plain `y-websocket` with our own server code.
+- **Commits after a pause:** 10 seconds after the last edit, at most every 60 seconds while typing goes on, and when the last editor leaves.
+- **One commit per pause**, authored by whoever typed most since the last commit, with the others as `Co-authored-by:` trailers.
+- **Presence:** cursors and selections with usernames, one colour per person, and who is in the note shown in its status.
+- **Every Markdown note in any mount** is live while open, the root mount included, so one person's laptop and phone edit live too.
+- **Desktop and mobile together:** live editing ships when it works on iOS and Android as well.
 
 ## Development and testing
 
