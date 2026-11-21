@@ -7,7 +7,7 @@ import type { Config } from '../../service/src/config.ts';
 import { Db } from '../../service/src/db.ts';
 import { git } from '../../service/src/git/exec.ts';
 import { ApiClient, type Transport } from '../src/api.ts';
-import { mountContexts } from '../src/sync/contexts.ts';
+import { mountContexts, renamesToKeep } from '../src/sync/contexts.ts';
 import { SyncEngine } from '../src/sync/engine.ts';
 import { conflictPath, mergeText } from '../src/sync/merge.ts';
 import type { MountResult } from '../src/sync/types.ts';
@@ -26,10 +26,14 @@ class Device {
   readonly username: string;
   vaultId = 0;
   renames: [string, string][] = [];
+  /** Makes every commit request fail, as if the device went offline mid-sync. */
+  offlineForCommits = false;
 
   constructor(username: string) {
     this.username = username;
-    this.api = new ApiClient('http://vault-colab.test', null, transport);
+    this.api = new ApiClient('http://vault-colab.test', null, (req) =>
+      this.offlineForCommits && req.url.endsWith('/commit') ? Promise.reject(new Error('offline')) : transport(req),
+    );
     this.engine = new SyncEngine(this.files, this.api, this.state, () => new Date('2026-11-21T12:00:00Z'));
   }
 
@@ -43,22 +47,32 @@ class Device {
     this.renames.push([from, to]);
   }
 
-  /** What the plugin's Sync now does for the current vault. */
+  /** What the plugin's Sync now does for the current vault; throws the first mount's error at the end. */
   async sync(): Promise<MountResult[]> {
     const vault = (await this.api.me()).vaults.find((v) => v.id === this.vaultId)!;
+    const synced = this.renames.length;
     const contexts = mountContexts(vault, {
       configDir: '.obsidian',
       pluginDir: '.obsidian/plugins/vault-colab',
       username: this.username,
-      renames: this.renames,
+      renames: [...this.renames],
     });
     const results: MountResult[] = [];
+    const unfinished = new Set<number>();
+    let error: unknown = null;
     for (const ctx of contexts) {
-      const r = await this.engine.syncMount(ctx);
-      if (r.gone) await this.api.deleteMount(ctx.id);
-      results.push(r);
+      try {
+        const r = await this.engine.syncMount(ctx);
+        if (r.gone) await this.api.deleteMount(ctx.id);
+        if (r.paused) unfinished.add(ctx.id);
+        results.push(r);
+      } catch (e) {
+        unfinished.add(ctx.id);
+        error ??= e;
+      }
     }
-    this.renames = [];
+    this.renames = renamesToKeep(this.renames, synced, contexts, unfinished);
+    if (error) throw error;
     return results;
   }
 }
@@ -248,6 +262,20 @@ describe('sync engine against the service', () => {
     expect(status).toMatch(/^R100\tInbox\.md\tArchive\/Inbox\.md/m);
   });
 
+  it('keeps a rename for the next run when the sync fails', async () => {
+    await marcel.rename('Archive/Inbox.md', 'Archive/2026/Inbox.md');
+    marcel.offlineForCommits = true;
+    await expect(marcel.sync()).rejects.toThrow('offline');
+    expect(marcel.renames).toEqual([['Archive/Inbox.md', 'Archive/2026/Inbox.md']]);
+
+    marcel.offlineForCommits = false;
+    const [r] = await marcel.sync();
+    expect(marcel.renames).toEqual([]);
+    // One rename op; a lost rename would go out as a delete plus a create.
+    expect(r!.pushed).toBe(1);
+    expect(await remoteFile('marcel', 'Archive/2026/Inbox.md')).toBe('private\n');
+  });
+
   it('keeps each device its own workspace layout', async () => {
     await phone.sync();
     marcel.files.set('.obsidian/workspace.json', '{"laptop":true}');
@@ -307,5 +335,47 @@ describe('mergeText', () => {
     const local = enc('{\n"a": 1,\n"b": 2\n}\n');
     const remote = enc('{\n"a": 1,\n"c": 3\n}\n');
     expect(mergeText('x.canvas', base, local, remote)).toBeNull();
+  });
+});
+
+describe('renamesToKeep', () => {
+  const vault = {
+    id: 1,
+    name: 'V',
+    mounts: [
+      {
+        id: 1,
+        kind: 'root' as const,
+        name: null,
+        mode: 'rw' as const,
+        shared_by: null,
+        repo_id: 1,
+        state: 'ok' as const,
+      },
+      {
+        id: 2,
+        kind: 'share' as const,
+        name: 'Trip',
+        mode: 'rw' as const,
+        shared_by: 'x',
+        repo_id: null,
+        state: 'active' as const,
+      },
+    ],
+  };
+  const pending: [string, string][] = [
+    ['a.md', 'b.md'],
+    ['Trip/a.md', 'Trip/b.md'],
+    ['c.md', 'Trip/c.md'],
+  ];
+  const contexts = mountContexts(vault, { configDir: '.obsidian', pluginDir: 'p', username: 'u', renames: pending });
+
+  it("keeps a failed mount's renames and drops the rest", () => {
+    expect(renamesToKeep(pending, 3, contexts, new Set([2]))).toEqual([['Trip/a.md', 'Trip/b.md']]);
+    expect(renamesToKeep(pending, 3, contexts, new Set())).toEqual([]);
+  });
+
+  it('keeps renames seen while the sync ran', () => {
+    expect(renamesToKeep([...pending, ['x.md', 'y.md']], 3, contexts, new Set())).toEqual([['x.md', 'y.md']]);
   });
 });

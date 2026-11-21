@@ -23,7 +23,7 @@ import {
   ShareModal,
   VaultPickerModal,
 } from './obsidian/modals.ts';
-import { mountContexts } from './sync/contexts.ts';
+import { mountContexts, renamesToKeep } from './sync/contexts.ts';
 import { SyncEngine } from './sync/engine.ts';
 import type { MountResult } from './sync/types.ts';
 
@@ -418,15 +418,18 @@ export default class VaultColabPlugin extends Plugin {
         );
         return;
       }
+      // Renames that arrive while this runs are appended after these.
+      const synced = this.settings.pendingRenames.length;
       const contexts = mountContexts(vault, {
         configDir: this.app.vault.configDir,
         pluginDir: this.pluginDir,
         username: me.user.username,
-        renames: this.settings.pendingRenames,
+        renames: [...this.settings.pendingRenames],
       });
 
       const results: MountResult[] = [];
       const errors: string[] = [];
+      const unfinished = new Set<number>();
       for (const ctx of contexts) {
         const label = ctx.folder === '' ? 'vault' : ctx.folder.slice(0, -1);
         this.renderStatus(`syncing ${label}…`);
@@ -437,6 +440,7 @@ export default class VaultColabPlugin extends Plugin {
             new Notice(`${label} is no longer shared with you.`);
           }
           if (r.paused) {
+            unfinished.add(ctx.id);
             const by = vault.mounts.find((m) => m.id === ctx.id)?.shared_by ?? 'its owner';
             new Notice(
               `${label} is paused: the folder is missing from ${by}'s vault. Your copy stays as it is until it is back.`,
@@ -445,10 +449,11 @@ export default class VaultColabPlugin extends Plugin {
           }
           results.push(r);
         } catch (e) {
+          unfinished.add(ctx.id);
           errors.push(`${label}: ${message(e)}`);
         }
       }
-      this.settings.pendingRenames = [];
+      this.settings.pendingRenames = renamesToKeep(this.settings.pendingRenames, synced, contexts, unfinished);
       await this.saveSettings();
       await this.collectBases(contexts.map((c) => c.id));
       this.report(results, errors);

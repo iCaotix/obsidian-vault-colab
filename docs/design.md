@@ -283,7 +283,7 @@ The plugin sends at most 50 changes or 20 MB per request, and splits larger chan
 | absent, no base | new | pull |
 | new, no base | new, R ≠ L | merge with an empty base |
 
-**Renames.** The plugin records the vault's `rename` events between syncs. If the old path's remote file is unchanged, the rename goes out as a `rename` op and history keeps the file's identity. Otherwise it falls back to a delete plus a create. A move between two mounts is always a delete in one and a create in the other.
+**Renames.** The plugin records the vault's `rename` events between syncs. If the old path's remote file is unchanged, the rename goes out as a `rename` op and history keeps the file's identity. Otherwise it falls back to a delete plus a create. A move between two mounts is always a delete in one and a create in the other. A mount whose sync fails or pauses keeps its recorded renames for the next run, and so do renames that happen while a sync runs.
 
 **Config folder.** `.obsidian/` syncs like any other folder, including themes, snippets and every plugin's code and `data.json`, except the plugin's own `data.json` and `state/`. Obsidian reads most settings and plugin code only at startup. When a sync pulls anything under `.obsidian/`, the plugin offers to reload Obsidian.
 

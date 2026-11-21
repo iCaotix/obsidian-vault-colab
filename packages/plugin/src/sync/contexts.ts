@@ -36,18 +36,21 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
   const contexts: MountContext[] = [];
   const root = vault.mounts.find((m) => m.kind === 'root');
   if (root) {
+    const ownsRename = (a: string, b: string) => !inShare(a) && !inShare(b);
     contexts.push({
       id: root.id,
       folder: '',
       readOnly: false,
       exclude: (p) => inShare(p) || ownState(p) || hasGitSegment(p),
       localWins: (p) => workspace.has(p),
-      renames: opts.renames.filter(([a, b]) => !inShare(a) && !inShare(b)),
+      renames: opts.renames.filter(([a, b]) => ownsRename(a, b)),
+      ownsRename,
       username: opts.username,
     });
   }
   for (const m of shares) {
     const folder = `${m.name}/`;
+    const ownsRename = (a: string, b: string) => a.startsWith(folder) && b.startsWith(folder);
     contexts.push({
       id: m.id,
       folder,
@@ -55,10 +58,30 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
       exclude: hasGitSegment,
       localWins: () => false,
       renames: opts.renames
-        .filter(([a, b]) => a.startsWith(folder) && b.startsWith(folder))
+        .filter(([a, b]) => ownsRename(a, b))
         .map(([a, b]) => [a.slice(folder.length), b.slice(folder.length)] as const),
+      ownsRename,
       username: opts.username,
     });
   }
   return contexts;
+}
+
+/**
+ * The renames to keep after a sync run. A mount that did not finish keeps its
+ * renames, so the next run still sends them as renames instead of a delete
+ * plus a create. Renames seen while the run was going are kept as well.
+ *
+ * @param pending the pending list as it is now, possibly grown during the run
+ * @param synced how many entries of `pending` the run was given
+ * @param unfinished ids of mounts that failed or paused
+ */
+export function renamesToKeep(
+  pending: ReadonlyArray<readonly [string, string]>,
+  synced: number,
+  contexts: readonly MountContext[],
+  unfinished: ReadonlySet<number>,
+): [string, string][] {
+  const open = contexts.filter((c) => unfinished.has(c.id));
+  return pending.filter(([a, b], i) => i >= synced || open.some((c) => c.ownsRename(a, b))).map(([a, b]) => [a, b]);
 }

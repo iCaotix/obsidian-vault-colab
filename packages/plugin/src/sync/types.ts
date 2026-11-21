@@ -66,6 +66,8 @@ export interface MountContext {
   localWins: (mountPath: string) => boolean;
   /** Renames seen since the last sync, as mount paths, oldest first. */
   renames: ReadonlyArray<readonly [from: string, to: string]>;
+  /** True when a rename between these two vault paths belongs to this mount. */
+  ownsRename: (from: string, to: string) => boolean;
   /** Used in conflict copy names. */
   username: string;
 }

@@ -55,11 +55,6 @@ This comes first.
 
 ## P1 — Correctness
 
-- [ ] `S` **Keep pending renames for a mount whose sync failed.** `syncNow` clears
-      `pendingRenames` after every run, even when a mount threw. The rename then goes out
-      as a delete plus a create, which loses the file's identity in history but no data.
-      Keep the pairs of failed mounts.
-
 - [ ] `S` **Detect rewritten history on every fetch, not only on verify.** The design doc's
       "History rewritten (force push)" row logs it when the stored head is no longer an
       ancestor of the fetched one. `RepoManager.verify` does that; `RepoManager.fresh`
