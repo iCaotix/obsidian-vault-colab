@@ -351,6 +351,7 @@ The service enforces every access rule itself and holds the only credentials. Re
 - Revoking a share takes effect on the recipient's next request, since every call checks the share state.
 - Rate limits, as token buckets that allow a burst up to the limit and refill over a minute: 60 commit requests and 600 other requests per user and minute; `/login` and `/register` 10 attempts per minute per client address, and `/login` 10 per username. Over a limit the answer is `429 rate_limited` with `Retry-After`. The plugin waits and retries, so a large first sync slows down instead of failing. Behind Caddy the client address is the last `X-Forwarded-For` entry (`VAULT_COLAB_TRUST_PROXY=1`). The buckets live in memory.
 - Maximum file size: 25 MiB by default, set with `VAULT_COLAB_MAX_FILE_MB` (1 to 2048). The service holds a file in memory a few times over while it commits it, so a larger maximum needs a larger container memory limit.
+- Request bodies: 64 KB, except for a commit, whose limit is the larger of 20 MB and the maximum file size, as base64, plus 1 MiB for the JSON around it. A commit gets its limit only after the session check, so a client without a session can't make the service buffer more than 64 KB. A larger body is refused with `413 body_too_large` as soon as it passes the limit, or at once when its `Content-Length` says so (Hono's `bodyLimit`).
 
 ## Rules for edge cases
 

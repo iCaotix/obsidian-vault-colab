@@ -69,14 +69,6 @@ repo.
 From a review on 2026-11-21 of the code that a library could replace. The rest stays
 hand-written on purpose; the README's *Dependencies* note says why.
 
-- [ ] `!S` **Limit request body sizes with Hono's `bodyLimit`.** The service parses a JSON
-      body of any size before it checks the decoded content against `LIMITS`, so one
-      authenticated client can make it buffer as much as it sends. `hono/body-limit` ships
-      with Hono. For `POST /mounts/{id}/commit` the limit follows `VAULT_COLAB_MAX_FILE_MB`: the
-      larger of 20 MB and the maximum file size, as base64 plus room for the JSON; 64 KB for
-      every other route; answered with `413`. **Check:** a body above the limit is refused
-      before it is read in full, and the largest valid commit still passes.
-
 - [ ] `S` **Use Hono's `logger` and `secureHeaders`.** The service writes no access log, so
       the container log shows nothing about requests; `hono/logger` adds one line per request
       (method, path, status, time; never bodies or the `Authorization` header). The admin

@@ -21,7 +21,8 @@ import {
   type UserInfo,
   type VaultInfo,
 } from '@vault-colab/shared';
-import { type Context, Hono } from 'hono';
+import { type Context, Hono, type MiddlewareHandler } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import type { Config } from './config.ts';
 import { type Db, inDays, now } from './db.ts';
@@ -168,6 +169,30 @@ async function optionalBody<T extends z.ZodType>(c: Context, schema: T): Promise
   return parsed.data;
 }
 
+const isCommit = (c: Context) => c.req.method === 'POST' && /^\/mounts\/[^/]+\/commit$/.test(c.req.path);
+
+/** Every request body except a commit's; the largest legitimate one is a few KB. */
+const MAX_BODY_BYTES = 64 * 1024;
+/** Room for a commit's JSON around its base64: 50 changes with their paths, shas and keys. */
+const COMMIT_JSON_ROOM = 1024 * 1024;
+
+/**
+ * The largest commit body: the larger of the per-request budget and the
+ * maximum file size, as base64, plus room for the JSON around it.
+ */
+export function maxCommitBodyBytes(maxFileBytes: number): number {
+  return Math.ceil(Math.max(LIMITS.maxCommitBytes, maxFileBytes) / 3) * 4 + COMMIT_JSON_ROOM;
+}
+
+/** Refuses a larger body with 413 before reading the rest of it (hono/body-limit). */
+const limitBody = (maxSize: number): MiddlewareHandler =>
+  bodyLimit({
+    maxSize,
+    onError: () => {
+      throw new HttpError(413, 'body_too_large', `the request body is larger than ${maxSize} bytes`);
+    },
+  });
+
 function param(c: Context, name: string): number {
   const parsed = id.safeParse(c.req.param(name));
   if (!parsed.success) throw notFound();
@@ -264,6 +289,14 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     }
     return names;
   }
+
+  // --- request bodies --------------------------------------------------------
+
+  // A commit gets its larger limit only after the session check, below, so a
+  // client without a session never makes the service buffer more than this.
+  const smallBody = limitBody(MAX_BODY_BYTES);
+  app.use('*', (c, next) => (isCommit(c) ? next() : smallBody(c, next)));
+  const commitBody = limitBody(maxCommitBodyBytes(config.maxFileBytes));
 
   // --- public ----------------------------------------------------------------
 
@@ -365,8 +398,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     }
     c.set('user', row);
     c.set('sessionHash', hash);
-    const isCommit = c.req.method === 'POST' && /^\/mounts\/[^/]+\/commit$/.test(c.req.path);
-    limit(isCommit ? commitLimit : readLimit, String(row.id));
+    limit(isCommit(c) ? commitLimit : readLimit, String(row.id));
     await next();
   });
 
@@ -1002,7 +1034,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     return c.body(new Uint8Array(content), 200, { 'content-type': 'application/octet-stream' });
   });
 
-  app.post('/mounts/:id/commit', async (c) => {
+  app.post('/mounts/:id/commit', commitBody, async (c) => {
     const user = c.get('user');
     const r = resolveMount(param(c, 'id'), user.id);
     if (r.mode !== 'rw') throw forbidden('the share is read-only');

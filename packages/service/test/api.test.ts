@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { MeResponse, OwnedShareInfo, RepoInfo, SessionInfo, TreeResponse, VaultInfo } from '@vault-colab/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { bootstrapAdmin, createApp } from '../src/app.ts';
+import { bootstrapAdmin, createApp, maxCommitBodyBytes } from '../src/app.ts';
 import { type Config, loadConfig } from '../src/config.ts';
 import { Db } from '../src/db.ts';
 import { git } from '../src/git/exec.ts';
@@ -726,8 +726,60 @@ describe('file sizes', () => {
       { op: 'create', path: 'Media/b.png', content: mib(11, 3) },
     ]);
     expect([split.status, split.json.error]).toEqual([413, 'commit_too_large']);
-    const huge = await commit([{ op: 'create', path: 'Media/video.mp4', content: mib(26, 4) }]);
+    const over = Buffer.alloc(25 * 1024 * 1024 + 1, 4).toString('base64');
+    const huge = await commit([{ op: 'create', path: 'Media/video.mp4', content: over }]);
     expect([huge.status, huge.json.error]).toEqual([413, 'file_too_large']);
+  });
+
+  it('takes the largest valid commit and refuses a larger body before reading all of it', async () => {
+    const mib = (n: number, fill: number) => Buffer.alloc(n * 1024 * 1024, fill).toString('base64');
+    const commit = (changes: unknown[]) =>
+      call<{ error: string }>('marcel', 'POST', `/mounts/${marcelRoot}/commit`, { changes });
+    const largest = await commit([{ op: 'create', path: 'Media/largest.png', content: mib(25, 5) }]);
+    expect(largest.status).toBe(200);
+    const tooBig = await commit([{ op: 'create', path: 'Media/too big.png', content: mib(26, 6) }]);
+    expect([tooBig.status, tooBig.json.error]).toEqual([413, 'body_too_large']);
+
+    // A body of unknown length, sent in chunks: only about the limit is read.
+    const streamed = async (who: string | null, path: string) => {
+      let sent = 0;
+      const chunk = new Uint8Array(64 * 1024).fill(0x20);
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (sent >= 200 * 1024 * 1024) controller.close();
+          else {
+            sent += chunk.length;
+            controller.enqueue(chunk);
+          }
+        },
+      });
+      const headers: Record<string, string> = { 'content-type': 'application/json' };
+      if (who) headers.authorization = `Bearer ${tokens[who]}`;
+      const res = await app.request(path, { method: 'POST', headers, body: stream, duplex: 'half' } as RequestInit);
+      return { status: res.status, error: ((await res.json()) as { error: string }).error, sent };
+    };
+    const commitLimit = maxCommitBodyBytes(25 * 1024 * 1024);
+    const toCommit = await streamed('marcel', `/mounts/${marcelRoot}/commit`);
+    expect([toCommit.status, toCommit.error]).toEqual([413, 'body_too_large']);
+    expect(toCommit.sent).toBeLessThan(commitLimit + 1024 * 1024);
+    const toLogin = await streamed(null, '/login');
+    expect([toLogin.status, toLogin.error]).toEqual([413, 'body_too_large']);
+    expect(toLogin.sent).toBeLessThan(1024 * 1024);
+    // Without a session, a commit body is not read past the small limit either.
+    const anonymous = await streamed(null, `/mounts/${marcelRoot}/commit`);
+    expect(anonymous.status).toBe(401);
+    expect(anonymous.sent).toBeLessThan(1024 * 1024);
+  });
+
+  it('refuses a large body on any other route with 413', async () => {
+    const r = await call<{ error: string }>('marcel', 'PATCH', '/me', { author_name: 'x'.repeat(65 * 1024) });
+    expect([r.status, r.json.error]).toEqual([413, 'body_too_large']);
+    const login = await call<{ error: string }>(null, 'POST', '/login', {
+      username: 'marcel',
+      password: 'p'.repeat(65 * 1024),
+      device_name: 'big',
+    });
+    expect([login.status, login.json.error]).toEqual([413, 'body_too_large']);
   });
 
   it('takes the maximum from VAULT_COLAB_MAX_FILE_MB', () => {
