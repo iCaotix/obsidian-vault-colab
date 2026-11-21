@@ -9,7 +9,26 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['packages/*/test/**/*.test.ts'],
     testTimeout: 30_000,
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'default',
+          include: ['packages/*/test/**/*.test.ts'],
+          setupFiles: ['packages/plugin/test/without-native-encoding.ts'],
+        },
+      },
+      {
+        // The plugin's sync with Uint8Array's own base64 and hex, as on
+        // Obsidian 1.15's runtimes (see the setup file for Node 24).
+        extends: true,
+        test: {
+          name: 'native-encoding',
+          include: ['packages/plugin/test/**/*.test.ts', 'packages/shared/test/**/*.test.ts'],
+          setupFiles: ['packages/plugin/test/with-native-encoding.ts'],
+        },
+      },
+    ],
   },
 });

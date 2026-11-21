@@ -448,6 +448,7 @@ Not built yet; the decisions are at the end of this section. Live co-editing let
 The proof of concept is tested at three levels, all on one machine and without a Git host:
 
 - **Unit and API tests** (`npm test`) run the service in-process against bare repos in a temporary folder. The plugin's sync engine runs against that same service, with the vault's files in memory or on disk, so it is tested end to end except for the Obsidian shell itself.
+- **Two encoders:** the plugin encodes file content as base64 and hashes as hex with `Uint8Array`'s own `toBase64()` and `toHex()`, which Obsidian 1.15's Chrome, Safari and Android WebView have, and falls back to hand-written code without them. `npm test` runs the plugin's and shared tests twice: with the methods removed, and with them present. Node 24 has them only behind `--js-base-64`, whose unfinished V8 version encodes a subarray from the start of its buffer and gets hex digits wrong, so that run puts stand-ins built on `Buffer` in their place. The devices' own versions are tested on the devices (milestone 7).
 - **The container** (`npm run docker:smoke`) builds the image and runs one commit through `git` inside it.
 - **Obsidian** (`npm run dev:server`, `npm run dev:setup`, the walkthrough in the README) runs the service from source with its data under `dev/`, and prepares two vaults, Alice and Bob, with the plugin installed.
 

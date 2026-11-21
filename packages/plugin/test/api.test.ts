@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApiClient, ApiError, type HttpResponse } from '../src/api.ts';
+import { ApiClient, ApiError, type HttpResponse, toBase64 } from '../src/api.ts';
 
 const json = (status: number, body: unknown): HttpResponse => ({
   status,
@@ -30,5 +30,20 @@ describe('ApiClient', () => {
       async () => {},
     );
     await expect(client.tree(1)).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
+describe('toBase64', () => {
+  it('matches Buffer, natively or not, across chunk borders', () => {
+    for (const size of [0, 1, 2, 3, 0x8000 - 1, 0x8000, 0x8000 + 1, 3 * 0x8000 + 2, 1024 * 1024]) {
+      const bytes = new Uint8Array(size);
+      for (let i = 0; i < size; i += 65536) crypto.getRandomValues(bytes.subarray(i, i + 65536));
+      expect(toBase64(bytes), String(size)).toBe(Buffer.from(bytes).toString('base64'));
+    }
+  });
+
+  it('encodes a view into a larger buffer by its own bytes only', () => {
+    const whole = new Uint8Array([1, 2, 3, 4, 5, 6]);
+    expect(toBase64(whole.subarray(2, 5))).toBe(Buffer.from([3, 4, 5]).toString('base64'));
   });
 });

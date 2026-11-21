@@ -225,8 +225,16 @@ export class ApiClient implements SyncApi {
   }
 }
 
-/** Base64 without Buffer, which Obsidian mobile does not have. */
+/** Native in Obsidian 1.15's Chrome 150, Safari 18.2 and Android WebView 140. */
+type NativeBase64 = Uint8Array & { toBase64?: () => string };
+
+/**
+ * Base64 without Buffer, which Obsidian mobile does not have: natively where
+ * the runtime has it, else through a binary string in 32 KB chunks.
+ */
 export function toBase64(bytes: Uint8Array): string {
+  const native = (bytes as NativeBase64).toBase64;
+  if (native) return native.call(bytes);
   let binary = '';
   const chunk = 0x8000;
   for (let i = 0; i < bytes.length; i += chunk) {

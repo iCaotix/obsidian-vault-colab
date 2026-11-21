@@ -6,6 +6,7 @@ import {
   normalizeFolderPath,
   normalizeRelPath,
   PathError,
+  toHex,
   toMountPath,
   toRepoPath,
 } from '../src/index.ts';
@@ -18,6 +19,15 @@ describe('gitBlobSha', () => {
     expect(await gitBlobSha(enc.encode('hello\n'))).toBe('ce013625030ba8dba906f756967f9e9ca394464a');
     // git hash-object /dev/null
     expect(await gitBlobSha(new Uint8Array())).toBe('e69de29bb2d1d6434b8b29ae775ad8c2e48c5391');
+  });
+});
+
+describe('toHex', () => {
+  it('gives two lowercase digits per byte, natively or not', () => {
+    const all = Uint8Array.from({ length: 256 }, (_, i) => i);
+    const expected = Array.from({ length: 256 }, (_, i) => '0123456789abcdef'[i >> 4]! + '0123456789abcdef'[i & 15]!);
+    expect(toHex(all)).toBe(expected.join(''));
+    expect(toHex(all.subarray(250, 253))).toBe('fafbfc');
   });
 });
 

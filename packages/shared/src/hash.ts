@@ -15,7 +15,12 @@ export async function gitBlobSha(content: Uint8Array): Promise<string> {
   return toHex(new Uint8Array(digest));
 }
 
-function toHex(bytes: Uint8Array): string {
+/** Native in Obsidian 1.15's Chrome, Safari and Android WebView; not in Node 24. */
+type NativeHex = Uint8Array & { toHex?: () => string };
+
+export function toHex(bytes: Uint8Array): string {
+  const native = (bytes as NativeHex).toHex;
+  if (native) return native.call(bytes);
   let out = '';
   for (const b of bytes) out += b.toString(16).padStart(2, '0');
   return out;

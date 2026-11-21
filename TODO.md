@@ -9,14 +9,13 @@ README.
 
 - [Order of work](#order-of-work)
 - [P3 — Deployment](#p3--deployment)
-- [Housekeeping](#housekeeping)
 - [Live co-editing (after v1)](#live-co-editing-after-v1)
 - [Parked](#parked)
 
 **Priorities.** P0 holds what stops the end-to-end test in Obsidian. P1 holds behaviour
-that is wrong today, P2 what the design doc describes but the code does not have yet, and
-P3 milestone 7. [Housekeeping](#housekeeping) is the repo itself. [Parked](#parked) holds the
-design's open questions and the work after v1. P0, P1 and P2 are empty, and their headings
+that is wrong today, P2 what the design doc describes but the code does not have yet, P3
+milestone 7, and Housekeeping the repo itself. [Parked](#parked) holds the design's open
+questions and the work after v1. P0, P1, P2 and Housekeeping are empty, and their headings
 come back with their next item.
 
 **Sizing.** `S` is hours, `M` is about a day, and `L` spans several sessions. A leading `!`
@@ -27,8 +26,7 @@ is hard to see or hard to undo. `!` is about blast radius, not difficulty.
 
 ## Order of work
 
-The [Housekeeping](#housekeeping) items can go in at any time. The rest of v1 needs the
-owner: accounts, devices, or the selfhosted repo.
+What is left of v1 needs the owner: accounts, devices, or the selfhosted repo.
 
 1. [Test against GitHub](#p3--deployment): a throwaway repo, a deploy key and a
    fine-grained token.
@@ -60,21 +58,10 @@ repo.
       with write access, and a fine-grained token limited to the one repo.
 
 - [ ] `M` **Test on Obsidian mobile, iOS and Android.** `requestUrl`, the DataAdapter on
-      both, and base64 encoding of large files without `Buffer`. The plugin holds a file in
+      both, and base64 encoding of large files without `Buffer`, through the runtime's own
+      `Uint8Array.toBase64()` and `toHex()`; the tests run only stand-ins for them. The plugin holds a file in
       memory whole while it hashes, encodes and sends it; try files at the maximum file size,
       25 MiB by default and more where `VAULT_COLAB_MAX_FILE_MB` raises it, on an older phone.
-
-## Housekeeping
-
-From a review on 2026-11-21 of the code that a library could replace. The rest stays
-hand-written on purpose; the README's *Dependencies* note says why.
-
-- [ ] `S` **Native base64 and hex in the plugin.** `toBase64` builds a string with
-      `String.fromCharCode` in 32 KB chunks, and `gitBlobSha` formats hex by hand.
-      `Uint8Array.prototype.toBase64()` and `toHex()` do both natively in Obsidian 1.15's
-      Chrome 150, Safari 18.2 and Android WebView 140; keep the current code as the fallback
-      when they are missing. Mostly helps encoding large files on phones.
-      **Check:** the sync tests pass with the native path and with it removed.
 
 ## Live co-editing (after v1)
 
