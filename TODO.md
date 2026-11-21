@@ -8,17 +8,14 @@ README.
 **Contents**
 
 - [Order of work](#order-of-work)
-- [P0 — Running in Obsidian](#p0--running-in-obsidian)
-- [P1 — Correctness](#p1--correctness)
-- [P2 — Missing from the design](#p2--missing-from-the-design)
 - [P3 — Deployment](#p3--deployment)
-- [Housekeeping](#housekeeping)
 - [Parked](#parked)
 
 **Priorities.** P0 holds what stops the end-to-end test in Obsidian. P1 holds behaviour
 that is wrong today, P2 what the design doc describes but the code does not have yet, and
-P3 milestone 7. [Housekeeping](#housekeeping) is the repo itself. [Parked](#parked) holds
-the design's open questions and the work after v1.
+P3 milestone 7. Housekeeping is the repo itself. [Parked](#parked) holds the design's open
+questions and the work after v1. P0, P1, P2 and Housekeeping are empty, and their headings
+come back with their next item.
 
 **Sizing.** `S` is hours, `M` is about a day, and `L` spans several sessions. A leading `!`
 marks work whose mistake loses or overwrites notes, or leaks a credential, in a way that
@@ -28,34 +25,15 @@ is hard to see or hard to undo. `!` is about blast radius, not difficulty.
 
 ## Order of work
 
-This comes first.
+What is left needs the owner: accounts, devices, or the selfhosted repo.
 
-1. [Run the end-to-end walkthrough in Obsidian](#p0--running-in-obsidian)
+1. [Test against GitHub](#p3--deployment): a throwaway repo, a deploy key and a
+   fine-grained token.
+2. [The `vault_colab` role](#p3--deployment) in the selfhosted repo, once it is
+   decided where the image is built and stored.
+3. [Test on Obsidian mobile](#p3--deployment), iOS and Android.
 
 ---
-
-## P0 — Running in Obsidian
-
-- [ ] `M` **Run the end-to-end walkthrough in Obsidian and fix what breaks.** The sync
-      engine and the file layer are tested on disk against the real service, but the
-      Obsidian shell (`src/main.ts`, `src/obsidian/modals.ts`) has never run inside
-      Obsidian. The walkthrough is the table in the README, steps 1 to 13, against
-      `npm run dev:server` and `npm run dev:setup`; do `npm run dev:setup:manual` once too.
-      Most likely to break: the order of `rename` events when a folder moves (the mount
-      rename and the shared-folder block in `onRename`), and the dialogs.
-      **Check:** every step in the README table gives its expected result in Obsidian 1.15.
-
-- [ ] `S` **Confirm the DataAdapter assumptions on desktop.** The file layer relies on
-      `adapter.list('/')` listing the root with vault paths and dot-folders included,
-      on `stat().mtime` staying the same for a file nobody touched (the scan reuses the
-      base hash when size and mtime match), and on `writeBinary` to a note that is open in
-      an editor reloading that editor. The disk test fakes these semantics; Obsidian may
-      differ. **Check:** a second Sync now with no edits pushes and pulls nothing, and an
-      open note shows a pulled change.
-
-## P1 — Correctness
-
-## P2 — Missing from the design
 
 ## P3 — Deployment
 
@@ -79,8 +57,6 @@ repo.
 
 - [ ] `M` **Test on Obsidian mobile, iOS and Android.** `requestUrl`, the DataAdapter on
       both, and base64 encoding of large files without `Buffer`.
-
-## Housekeeping
 
 ## Parked
 
