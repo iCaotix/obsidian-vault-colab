@@ -1,4 +1,4 @@
-import type { OfferedShareInfo, OwnedShareInfo, ShareMode, VaultInfo } from '@vault-colab/shared';
+import type { OfferedShareInfo, OwnedShareInfo, SessionInfo, ShareMode, VaultInfo } from '@vault-colab/shared';
 import { type App, Modal, Setting } from 'obsidian';
 
 /** A small form: one Setting per field, a submit button, and a promise for the values. */
@@ -390,5 +390,31 @@ export class ConfirmModal extends FormModal<true> {
           .setCta()
           .onClick(() => this.finish(true)),
       );
+  }
+}
+
+/** The user's logged-in devices; picks one to end. */
+export class SessionsModal extends FormModal<SessionInfo> {
+  private readonly sessions: SessionInfo[];
+
+  constructor(app: App, sessions: SessionInfo[]) {
+    super(app);
+    this.sessions = sessions;
+  }
+
+  override onOpen(): void {
+    this.titleEl.setText('Logged-in devices');
+    for (const s of this.sessions) {
+      const used = new Date(s.last_used_at).toLocaleString();
+      new Setting(this.contentEl)
+        .setName(s.current ? `${s.device_name} (this device)` : s.device_name)
+        .setDesc(`Last used ${used}, logged in ${new Date(s.created_at).toLocaleDateString()}`)
+        .addButton((b) =>
+          b
+            .setButtonText(s.current ? 'Log out' : 'End')
+            .setWarning()
+            .onClick(() => this.finish(s)),
+        );
+    }
   }
 }

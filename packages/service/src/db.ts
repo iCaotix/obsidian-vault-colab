@@ -96,7 +96,26 @@ CREATE UNIQUE INDEX mounts_root ON mounts (vault_id) WHERE kind = 'root';
 CREATE UNIQUE INDEX mounts_name ON mounts (vault_id, name COLLATE NOCASE) WHERE kind = 'share';
 `;
 
-const MIGRATIONS = [SCHEMA_V1];
+// Sessions get an id of their own, so a session list can name one without
+// handing out its token hash.
+const SCHEMA_V2 = `
+CREATE TABLE sessions_v2 (
+  id INTEGER PRIMARY KEY,
+  token_hash TEXT NOT NULL UNIQUE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  device_name TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  last_used_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+INSERT INTO sessions_v2 (token_hash, user_id, device_name, created_at, last_used_at, expires_at)
+  SELECT token_hash, user_id, device_name, created_at, last_used_at, expires_at FROM sessions ORDER BY created_at;
+DROP TABLE sessions;
+ALTER TABLE sessions_v2 RENAME TO sessions;
+CREATE INDEX sessions_user ON sessions (user_id);
+`;
+
+const MIGRATIONS = [SCHEMA_V1, SCHEMA_V2];
 
 export type Row = Record<string, SQLInputValue>;
 

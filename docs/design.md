@@ -83,7 +83,7 @@ Accounts are invite-only, and the service doesn't depend on any one Git host. Ea
 
 - **Invites:** the admin creates single-use invite links that expire after 7 days. Redeeming one creates the account with a username, password, author name and author email. The first admin is created at deploy time from a vaulted password.
 - **Passwords** are stored as Argon2id hashes.
-- **Login:** the plugin's **Log in** command asks for the service URL, username and password, and calls `POST /login` with a device name. The service returns a session token (32 random bytes, stored as SHA-256, 90-day sliding expiry). The plugin keeps it in its `data.json`, which never syncs, and sends `Authorization: Bearer <token>` on every call.
+- **Login:** the plugin's **Log in** command asks for the service URL, username and password, and calls `POST /login` with a device name. The service returns a session token (32 random bytes, stored as SHA-256, 90-day sliding expiry). The plugin keeps it in its `data.json`, which never syncs, and sends `Authorization: Bearer <token>` on every call. Its **Logged-in devices** command lists the user's sessions and ends one, for a lost device; expired sessions are removed at each login.
 - **Author identity:** the name and email go into every commit the user makes, in any repo. The default email is `<username>@users.noreply.<service host>`, so a real address only shows up in someone's history if the user sets one.
 - **Admin page** at `/admin`: create and revoke invites, disable accounts, end sessions, and see users, vaults, repos and shares. It never shows note content.
 
@@ -131,9 +131,10 @@ The service keeps eight tables in SQLite and one full bare clone per connected r
 
 | Column | Type | Notes |
 | --- | --- | --- |
-| `token_hash` | text | Primary key, SHA-256 of the token |
+| `id` | integer | Primary key, names the session in the session list |
+| `token_hash` | text | Unique, SHA-256 of the token |
 | `user_id` | integer | References `users` |
-| `device_name` | text | Sent by the plugin, shown in a session list |
+| `device_name` | text | Sent by the plugin, shown in the session list |
 | `last_used_at`, `expires_at` | timestamp | 90-day sliding expiry |
 
 **vaults**
@@ -210,6 +211,7 @@ The plugin uses a JSON API of about twenty-five endpoints. Everything except reg
 | `POST /register` | invite holder | `{invite, username, password, author_name, author_email}` creates the account | none |
 | `POST /login`, `POST /logout` | any user | Create or end a device session | none |
 | `GET /me` | any user | Profile, vaults with their mounts, repos owned, offered shares | none |
+| `GET /sessions`, `DELETE /sessions/{id}` | any user | List my logged-in devices; end one, e.g. of a lost device | none |
 | `PATCH /me` | any user | Change author name, email or password | none |
 | `POST /vaults`, `PATCH /vaults/{id}`, `DELETE /vaults/{id}` | vault's user | Create, rename or delete a vault. Deleting removes its mounts, never a repo. | none |
 | `POST /repos` | any user | Connect `{url, branch, auth_kind}`; the caller becomes owner. For SSH it returns the public key. | none |

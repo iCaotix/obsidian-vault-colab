@@ -32,7 +32,7 @@ describe('database snapshot', () => {
     try {
       expect(copy.prepare('PRAGMA journal_mode').get()).toEqual({ journal_mode: 'delete' });
       expect(copy.prepare('SELECT username FROM users').all()).toEqual([{ username: 'a' }]);
-      expect(copy.prepare('PRAGMA user_version').get()).toEqual({ user_version: 1 });
+      expect(copy.prepare('PRAGMA user_version').get()).toEqual(db.raw.prepare('PRAGMA user_version').get());
     } finally {
       copy.close();
     }

@@ -10,6 +10,7 @@ import {
   type OfferedShareInfo,
   type OwnedShareInfo,
   PathError,
+  type SessionInfo,
   type ShareMode,
   type ShareState,
   type TreeResponse,
@@ -305,6 +306,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     const ok = await verifyPassword(b.password, user?.password_hash ?? DUMMY_HASH);
     if (!user || !ok) throw new HttpError(401, 'invalid_login', 'wrong username or password');
     const token = randomToken();
+    db.run('DELETE FROM sessions WHERE expires_at < ?', now());
     db.run(
       'INSERT INTO sessions (token_hash, user_id, device_name, created_at, last_used_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
       tokenHash(token),
@@ -351,6 +353,25 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
 
   app.post('/logout', (c) => {
     db.run('DELETE FROM sessions WHERE token_hash = ?', c.get('sessionHash'));
+    return c.body(null, 204);
+  });
+
+  app.get('/sessions', (c) => {
+    const sessions = db
+      .all<Omit<SessionInfo, 'current'> & { token_hash: string }>(
+        `SELECT id, token_hash, device_name, created_at, last_used_at, expires_at FROM sessions
+         WHERE user_id = ? AND expires_at >= ? ORDER BY last_used_at DESC`,
+        c.get('user').id,
+        now(),
+      )
+      .map(({ token_hash, ...s }): SessionInfo => ({ ...s, current: token_hash === c.get('sessionHash') }));
+    return c.json(sessions);
+  });
+
+  /** End one of my sessions, e.g. of a lost device; ending the current one is a logout. */
+  app.delete('/sessions/:id', (c) => {
+    const r = db.run('DELETE FROM sessions WHERE id = ? AND user_id = ?', param(c, 'id'), c.get('user').id);
+    if (r.changes === 0) throw notFound();
     return c.body(null, 204);
   });
 

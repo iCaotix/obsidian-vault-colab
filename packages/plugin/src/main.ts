@@ -20,6 +20,7 @@ import {
   InviteModal,
   LoginModal,
   ManageSharesModal,
+  SessionsModal,
   ShareModal,
   VaultPickerModal,
 } from './obsidian/modals.ts';
@@ -97,6 +98,7 @@ export default class VaultColabPlugin extends Plugin {
       callback: () => void this.createInvite(),
     });
     this.addCommand({ id: 'manage-shares', name: 'Manage shares', callback: () => void this.manageShares() });
+    this.addCommand({ id: 'devices', name: 'Logged-in devices', callback: () => void this.manageSessions() });
 
     this.registerEvent(
       this.app.workspace.on('file-menu', (menu, file) => {
@@ -194,6 +196,26 @@ export default class VaultColabPlugin extends Plugin {
       await new InviteModal(this.app, invite.token, invite.expires_at).ask();
     } catch (e) {
       new Notice(`Could not create an invite: ${message(e)}`);
+    }
+  }
+
+  /** Design doc: sessions. Lists this user's devices and ends one, e.g. a lost phone's. */
+  async manageSessions(): Promise<void> {
+    if (!this.settings.token) {
+      new Notice('Log in to Vault Colab first.');
+      return;
+    }
+    try {
+      const choice = await new SessionsModal(this.app, await this.api.sessions()).ask();
+      if (!choice) return;
+      if (choice.current) {
+        await this.logOut();
+        return;
+      }
+      await this.api.endSession(choice.id);
+      new Notice(`${choice.device_name} is logged out.`);
+    } catch (e) {
+      new Notice(`Could not change the sessions: ${message(e)}`);
     }
   }
 
@@ -641,6 +663,11 @@ class VaultColabSettingTab extends PluginSettingTab {
       );
 
     if (!s.token) return;
+
+    new Setting(containerEl)
+      .setName('Devices')
+      .setDesc('Where you are logged in. End the session of a device you no longer have.')
+      .addButton((b) => b.setButtonText('Show').onClick(() => void this.plugin.manageSessions()));
 
     new Setting(containerEl)
       .setName('This vault')

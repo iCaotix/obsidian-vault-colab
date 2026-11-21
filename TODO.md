@@ -66,9 +66,6 @@ This comes first.
       endpoints exist as JSON only today; invites can also be created from the plugin.
       Invites stay admin-only.
 
-- [ ] `S` **Session list per user.** `sessions.device_name` is stored "to show in a session
-      list", but no endpoint lists a user's sessions or ends one other than the current.
-
 ## P3 — Deployment
 
 Milestone 7 of the design doc. The deploy itself is run by the owner from the selfhosted

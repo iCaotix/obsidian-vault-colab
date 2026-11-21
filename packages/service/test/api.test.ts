@@ -1,7 +1,8 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { MeResponse, OwnedShareInfo, RepoInfo, TreeResponse, VaultInfo } from '@vault-colab/shared';
+import { DatabaseSync } from 'node:sqlite';
+import type { MeResponse, OwnedShareInfo, RepoInfo, SessionInfo, TreeResponse, VaultInfo } from '@vault-colab/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bootstrapAdmin, createApp } from '../src/app.ts';
 import type { Config } from '../src/config.ts';
@@ -554,5 +555,44 @@ describe('a repo moved to another host', () => {
     expect((await ok<RepoInfo>('marcel', 'POST', `/repos/${repo.id}/verify`)).state).toBe('ok');
     expect((await ok<TreeResponse>('marcel', 'GET', `/mounts/${mount}/tree`)).head).toBe(current);
     expect(head).not.toBe(current);
+  });
+});
+
+describe('sessions', () => {
+  it('lists my devices and ends one of them, never someone else’s', async () => {
+    const phone = await ok<{ token: string }>(null, 'POST', '/login', {
+      username: 'anna',
+      password: 'anna-password-1',
+      device_name: 'Anna’s phone',
+    });
+    tokens.annaPhone = phone.token;
+    const list = await ok<SessionInfo[]>('anna', 'GET', '/sessions');
+    expect(list.map((s) => [s.device_name, s.current]).sort()).toEqual([
+      ['Anna’s phone', false],
+      ['test', true],
+    ]);
+    const id = list.find((s) => s.device_name === 'Anna’s phone')!.id;
+    expect((await call('marcel', 'DELETE', `/sessions/${id}`)).status).toBe(404);
+    expect((await call('annaPhone', 'GET', '/me')).status).toBe(200);
+
+    await ok('anna', 'DELETE', `/sessions/${id}`);
+    expect((await call('annaPhone', 'GET', '/me')).status).toBe(401);
+    expect((await ok<SessionInfo[]>('anna', 'GET', '/sessions')).map((s) => s.device_name)).toEqual(['test']);
+  });
+
+  it('gives existing sessions an id when the schema moves to version 2', async () => {
+    const file = join(root, 'v1.sqlite');
+    const v1 = new DatabaseSync(file);
+    v1.exec('CREATE TABLE users (id INTEGER PRIMARY KEY); INSERT INTO users VALUES (1);');
+    v1.exec(`CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER, device_name TEXT,
+      created_at TEXT, last_used_at TEXT, expires_at TEXT); PRAGMA user_version = 1;`);
+    v1.exec("INSERT INTO sessions VALUES ('h1', 1, 'laptop', 'a', 'a', 'z'), ('h2', 1, 'phone', 'b', 'b', 'z')");
+    v1.close();
+    const migrated = new Db(file);
+    expect(migrated.all('SELECT id, token_hash, device_name FROM sessions ORDER BY id')).toEqual([
+      { id: 1, token_hash: 'h1', device_name: 'laptop' },
+      { id: 2, token_hash: 'h2', device_name: 'phone' },
+    ]);
+    migrated.close();
   });
 });

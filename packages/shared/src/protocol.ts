@@ -44,6 +44,17 @@ export interface RegisterRequest {
   author_email?: string;
 }
 
+/** One logged-in device of the caller (design doc: sessions). */
+export interface SessionInfo {
+  id: number;
+  device_name: string;
+  created_at: string;
+  last_used_at: string;
+  expires_at: string;
+  /** The session making this request. */
+  current: boolean;
+}
+
 export interface InviteResponse {
   id: string;
   /** The secret token; shown once. */

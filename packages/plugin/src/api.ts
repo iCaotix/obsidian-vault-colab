@@ -9,6 +9,7 @@ import type {
   OwnedShareInfo,
   RegisterRequest,
   RepoInfo,
+  SessionInfo,
   ShareMode,
   TreeResponse,
   UserInfo,
@@ -114,6 +115,14 @@ export class ApiClient implements SyncApi {
 
   createInvite(): Promise<InviteResponse> {
     return this.json('POST', '/invites');
+  }
+
+  sessions(): Promise<SessionInfo[]> {
+    return this.json('GET', '/sessions');
+  }
+
+  endSession(id: number): Promise<void> {
+    return this.json('DELETE', `/sessions/${id}`);
   }
 
   me(): Promise<MeResponse> {
