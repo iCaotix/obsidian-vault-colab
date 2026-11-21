@@ -9,8 +9,12 @@
     "release": "node esbuild.config.mjs --release"
   },
   "dependencies": {
+    "@hocuspocus/provider": "4.9.0",
     "@vault-colab/shared": "0.0.0",
-    "node-diff3": "4.0.0"
+    "node-diff3": "4.0.0",
+    "y-codemirror.next": "0.3.6",
+    "y-protocols": "1.0.7",
+    "yjs": "13.6.33"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

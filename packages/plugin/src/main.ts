@@ -1,6 +1,9 @@
+import type { EditorView } from '@codemirror/view';
 import { type MeResponse, type RepoInfo, syncLimits, type VaultInfo } from '@vault-colab/shared';
 import {
   type App,
+  editorInfoField,
+  type MarkdownFileInfo,
   Notice,
   Platform,
   Plugin,
@@ -12,6 +15,8 @@ import {
   TFolder,
 } from 'obsidian';
 import { ApiClient, ApiError } from './api.ts';
+import { liveEditor } from './live/editor.ts';
+import { type EndReason, LiveManager, type LiveNote } from './live/manager.ts';
 import { AdapterFiles, AdapterState, obsidianTransport } from './obsidian/adapters.ts';
 import {
   AcceptSharesModal,
@@ -42,6 +47,8 @@ interface Settings {
   pendingRenames: [string, string][];
   /** Highest size step already warned about, per repo id. */
   sizeWarned: Record<string, number>;
+  /** Live co-editing of open Markdown notes (design doc: Live co-editing). */
+  live: boolean;
 }
 
 const DEFAULTS: Settings = {
@@ -52,6 +59,7 @@ const DEFAULTS: Settings = {
   vaultId: null,
   pendingRenames: [],
   sizeWarned: {},
+  live: true,
 };
 
 const CONFLICT = / \(conflict \d{4}-\d{2}-\d{2} [^)]+\)/;
@@ -63,6 +71,8 @@ export default class VaultColabPlugin extends Plugin {
   private files!: AdapterFiles;
   private state!: AdapterState;
   private statusEl!: HTMLElement;
+  private liveEl!: HTMLElement;
+  private live!: LiveManager;
   private syncing = false;
   private lastSync: Date | null = null;
   /** The last /me answer, for rename handling between syncs. */
@@ -82,6 +92,29 @@ export default class VaultColabPlugin extends Plugin {
 
     this.statusEl = this.addStatusBarItem();
     this.renderStatus();
+
+    this.live = new LiveManager({
+      serviceUrl: () => this.api.baseUrl,
+      token: () => this.settings.token,
+      user: () => liveUser(this.settings.username),
+      live: (mountId, path) => this.api.live(mountId, path),
+      ended: (note, reason) => this.liveEnded(note, reason),
+      changed: () => this.renderLive(),
+    });
+    this.liveEl = this.addStatusBarItem();
+    this.registerEditorExtension(
+      liveEditor({
+        // obsidian.d.ts and this file see @codemirror/state's typings twice, as CJS and ESM.
+        fileOf: (view: EditorView) =>
+          (view.state.field(editorInfoField as never, false) as MarkdownFileInfo | undefined)?.file?.path ?? null,
+        acquire: (path) => this.acquireLive(path),
+        release: (note) => {
+          this.live.release(note);
+          this.renderLive();
+        },
+      }),
+    );
+    this.registerEvent(this.app.workspace.on('active-leaf-change', () => this.renderLive()));
 
     this.addRibbonIcon('refresh-cw', 'Vault Colab: Sync now', () => void this.syncNow());
     this.addCommand({ id: 'sync-now', name: 'Sync now', callback: () => void this.syncNow() });
@@ -121,6 +154,60 @@ export default class VaultColabPlugin extends Plugin {
     if (this.settings.token) this.app.workspace.onLayoutReady(() => void this.refreshMe());
   }
 
+  override onunload(): void {
+    this.live.closeAll();
+  }
+
+  // --- live co-editing -------------------------------------------------------
+
+  /**
+   * The live note for a vault path, when it is a Markdown note in one of this
+   * vault's mounts and the service lets it be live; rejects when the service
+   * can't be reached, so the editor tries again.
+   */
+  private async acquireLive(path: string): Promise<LiveNote | null> {
+    if (!this.settings.live || !this.settings.token || !path.toLowerCase().endsWith('.md')) return null;
+    const vault = this.currentVault() ?? ((await this.refreshMe()) && this.currentVault());
+    if (!vault) return null;
+    const contexts = mountContexts(vault, {
+      configDir: this.app.vault.configDir,
+      pluginDir: this.pluginDir,
+      username: this.settings.username,
+      renames: [],
+    });
+    const mount = contexts.find((m) => path.startsWith(m.folder) && !m.exclude(path));
+    if (!mount) return null;
+    try {
+      const note = await this.live.open(mount.id, path.slice(mount.folder.length), path);
+      this.renderLive();
+      return note;
+    } catch (e) {
+      // Refused by the service: not live. Out of reach: the editor tries again later.
+      const refused = e instanceof ApiError ? e.status < 500 : e instanceof Error && REFUSALS.has(e.message);
+      if (refused) return null;
+      throw e;
+    }
+  }
+
+  private liveEnded(note: LiveNote, reason: EndReason): void {
+    if (reason === 'gone') new Notice(`${note.path} was renamed or deleted elsewhere. It is no longer live.`);
+    if (reason === 'revoked') new Notice(`${note.path} is no longer live: you no longer have access to it.`);
+    this.renderLive();
+  }
+
+  /** The status of the active note: live, read only, and who else is in it. */
+  private renderLive(): void {
+    const path = this.app.workspace.getActiveFile()?.path;
+    const note = path ? this.live.find(path) : null;
+    if (!note) {
+      this.liveEl.setText('');
+      return;
+    }
+    const others = note.others();
+    const mode = note.mode === 'ro' ? ', read only' : '';
+    this.liveEl.setText(`● Live${others.length > 0 ? ` with ${others.join(', ')}` : ''}${mode}`);
+  }
+
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
   }
@@ -150,6 +237,7 @@ export default class VaultColabPlugin extends Plugin {
   }
 
   private async forgetSession(): Promise<void> {
+    this.live.closeAll();
     this.settings.token = null;
     this.api.token = null;
     this.me = null;
@@ -758,6 +846,18 @@ class VaultColabSettingTab extends PluginSettingTab {
         }),
       );
 
+    new Setting(containerEl)
+      .setName('Live editing')
+      .setDesc(
+        'Open Markdown notes in your mounts are live: everyone in a note sees the others type, and the service commits after a pause. Takes effect for notes opened from now on.',
+      )
+      .addToggle((t) =>
+        t.setValue(s.live).onChange(async (v) => {
+          s.live = v;
+          await this.plugin.saveSettings();
+        }),
+      );
+
     if (!s.token) return;
 
     new Setting(containerEl)
@@ -841,6 +941,39 @@ class VaultColabSettingTab extends PluginSettingTab {
         .addButton((b) => b.setButtonText('Create invite').onClick(() => void this.plugin.createInvite()));
     }
   }
+}
+
+/** What the service answers when a note can't be live; anything else is "out of reach, try again". */
+const REFUSALS = new Set([
+  'unauthenticated',
+  'forbidden',
+  'too_many_documents',
+  'too_many_connections',
+  'too_large',
+  'rate_limited',
+]);
+
+/**
+ * The name and colour others see at one's cursor: one colour per person, the
+ * same on every device. Hex, since y-codemirror.next appends an alpha to it
+ * for the selection.
+ */
+function liveUser(name: string): { name: string; color: string; colorLight: string } {
+  let hash = 0;
+  for (const c of name) hash = (hash * 31 + c.charCodeAt(0)) | 0;
+  const color = hslToHex(Math.abs(hash) % 360, 0.7, 0.45);
+  return { name, color, colorLight: `${color}33` };
+}
+
+function hslToHex(h: number, s: number, l: number): string {
+  const f = (n: number) => {
+    const k = (n + h / 30) % 12;
+    const v = l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(v * 255)
+      .toString(16)
+      .padStart(2, '0');
+  };
+  return `#${f(0)}${f(8)}${f(4)}`;
 }
 
 function message(e: unknown): string {

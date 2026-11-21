@@ -3,6 +3,8 @@ import type {
   CommitResponse,
   ErrorResponse,
   InviteResponse,
+  LiveRequest,
+  LiveResponse,
   LoginResponse,
   MeResponse,
   MountInfo,
@@ -222,6 +224,13 @@ export class ApiClient implements SyncApi {
 
   commit(mountId: number, request: CommitRequest): Promise<CommitResponse> {
     return this.json('POST', `/mounts/${mountId}/commit`, request);
+  }
+
+  // --- live co-editing ---
+
+  /** The live document of a Markdown note in a mount (design doc: Live co-editing). */
+  live(mountId: number, path: string): Promise<LiveResponse> {
+    return this.json('POST', `/mounts/${mountId}/live`, { path } satisfies LiveRequest);
   }
 }
 

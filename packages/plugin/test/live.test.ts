@@ -1,0 +1,189 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { type ServerType, serve } from '@hono/node-server';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { bootstrapAdmin, createApp } from '../../service/src/app.ts';
+import type { Config } from '../../service/src/config.ts';
+import { Db } from '../../service/src/db.ts';
+import { git } from '../../service/src/git/exec.ts';
+import { LiveServer } from '../../service/src/live.ts';
+import { ApiClient, type Transport } from '../src/api.ts';
+import { type EndReason, LiveManager, type LiveNote } from '../src/live/manager.ts';
+
+// The plugin's live notes against the real service on a real port: what the
+// editor binding builds on, without Obsidian.
+
+let root: string;
+let db: Db;
+let app: ReturnType<typeof createApp>;
+let server: ServerType;
+let live: LiveServer;
+let base = '';
+
+const transport: Transport = async (req) => {
+  const res = await fetch(req.url, { method: req.method, headers: req.headers, body: req.body ?? null });
+  return { status: res.status, bytes: new Uint8Array(await res.arrayBuffer()) };
+};
+
+class Device {
+  readonly api = new ApiClient('', null, transport);
+  readonly manager: LiveManager;
+  readonly ended: [string, EndReason][] = [];
+  readonly username: string;
+
+  constructor(username: string) {
+    this.username = username;
+    this.manager = new LiveManager({
+      serviceUrl: () => base,
+      token: () => this.api.token,
+      user: () => ({ name: username, color: '#c33' }),
+      live: (mountId, path) => this.api.live(mountId, path),
+      ended: (note, reason) => this.ended.push([note.path, reason]),
+    });
+  }
+
+  async login() {
+    this.api.baseUrl = base;
+    this.api.token = (await this.api.login(this.username, `${this.username}-password`, 'test')).token;
+  }
+}
+
+const alice = new Device('alice');
+const bob = new Device('bob');
+const mounts = { alice: 0, bob: 0 };
+let shareId = 0;
+
+async function startService(): Promise<void> {
+  server = await new Promise<ServerType>((resolve) => {
+    const s = serve({ fetch: app.app.fetch, port: 0, hostname: '127.0.0.1' }, () => resolve(s));
+  });
+  live = new LiveServer(db, app.live, { debounceMs: 200, maxDebounceMs: 2000 });
+  live.attach(server);
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  alice.api.baseUrl = base;
+  bob.api.baseUrl = base;
+}
+
+async function stopService(): Promise<void> {
+  await live.close();
+  await new Promise((resolve) => {
+    server.close(resolve);
+    if ('closeAllConnections' in server) server.closeAllConnections();
+  });
+}
+
+const until = async (check: () => boolean, ms = 3000) => {
+  for (let i = 0; i < ms / 20 && !check(); i++) await new Promise((r) => setTimeout(r, 20));
+  return check();
+};
+
+beforeAll(async () => {
+  root = await mkdtemp(join(tmpdir(), 'vault-colab-plugin-live-'));
+  const config: Config = {
+    port: 0,
+    dataDir: root,
+    dbFile: join(root, 'db.sqlite'),
+    clonesDir: join(root, 'clones'),
+    masterKey: Buffer.alloc(32, 7),
+    publicHost: 'colab.example',
+    adminPassword: 'admin-password-123',
+    allowLocalRemotes: true,
+    fetchIntervalMs: 0,
+    backupDir: join(root, 'backup'),
+    backupIntervalMs: 0,
+    maxFileBytes: 25 * 1024 * 1024,
+    rateLimits: { loginsPerMinute: 1000 },
+  };
+  db = new Db(config.dbFile);
+  await bootstrapAdmin(db, config);
+  app = createApp(db, config);
+  await startService();
+
+  const admin = new ApiClient(base, null, transport);
+  admin.token = (await admin.login('admin', 'admin-password-123', 'test')).token;
+  for (const d of [alice, bob]) {
+    const invite = (await admin.createInvite()).token;
+    await admin.register({ invite, username: d.username, password: `${d.username}-password`, author_name: d.username });
+    await d.login();
+  }
+  const remote = join(root, 'alice.git');
+  await git(['init', '--quiet', '--bare', '--initial-branch=main', remote]);
+  const repo = await alice.api.createRepo({ url: remote, branch: 'main', auth_kind: 'none' });
+  await alice.api.verifyRepo(repo.id);
+  const vault = await alice.api.createVault('Alice');
+  mounts.alice = (await alice.api.setRoot(vault.id, repo.id)).mounts[0]!.id;
+  await alice.api.commit(mounts.alice, {
+    changes: [{ op: 'create', path: 'Projects/Trip/Packing.md', content: btoa('- tent\n') }],
+  });
+  shareId = (await alice.api.createShare(repo.id, 'Projects/Trip', 'bob', 'rw')).id;
+  const bobVault = await bob.api.createVault('Bob');
+  mounts.bob = (await bob.api.mountShare(shareId, bobVault.id, 'Trip')).id;
+});
+
+afterAll(async () => {
+  alice.manager.closeAll();
+  bob.manager.closeAll();
+  await stopService();
+  db.close();
+  await rm(root, { recursive: true, force: true });
+});
+
+describe('live notes on the device', () => {
+  let a: LiveNote;
+  let b: LiveNote;
+
+  it('connect the owner and a recipient to one note, with presence', async () => {
+    a = await alice.manager.open(mounts.alice, 'Projects/Trip/Packing.md', 'Projects/Trip/Packing.md');
+    b = await bob.manager.open(mounts.bob, 'Packing.md', 'Trip/Packing.md');
+    expect(b.text.toString()).toBe('- tent\n');
+    a.text.insert(a.text.length, '- stove\n');
+    expect(await until(() => b.text.toString() === '- tent\n- stove\n')).toBe(true);
+    expect(await until(() => b.others().includes('alice'))).toBe(true);
+    expect(bob.manager.find('Trip/Packing.md')).toBe(b);
+    // A second editor of the same note shares it.
+    expect(await bob.manager.open(mounts.bob, 'Packing.md', 'Trip/Packing.md')).toBe(b);
+    bob.manager.release(b);
+    expect(b.ended).toBeNull();
+  });
+
+  it('follow a share that becomes read-only', async () => {
+    await alice.api.setShareMode(shareId, 'ro');
+    expect(await until(() => b.mode === 'ro')).toBe(true);
+    await alice.api.setShareMode(shareId, 'rw');
+    expect(await until(() => b.mode === 'rw')).toBe(true);
+  });
+
+  it('end every note as offline when the connection drops, and open fresh ones after', async () => {
+    await stopService();
+    expect(await until(() => a.ended === 'offline' && b.ended === 'offline')).toBe(true);
+    expect(bob.ended).toContainEqual(['Trip/Packing.md', 'offline']);
+    await startService();
+    // The edit made before the stop was committed on the way down, and the new document starts from Git.
+    b = await bob.manager.open(mounts.bob, 'Packing.md', 'Trip/Packing.md');
+    a = await alice.manager.open(mounts.alice, 'Projects/Trip/Packing.md', 'Projects/Trip/Packing.md');
+    expect(b.text.toString()).toBe('- tent\n- stove\n');
+    expect(b.ydoc).not.toBe(a.ydoc);
+  });
+
+  it('end a note deleted in Git as gone', async () => {
+    const tree = await alice.api.tree(mounts.alice);
+    const sha = tree.files.find((f) => f.path === 'Projects/Trip/Packing.md')!.sha;
+    // Bob holds the note open; a second file keeps the shared folder alive.
+    await alice.api.commit(mounts.alice, {
+      changes: [
+        { op: 'create', path: 'Projects/Trip/Route.md', content: btoa('north\n') },
+        { op: 'delete', path: 'Projects/Trip/Packing.md', sha },
+      ],
+    });
+    expect(await until(() => b.ended === 'gone')).toBe(true);
+    expect(bob.ended).toContainEqual(['Trip/Packing.md', 'gone']);
+  });
+
+  it('end a note as revoked when the share stops', async () => {
+    const route = await bob.manager.open(mounts.bob, 'Route.md', 'Trip/Route.md');
+    await alice.api.deleteShare(shareId);
+    expect(await until(() => route.ended === 'revoked')).toBe(true);
+  });
+});

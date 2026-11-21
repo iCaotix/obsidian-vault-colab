@@ -68,26 +68,11 @@ repo.
 The mechanism and its decisions (ruled on 2026-11-21) are in
 [docs/design.md](docs/design.md#live-co-editing-after-v1): Hocuspocus, commits after a pause
 with co-authors, cursors with names, every Markdown note in any mount, and desktop and
-mobile together. Two spikes test the riskiest parts before anything is built on them.
+mobile together. Both spikes are done; the editor binding is checked on desktop so far.
 Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/server` and
 `@hocuspocus/provider` 4.9, which uses `crossws` for its WebSockets.
 
-**Spikes**
-
-- [ ] `M` **Spike: `yCollab` in Obsidian's editor.** Register the binding with
-      `registerEditorExtension` in a `Compartment` per `EditorView`, rebind when Obsidian
-      reuses a view for another file, replace Obsidian's history with Yjs's `UndoManager` in
-      live notes, and make a read-only note not editable, on desktop and in Obsidian mobile.
-      **Check:** in the dev vaults, Alice and Bob type in one note and see each other's text
-      and cursors, and undo only undoes one's own edits; the same with Bob on a phone.
-
 **Plugin**
-
-- [ ] `M` **Live editing of open notes.** Connect when a Markdown note in a mount opens in
-      an editor, over one WebSocket for all documents; disconnect when it closes; reconnect
-      after sleep or a lost network. Show in the note's status who else is in it.
-      **Check:** in the dev vaults, a note shared between Alice and Bob is live in both
-      windows, and keeps working after the service restarts.
 
 - [ ] `!M` **Bring offline edits into the live document.** On connecting, apply the diff
       from the sync base to the local file to the document, as local edits; never replace
@@ -98,14 +83,11 @@ Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/s
       alone and records their base once the service has committed them. **Check:** a note
       edited live and then synced makes no conflict copy and no second commit.
 
-- [ ] `S` **Presence and read-only shares.** Cursors and selections with usernames, one
-      colour per person, from Yjs awareness and never stored; read-only shares see the live
-      text in an editor that cannot be edited.
-
 - [ ] `M` **Live editing on mobile.** Reconnecting after the app was in the background or
       the network changed, catching up on what happened meanwhile, and typing and cursors
-      on iOS and Android. Live editing ships only once this works. **Check:** on a phone and
-      a tablet, edit a note live with a desktop, put the app in the background, edit on the
+      on iOS and Android, read-only notes not editable, and Obsidian's toolbar **Undo** taking
+      back only one's own edits. Live editing ships only once this works. **Check:** on a phone
+      and a tablet, edit a note live with a desktop, put the app in the background, edit on the
       desktop, come back: the phone catches up and nothing is lost.
 
 **Tests, docs and deployment**
