@@ -62,6 +62,7 @@ export class RepoManager {
       auth_kind: row.auth_kind,
       public_key: row.public_key,
       state: row.state,
+      state_detail: row.state_detail,
       size_bytes: row.size_bytes,
       size_alert_step: row.size_alert_step,
       owners,
@@ -150,6 +151,7 @@ export class RepoManager {
       if (Date.now() - last < this.config.fetchIntervalMs) return { repo, head: await repo.head() };
       try {
         const head = await repo.fetch();
+        await this.checkHistory(row.id, repo, head);
         await this.recordHead(row.id, repo, head);
         if (row.state === 'unreachable') this.setState(row.id, 'ok', null);
         return { repo, head };
@@ -168,7 +170,10 @@ export class RepoManager {
     return this.mutex.run(String(row.id), async () => {
       const repo = await this.openOrFail(row);
       try {
-        const head = await commitChanges(repo, opts);
+        const head = await commitChanges(repo, {
+          ...opts,
+          afterFetch: (fetched) => this.checkHistory(row.id, repo, fetched),
+        });
         await this.recordHead(row.id, repo, head);
         return head;
       } catch (e) {
@@ -179,6 +184,19 @@ export class RepoManager {
         throw e;
       }
     });
+  }
+
+  /**
+   * Design doc: "History rewritten (force push)". When the head we last saw
+   * is not in the fetched history, log it and keep a note for the owners; the
+   * new head is taken as it is, and plugins see the difference as remote changes.
+   */
+  private async checkHistory(id: number, repo: BareRepo, head: string | null): Promise<void> {
+    const known = this.row(id)?.known_head ?? null;
+    if (!known || !head || known === head || (await repo.isAncestor(known, head))) return;
+    const detail = `history rewritten at ${now()}: ${known.slice(0, 12)} is not in the history of ${head.slice(0, 12)}`;
+    console.warn(`repo ${id}: ${detail}`);
+    this.db.run('UPDATE repos SET state_detail = ? WHERE id = ?', detail, id);
   }
 
   private async openOrFail(row: RepoRow): Promise<BareRepo> {

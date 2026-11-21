@@ -370,7 +370,7 @@ Each rule picks the simpler option, so v1 has fewer states to get right.
 | Large files | Files over the 25 MB limit are skipped, with a notice. Git LFS support follows after v1. |
 | Repo grows large | Every owner gets a warning in the plugin each time the repo's packed size passes another step: 1 GB by default, set per repo. Nothing is blocked. |
 | Owner pushes from another Git client | Allowed. The next fetch picks it up, and every plugin sees it as a remote change. |
-| History rewritten (force push) | If the stored head is no longer an ancestor of the fetched one, the service logs it and takes the new head. Plugins see the difference as remote changes, and local edits merge as usual. |
+| History rewritten (force push) | After every fetch, for tree reads and commits alike: if the stored head is no longer an ancestor of the fetched one, the service logs it, notes it in the repo's `state_detail` for its owners, and takes the new head. Plugins see the difference as remote changes, and local edits merge as usual. |
 | Push access lost | Key removed or token expired: the repo becomes `no_push`. Syncs of it, by owners and recipients, only pull, with a notice, until an owner fixes the credential. If fetching fails too, it becomes `unreachable`. |
 | Repo moves to another host | An owner changes the URL. The service clones it again and checks that the stored head is in the new history; if not, the owner confirms first. Recipients notice nothing. |
 | Owner removed from a repo | Their vaults lose the root mount for it. Local files stay on their device. The last owner can't be removed. |

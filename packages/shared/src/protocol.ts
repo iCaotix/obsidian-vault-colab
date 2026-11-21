@@ -80,6 +80,8 @@ export interface RepoInfo {
   auth_kind: 'ssh' | 'https' | 'none';
   public_key: string | null;
   state: RepoState;
+  /** Why the repo is in its state, or a note such as a rewritten history; null when there is nothing to say. */
+  state_detail: string | null;
   size_bytes: number | null;
   /** The plugin warns owners each time size_bytes passes another multiple of this. */
   size_alert_step: number;

@@ -225,8 +225,20 @@ export class BareRepo {
     return stdout.toString('utf8').trim();
   }
 
-  /** True when `ancestor` is reachable from `commit`. */
+  /** True when the clone has this commit. */
+  async hasCommit(sha: string): Promise<boolean> {
+    try {
+      await git(['cat-file', '-e', `${sha}^{commit}`], { cwd: this.dir });
+      return true;
+    } catch (e) {
+      if (e instanceof GitError) return false;
+      throw e;
+    }
+  }
+
+  /** True when `ancestor` is reachable from `commit`; false when the clone does not have `ancestor` at all. */
   async isAncestor(ancestor: string, commit: string): Promise<boolean> {
+    if (!(await this.hasCommit(ancestor))) return false;
     try {
       await git(['merge-base', '--is-ancestor', ancestor, commit], { cwd: this.dir });
       return true;

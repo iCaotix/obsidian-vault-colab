@@ -344,3 +344,53 @@ describe('shares', () => {
     expect(mount?.state).toBe('revoked');
   });
 });
+
+/** Replace the remote's main with an unrelated commit, as a force push would. */
+async function rewriteRemote(remote: string, files: Record<string, string>): Promise<string> {
+  let listing = '';
+  for (const [path, text] of Object.entries(files)) {
+    const blob = (await git(['hash-object', '-w', '--stdin'], { cwd: remote, input: text })).stdout.toString().trim();
+    listing += `100644 blob ${blob}\t${path}\n`;
+  }
+  const tree = (await git(['mktree'], { cwd: remote, input: listing })).stdout.toString().trim();
+  const who = { GIT_AUTHOR_NAME: 'x', GIT_AUTHOR_EMAIL: 'x@x', GIT_COMMITTER_NAME: 'x', GIT_COMMITTER_EMAIL: 'x@x' };
+  const commit = (await git(['commit-tree', tree, '-m', 'rewritten'], { cwd: remote, env: who })).stdout
+    .toString()
+    .trim();
+  await git(['update-ref', 'refs/heads/main', commit], { cwd: remote });
+  return commit;
+}
+
+describe('history rewritten on the host', () => {
+  it('is noted at the next tree read or commit, and the new head is taken', async () => {
+    const remote = await newRemote('rewritten');
+    const repo = await ok<RepoInfo>('marcel', 'POST', '/repos', { url: remote, auth_kind: 'none' });
+    await ok('marcel', 'POST', `/repos/${repo.id}/verify`);
+    const vault = await ok<VaultInfo>('marcel', 'POST', '/vaults', { name: 'Rewritten' });
+    const mount = (await ok<VaultInfo>('marcel', 'PUT', `/vaults/${vault.id}/root`, { repo_id: repo.id })).mounts[0]!
+      .id;
+    const { head: first } = await ok<{ head: string }>('marcel', 'POST', `/mounts/${mount}/commit`, {
+      changes: [{ op: 'create', path: 'a.md', content: b64('a\n') }],
+    });
+    const detail = async () =>
+      (await ok<MeResponse>('marcel', 'GET', '/me')).repos.find((r) => r.id === repo.id)!.state_detail;
+    expect(await detail()).toBeNull();
+
+    // Seen by a tree read.
+    const second = await rewriteRemote(remote, { 'b.md': 'b\n' });
+    const tree = await ok<TreeResponse>('marcel', 'GET', `/mounts/${mount}/tree`);
+    expect(tree).toMatchObject({ head: second, files: [{ path: 'b.md' }] });
+    expect(await detail()).toMatch(
+      new RegExp(`^history rewritten .*${first.slice(0, 12)} is not in .*${second.slice(0, 12)}`),
+    );
+
+    // Seen by a commit, which builds on the new head.
+    const third = await rewriteRemote(remote, { 'c.md': 'c\n' });
+    const { head } = await ok<{ head: string }>('marcel', 'POST', `/mounts/${mount}/commit`, {
+      changes: [{ op: 'create', path: 'd.md', content: b64('d\n') }],
+    });
+    expect(await detail()).toMatch(new RegExp(`${second.slice(0, 12)} is not in .*${third.slice(0, 12)}`));
+    const parent = (await git(['rev-parse', `${head}^`], { cwd: remote })).stdout.toString().trim();
+    expect(parent).toBe(third);
+  });
+});

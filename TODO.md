@@ -55,11 +55,6 @@ This comes first.
 
 ## P1 — Correctness
 
-- [ ] `S` **Detect rewritten history on every fetch, not only on verify.** The design doc's
-      "History rewritten (force push)" row logs it when the stored head is no longer an
-      ancestor of the fetched one. `RepoManager.verify` does that; `RepoManager.fresh`
-      does not compare at all.
-
 - [ ] `S` **Serve blobs without listing the whole tree each time.** `GET /mounts/{id}/blob`
       calls `mountTree`, which runs `git ls-tree -r` over the mount for every single file.
       A first sync of a large vault pulls one blob per file. Use the subtree cache the

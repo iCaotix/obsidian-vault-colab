@@ -177,6 +177,7 @@ describe('BareRepo and commitChanges', () => {
     expect(after.map((e) => e.path)).toEqual(['New.md']);
     expect(after[0]!.sha).toBe(before.get('Old.md')!.sha);
     expect(await repo.isAncestor(h1, h2)).toBe(true);
+    expect(await repo.isAncestor('deadbeef'.repeat(5), h2)).toBe(false);
     expect(await repo.packedSize()).toBeGreaterThan(0);
   });
 

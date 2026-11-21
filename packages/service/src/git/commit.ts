@@ -31,6 +31,8 @@ export interface CommitChangesOptions {
   message: string;
   /** Attempts in total, counting the first (design doc: up to three retries after a rejected push). */
   maxAttempts?: number;
+  /** Called with the head after every fetch, before anything is built on it. */
+  afterFetch?: (head: string | null) => Promise<void>;
   /** Test hook, called after the commit is built and before it is pushed. */
   beforePush?: (attempt: number) => Promise<void>;
 }
@@ -44,6 +46,7 @@ export async function commitChanges(repo: BareRepo, opts: CommitChangesOptions):
   const maxAttempts = opts.maxAttempts ?? 4;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const head = await repo.fetch();
+    await opts.afterFetch?.(head);
     await verifyExpectations(repo, head, opts.changes);
     const commit = await repo.buildCommit({
       parent: head,
