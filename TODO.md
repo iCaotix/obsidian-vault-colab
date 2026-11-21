@@ -144,11 +144,6 @@ repo.
 
 ## Housekeeping
 
-- [ ] `S` **Drop `base_head` from the commit request.** Ruled on 2026-11-21. The plugin
-      sends it, but the service ignores it and checks each file's expected `sha`, which
-      already catches every stale change. Remove it from `ChangeOp`'s request type, the
-      service's schema, the engine, the tests and the design doc's commit request.
-
 - [ ] `S` **Describe the dev setup in the design doc.** `docs/design.md` is the source of
       truth (ruled on 2026-11-21; the claude.ai copy is retired). It does not describe the
       repo access type `none` for local test repos, `VAULT_COLAB_ALLOW_LOCAL_REMOTES`, or

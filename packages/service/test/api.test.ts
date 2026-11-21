@@ -146,7 +146,6 @@ describe('repos, vaults and root mounts', () => {
 
     expect(await ok<TreeResponse>('marcel', 'GET', `/mounts/${marcelRoot}/tree`)).toEqual({ head: null, files: [] });
     const { head } = await ok<{ head: string }>('marcel', 'POST', `/mounts/${marcelRoot}/commit`, {
-      base_head: null,
       changes: [
         { op: 'create', path: 'Projects/Trip/Packing.md', content: b64('- tent\n') },
         { op: 'create', path: 'Inbox.md', content: b64('private\n') },
@@ -167,7 +166,6 @@ describe('repos, vaults and root mounts', () => {
     annaRoot = (await ok<VaultInfo>('anna', 'PUT', `/vaults/${travel.id}/root`, { repo_id: annaRepo.id })).mounts[0]!
       .id;
     await ok('anna', 'POST', `/mounts/${annaRoot}/commit`, {
-      base_head: null,
       changes: [{ op: 'create', path: 'Ideas/List.md', content: b64('ideas\n') }],
     });
 
@@ -179,7 +177,6 @@ describe('repos, vaults and root mounts', () => {
 
   it('refuses paths that differ only in letter case', async () => {
     const r = await call<{ error: string }>('marcel', 'POST', `/mounts/${marcelRoot}/commit`, {
-      base_head: null,
       changes: [{ op: 'create', path: 'inbox.md', content: b64('x\n') }],
     });
     expect(r.status).toBe(409);
@@ -240,7 +237,6 @@ describe('shares', () => {
 
     // The root mount refuses writes into the share mount's folder.
     const intoMount = await call('anna', 'POST', `/mounts/${annaRoot}/commit`, {
-      base_head: null,
       changes: [{ op: 'create', path: 'Trip/x.md', content: b64('x\n') }],
     });
     expect(intoMount.status).toBe(400);
@@ -260,7 +256,6 @@ describe('shares', () => {
   it("commits the recipient's edit to the owner's repo with the recipient as author", async () => {
     const before = await sha('anna', annaTrip, 'Packing.md');
     await ok('anna', 'POST', `/mounts/${annaTrip}/commit`, {
-      base_head: null,
       changes: [
         { op: 'update', path: 'Packing.md', sha: before, content: b64('- tent\n- stove\n') },
         { op: 'create', path: 'Route.md', content: b64('north\n') },
@@ -278,7 +273,6 @@ describe('shares', () => {
 
     // The old sha is stale now.
     const stale = await call<{ error: string; paths: string[] }>('anna', 'POST', `/mounts/${annaTrip}/commit`, {
-      base_head: null,
       changes: [{ op: 'update', path: 'Packing.md', sha: before, content: b64('lost\n') }],
     });
     expect(stale.status).toBe(409);
@@ -288,7 +282,6 @@ describe('shares', () => {
   it('keeps the recipient inside the shared folder', async () => {
     for (const path of ['../Inbox.md', '../../Inbox.md', '/Inbox.md', '.git/config']) {
       const r = await call('anna', 'POST', `/mounts/${annaTrip}/commit`, {
-        base_head: null,
         changes: [{ op: 'create', path, content: b64('x\n') }],
       });
       expect(r.status, path).toBe(400);
@@ -298,7 +291,6 @@ describe('shares', () => {
   it('refuses to let the recipient delete the last file', async () => {
     const tree = await ok<TreeResponse>('anna', 'GET', `/mounts/${annaTrip}/tree`);
     const r = await call<{ error: string }>('anna', 'POST', `/mounts/${annaTrip}/commit`, {
-      base_head: null,
       changes: tree.files.map((f) => ({ op: 'delete', path: f.path, sha: f.sha })),
     });
     expect(r.status).toBe(409);
@@ -317,7 +309,6 @@ describe('shares', () => {
       contents.set(f.path, await res.text());
     }
     await ok('marcel', 'POST', `/mounts/${marcelRoot}/commit`, {
-      base_head: null,
       changes: trip.map((f) => ({ op: 'delete', path: f.path, sha: f.sha })),
     });
 
@@ -330,7 +321,6 @@ describe('shares', () => {
     expect(mount?.state).toBe('broken');
 
     await ok('marcel', 'POST', `/mounts/${marcelRoot}/commit`, {
-      base_head: null,
       changes: [...contents].map(([path, text]) => ({ op: 'create', path, content: b64(text) })),
     });
     expect((await ok<MeResponse>('marcel', 'GET', '/me')).shares_owned[0]!.state).toBe('active');
@@ -342,7 +332,6 @@ describe('shares', () => {
     await ok('marcel', 'PATCH', `/shares/${shareId}`, { mode: 'ro' });
     const route = await sha('anna', annaTrip, 'Route.md');
     const ro = await call('anna', 'POST', `/mounts/${annaTrip}/commit`, {
-      base_head: null,
       changes: [{ op: 'delete', path: 'Route.md', sha: route }],
     });
     expect(ro.status).toBe(403);

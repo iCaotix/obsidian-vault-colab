@@ -132,7 +132,6 @@ const ChangeBody = z.discriminatedUnion('op', [
   }),
 ]);
 const CommitBody = z.object({
-  base_head: z.string().nullable(),
   changes: z.array(ChangeBody).min(1).max(LIMITS.maxChangesPerCommit),
 });
 

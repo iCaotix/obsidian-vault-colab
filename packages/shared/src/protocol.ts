@@ -136,7 +136,6 @@ export type ChangeOp =
   | { op: 'rename'; from_path: string; path: string; sha: string; content?: string };
 
 export interface CommitRequest {
-  base_head: string | null;
   changes: ChangeOp[];
 }
 

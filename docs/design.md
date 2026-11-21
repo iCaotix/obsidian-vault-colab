@@ -233,7 +233,6 @@ Root mounts and share mounts have ids from the same table, so every sync call lo
 
 ```json
 {
-  "base_head": "9f3c…",
   "changes": [
     {"op": "update", "path": "Packing.md", "sha": "a1b2…", "content": "<base64>"},
     {"op": "create", "path": "Maps/route.png", "content": "<base64>"},
