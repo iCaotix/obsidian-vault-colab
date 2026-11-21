@@ -10,5 +10,6 @@ export class Setting {}
 export class Notice {}
 export class TFile {}
 export class TFolder {}
+export class MarkdownView {}
 export const Platform = { isMobile: false };
 export { parse as parseYaml } from 'yaml';

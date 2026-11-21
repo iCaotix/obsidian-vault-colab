@@ -4,6 +4,7 @@ import {
   type App,
   editorInfoField,
   type MarkdownFileInfo,
+  MarkdownView,
   Notice,
   Platform,
   Plugin,
@@ -121,9 +122,17 @@ export default class VaultColabPlugin extends Plugin {
         },
         baseText: (path) => this.baseText(path),
         rememberBase: (path, text) => this.rememberBase(path, text),
+        onWake: (listener) => this.live.onWake(listener),
       }),
     );
     this.registerEvent(this.app.workspace.on('active-leaf-change', () => this.renderLive()));
+    // A phone suspends the app in the background, and its WebSocket with it.
+    let hiddenAt = 0;
+    this.registerDomEvent(document, 'visibilitychange', () => {
+      if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+      else this.live.wake(hiddenAt > 0 && Date.now() - hiddenAt > WAKE_RECONNECT_MS);
+    });
+    this.registerDomEvent(window, 'online', () => this.live.wake(true));
 
     this.addRibbonIcon('refresh-cw', 'Vault Colab: Sync now', () => void this.syncNow());
     this.addCommand({ id: 'sync-now', name: 'Sync now', callback: () => void this.syncNow() });
@@ -165,6 +174,7 @@ export default class VaultColabPlugin extends Plugin {
 
   override onunload(): void {
     this.live.closeAll();
+    this.liveAction?.el.remove();
   }
 
   // --- live co-editing -------------------------------------------------------
@@ -240,13 +250,34 @@ export default class VaultColabPlugin extends Plugin {
   private renderLive(): void {
     const path = this.app.workspace.getActiveFile()?.path;
     const note = path ? this.live.find(path) : null;
-    if (!note) {
-      this.liveEl.setText('');
-      return;
+    let text = '';
+    if (note) {
+      const others = note.others();
+      const mode = note.mode === 'ro' ? ', read only' : '';
+      text = `Live${others.length > 0 ? ` with ${others.join(', ')}` : ''}${mode}`;
     }
-    const others = note.others();
-    const mode = note.mode === 'ro' ? ', read only' : '';
-    this.liveEl.setText(`● Live${others.length > 0 ? ` with ${others.join(', ')}` : ''}${mode}`);
+    this.liveEl.setText(text ? `● ${text}` : '');
+    // Obsidian mobile has no status bar: the note's header carries it there.
+    if (Platform.isMobile) this.renderLiveAction(text);
+  }
+
+  /** Mobile: an icon in the active note's header while it is live; tapping it says who else is in it. */
+  private liveAction: { view: MarkdownView; el: HTMLElement; text: string } | null = null;
+
+  private renderLiveAction(text: string): void {
+    const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+    if (this.liveAction && (!text || this.liveAction.view !== view)) {
+      this.liveAction.el.remove();
+      this.liveAction = null;
+    }
+    if (!text || !view) return;
+    if (!this.liveAction) {
+      const action = { view, el: null as unknown as HTMLElement, text };
+      action.el = view.addAction('users', text, () => new Notice(action.text));
+      this.liveAction = action;
+    }
+    this.liveAction.text = text;
+    this.liveAction.el.setAttribute('aria-label', text);
   }
 
   async saveSettings(): Promise<void> {
@@ -989,6 +1020,9 @@ class VaultColabSettingTab extends PluginSettingTab {
     }
   }
 }
+
+/** After this long in the background, the live WebSocket is dropped and opened afresh. */
+const WAKE_RECONNECT_MS = 30_000;
 
 /** What the service answers when a note can't be live; anything else is "out of reach, try again". */
 const REFUSALS = new Set([

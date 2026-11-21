@@ -76,12 +76,15 @@ Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/s
 
 **Plugin**
 
-- [ ] `M` **Live editing on mobile.** Reconnecting after the app was in the background or
-      the network changed, catching up on what happened meanwhile, and typing and cursors
-      on iOS and Android, read-only notes not editable, and Obsidian's toolbar **Undo** taking
-      back only one's own edits. Live editing ships only once this works. **Check:** on a phone
-      and a tablet, edit a note live with a desktop, put the app in the background, edit on the
-      desktop, come back: the phone catches up and nothing is lost.
+- [ ] `M` **Live editing on mobile.** The code is in, and passes in desktop Obsidian with
+      mobile emulation: typing, the header icon that stands in for the status bar, the
+      toolbar **Undo** taking back only one's own edits, read-only, and a fresh connection
+      after the network or the app comes back. What only a device shows: WebSockets in iOS's
+      and Android's WebViews, the app suspended in the background for real, typing with an
+      on-screen keyboard, and cursors on a small screen. Live editing ships only once this
+      works. **Check:** on a phone and a tablet, edit a note live with a desktop, put the app
+      in the background, edit on the desktop, come back: the phone catches up and nothing is
+      lost.
 
 **Tests, docs and deployment**
 

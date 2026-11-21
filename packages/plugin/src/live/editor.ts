@@ -28,6 +28,8 @@ export interface LiveEditorHost {
   baseText(path: string): Promise<string | null>;
   /** A note leaves live: what it had in common with the document is the base for edits after it. */
   rememberBase(path: string, text: string): Promise<void>;
+  /** Call `listener` when the app or the network comes back; answers a function that stops it. */
+  onWake(listener: () => void): () => void;
 }
 
 const compartment = new Compartment();
@@ -75,6 +77,7 @@ export function liveEditor(host: LiveEditorHost): Extension {
     /** Bumped whenever the file changes, so a late answer for the previous one is dropped. */
     private generation = 0;
     private retry: ReturnType<typeof setTimeout> | null = null;
+    private stopWaking: (() => void) | null = null;
     private attempts = 0;
     private destroyed = false;
     /** After a dropped connection: the text the service last had all of, for bringing in what came after. */
@@ -165,8 +168,7 @@ export function liveEditor(host: LiveEditorHost): Extension {
 
     private unbind(): void {
       this.generation++;
-      if (this.retry) clearTimeout(this.retry);
-      this.retry = null;
+      this.cancelRetry();
       this.stopListening?.();
       this.stopListening = null;
       const note = this.note;
@@ -181,10 +183,20 @@ export function liveEditor(host: LiveEditorHost): Extension {
     private scheduleRetry(path: string): void {
       if (this.destroyed || this.retry) return;
       const delay = RETRY_MS[Math.min(this.attempts++, RETRY_MS.length - 1)]!;
-      this.retry = setTimeout(() => {
-        this.retry = null;
+      const now = () => {
+        this.cancelRetry();
         if (!this.destroyed && this.path === path && !this.note) void this.bind(path);
-      }, delay);
+      };
+      this.retry = setTimeout(now, delay);
+      // Back in the foreground or online again: no need to wait for the timer.
+      this.stopWaking = host.onWake(now);
+    }
+
+    private cancelRetry(): void {
+      if (this.retry) clearTimeout(this.retry);
+      this.retry = null;
+      this.stopWaking?.();
+      this.stopWaking = null;
     }
   }
 

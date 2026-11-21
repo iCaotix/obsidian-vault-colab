@@ -119,6 +119,38 @@ export class LiveManager {
     return note;
   }
 
+  private readonly waiting = new Set<() => void>();
+
+  /** An editor waiting to bind again asks to be woken when the app or the network comes back. */
+  onWake(listener: () => void): () => void {
+    this.waiting.add(listener);
+    return () => this.waiting.delete(listener);
+  }
+
+  /**
+   * The app came back to the foreground, or the network came back. After a
+   * long absence the WebSocket may be dead without knowing it, as on a phone
+   * whose app was in the background: `reconnect` drops it, so every live note
+   * ends and its editors bind again to fresh documents. Editors that wait to
+   * bind try at once instead of at their next retry.
+   */
+  wake(reconnect: boolean): void {
+    if (reconnect && this.socket) {
+      const socket = this.socket;
+      this.socket = null;
+      socket.destroy();
+      for (const { note } of [...this.notes.values()])
+        void note.then(
+          (n) => this.end(n, 'offline'),
+          () => {},
+        );
+    }
+    // After the notes ended, so their editors are among the waiting.
+    queueMicrotask(() => {
+      for (const listener of [...this.waiting]) listener();
+    });
+  }
+
   /** The connected live note at a vault path, if there is one. */
   find(path: string): LiveNote | null {
     for (const note of this.ready.values()) if (note.path === path && !note.ended) return note;

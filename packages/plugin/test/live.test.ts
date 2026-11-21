@@ -169,6 +169,17 @@ describe('live notes on the device', () => {
     expect(b.ydoc).not.toBe(a.ydoc);
   });
 
+  it('drop the connection on a wake after a long absence, so every note starts afresh', async () => {
+    const woken: string[] = [];
+    const stop = bob.manager.onWake(() => woken.push('bob'));
+    bob.manager.wake(true);
+    expect(await until(() => b.ended === 'offline')).toBe(true);
+    expect(await until(() => woken.length === 1)).toBe(true);
+    stop();
+    b = await bob.manager.open(mounts.bob, 'Packing.md', 'Trip/Packing.md');
+    expect(b.text.toString()).toBe(a.text.toString());
+  });
+
   it('end a note deleted in Git as gone', async () => {
     const tree = await alice.api.tree(mounts.alice);
     const sha = tree.files.find((f) => f.path === 'Projects/Trip/Packing.md')!.sha;

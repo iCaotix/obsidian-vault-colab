@@ -36,6 +36,7 @@ let file: string | null = 'Trip.md';
 const notes = new Map<string, LiveNote>();
 const released: string[] = [];
 const remembered: [string, string][] = [];
+const wakers = new Set<() => void>();
 let base: string | null = null;
 
 const host: LiveEditorHost = {
@@ -44,6 +45,10 @@ const host: LiveEditorHost = {
   release: (note) => void released.push(note.path),
   baseText: async () => base,
   rememberBase: async (path, text) => void remembered.push([path, text]),
+  onWake: (listener) => {
+    wakers.add(listener);
+    return () => wakers.delete(listener);
+  },
 };
 
 let view: EditorView | null = null;
@@ -65,6 +70,7 @@ afterEach(() => {
   notes.clear();
   released.length = 0;
   remembered.length = 0;
+  wakers.clear();
   file = 'Trip.md';
   base = null;
 });
@@ -174,5 +180,21 @@ describe('the live editor binding', () => {
     expect(v.state.doc.toString()).toBe('one\ntyped offline\nlive meanwhile\n');
     expect(fresh.others.toString()).toBe('one\ntyped offline\nlive meanwhile\n');
     expect(others.toString()).toBe('one\n');
+  });
+
+  it('binds again at once when the app wakes, without waiting for the retry', async () => {
+    const { note } = liveNote('Trip.md', 'one\n');
+    notes.set('Trip.md', note);
+    const v = editor('one\n');
+    await settle();
+    note.ended = 'offline';
+    note.changed();
+    expect(wakers.size).toBe(1);
+    const fresh = liveNote('Trip.md', 'one\nwhile away\n');
+    notes.set('Trip.md', fresh.note);
+    for (const wake of [...wakers]) wake();
+    await settle();
+    expect(v.state.doc.toString()).toBe('one\nwhile away\n');
+    expect(wakers.size).toBe(0);
   });
 });
