@@ -53,11 +53,6 @@ This comes first.
       differ. **Check:** a second Sync now with no edits pushes and pulls nothing, and an
       open note shows a pulled change.
 
-- [ ] `!S` **Decide whether `.DS_Store` syncs.** The owner ruled that every file syncs.
-      `src/sync/contexts.ts` skips Finder's `.DS_Store` anyway, because between two Macs it
-      only produces binary conflict copies. Either the owner confirms the exception and the
-      design doc's "Excluded from sync" row names it, or the exclusion goes.
-
 ## P1 — Correctness
 
 - [ ] `S` **Keep pending renames for a mount whose sync failed.** `syncNow` clears
@@ -100,9 +95,10 @@ This comes first.
       "Repo moves to another host" row has the owner confirm when the stored head is not
       in the new history. `verify` only notes it in `state_detail`.
 
-- [ ] `M` **An admin page.** The design doc has a page at `/admin` for invites, accounts and
-      sessions. The admin endpoints exist as JSON only; invites can also be created from the
-      plugin.
+- [ ] `M` **An admin page.** Ruled on 2026-11-21: a web page at `/admin`, usable without
+      Obsidian, for invites, accounts and sessions, as the design doc describes. The admin
+      endpoints exist as JSON only today; invites can also be created from the plugin.
+      Invites stay admin-only.
 
 - [ ] `S` **Session list per user.** `sessions.device_name` is stored "to show in a session
       list", but no endpoint lists a user's sessions or ends one other than the current.
@@ -121,7 +117,8 @@ repo.
       image pins, and pin that release.
 
 - [ ] `!M` **The `vault_colab` role in the selfhosted repo.** Compose stack under
-      `/srv/vault_colab`, Caddy site, the DNS record, `mem_limit`, the
+      `/srv/vault_colab`, a Caddy site and a DNS record for
+      its public name (ruled on 2026-11-21), `mem_limit`, the
       uptime probe of `/healthz`, and the vaulted `vault_colab_master_key` and
       `vault_colab_admin_password`. `VAULT_COLAB_ALLOW_LOCAL_REMOTES` must not be set in
       production: it lets any user read any path on the host as a repo.
@@ -132,49 +129,44 @@ repo.
       master key makes every stored credential unreadable, so it has to be recoverable from
       the vault, not only from the host.
 
-- [ ] `S` **The service's hostname.** An [open question](docs/design.md#open-questions);
-      the Caddy site and the DNS record need it.
+- [ ] `S` **Release builds of the plugin as Gitea release assets.** Ruled on 2026-11-21:
+      for now, devices get the plugin by copying `main.js` and `manifest.json` from a
+      release by hand; BRAT and the community catalogue may come later. The release build
+      drops the inline
+      source map (`esbuild.config.mjs`).
 
-- [ ] `S` **How devices get the plugin.** Copying `main.js` by hand works for the test. For
-      real use: BRAT from a release in this repo, or the community catalogue later. The
-      release build should drop the inline source map (`esbuild.config.mjs`).
+- [ ] `M` **Test against GitHub.** SSH deploy keys are proven against Gitea only, and HTTPS
+      tokens against nothing. The second host is GitHub (ruled on 2026-11-21): a deploy key
+      with write access, and a fine-grained token limited to the one repo.
 
-- [ ] `M` **Test against other hosts.** SSH deploy keys are proven against Gitea only, and
-      HTTPS tokens against nothing. Milestone 1 asked for one other host: GitHub or GitLab,
-      with a deploy key and with a fine-grained token.
-
-- [ ] `M` **Test on Obsidian mobile.** `requestUrl`, the DataAdapter on iOS and Android,
-      and base64 encoding of large files without `Buffer`.
+- [ ] `M` **Test on Obsidian mobile, iOS and Android.** `requestUrl`, the DataAdapter on
+      both, and base64 encoding of large files without `Buffer`.
 
 ## Housekeeping
 
-- [ ] `S` **Keep one copy of the design doc.** It exists twice: the claude.ai doc and
-      `docs/design.md`, which was exported from it once and has already drifted (the dev
-      setup, `auth_kind: none` for local repos, the `.DS_Store` exclusion, the **Manage
-      shares** command). Decide which is the source and retire the other.
+- [ ] `S` **Drop `base_head` from the commit request.** Ruled on 2026-11-21. The plugin
+      sends it, but the service ignores it and checks each file's expected `sha`, which
+      already catches every stale change. Remove it from `ChangeOp`'s request type, the
+      service's schema, the engine, the tests and the design doc's commit request.
 
-- [ ] `S` **Bring the design doc up to the code.** The commit request's `base_head` is
-      sent but the service ignores it, because it checks each file's `sha` instead. The
-      repo access type `none` for local test repos is not described. Either use `base_head`
-      or drop it from the protocol.
+- [ ] `S` **Describe the dev setup in the design doc.** `docs/design.md` is the source of
+      truth (ruled on 2026-11-21; the claude.ai copy is retired). It does not describe the
+      repo access type `none` for local test repos, `VAULT_COLAB_ALLOW_LOCAL_REMOTES`, or
+      the **Manage shares** command.
 
-- [ ] `S` **CI on the Gitea repo.** Run `npm run typecheck` and `npm test` on every push.
-
-- [ ] `S` **A formatter and linter.** Nothing enforces a style yet.
-
-- [ ] `S` **Choose a license.** Needed before the plugin goes anywhere public.
+- [ ] `S` **Set up Biome.** Ruled on 2026-11-21: Biome formats and lints. There is no CI,
+      following the selfhosted repo's standing decision, so `npm run typecheck`, `npm test`
+      and the Biome check are run by hand before pushing; the README says so.
 
 ## Parked
 
 The design doc's [open questions](docs/design.md#open-questions) and the work it puts
 after v1.
 
-- **Git LFS.** Whether the service fetches and pushes LFS objects through its clones, and
-  which hosts it must support. Files over 25 MB are skipped until then.
-- **The size alert's default step.** 1 GB, warning every owner each time a repo passes
-  another step. Is that the right default?
-- **Who can invite.** Only the admin today.
+- **Git LFS, after v1** (ruled on 2026-11-21). Open: whether the service fetches and pushes
+  LFS objects through its clones, and which hosts it must support. Files over 25 MB are
+  skipped until then.
 - **Login through an identity provider (OIDC).** Planned for after v1.
-- **Automatic sync.** v1 syncs only on **Sync now**; a sync after a quiet period could
-  become a setting.
+- **Automatic sync, after v1, as a setting** (ruled on 2026-11-21): for example a sync after
+  a minute without typing, and one at startup. v1 syncs only on **Sync now**.
 - **Live co-editing.** A non-goal of v1; Yjs on top of this sync is the candidate.

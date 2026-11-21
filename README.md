@@ -105,3 +105,8 @@ can create more invites with **Create an invite (admin)**.
 After changing the plugin, `npm run dev:plugin` rebuilds it and copies it into
 both vaults; reload Obsidian (Cmd+R) in each. `npm run dev:reset` deletes
 `dev/` after you stop the server.
+
+## License
+
+[AGPL-3.0](LICENSE). Anyone who runs a modified service for others has to offer
+its users the source of that version.

@@ -364,11 +364,11 @@ Each rule picks the simpler option, so v1 has fewer states to get right.
 | Owner deletes the shared folder | Same as a missing path: `broken`. |
 | Recipient deletes every file of a share | Refused with `409 would_empty_share`. Git has no empty folders, so the shared folder would vanish for everyone and read as broken. |
 | Share revoked or left | On the next sync, a mount with no unsynced changes is deleted locally. One with local changes is renamed to `<name> (unshared)` and becomes part of the vault's own content. |
-| Excluded from sync | Only `.git/` and the plugin's own `data.json` and `state/`. Everything else syncs, including `.obsidian/` and `.trash/`. |
+| Excluded from sync | Only `.git/`, the plugin's own `data.json` and `state/`, and Finder's `.DS_Store`, which between two Macs only produces binary conflict copies. Everything else syncs, including `.obsidian/` and `.trash/`. |
 | Workspace files | `.obsidian/workspace.json` and `workspace-mobile.json`: the local version wins, never a conflict copy. |
 | Empty folders | Not synced, since Git doesn't track them. |
 | Line endings | Bytes are stored as they are, with no conversion. |
-| Large files | Files over the 25 MB limit are skipped, with a notice. Git LFS may come after v1. |
+| Large files | Files over the 25 MB limit are skipped, with a notice. Git LFS support follows after v1. |
 | Repo grows large | Every owner gets a warning in the plugin each time the repo's packed size passes another step: 1 GB by default, set per repo. Nothing is blocked. |
 | Owner pushes from another Git client | Allowed. The next fetch picks it up, and every plugin sees it as a remote change. |
 | History rewritten (force push) | If the stored head is no longer an ancestor of the fetched one, the service logs it and takes the new head. Plugins see the difference as remote changes, and local edits merge as usual. |
@@ -407,7 +407,4 @@ Once milestone 5 is done, two people with repos on different hosts can test one 
 ## Open questions
 
 - [ ] Where is the image built and stored? To decide after the proof of concept.
-- [ ] The service's hostname.
-- [ ] Git LFS after v1: does the service fetch and push LFS objects through its clones, and which hosts must it support?
-- [ ] Is a 1 GB step the right default for the size alert?
-- [ ] Can regular users create invites, or only the admin?
+- [ ] Git LFS, which follows after v1: does the service fetch and push LFS objects through its clones, and which hosts must it support?
