@@ -1,10 +1,15 @@
 import { diff3Merge } from 'node-diff3';
 
-// Design doc: Conflict handling. Text files merge line by line; JSON-shaped
-// results must still parse, or the caller falls back to a conflict copy.
+// Design doc: Conflict handling. Text files merge line by line; JSON- and
+// YAML-shaped results must still parse, or the caller falls back to a conflict copy.
 
 const TEXT_EXTENSIONS = new Set(['md', 'txt', 'canvas', 'base', 'csv', 'css', 'json']);
-const JSON_EXTENSIONS = new Set(['canvas', 'json', 'base']);
+const JSON_EXTENSIONS = new Set(['canvas', 'json']);
+/** Bases are YAML. */
+const YAML_EXTENSIONS = new Set(['base']);
+
+/** Throws on text that is not valid YAML; Obsidian's `parseYaml` in the plugin. */
+export type ParseYaml = (text: string) => unknown;
 
 function extension(path: string): string {
   const name = path.slice(path.lastIndexOf('/') + 1);
@@ -36,7 +41,13 @@ function lines(text: string): string[] {
  * Three-way merge of `local` and `remote` against `base`. Returns the merged
  * bytes, or null when the edits overlap or the result is not usable.
  */
-export function mergeText(path: string, base: Uint8Array, local: Uint8Array, remote: Uint8Array): Uint8Array | null {
+export function mergeText(
+  path: string,
+  base: Uint8Array,
+  local: Uint8Array,
+  remote: Uint8Array,
+  parseYaml: ParseYaml,
+): Uint8Array | null {
   const [b, l, r] = [decode(base), decode(local), decode(remote)];
   if (b === null || l === null || r === null) return null;
   const regions = diff3Merge(lines(l), lines(b), lines(r), { excludeFalseConflicts: true });
@@ -45,9 +56,11 @@ export function mergeText(path: string, base: Uint8Array, local: Uint8Array, rem
     if (region.conflict) return null;
     merged += region.ok.join('');
   }
-  if (JSON_EXTENSIONS.has(extension(path))) {
+  const ext = extension(path);
+  const parse = JSON_EXTENSIONS.has(ext) ? JSON.parse : YAML_EXTENSIONS.has(ext) ? parseYaml : null;
+  if (parse) {
     try {
-      JSON.parse(merged);
+      parse(merged);
     } catch {
       return null;
     }

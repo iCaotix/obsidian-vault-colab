@@ -1,6 +1,6 @@
 import { type ChangeOp, classify, gitBlobSha, type SyncAction, type TreeFile } from '@vault-colab/shared';
 import { ApiError, toBase64 } from '../api.ts';
-import { conflictPath, isTextPath, mergeText } from './merge.ts';
+import { conflictPath, isTextPath, mergeText, type ParseYaml } from './merge.ts';
 import type {
   BaseEntry,
   FileStore,
@@ -67,12 +67,20 @@ export class SyncEngine {
   private readonly fs: FileStore;
   private readonly api: SyncApi;
   private readonly state: StateStore;
+  private readonly parseYaml: ParseYaml;
   private readonly now: () => Date;
 
-  constructor(fs: FileStore, api: SyncApi, state: StateStore, now: () => Date = () => new Date()) {
+  constructor(
+    fs: FileStore,
+    api: SyncApi,
+    state: StateStore,
+    parseYaml: ParseYaml,
+    now: () => Date = () => new Date(),
+  ) {
     this.fs = fs;
     this.api = api;
     this.state = state;
+    this.parseYaml = parseYaml;
     this.now = now;
   }
 
@@ -285,7 +293,7 @@ export class SyncEngine {
     const baseBytes = base ? await this.state.readBase(base.sha) : new Uint8Array();
 
     if (!m.readOnly && isTextPath(path) && baseBytes) {
-      const merged = mergeText(path, baseBytes, localBytes, remoteBytes);
+      const merged = mergeText(path, baseBytes, localBytes, remoteBytes, this.parseYaml);
       if (merged) {
         const stat = await this.fs.write(vaultPath, merged);
         const sha = await gitBlobSha(merged);

@@ -11,3 +11,4 @@ export class Notice {}
 export class TFile {}
 export class TFolder {}
 export const Platform = { isMobile: false };
+export { parse as parseYaml } from 'yaml';

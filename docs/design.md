@@ -301,6 +301,7 @@ Text files are merged automatically when the edits don't overlap. Everything els
 - **Text files** (`.md`, `.txt`, `.canvas`, `.base`, `.csv`, `.css`; the list is a setting): a three-way line merge of B, L and R, using a diff3 implementation such as `node-diff3`. A clean merge is written locally and pushed as an update with `sha` = R.
 - **Overlapping edits:** the remote version stays at the path. The local version is saved as `<name> (conflict <date> <user>).<ext>` next to it, and both are pushed. That way the other side sees the conflict too.
 - **`.canvas` and other JSON:** after a clean line merge, the result must pass `JSON.parse`, or it falls back to a conflict copy.
+- **`.base`:** Bases are YAML. After a clean line merge, the result must pass Obsidian's `parseYaml`, or it falls back to a conflict copy. The plugin hands `parseYaml` to the sync engine, which stays free of Obsidian imports.
 - **Binary files:** never merged. The remote wins at the path, and the local version becomes a conflict copy.
 - **Edit against delete:** the edit wins (table in Sync algorithm). The deleted file reappears with the edit.
 

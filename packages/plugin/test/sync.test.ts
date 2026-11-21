@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { syncLimits } from '@vault-colab/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { parse as parseYaml } from 'yaml';
 import { bootstrapAdmin, createApp } from '../../service/src/app.ts';
 import type { Config } from '../../service/src/config.ts';
 import { Db } from '../../service/src/db.ts';
@@ -35,7 +36,7 @@ class Device {
     this.api = new ApiClient('http://vault-colab.test', null, (req) =>
       this.offlineForCommits && req.url.endsWith('/commit') ? Promise.reject(new Error('offline')) : transport(req),
     );
-    this.engine = new SyncEngine(this.files, this.api, this.state, () => new Date('2026-11-21T12:00:00Z'));
+    this.engine = new SyncEngine(this.files, this.api, this.state, parseYaml, () => new Date('2026-11-21T12:00:00Z'));
   }
 
   async login(password: string) {
@@ -340,7 +341,31 @@ describe('mergeText', () => {
     const base = enc('{\n"a": 1\n}\n');
     const local = enc('{\n"a": 1,\n"b": 2\n}\n');
     const remote = enc('{\n"a": 1,\n"c": 3\n}\n');
-    expect(mergeText('x.canvas', base, local, remote)).toBeNull();
+    expect(mergeText('x.canvas', base, local, remote, parseYaml)).toBeNull();
+  });
+
+  const base = enc('views:\n  - type: table\n    name: All\n    limit: 10\n  - type: cards\n    name: Board\n');
+
+  it('merges edits to separate lines of a base, which is YAML', () => {
+    const local = enc(
+      'views:\n  - type: table\n    name: Everything\n    limit: 10\n  - type: cards\n    name: Board\n',
+    );
+    const remote = enc('views:\n  - type: table\n    name: All\n    limit: 10\n  - type: cards\n    name: Wall\n');
+    const merged = mergeText('Tasks.base', base, local, remote, parseYaml);
+    expect(new TextDecoder().decode(merged!)).toBe(
+      'views:\n  - type: table\n    name: Everything\n    limit: 10\n  - type: cards\n    name: Wall\n',
+    );
+  });
+
+  it('refuses a merge that breaks a base', () => {
+    // Both sides give the first view an order, on lines apart: a duplicate key.
+    const local = enc(
+      'views:\n  - type: table\n    order: [file.name]\n    limit: 10\n  - type: cards\n    name: Board\n',
+    );
+    const remote = enc(
+      'views:\n  - type: table\n    name: All\n    limit: 10\n    order: [file.mtime]\n  - type: cards\n    name: Board\n',
+    );
+    expect(mergeText('Tasks.base', base, local, remote, parseYaml)).toBeNull();
   });
 });
 
@@ -467,6 +492,30 @@ describe('cases beyond the walkthrough', () => {
     expect(phone.files.text(copy)).toBe('ONE\nphone\nTHREE\n');
     await marcel.sync();
     expect(marcel.files.text(copy)).toBe('ONE\nphone\nTHREE\n');
+  });
+
+  it('merges edits to separate lines of a base between two devices', async () => {
+    marcel.files.set(
+      'Tasks.base',
+      'filters:\n  and:\n    - file.hasTag("task")\nviews:\n  - type: table\n    name: Table\n',
+    );
+    await marcel.sync();
+    await phone.sync();
+    marcel.files.set(
+      'Tasks.base',
+      'filters:\n  and:\n    - file.hasTag("todo")\nviews:\n  - type: table\n    name: Table\n',
+    );
+    phone.files.set(
+      'Tasks.base',
+      'filters:\n  and:\n    - file.hasTag("task")\nviews:\n  - type: table\n    name: Open\n',
+    );
+    await marcel.sync();
+    const [r] = await phone.sync();
+    expect(r!.merged).toBe(1);
+    expect(r!.conflicts).toEqual([]);
+    const merged = 'filters:\n  and:\n    - file.hasTag("todo")\nviews:\n  - type: table\n    name: Open\n';
+    expect(phone.files.text('Tasks.base')).toBe(merged);
+    expect(await remoteFile('marcel', 'Tasks.base')).toBe(merged);
   });
 
   let roMount = 0;

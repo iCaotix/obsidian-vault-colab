@@ -8,7 +8,6 @@ README.
 **Contents**
 
 - [Order of work](#order-of-work)
-- [P1 — Correctness](#p1--correctness)
 - [P3 — Deployment](#p3--deployment)
 - [Housekeeping](#housekeeping)
 - [Live co-editing (after v1)](#live-co-editing-after-v1)
@@ -17,8 +16,8 @@ README.
 **Priorities.** P0 holds what stops the end-to-end test in Obsidian. P1 holds behaviour
 that is wrong today, P2 what the design doc describes but the code does not have yet, and
 P3 milestone 7. [Housekeeping](#housekeeping) is the repo itself. [Parked](#parked) holds the
-design's open questions and the work after v1. P0 and P2 are empty, and their headings come
-back with their next item.
+design's open questions and the work after v1. P0, P1 and P2 are empty, and their headings
+come back with their next item.
 
 **Sizing.** `S` is hours, `M` is about a day, and `L` spans several sessions. A leading `!`
 marks work whose mistake loses or overwrites notes, or leaks a credential, in a way that
@@ -28,8 +27,8 @@ is hard to see or hard to undo. `!` is about blast radius, not difficulty.
 
 ## Order of work
 
-[P1](#p1--correctness) comes first, and the [Housekeeping](#housekeeping) items can go in at
-any time. The rest of v1 needs the owner: accounts, devices, or the selfhosted repo.
+The [Housekeeping](#housekeeping) items can go in at any time. The rest of v1 needs the
+owner: accounts, devices, or the selfhosted repo.
 
 1. [Test against GitHub](#p3--deployment): a throwaway repo, a deploy key and a
    fine-grained token.
@@ -39,16 +38,6 @@ any time. The rest of v1 needs the owner: accounts, devices, or the selfhosted r
 4. [Live co-editing](#live-co-editing-after-v1), after v1, starting with its two spikes.
 
 ---
-
-## P1 — Correctness
-
-- [ ] `S` **Merge `.base` files as YAML, not JSON.** Obsidian writes Bases as YAML, but
-      `mergeText` lists `.base` with the JSON files and checks the merged result with
-      `JSON.parse`. That always fails, so every concurrent edit of a base ends in a conflict
-      copy, even two edits lines apart; nothing is lost. Check the result with Obsidian's
-      `parseYaml` instead, handed to the engine, which stays free of Obsidian imports.
-      **Check:** two edits of one base on separate lines merge; a merge that breaks the YAML
-      ends in a conflict copy.
 
 ## P3 — Deployment
 

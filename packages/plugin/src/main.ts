@@ -5,6 +5,7 @@ import {
   Platform,
   Plugin,
   PluginSettingTab,
+  parseYaml,
   Setting,
   type TAbstractFile,
   TFile,
@@ -77,7 +78,7 @@ export default class VaultColabPlugin extends Plugin {
     this.files = new AdapterFiles(adapter);
     this.state = new AdapterState(adapter, this.pluginDir);
     this.api = new ApiClient(this.settings.serviceUrl, this.settings.token, obsidianTransport);
-    this.engine = new SyncEngine(this.files, this.api, this.state);
+    this.engine = new SyncEngine(this.files, this.api, this.state, parseYaml);
 
     this.statusEl = this.addStatusBarItem();
     this.renderStatus();

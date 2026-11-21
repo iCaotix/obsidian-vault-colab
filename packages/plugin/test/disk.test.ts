@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { parse as parseYaml } from 'yaml';
 import { bootstrapAdmin, createApp } from '../../service/src/app.ts';
 import { Db } from '../../service/src/db.ts';
 import { git } from '../../service/src/git/exec.ts';
@@ -32,7 +33,7 @@ class DiskVault {
     this.dir = dir;
     const adapter = diskAdapter(dir);
     this.api = new ApiClient('http://vault-colab.test', null, transport);
-    this.engine = new SyncEngine(new AdapterFiles(adapter), this.api, new AdapterState(adapter, PLUGIN_DIR));
+    this.engine = new SyncEngine(new AdapterFiles(adapter), this.api, new AdapterState(adapter, PLUGIN_DIR), parseYaml);
   }
 
   async put(path: string, text: string) {
