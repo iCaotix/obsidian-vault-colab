@@ -8,6 +8,7 @@ README.
 **Contents**
 
 - [Order of work](#order-of-work)
+- [P2 — Hardening and polish](#p2--hardening-and-polish)
 - [P3 — Deployment](#p3--deployment)
 - [Live co-editing (after v1)](#live-co-editing-after-v1)
 - [Parked](#parked)
@@ -15,7 +16,7 @@ README.
 **Priorities.** P0 holds what stops the end-to-end test in Obsidian. P1 holds behaviour
 that is wrong today, P2 what the design doc describes but the code does not have yet, P3
 milestone 7, and Housekeeping the repo itself. [Parked](#parked) holds the design's open
-questions and the work after v1. P0, P1, P2 and Housekeeping are empty, and their headings
+questions and the work after v1. P0, P1 and Housekeeping are empty, and their headings
 come back with their next item.
 
 **Sizing.** `S` is hours, `M` is about a day, and `L` spans several sessions. A leading `!`
@@ -26,7 +27,9 @@ is hard to see or hard to undo. `!` is about blast radius, not difficulty.
 
 ## Order of work
 
-What is left of v1 needs the owner: accounts, devices, or the selfhosted repo.
+First [P2](#p2--hardening-and-polish), what is left from the end-to-end test and security
+review of 2026-11-22. What is left of v1 after that needs the owner: accounts, devices, or
+the selfhosted repo.
 
 1. [Test against GitHub](#p3--deployment): a throwaway repo, a deploy key and a
    fine-grained token.
@@ -35,6 +38,24 @@ What is left of v1 needs the owner: accounts, devices, or the selfhosted repo.
 3. [Test on Obsidian mobile](#p3--deployment), iOS and Android, together with
    [live editing on mobile](#live-co-editing-after-v1).
 4. [WebSockets on the server](#live-co-editing-after-v1), in the role.
+
+---
+
+## P2 — Hardening and polish
+
+- [ ] `S` **A password change leaves the other sessions valid.** `PATCH /me` with a new
+      password should end every other session of the account, as changing a password after a
+      lost device is meant to.
+
+- [ ] `S` **The plugin accepts `http://` service URLs.** Password and token then travel in
+      clear. Refuse plain HTTP except for `localhost` and `127.0.0.1`, or warn in the **Log
+      in** dialog.
+
+- [ ] `S` **A repo URL makes the service connect anywhere.** An owner can point
+      `ssh-keyscan` and `git` at any host and port the service reaches, including internal
+      ones, and reads up to 500 characters of the error back in `state_detail`. Accounts are
+      invite-only, so this is low; options are to shorten the error text an owner sees, or to
+      refuse private addresses unless `VAULT_COLAB_ALLOW_LOCAL_REMOTES` is set.
 
 ---
 
@@ -113,5 +134,9 @@ after v1.
   four times the maximum file size. Streaming uploads, for example one raw request per large
   file, would lift that, together with Git LFS.
 - **Login through an identity provider (OIDC).** Planned for after v1.
+- **Workspace files push on every sync.** `.obsidian/workspace.json` changes with every
+  click, and the local version wins (design doc: Conflict handling), so nearly every
+  **Sync now** of a root mount sends it and makes a commit of it. Open: whether to leave it
+  out of the repo entirely, as a per-device file.
 - **Automatic sync, after v1, as a setting** (ruled on 2026-11-21): for example a sync after
   a minute without typing, and one at startup. v1 syncs only on **Sync now**.
