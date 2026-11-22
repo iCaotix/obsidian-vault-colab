@@ -152,26 +152,170 @@ CREATE TABLE live_updates (
 CREATE INDEX live_updates_document ON live_updates (document_id, id);
 `;
 
-const MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4];
+// Ids never come back: without AUTOINCREMENT, SQLite gives a new row the
+// highest id plus one, so deleting the newest mount handed its id to the next
+// one, and a plugin keeps its sync state, and Obsidian its HTTP cache, by
+// mount id. SQLite cannot add AUTOINCREMENT to a table, so each table with an
+// id the API hands out is rebuilt, with foreign keys off (see migrate()).
+const rebuild = (table: string, columns: string, body: string, indexes = '') => `
+CREATE TABLE ${table}_v5 (${body});
+INSERT INTO ${table}_v5 (${columns}) SELECT ${columns} FROM ${table};
+DROP TABLE ${table};
+ALTER TABLE ${table}_v5 RENAME TO ${table};
+${indexes}`;
+
+const SCHEMA_V5 = [
+  rebuild(
+    'users',
+    'id, username, password_hash, author_name, author_email, is_admin, state, invited_by, created_at',
+    `id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  password_hash TEXT NOT NULL,
+  author_name TEXT NOT NULL,
+  author_email TEXT NOT NULL,
+  is_admin INTEGER NOT NULL DEFAULT 0,
+  state TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'disabled')),
+  invited_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL`,
+  ),
+  rebuild(
+    'invites',
+    'id, token_hash, created_by, created_at, expires_at, used_by, used_at',
+    `id INTEGER PRIMARY KEY AUTOINCREMENT,
+  token_hash TEXT NOT NULL UNIQUE,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_by INTEGER REFERENCES users(id),
+  used_at TEXT`,
+  ),
+  rebuild(
+    'sessions',
+    'id, token_hash, user_id, device_name, created_at, last_used_at, expires_at',
+    `id INTEGER PRIMARY KEY AUTOINCREMENT,
+  token_hash TEXT NOT NULL UNIQUE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  device_name TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  last_used_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL`,
+    'CREATE INDEX sessions_user ON sessions (user_id);',
+  ),
+  rebuild(
+    'vaults',
+    'id, user_id, name',
+    `id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  name TEXT NOT NULL,
+  UNIQUE (user_id, name)`,
+  ),
+  rebuild(
+    'repos',
+    'id, url, branch, auth_kind, secret_enc, public_key, host_key, known_head, size_bytes, size_alert_step, state, state_detail, created_at',
+    `id INTEGER PRIMARY KEY AUTOINCREMENT,
+  url TEXT NOT NULL,
+  branch TEXT NOT NULL,
+  auth_kind TEXT NOT NULL CHECK (auth_kind IN ('ssh', 'https', 'none')),
+  secret_enc BLOB,
+  public_key TEXT,
+  host_key TEXT,
+  known_head TEXT,
+  size_bytes INTEGER,
+  size_alert_step INTEGER NOT NULL DEFAULT 1073741824,
+  state TEXT NOT NULL DEFAULT 'unverified'
+    CHECK (state IN ('unverified', 'ok', 'no_push', 'unreachable')),
+  state_detail TEXT,
+  created_at TEXT NOT NULL`,
+  ),
+  rebuild(
+    'shares',
+    'id, repo_id, path, created_by, recipient_id, mode, state, created_at, accepted_at, revoked_at',
+    `id INTEGER PRIMARY KEY AUTOINCREMENT,
+  repo_id INTEGER NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
+  path TEXT NOT NULL,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  recipient_id INTEGER NOT NULL REFERENCES users(id),
+  mode TEXT NOT NULL CHECK (mode IN ('rw', 'ro')),
+  state TEXT NOT NULL CHECK (state IN ('offered', 'active', 'broken', 'revoked')),
+  created_at TEXT NOT NULL,
+  accepted_at TEXT,
+  revoked_at TEXT`,
+    `CREATE UNIQUE INDEX shares_open ON shares (repo_id, path, recipient_id)
+  WHERE state IN ('offered', 'active');`,
+  ),
+  rebuild(
+    'mounts',
+    'id, vault_id, kind, repo_id, share_id, name',
+    `id INTEGER PRIMARY KEY AUTOINCREMENT,
+  vault_id INTEGER NOT NULL REFERENCES vaults(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('root', 'share')),
+  repo_id INTEGER REFERENCES repos(id) ON DELETE CASCADE,
+  share_id INTEGER REFERENCES shares(id) ON DELETE CASCADE,
+  name TEXT,
+  CHECK (
+    (kind = 'root' AND repo_id IS NOT NULL AND share_id IS NULL AND name IS NULL) OR
+    (kind = 'share' AND share_id IS NOT NULL AND repo_id IS NULL AND name IS NOT NULL)
+  )`,
+    `CREATE UNIQUE INDEX mounts_root ON mounts (vault_id) WHERE kind = 'root';
+CREATE UNIQUE INDEX mounts_name ON mounts (vault_id, name COLLATE NOCASE) WHERE kind = 'share';`,
+  ),
+  // Ids deleted before this version may still be in use on devices, in plugin
+  // state or as a cached 410, and those above today's highest id are unknown.
+  // Each table goes on 1000 ids past its highest, once.
+  ...['users', 'invites', 'sessions', 'vaults', 'repos', 'shares', 'mounts'].map(
+    // sqlite_sequence has no key on name: the row the rebuild wrote is replaced, not joined.
+    (t) => `DELETE FROM sqlite_sequence WHERE name = '${t}';
+INSERT INTO sqlite_sequence (name, seq) SELECT '${t}', COALESCE(MAX(id), 0) + 1000 FROM ${t};`,
+  ),
+].join('\n');
+
+interface Migration {
+  sql: string;
+  /** Rebuilds tables that others reference: run with foreign keys off, then check them. */
+  rebuildsTables?: boolean;
+}
+
+/** In order; `PRAGMA user_version` counts the ones applied. Exported for the migration tests. */
+export const MIGRATIONS: readonly Migration[] = [
+  { sql: SCHEMA_V1 },
+  { sql: SCHEMA_V2 },
+  { sql: SCHEMA_V3 },
+  { sql: SCHEMA_V4 },
+  { sql: SCHEMA_V5, rebuildsTables: true },
+];
 
 export type Row = Record<string, SQLInputValue>;
 
 export class Db {
   readonly raw: DatabaseSync;
 
-  constructor(file: string) {
+  /** `upTo`: stop after this many migrations; only tests build an older schema. */
+  constructor(file: string, upTo = MIGRATIONS.length) {
     this.raw = new DatabaseSync(file);
     this.raw.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
-    this.migrate();
+    this.migrate(upTo);
   }
 
-  private migrate(): void {
+  private migrate(upTo: number): void {
     const current = Number((this.raw.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
-    for (let v = current; v < MIGRATIONS.length; v++) {
-      this.tx(() => {
-        this.raw.exec(MIGRATIONS[v]!);
-        this.raw.exec(`PRAGMA user_version = ${v + 1}`);
-      });
+    for (let v = current; v < upTo; v++) {
+      const { sql, rebuildsTables } = MIGRATIONS[v]!;
+      // Dropping a table with foreign keys on would cascade into the tables
+      // that reference it. The pragma has no effect inside a transaction, so it
+      // goes around it, and every reference is checked before the commit.
+      if (rebuildsTables) this.raw.exec('PRAGMA foreign_keys = OFF');
+      try {
+        this.tx(() => {
+          this.raw.exec(sql);
+          if (rebuildsTables) {
+            const broken = this.raw.prepare('PRAGMA foreign_key_check').all();
+            if (broken.length > 0) throw new Error(`migration ${v + 1} broke foreign keys: ${JSON.stringify(broken)}`);
+          }
+          this.raw.exec(`PRAGMA user_version = ${v + 1}`);
+        });
+      } finally {
+        if (rebuildsTables) this.raw.exec('PRAGMA foreign_keys = ON');
+      }
     }
   }
 

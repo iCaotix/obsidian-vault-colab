@@ -637,3 +637,32 @@ describe("the service's maximum file size", () => {
     expect(await remoteFile('marcel', 'Media/big.bin')).toBeNull();
   });
 });
+
+describe('a vault that moves to another repo', () => {
+  it('uploads its files to the new repo instead of deleting them on the device', async () => {
+    // The new root mount must not take over the old one's id, and with it the
+    // device's sync state for the old repo, where every file has a base.
+    const device = new Device('anna');
+    await device.login('anna-password');
+    const repoIds: number[] = [];
+    for (const name of ['anna-old', 'anna-new']) {
+      remotes[name] = join(root, `${name}.git`);
+      await git(['init', '--quiet', '--bare', '--initial-branch=main', remotes[name]!]);
+      const repo = await device.api.createRepo({ url: remotes[name]!, branch: 'main', auth_kind: 'none' });
+      await device.api.verifyRepo(repo.id);
+      repoIds.push(repo.id);
+    }
+    const vault = await device.api.createVault('Moving');
+    device.vaultId = vault.id;
+    await device.api.setRoot(vault.id, repoIds[0]!);
+    device.files.set('Notes/Keep.md', 'keep me\n');
+    await device.sync();
+    expect(await remoteFile('anna-old', 'Notes/Keep.md')).toBe('keep me\n');
+
+    await device.api.setRoot(vault.id, repoIds[1]!);
+    const [r] = await device.sync();
+    expect(r!.deletedLocally).toBe(0);
+    expect(device.files.text('Notes/Keep.md')).toBe('keep me\n');
+    expect(await remoteFile('anna-new', 'Notes/Keep.md')).toBe('keep me\n');
+  });
+});

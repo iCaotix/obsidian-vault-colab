@@ -105,6 +105,8 @@ Accounts are invite-only, and the service doesn't depend on any one Git host. Ea
 
 The service keeps eight tables in SQLite and one full bare clone per connected repo. Note content lives only in the Git repos and their clones.
 
+Ids never come back. Every table whose ids the API hands out uses `AUTOINCREMENT`, so a deleted row's id is never given to a new one: the plugin keeps its sync state per mount id, and a device's HTTP cache may still hold answers for an old id. A vault moved to another repo gets a new root mount, and its first sync uploads the files instead of reading them as deleted remotely. Schema version 5 rebuilt the tables for this and started each one 1000 ids past its highest, for ids deleted before then.
+
 **users**
 
 | Column | Type | Notes |
