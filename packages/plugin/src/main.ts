@@ -852,6 +852,13 @@ export default class VaultColabPlugin extends Plugin {
         20_000,
       );
     }
+    const refused = results.flatMap((r) => r.refusedPaths);
+    if (refused.length) {
+      new Notice(
+        `Not synced, because their paths are not allowed (a ".." or ".git" folder, or a backslash):\n${refused.join('\n')}`,
+        20_000,
+      );
+    }
     if (sum('readOnlyChanges'))
       new Notice(`${sum('readOnlyChanges')} change(s) in read-only folders were not uploaded.`);
     if (errors.length) new Notice(`Some folders did not sync:\n${errors.join('\n')}`, 15_000);

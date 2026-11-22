@@ -884,3 +884,61 @@ describe('file sizes', () => {
     }
   });
 });
+
+describe("paths in the owner's tree", () => {
+  /** A commit whose tree Git would never write from a working tree, made object by object. */
+  async function craftedCommit(remote: string): Promise<{ escapeSha: string }> {
+    const object = async (args: string[], input: string) =>
+      (await git(args, { cwd: remote, input })).stdout.toString().trim();
+    const blob = (text: string) => object(['hash-object', '-w', '--stdin'], text);
+    const tree = (lines: string[]) => object(['mktree'], lines.map((l) => `${l}\n`).join(''));
+    const note = await blob('# Note\n');
+    const outside = await blob('outside the shared folder\n');
+    const up = await tree([`100644 blob ${outside}\tEscape.md`]);
+    const dotGit = await tree([`100644 blob ${outside}\tconfig`]);
+    const shared = await tree([
+      `100644 blob ${note}\tNote.md`,
+      `040000 tree ${up}\t..`,
+      `040000 tree ${dotGit}\t.GIT`,
+      `100644 blob ${outside}\tback\\slash.md`,
+    ]);
+    const top = await tree([`040000 tree ${shared}\tShared`]);
+    const commit = (
+      await git(['commit-tree', top, '-m', 'crafted'], {
+        cwd: remote,
+        env: { GIT_AUTHOR_NAME: 'x', GIT_AUTHOR_EMAIL: 'x@x', GIT_COMMITTER_NAME: 'x', GIT_COMMITTER_EMAIL: 'x@x' },
+      })
+    ).stdout
+      .toString()
+      .trim();
+    await git(['update-ref', 'refs/heads/main', commit], { cwd: remote });
+    return { escapeSha: outside };
+  }
+
+  it('leaves out entries that fail the path check, for the owner and for a recipient', async () => {
+    const remote = await newRemote('crafted');
+    const { escapeSha } = await craftedCommit(remote);
+    const repo = await ok<RepoInfo>('marcel', 'POST', '/repos', { url: remote, branch: 'main', auth_kind: 'none' });
+    await ok('marcel', 'POST', `/repos/${repo.id}/verify`);
+
+    const own = await ok<VaultInfo>('marcel', 'POST', '/vaults', { name: 'Crafted' });
+    const ownRoot = (await ok<VaultInfo>('marcel', 'PUT', `/vaults/${own.id}/root`, { repo_id: repo.id })).mounts[0]!;
+    const ownTree = await ok<TreeResponse>('marcel', 'GET', `/mounts/${ownRoot.id}/tree`);
+    expect(ownTree.files.map((f) => f.path)).toEqual(['Shared/Note.md']);
+
+    const share = await ok<OwnedShareInfo>('marcel', 'POST', '/shares', {
+      repo_id: repo.id,
+      path: 'Shared',
+      recipient: 'anna',
+      mode: 'rw',
+    });
+    const vault = await ok<VaultInfo>('anna', 'POST', '/vaults', { name: 'From crafted' });
+    const mount = await ok<{ id: number }>('anna', 'POST', `/shares/${share.id}/mounts`, {
+      vault_id: vault.id,
+      name: 'Shared',
+    });
+    const tree = await ok<TreeResponse>('anna', 'GET', `/mounts/${mount.id}/tree`);
+    expect(tree.files.map((f) => f.path)).toEqual(['Note.md']);
+    expect((await call('anna', 'GET', `/mounts/${mount.id}/blob/${escapeSha}`)).status).toBe(404);
+  });
+});

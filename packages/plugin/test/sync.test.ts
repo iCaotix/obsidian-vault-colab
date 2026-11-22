@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { conflictPath, syncLimits } from '@vault-colab/shared';
+import { conflictPath, gitBlobSha, syncLimits, type VaultInfo } from '@vault-colab/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { bootstrapAdmin, createApp } from '../../service/src/app.ts';
@@ -12,7 +12,7 @@ import { ApiClient, type Transport } from '../src/api.ts';
 import { mountContexts, recordRename, renamesToKeep } from '../src/sync/contexts.ts';
 import { SyncEngine } from '../src/sync/engine.ts';
 import { mergeText } from '../src/sync/merge.ts';
-import type { MountResult } from '../src/sync/types.ts';
+import type { MountResult, SyncApi } from '../src/sync/types.ts';
 import { MemoryFiles, MemoryState } from './memory.ts';
 
 let root: string;
@@ -664,5 +664,49 @@ describe('a vault that moves to another repo', () => {
     expect(r!.deletedLocally).toBe(0);
     expect(device.files.text('Notes/Keep.md')).toBe('keep me\n');
     expect(await remoteFile('anna-new', 'Notes/Keep.md')).toBe('keep me\n');
+  });
+});
+
+describe('paths from the service', () => {
+  it('never writes one that fails the path check, and names it', async () => {
+    // A service that still sends what an owner's crafted tree holds.
+    const text = new TextEncoder();
+    const blobs = new Map<string, Uint8Array>();
+    const file = async (path: string, content: string) => {
+      const data = text.encode(content);
+      const sha = await gitBlobSha(data);
+      blobs.set(sha, data);
+      return { path, sha, size: data.byteLength };
+    };
+    const files = [
+      await file('Note.md', '# Note\n'),
+      await file('../Escape.md', 'outside the folder\n'),
+      await file('.git/config', '[core]\n'),
+      await file('back\\slash.md', 'x\n'),
+    ];
+    const api: SyncApi = {
+      tree: async () => ({ head: 'a'.repeat(40), files }),
+      blob: async (_mount, sha) => blobs.get(sha)!,
+      commit: async () => {
+        throw new Error('nothing to commit');
+      },
+    };
+    const vault: VaultInfo = {
+      id: 1,
+      name: 'V',
+      mounts: [{ id: 7, kind: 'share', name: 'Trip', mode: 'rw', shared_by: 'eve', repo_id: null, state: 'active' }],
+    };
+    const local = new MemoryFiles();
+    const engine = new SyncEngine(local, api, new MemoryState(), parseYaml);
+    const [ctx] = mountContexts(vault, {
+      configDir: '.obsidian',
+      pluginDir: '.obsidian/plugins/vault-colab',
+      username: 'anna',
+      renames: [],
+    });
+    const r = await engine.syncMount(ctx!);
+    expect(local.paths()).toEqual(['Trip/Note.md']);
+    expect(r.pulled).toBe(1);
+    expect(r.refusedPaths.sort()).toEqual(['Trip/../Escape.md', 'Trip/.git/config', 'Trip/back\\slash.md']);
   });
 });

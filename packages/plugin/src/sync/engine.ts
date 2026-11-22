@@ -1,4 +1,12 @@
-import { type ChangeOp, classify, conflictPath, gitBlobSha, type SyncAction, type TreeFile } from '@vault-colab/shared';
+import {
+  type ChangeOp,
+  classify,
+  conflictPath,
+  gitBlobSha,
+  isValidRelPath,
+  type SyncAction,
+  type TreeFile,
+} from '@vault-colab/shared';
 import { ApiError, toBase64 } from '../api.ts';
 import { isTextPath, mergeText, type ParseYaml } from './merge.ts';
 import type {
@@ -41,6 +49,7 @@ function emptyResult(): MountResult {
     merged: 0,
     conflicts: [],
     skipped: [],
+    refusedPaths: [],
     caseCollisions: [],
     readOnlyChanges: 0,
     noPush: 0,
@@ -106,13 +115,23 @@ export class SyncEngine {
         throw e;
       }
       const local = await this.scan(m, st, result);
-      const remote = new Map<string, TreeFile>(tree.files.map((f) => [f.path, f]));
+      // Every path is checked before it reaches the disk, those from the
+      // service too: one named `../x` would land outside the mount's folder.
+      const refused = new Set<string>();
+      const remote = new Map<string, TreeFile>();
+      for (const f of tree.files) {
+        if (isValidRelPath(f.path)) remote.set(f.path, f);
+        else refused.add(f.path);
+      }
       const pushes: PlannedPush[] = [];
 
       const open = renames.filter(([a, b]) => !blocked.has(a) && !blocked.has(b));
       const handled = this.planRenames(m, st, local, remote, open, pushes);
       const paths = new Set([...Object.keys(st.files), ...local.keys(), ...remote.keys()]);
+      for (const path of paths) if (!isValidRelPath(path)) refused.add(path);
+      result.refusedPaths = [...refused].map((p) => m.folder + p);
       for (const path of paths) {
+        if (refused.has(path)) continue;
         if (handled.has(path) || blocked.has(path) || result.skipped.includes(m.folder + path)) continue;
         // Live right now: the service commits it, and a later sync records the base once file and Git agree.
         if (m.live(path)) continue;

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ZERO_SHA } from '@vault-colab/shared';
+import { isValidRelPath, ZERO_SHA } from '@vault-colab/shared';
 import { type RepoAuth, withAuth } from './auth.ts';
 import { GitError, git } from './exec.ts';
 
@@ -265,7 +265,16 @@ function isRejection(e: GitError): boolean {
   return /^!/m.test(e.stdout) || /\[rejected\]|fetch first|non-fast-forward/.test(text);
 }
 
-/** Parse `git ls-tree -r -l -z` output: "<mode> <type> <sha> <size>\t<path>\0". */
+/**
+ * Parse `git ls-tree -r -l -z` output: "<mode> <type> <sha> <size>\t<path>\0".
+ *
+ * Entries whose path fails the path check that every client path passes
+ * (design doc: Access rules) are left out, so no tree, blob read or share
+ * reaches them. Git stores what it is given: anyone with push access can write
+ * tree entries named `..`, `.git` or with a backslash, and a host that does not
+ * fsck accepts them. Such an entry would reach a recipient as `../file`,
+ * outside the shared folder.
+ */
 function parseLsTree(out: Buffer): TreeEntry[] {
   const entries: TreeEntry[] = [];
   for (const record of out.toString('utf8').split('\0')) {
@@ -274,6 +283,7 @@ function parseLsTree(out: Buffer): TreeEntry[] {
     const [mode, type, sha, size] = record.slice(0, tab).split(/ +/);
     const path = record.slice(tab + 1);
     if (type !== 'blob' || !mode || !sha || !FILE_MODES.has(mode)) continue;
+    if (!isValidRelPath(path)) continue;
     entries.push({ path, mode, sha, size: Number(size) });
   }
   return entries;

@@ -88,6 +88,12 @@ export interface MountResult {
   conflicts: string[];
   /** Vault paths skipped as too large. */
   skipped: string[];
+  /**
+   * Vault paths left alone because they fail the path check: a `..` or `.git`
+   * segment, a backslash. From the service only when the repo holds such tree
+   * entries, which the service itself leaves out.
+   */
+  refusedPaths: string[];
   /** Vault paths left out of this run because the service refused them: their names differ only in letter case. */
   caseCollisions: string[];
   /** Local changes that a read-only share kept from uploading. */

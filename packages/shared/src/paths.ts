@@ -33,6 +33,19 @@ export function normalizeRelPath(path: string): string {
 }
 
 /**
+ * Whether a path passes normalizeRelPath. For paths that come out of a Git
+ * tree, where anyone with push access can write entries named `..` or `.git`.
+ */
+export function isValidRelPath(path: string): boolean {
+  try {
+    normalizeRelPath(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Normalise a folder path as stored for a share: no leading slash, always a
  * trailing one ("Projects/Trip/"). The empty string means the repo root.
  */
