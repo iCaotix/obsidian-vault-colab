@@ -532,7 +532,9 @@ export class ManageRepoModal extends FormModal<RepoAction> {
     let newOwner = '';
     new Setting(this.contentEl)
       .setName('Add an owner')
-      .setDesc('Owners can use the repo as a vault root, share its folders and manage it, all of it.')
+      .setDesc(
+        "Owners can use the repo as a vault root, share its folders and manage it, all of it, including this vault's plugins.",
+      )
       .addText((t) => t.setPlaceholder('username').onChange((v) => (newOwner = v.trim())))
       .addButton((b) =>
         b.setButtonText('Add').onClick(() => {

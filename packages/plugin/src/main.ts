@@ -514,10 +514,18 @@ export default class VaultColabPlugin extends Plugin {
           new Notice(`Owners are warned at every ${action.gib} GiB.`);
           break;
         }
-        case 'add-owner':
+        case 'add-owner': {
+          // Design doc: Co-owners. Full rights include the plugins this vault runs.
+          const ok = await new ConfirmModal(
+            this.app,
+            `${action.username} gets every right you have on this repo: reading and changing every file, sharing its folders, changing its location and credential, and removing other owners, you included. The repo also holds this vault's plugins, so ${action.username} can change the code Obsidian runs on your devices. Add an owner only if you trust them with all of that.`,
+            `Make ${action.username} an owner`,
+          ).ask();
+          if (!ok) return;
           await this.api.addOwner(repo.id, action.username);
           new Notice(`${action.username} is an owner of the repo now.`);
           break;
+        }
         case 'remove-owner': {
           const self = action.username === this.me!.user.username;
           const ok = await new ConfirmModal(
