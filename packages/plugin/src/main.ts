@@ -599,9 +599,10 @@ export default class VaultColabPlugin extends Plugin {
     if (!this.requireVault()) return;
     const me = await this.refreshMe();
     if (!me) return;
+    const mounted = new Set(this.currentVault()?.mounts.map((m) => m.share_id) ?? []);
     const choice = await new AcceptSharesModal(
       this.app,
-      me.shares_offered.filter((s) => s.state !== 'revoked'),
+      me.shares_offered.filter((s) => s.state !== 'revoked' && !mounted.has(s.id)),
     ).ask();
     if (!choice) return;
     try {

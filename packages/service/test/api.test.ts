@@ -262,6 +262,14 @@ describe('shares', () => {
       name: 'Trip',
     });
     annaTrip = mount.id;
+    // Once per vault: a second folder of the same files would sync against the first.
+    const again = await call<{ error: string }>('anna', 'POST', `/shares/${shareId}/mounts`, {
+      vault_id: travel.id,
+      name: 'Trip again',
+    });
+    expect([again.status, again.json.error]).toEqual([409, 'already_mounted']);
+    const mounts = (await ok<MeResponse>('anna', 'GET', '/me')).vaults[0]!.mounts;
+    expect(mounts.find((m) => m.id === annaTrip)?.share_id).toBe(shareId);
 
     const tree = await ok<TreeResponse>('anna', 'GET', `/mounts/${annaTrip}/tree`);
     expect(tree.files.map((f) => f.path)).toEqual(['Packing.md']);

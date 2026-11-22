@@ -192,7 +192,7 @@ Ids never come back. Every table whose ids the API hands out uses `AUTOINCREMENT
 | `share_id` | integer | Share mounts: the accepted share |
 | `name` | text | Share mounts: the top-level folder name |
 
-Constraints: a vault has at most one root mount, and only an owner of the repo can create it. A share mount's name is unique within its vault and can't match a top-level folder in the vault's root repo. A recipient can mount the same share into several of their vaults. There is at most one active or offered share per (`repo_id`, `path`, `recipient_id`).
+Constraints: a vault has at most one root mount, and only an owner of the repo can create it. A share mount's name is unique within its vault and can't match a top-level folder in the vault's root repo. A recipient can mount the same share into several of their vaults, but into each only once (`409 already_mounted`): two folders of the same files would sync against each other. There is at most one active or offered share per (`repo_id`, `path`, `recipient_id`).
 
 **live_documents** and **live_grants** (Live co-editing)
 

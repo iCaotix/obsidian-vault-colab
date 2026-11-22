@@ -517,6 +517,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
           mode: 'rw',
           shared_by: null,
           repo_id: m.repo_id,
+          share_id: null,
           state: repo!.state,
         };
       }
@@ -531,6 +532,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
         mode: s.mode,
         shared_by: s.shared_by,
         repo_id: null,
+        share_id: s.id,
         state: s.state,
       };
     });
@@ -882,6 +884,11 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     if (!share || share.recipient_id !== user.id || !['offered', 'active'].includes(share.state)) throw notFound();
     const b = await body(c, MountBody);
     const vault = ownVault(b.vault_id, user.id);
+    // Several vaults may mount one share, but one vault only once: two folders
+    // of the same files would sync against each other.
+    if (db.get('SELECT 1 AS x FROM mounts WHERE vault_id = ? AND share_id = ?', vault.id, share.id)) {
+      throw conflict('already_mounted', 'this folder is already in that vault');
+    }
     const name = mountName(b.name);
     if (shareMountNames(vault.id).some((n) => n.toLowerCase() === name.toLowerCase())) throw conflict('name_clash');
     const root = rootRepoOfVault(vault.id);

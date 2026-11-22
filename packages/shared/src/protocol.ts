@@ -102,6 +102,8 @@ export interface MountInfo {
   shared_by: string | null;
   /** Root mounts: the repo id. Never set for share mounts, whose repo the recipient may not know. */
   repo_id: number | null;
+  /** Share mounts: the share it mounts, so the plugin offers a share only to vaults that lack it. */
+  share_id?: number | null;
   state: RepoState | ShareState;
 }
 

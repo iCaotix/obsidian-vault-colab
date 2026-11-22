@@ -223,7 +223,7 @@ export class AcceptSharesModal extends FormModal<{ shareId: number; name: string
   override onOpen(): void {
     this.titleEl.setText('Shared with you');
     if (this.offered.length === 0) {
-      this.contentEl.setText('Nobody has shared a folder with you yet.');
+      this.contentEl.setText('No folder is shared with you that this vault does not have yet.');
       return;
     }
     for (const s of this.offered) {
