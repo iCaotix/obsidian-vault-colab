@@ -58,26 +58,54 @@ const size = (bytes) => {
 };
 const state = (s) => el('span', { class: `state-${s}` }, s);
 
-function button(label, action, cls = '') {
-  return el(
+/**
+ * A button that runs `action` and redraws the page. With `confirm`, the first
+ * click only asks ("End?") and a second one acts: ending, disabling and
+ * revoking take one deliberate click more. The second click has to come at
+ * least half a second later, so a double click never acts, and rows that move
+ * up after an action never take a stray click for one of their own.
+ */
+const CONFIRM_MIN_MS = 500;
+const CONFIRM_MAX_MS = 4000;
+
+function button(label, action, cls = '', confirm = false) {
+  let armedAt = 0;
+  let disarm = null;
+  const reset = () => {
+    armedAt = 0;
+    clearTimeout(disarm);
+    node.textContent = label;
+    node.classList.remove('armed');
+  };
+  const node = el(
     'button',
     {
       type: 'button',
       class: cls,
-      onclick: async (e) => {
-        e.target.disabled = true;
+      onclick: async () => {
+        if (confirm && armedAt === 0) {
+          armedAt = Date.now();
+          node.textContent = `${label}?`;
+          node.classList.add('armed');
+          disarm = setTimeout(reset, CONFIRM_MAX_MS);
+          return;
+        }
+        if (confirm && Date.now() - armedAt < CONFIRM_MIN_MS) return;
+        reset();
+        node.disabled = true;
         try {
           await action();
           await refresh();
         } catch (err) {
           if (err.message !== 'logged out') $('error').textContent = err.message;
         } finally {
-          e.target.disabled = false;
+          node.disabled = false;
         }
       },
     },
     label,
   );
+  return node;
 }
 
 /** A table, or a quiet line when there are no rows. Cells are strings or nodes; {wrap} marks long text. */
@@ -121,7 +149,7 @@ async function refresh() {
         i.created_by,
         when(i.expires_at),
         i.used_by ? `used by ${i.used_by}, ${when(i.used_at)}` : open ? state('open') : state('expired'),
-        open ? button('Revoke', () => api('DELETE', `/invites/${i.id}`), 'danger') : '',
+        open ? button('Revoke', () => api('DELETE', `/invites/${i.id}`), 'danger', true) : '',
       ];
     }),
     'No invites yet.',
@@ -139,7 +167,7 @@ async function refresh() {
       u.state === 'active'
         ? u.is_admin
           ? ''
-          : button('Disable', () => api('POST', `/admin/users/${u.id}/disable`), 'danger')
+          : button('Disable', () => api('POST', `/admin/users/${u.id}/disable`), 'danger', true)
         : button('Enable', () => api('POST', `/admin/users/${u.id}/enable`)),
     ]),
     'No accounts.',
@@ -153,7 +181,7 @@ async function refresh() {
       s.current ? `${s.device_name} (this page)` : s.device_name,
       when(s.last_used_at),
       when(s.created_at),
-      s.current ? '' : button('End', () => api('DELETE', `/admin/sessions/${s.id}`), 'danger'),
+      s.current ? '' : button('End', () => api('DELETE', `/admin/sessions/${s.id}`), 'danger', true),
     ]),
     'No sessions.',
   );
