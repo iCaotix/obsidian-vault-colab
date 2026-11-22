@@ -633,7 +633,8 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     requireAdmin(c);
     const vaults = db.all(
       `SELECT v.id, u.username, v.name,
-         (SELECT COUNT(*) FROM mounts m WHERE m.vault_id = v.id AND m.kind = 'share') AS shared_folders,
+         (SELECT COUNT(*) FROM mounts m JOIN shares s ON s.id = m.share_id
+           WHERE m.vault_id = v.id AND s.state IN ('active', 'broken')) AS shared_folders,
          (SELECT r.url FROM mounts m JOIN repos r ON r.id = m.repo_id WHERE m.vault_id = v.id AND m.kind = 'root') AS repo
        FROM vaults v JOIN users u ON u.id = v.user_id ORDER BY u.username, v.name`,
     );

@@ -847,12 +847,15 @@ describe('admin page', () => {
     expect(sessions.filter((s) => s.current).map((s) => s.username)).toEqual(['admin']);
     expect(JSON.stringify(sessions)).not.toMatch(/token_hash/);
 
-    const overview = await ok<{ vaults: unknown[]; repos: Record<string, unknown>[]; shares: unknown[] }>(
-      'admin',
-      'GET',
-      '/admin/overview',
-    );
+    const overview = await ok<{
+      vaults: { username: string; name: string; shared_folders: number }[];
+      repos: Record<string, unknown>[];
+      shares: unknown[];
+    }>('admin', 'GET', '/admin/overview');
     expect(overview.vaults.length).toBeGreaterThan(0);
+    // Anna's mount of the revoked share stays until her next sync cleans it up; it is not a shared folder.
+    expect(db.get('SELECT 1 AS x FROM mounts WHERE id = ?', annaTrip)).toBeDefined();
+    expect(overview.vaults.find((v) => v.username === 'anna' && v.name === 'Travel')?.shared_folders).toBe(0);
     expect(overview.shares.length).toBeGreaterThan(0);
     expect(overview.repos[0]).not.toHaveProperty('public_key');
     expect(JSON.stringify(overview)).not.toMatch(/secret/);
