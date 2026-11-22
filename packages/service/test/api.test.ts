@@ -190,6 +190,30 @@ describe('repos, vaults and root mounts', () => {
     expect(r.status).toBe(409);
     expect(r.json.error).toBe('case_collision');
   });
+
+  it('takes names git would read as pathspecs literally', async () => {
+    const commit = (changes: unknown[]) => ok('marcel', 'POST', `/mounts/${marcelRoot}/commit`, { changes });
+    const names = [':magic.md', 'Notes/[draft] *idea?.md'];
+    await commit(names.map((path) => ({ op: 'create', path, content: b64('one\n') })));
+    // An update has to find the file's sha at exactly this path, or it is a conflict forever.
+    await commit(
+      await Promise.all(
+        names.map(async (path) => ({
+          op: 'update',
+          path,
+          sha: await sha('marcel', marcelRoot, path),
+          content: b64('two\n'),
+        })),
+      ),
+    );
+    await commit(
+      await Promise.all(
+        names.map(async (path) => ({ op: 'delete', path, sha: await sha('marcel', marcelRoot, path) })),
+      ),
+    );
+    const tree = await ok<TreeResponse>('marcel', 'GET', `/mounts/${marcelRoot}/tree`);
+    expect(tree.files.filter((f) => names.includes(f.path))).toEqual([]);
+  });
 });
 
 describe('shares', () => {

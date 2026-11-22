@@ -275,7 +275,7 @@ Root mounts and share mounts have ids from the same table, so every sync call lo
 
 1. Add the share's path prefix to every path, and take the repo's lock. One commit per repo runs at a time.
 2. `git fetch`, then check that each `sha` matches the blob now at its path, and that a `create` path is free. Any mismatch returns `409` with the paths involved, and the plugin syncs again.
-3. Build the commit without a working tree: `git hash-object -w` for new content, then a temporary index (`GIT_INDEX_FILE`) read from the head and changed with `git update-index`. Then `git write-tree` and `git commit-tree`.
+3. Build the commit without a working tree: `git hash-object -w` for new content, then a temporary index (`GIT_INDEX_FILE`) read from the head and changed with `git update-index`. Then `git write-tree` and `git commit-tree`. Git runs with `GIT_LITERAL_PATHSPECS=1`, so a note named `:idea.md` or `[draft] *.md` is that file, never a pathspec.
 4. Set the author to the editing user's name and email. Set the committer to `Vault Colab <noreply@<service host>>`. The message reads like `Anna: 4 files via Vault Colab`.
 5. Push with the repo's credential, never with force. If the host rejects the push because someone else pushed in between, go back to step 2, up to three times.
 6. Store the new head in `known_head`, update `size_bytes`, and return the head.

@@ -77,6 +77,9 @@ function baseEnv(): Record<string, string> {
     GIT_TERMINAL_PROMPT: '0',
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_CONFIG_GLOBAL: devNull,
+    // Paths after `--` are file names, never pathspecs: a note named
+    // ":magic.md" or "[draft] *.md" means exactly that file.
+    GIT_LITERAL_PATHSPECS: '1',
   };
   if (process.env.PATH) env.PATH = process.env.PATH;
   if (process.env.HOME) env.HOME = process.env.HOME;
