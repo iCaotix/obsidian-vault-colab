@@ -368,6 +368,7 @@ The service enforces every access rule itself and holds the only credentials. Re
 
 - The service holds push access to every connected repo, which makes it the most valuable target in the system. Credentials are encrypted at rest with a master key from the deployment's secrets, never stored next to the database.
 - SSH deploy keys are the default because each one opens a single repo. An HTTPS token reaches whatever its owner allowed, so the plugin asks for one limited to that repo.
+- A credential never follows a repo to another host on its own. Any owner can change the URL, so moving an HTTPS repo to another scheme, host or port needs a username and token in the same request; otherwise a co-owner could collect a token another owner pasted. An SSH deploy key may follow, since authenticating with it does not reveal it.
 - The service pins each host's SSH key on first connect, and stops with `unreachable` if it changes.
 - The service never force-pushes, so it can't erase history, even with a credential that would allow it.
 - A recipient's edit uses the owner's credential, but only through a commit the service built and path-checked. The recipient can't run arbitrary Git commands with it.

@@ -427,7 +427,8 @@ export class SessionsModal extends FormModal<SessionInfo> {
 }
 
 export type RepoAction =
-  | { kind: 'move'; url: string; branch: string }
+  /** An HTTPS repo moved to another host carries its new username and token; the service refuses the move otherwise. */
+  | { kind: 'move'; url: string; branch: string; username?: string; token?: string }
   | { kind: 'rotate-key' }
   | { kind: 'token'; username: string; token: string }
   | { kind: 'size-step'; gib: number }
@@ -460,14 +461,23 @@ export class ManageRepoModal extends FormModal<RepoAction> {
 
     let url = r.url;
     let branch = r.branch;
+    // HTTPS only: the Token fields below, which a move to another host needs too.
+    let username = '';
+    let token = '';
     new Setting(this.contentEl)
       .setName('Location')
-      .setDesc('After a move, the service clones the repo again from here. Verify it afterwards.')
+      .setDesc(
+        r.auth_kind === 'https'
+          ? 'After a move, the service clones the repo again from here. Verify it afterwards. Another host needs a username and token for it, in the Token fields below.'
+          : 'After a move, the service clones the repo again from here. Verify it afterwards.',
+      )
       .addText((t) => t.setValue(url).onChange((v) => (url = v.trim())))
       .addText((t) => t.setValue(branch).onChange((v) => (branch = v.trim())))
       .addButton((b) =>
         b.setButtonText('Move').onClick(() => {
-          if (url && branch && (url !== r.url || branch !== r.branch)) this.finish({ kind: 'move', url, branch });
+          if (!url || !branch || (url === r.url && branch === r.branch)) return;
+          const credential = r.auth_kind === 'https' && username && token ? { username, token } : {};
+          this.finish({ kind: 'move', url, branch, ...credential });
         }),
       );
 
@@ -478,8 +488,6 @@ export class ManageRepoModal extends FormModal<RepoAction> {
         .addButton((b) => b.setButtonText('Copy').onClick(() => navigator.clipboard.writeText(r.public_key ?? '')))
         .addButton((b) => b.setButtonText('New key').onClick(() => this.finish({ kind: 'rotate-key' })));
     } else if (r.auth_kind === 'https') {
-      let username = '';
-      let token = '';
       new Setting(this.contentEl)
         .setName('Token')
         .setDesc('A new username and token, limited to this repo.')

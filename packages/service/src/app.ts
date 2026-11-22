@@ -749,6 +749,11 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     if (b.url !== undefined && row.auth_kind === 'https' && !url.startsWith('https://')) {
       throw badRequest('an HTTPS repo needs an https:// URL');
     }
+    // The token goes to whatever host the URL names. Any owner can change the
+    // URL, so a token another owner pasted never follows it to a new host.
+    if (b.url !== undefined && row.auth_kind === 'https' && origin(url) !== origin(row.url) && b.token === undefined) {
+      throw badRequest('a repo on another host needs its username and token again');
+    }
     // A moved SSH repo keeps its deploy key: the owner adds the same key on the new host.
     const newCred =
       row.auth_kind !== 'none' && (b.rotate_key === true || b.username !== undefined || b.token !== undefined);
@@ -1277,6 +1282,15 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   };
 
   return { app, repos, live };
+}
+
+/** Scheme, host and port of a URL; the URL itself when it does not parse. */
+function origin(url: string): string {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return url;
+  }
 }
 
 const mib = (bytes: number) => `${Math.round((bytes / 1024 ** 2) * 10) / 10} MiB`;

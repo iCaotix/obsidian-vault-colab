@@ -482,7 +482,8 @@ export default class VaultColabPlugin extends Plugin {
     try {
       switch (action.kind) {
         case 'move': {
-          const moved = await this.api.updateRepo(repo.id, { url: action.url, branch: action.branch });
+          const { kind: _, ...move } = action;
+          const moved = await this.api.updateRepo(repo.id, move);
           // An SSH repo keeps its deploy key: the owner adds the same key on the new host.
           if (moved.public_key && !(await new DeployKeyModal(this.app, moved.public_key).ask())) break;
           if (await this.verifyRepo(repo.id)) new Notice('The repo is verified at its new location.');

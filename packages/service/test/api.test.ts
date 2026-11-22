@@ -10,6 +10,7 @@ import { type Config, loadConfig } from '../src/config.ts';
 import { Db } from '../src/db.ts';
 import { git } from '../src/git/exec.ts';
 import { BareRepo } from '../src/git/repo.ts';
+import { decryptSecret } from '../src/security.ts';
 
 let root: string;
 let db: Db;
@@ -709,6 +710,45 @@ describe('repo management', () => {
     await ok('marcel', 'DELETE', `/shares/${share.id}`);
     await ok('marcel', 'DELETE', `/repos/${repo.id}`);
     expect((await ok<MeResponse>('marcel', 'GET', '/me')).repos.some((r) => r.id === repo.id)).toBe(false);
+  });
+
+  it('never sends an HTTPS token to a host it was not given for', async () => {
+    const repo = await ok<RepoInfo>('marcel', 'POST', '/repos', {
+      url: 'https://git.example.org/marcel/notes.git',
+      auth_kind: 'https',
+      username: 'marcel',
+      token: 'marcels-token',
+    });
+    await ok('marcel', 'POST', `/repos/${repo.id}/owners`, { username: 'anna' });
+    const secret = () =>
+      JSON.parse(
+        decryptSecret(
+          config.masterKey,
+          db.get<{ secret_enc: Uint8Array }>('SELECT secret_enc FROM repos WHERE id = ?', repo.id)!.secret_enc,
+        ),
+      );
+
+    // A co-owner moving it to a server of hers would get marcel's token at the next verify.
+    const elsewhere = await call<{ message: string }>('anna', 'PATCH', `/repos/${repo.id}`, {
+      url: 'https://evil.example/collect.git',
+    });
+    expect(elsewhere.status).toBe(400);
+    expect(elsewhere.json.message).toMatch(/token again/);
+    expect(
+      (await call('anna', 'PATCH', `/repos/${repo.id}`, { url: 'https://git.example.org:8443/x.git' })).status,
+    ).toBe(400);
+    expect(secret()).toEqual({ username: 'marcel', token: 'marcels-token' });
+
+    // Another path on the same host keeps the token; another host with its own token replaces it.
+    await ok('anna', 'PATCH', `/repos/${repo.id}`, { url: 'https://git.example.org/marcel/moved.git' });
+    expect(secret()).toEqual({ username: 'marcel', token: 'marcels-token' });
+    await ok('anna', 'PATCH', `/repos/${repo.id}`, {
+      url: 'https://codeberg.example/anna/notes.git',
+      username: 'anna',
+      token: 'annas-token',
+    });
+    expect(secret()).toEqual({ username: 'anna', token: 'annas-token' });
+    await ok('marcel', 'DELETE', `/repos/${repo.id}`);
   });
 
   it('rotates an SSH deploy key, which needs verifying again', async () => {
