@@ -227,7 +227,7 @@ Both are emptied for a document once it is committed and closed.
 
 ## Service API
 
-The plugin uses a JSON API of about twenty-five endpoints. Everything except registering with an invite and logging in needs a session. Each mount request goes through the path check in Access rules before the service touches a clone.
+The plugin uses a JSON API of about twenty-five endpoints. Everything except registering with an invite and logging in needs a session. Each mount request goes through the path check in Access rules before the service touches a clone. Every answer carries `Cache-Control: no-store`: Obsidian's `requestUrl` goes through Chromium's HTTP cache, which would keep note contents on disk and replay a `410` for a revoked mount indefinitely.
 
 | Method and path | Caller | Does | Git work |
 | --- | --- | --- | --- |

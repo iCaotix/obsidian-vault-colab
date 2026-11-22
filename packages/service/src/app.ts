@@ -210,6 +210,18 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     app.use('*', (c, next) => (c.req.path === '/healthz' ? next() : log(c, next)));
   }
 
+  // --- caching -----------------------------------------------------------------
+
+  // Nothing the service answers may be stored. Obsidian's requestUrl goes
+  // through Chromium's HTTP cache, which keeps every response on disk and
+  // treats a 410 without cache headers as fresh forever: a revoked mount's
+  // answer would be replayed for any later mount with its id, and note
+  // contents would outlive the share in the cache folder.
+  app.use('*', async (c, next) => {
+    await next();
+    if (!c.res.headers.has('cache-control')) c.res.headers.set('cache-control', 'no-store');
+  });
+
   // --- rate limits (design doc: Trust boundaries) -----------------------------
 
   const limits = { ...DEFAULT_RATE_LIMITS, ...config.rateLimits };

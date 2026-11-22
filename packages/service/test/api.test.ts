@@ -335,6 +335,21 @@ describe('shares', () => {
     expect(back.files.map((f) => f.path).sort()).toEqual(['Packing.md', 'Route.md']);
   });
 
+  it('lets no answer be cached, errors included', async () => {
+    const tree = await ok<TreeResponse>('anna', 'GET', `/mounts/${annaTrip}/tree`);
+    const answers = [
+      await app.request('/healthz'),
+      await app.request('/me'),
+      await app.request('/me', { headers: { authorization: `Bearer ${tokens.anna}` } }),
+      await app.request(`/mounts/${annaTrip}/blob/${tree.files[0]!.sha}`, {
+        headers: { authorization: `Bearer ${tokens.anna}` },
+      }),
+      await app.request('/mounts/999999/tree', { headers: { authorization: `Bearer ${tokens.anna}` } }),
+    ];
+    expect(answers.map((r) => r.status)).toEqual([200, 401, 200, 200, 404]);
+    expect(answers.map((r) => r.headers.get('cache-control'))).toEqual(Array(5).fill('no-store'));
+  });
+
   it('enforces read-only and revocation', async () => {
     await ok('marcel', 'PATCH', `/shares/${shareId}`, { mode: 'ro' });
     const route = await sha('anna', annaTrip, 'Route.md');
@@ -347,6 +362,9 @@ describe('shares', () => {
     const gone = await call<{ error: string }>('anna', 'GET', `/mounts/${annaTrip}/tree`);
     expect(gone.status).toBe(410);
     expect(gone.json.error).toBe('mount_gone');
+    // A 410 without cache headers would be replayed by Obsidian for any later mount with this id.
+    const raw = await app.request(`/mounts/${annaTrip}/tree`, { headers: { authorization: `Bearer ${tokens.anna}` } });
+    expect([raw.status, raw.headers.get('cache-control')]).toEqual([410, 'no-store']);
     const mount = (await ok<MeResponse>('anna', 'GET', '/me')).vaults[0]!.mounts.find((m) => m.id === annaTrip);
     expect(mount?.state).toBe('revoked');
   });
