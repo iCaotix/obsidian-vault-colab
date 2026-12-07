@@ -94,18 +94,29 @@ The admin page is at `/admin` (for the dev server, `http://localhost:8787/admin`
 
 ## Releasing the plugin
 
-For now devices get the plugin from a Gitea release, by hand; BRAT and the
-community catalogue may come later.
+Releases are built on GitHub, where Gitea push-mirrors this repo, so that
+devices can install and update the plugin with
+[BRAT](https://github.com/TfTHacker/obsidian42-brat).
 
-1. Raise `version` in [packages/plugin/manifest.json](packages/plugin/manifest.json).
-2. `npm run release:plugin` builds `packages/plugin/dist/main.js` without the
-   development build's inline source map, and copies `manifest.json` next to it.
-3. Tag the commit `plugin-<version>`, push the tag, create a Gitea release from
-   it, and attach `main.js` and `manifest.json`.
+1. Raise `version` in [packages/plugin/manifest.json](packages/plugin/manifest.json)
+   and commit.
+2. Tag the commit `plugin-<version>` and push the tag to Gitea. The mirror
+   carries it to GitHub.
+3. [release.yml](.github/workflows/release.yml) checks that the tag matches
+   the manifest, runs the checks and tests, builds with
+   `npm run release:plugin`, and creates a **draft** release with `main.js`
+   and `manifest.json`.
+4. Publish the draft on GitHub. BRAT does not see drafts.
 
-To install, copy both files into `<vault>/.obsidian/plugins/vault-colab/` and
-enable the plugin. The plugin's files sync like any other, so the other
-devices of a vault get updates at their next sync.
+To install, add the beta plugin `iCaotix/obsidian-vault-colab` in BRAT. BRAT
+reads the version from the tag and ignores the `plugin-` prefix. To pin a
+version, give the whole tag, for example `plugin-0.1.0`. To install by hand,
+copy the release's two files into `<vault>/.obsidian/plugins/vault-colab/`.
+The plugin's files sync like any other, so the other devices of a vault get
+updates at their next sync.
+
+`npm run release:plugin` builds the same files locally, into
+`packages/plugin/dist/`.
 
 ## Running in a container
 

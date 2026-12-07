@@ -429,7 +429,7 @@ The service is one small container on the owner's server, deployed by its own An
 - **Limits:** `mem_limit` 256m to start, since the server has no swap. Fetches of large repos may need more, and so does a maximum file size above the default.
 - **Monitoring:** an uptime probe of `/healthz` in the existing uptime monitoring.
 - **Logs:** the container log has one line per answered request, `--> POST /mounts/3/commit 200 41ms`: method, path, status and time, never bodies or headers (Hono's `logger`). Health checks are left out.
-- **Plugin releases:** Gitea releases of this repo, tagged `plugin-<version>`, with `main.js` and `manifest.json` attached; `npm run release:plugin` builds them without a source map. Devices install by copying the two files; BRAT and the community catalogue may follow.
+- **Plugin releases:** GitHub releases of this repo's push mirror. A tag `plugin-<version>` runs `.github/workflows/release.yml`, which builds with `npm run release:plugin` (no source map) and creates a draft release with `main.js` and `manifest.json`; publishing it makes it visible to BRAT, which devices install and update from. The community catalogue may follow.
 
 ## Live co-editing (after v1)
 

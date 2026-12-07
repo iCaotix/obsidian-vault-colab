@@ -1,0 +1,60 @@
+name: Release Obsidian plugin
+
+# A tag plugin-<version> builds the plugin and creates a draft GitHub release
+# with main.js and manifest.json, the assets BRAT installs from. BRAT reads the
+# version from the tag (it ignores the plugin- prefix), so the tag has to match
+# packages/plugin/manifest.json; the first step checks that.
+
+on:
+  push:
+    tags:
+      - "plugin-*"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Check tag against manifest version
+        run: |
+          version="$(node -p "require('./packages/plugin/manifest.json').version")"
+          if [ "$GITHUB_REF_NAME" != "plugin-$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match manifest version $version (expected plugin-$version)"
+            exit 1
+          fi
+
+      - name: Use Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: "npm"
+
+      # The tag arrives here through the push mirror from Gitea, so nothing
+      # has necessarily run against this commit before now. Lint, types and
+      # tests first: a draft release built from a red tree is worse than none.
+      - name: Build plugin
+        run: |
+          npm ci
+          npm run check
+          npm run typecheck
+          npm test
+          npm run release:plugin
+
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: packages/plugin/dist/main.js
+
+      - name: Create release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title="$GITHUB_REF_NAME" \
+            --draft \
+            packages/plugin/dist/main.js packages/plugin/dist/manifest.json
