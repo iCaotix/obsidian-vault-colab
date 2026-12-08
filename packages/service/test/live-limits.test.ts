@@ -110,6 +110,8 @@ beforeAll(async () => {
     adminPassword: 'admin-password-123',
     allowLocalRemotes: true,
     fetchIntervalMs: 0,
+    workBackupMs: 0,
+    autosaveHour: null,
     backupDir: join(root, 'backup'),
     backupIntervalMs: 0,
     maxFileBytes: 25 * 1024 * 1024,

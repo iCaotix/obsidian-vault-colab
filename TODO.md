@@ -29,8 +29,7 @@ is hard to see or hard to undo. `!` is about blast radius, not difficulty.
 ## Order of work
 
 First [P1](#p1--working-copy-and-save), automatic sync with Save as the commit, from the
-test on fiddler of 2026-12-08: the service's working copy, then the plugin, then the
-nightly save. Then [P2](#p2--hardening-and-polish), what is left from the end-to-end test
+test on fiddler of 2026-12-08: built, and to be checked in Obsidian. Then [P2](#p2--hardening-and-polish), what is left from the end-to-end test
 and security review of 2026-11-22. What is left of v1 after that needs the owner: accounts,
 devices, or the selfhosted repo.
 
@@ -47,30 +46,20 @@ devices, or the selfhosted repo.
 ## P1 — Working copy and Save
 
 Devices sync by themselves against a working copy on the service, and a commit happens
-only when someone saves (ruled on 2026-12-08). The mechanism is in
-[docs/design.md](docs/design.md#working-copy-and-save-planned).
+only when someone saves (ruled on 2026-12-08). Built and tested against the service; the
+mechanism is in [docs/design.md](docs/design.md#working-copy-and-save).
 
-- [ ] `!L` **The working copy on the service.** `refs/vault-colab/work` in each clone,
-      `work_head`, `work_pushed` and `work_changes` with their migration; tree and blob
-      reads, and `POST /mounts/{id}/changes`, against the working copy, with `/commit` as
-      an alias; `POST /mounts/{id}/save` with author and co-authors; moving the working
-      copy onto a moved branch head; fetching at most every 60 seconds; live documents
-      written into the working copy instead of committed. **Check:** a device's change and
-      a live edit both show up on another device before anyone saves, and one save makes
-      one commit with both people in it.
+- [ ] `!M` **Check it in Obsidian, then on fiddler.** The walkthrough's steps 2, 6 to 7a and
+      L2 in desktop Obsidian with the dev server, then with the plugin released and the
+      service deployed. Watch for automatic syncs that run more often than they should
+      (the sync's own writes coming back as change events), and for notices that repeat.
+      **Check:** an image pasted into a live note appears on the other device within a
+      minute, with nobody running a command, and one **Save** makes one commit.
 
-- [ ] `!M` **The working copy's copy on the host.** Push `refs/vault-colab/work` with force
-      at most every 5 minutes and at shutdown, fetch it back with a lost clone, and note a
-      host that refuses it in `state_detail`. **Check:** delete a clone with unsaved
-      changes, restart the service, and the changes are still there.
-
-- [ ] `M` **Automatic sync and Save in the plugin.** The setting, the triggers (5 seconds
-      after a change, `GET /vaults/{id}/heads` every 30 seconds in the foreground, every 5
-      minutes, startup, wake), **Save** on the ribbon and as a command, and the unsaved
-      count in the status bar. **Check:** an image pasted into a live note appears on the
-      other device within a minute, with nobody running a command.
-
-- [ ] `S` **Save unsaved changes every night**, at `VAULT_COLAB_AUTOSAVE_HOUR`.
+- [ ] `S` **Tell the `vault_colab` role about the working copy** (selfhosted repo, owner).
+      Its README calls `data/clones/` a cache: it now holds unsaved changes, whose backup
+      is `refs/vault-colab/work` on each repo's host, pushed within 5 minutes. The nightly
+      save runs at 3:00 in the container's time zone, UTC unless `TZ` is set.
 
 ## P2 — Hardening and polish
 

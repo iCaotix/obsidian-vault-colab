@@ -20,6 +20,8 @@ let root: string;
 let db: Db;
 let transport: Transport;
 const remotes: Record<string, string> = {};
+/** Repo ids on the service, by the name of their remote. */
+const repoIds: Record<string, number> = {};
 
 class Device {
   readonly files = new MemoryFiles();
@@ -29,8 +31,10 @@ class Device {
   readonly username: string;
   vaultId = 0;
   renames: [string, string][] = [];
-  /** Makes every commit request fail, as if the device went offline mid-sync. */
+  /** Makes every request with changes fail, as if the device went offline mid-sync. */
   offlineForCommits = false;
+  /** Requests with changes this device sent. */
+  changeRequests = 0;
   /** Vault paths of notes live on this device right now. */
   readonly live = new Set<string>();
   /** The ignore list in the settings. */
@@ -38,9 +42,12 @@ class Device {
 
   constructor(username: string) {
     this.username = username;
-    this.api = new ApiClient('http://vault-colab.test', null, (req) =>
-      this.offlineForCommits && req.url.endsWith('/commit') ? Promise.reject(new Error('offline')) : transport(req),
-    );
+    this.api = new ApiClient('http://vault-colab.test', null, (req) => {
+      if (!req.url.endsWith('/changes')) return transport(req);
+      if (this.offlineForCommits) return Promise.reject(new Error('offline'));
+      this.changeRequests++;
+      return transport(req);
+    });
     this.engine = new SyncEngine(this.files, this.api, this.state, parseYaml, () => new Date('2026-11-21T12:00:00Z'));
   }
 
@@ -52,6 +59,15 @@ class Device {
   async rename(from: string, to: string) {
     await this.files.rename(from, to);
     this.renames.push([from, to]);
+  }
+
+  /** What the plugin's Save does after its sync: commit every writable mount's unsaved changes. */
+  async save(): Promise<number> {
+    const me = await this.api.me();
+    const vault = me.vaults.find((v) => v.id === this.vaultId)!;
+    let saved = 0;
+    for (const m of vault.mounts) if (m.mode === 'rw') saved += (await this.api.save(m.id)).saved;
+    return saved;
   }
 
   /** What the plugin's Sync now does for the current vault; throws the first mount's error at the end. */
@@ -88,7 +104,18 @@ class Device {
   }
 }
 
+/** A file as the service holds it for every device: in the repo's working copy, saved or not. */
 async function remoteFile(owner: string, path: string): Promise<string | null> {
+  try {
+    const clone = join(root, 'clones', `${repoIds[owner]}.git`);
+    return (await git(['show', `refs/vault-colab/work:${path}`], { cwd: clone })).stdout.toString();
+  } catch {
+    return null;
+  }
+}
+
+/** A file as the branch on the Git host has it: saved. */
+async function savedFile(owner: string, path: string): Promise<string | null> {
   try {
     return (await git(['show', `main:${path}`], { cwd: remotes[owner]! })).stdout.toString();
   } catch {
@@ -116,6 +143,8 @@ beforeAll(async () => {
     adminPassword: 'admin-password-123',
     allowLocalRemotes: true,
     fetchIntervalMs: 0,
+    workBackupMs: 0,
+    autosaveHour: null,
     backupDir: join(root, 'backup'),
     backupIntervalMs: 0,
     maxFileBytes: 1024 * 1024,
@@ -168,6 +197,7 @@ beforeAll(async () => {
       body: JSON.stringify({ url: remotes[name], auth_kind: 'none' }),
     });
     const repoId = JSON.parse(new TextDecoder().decode(repo.bytes)).id as number;
+    repoIds[name] = repoId;
     await device.api.verifyRepo(repoId);
     const vault = await device.api.createVault(name === 'marcel' ? 'Personal' : 'Travel');
     await device.api.setRoot(vault.id, repoId);
@@ -194,7 +224,11 @@ describe('sync engine against the service', () => {
     expect(await remoteFile('marcel', '.obsidian/app.json')).toBe('{"a":1}\n');
     expect(await remoteFile('marcel', '.obsidian/plugins/vault-colab/main.js')).toBe('plugin code');
     expect(await remoteFile('marcel', '.obsidian/plugins/vault-colab/data.json')).toBeNull();
-    expect(await remoteLog('marcel', '%an|%cn')).toBe('marcel|Vault Colab');
+    // Synced, not saved; the save commits it all as the import.
+    expect(await savedFile('marcel', '.obsidian/app.json')).toBeNull();
+    expect(await marcel.save()).toBe(4);
+    expect(await savedFile('marcel', '.obsidian/app.json')).toBe('{"a":1}\n');
+    expect(await remoteLog('marcel', '%an|%cn|%s')).toBe('marcel|Vault Colab|Initial import');
   });
 
   it('brings a second device up without pushing anything', async () => {
@@ -222,6 +256,7 @@ describe('sync engine against the service', () => {
     anna.files.set('Trip/Route.md', 'north\n');
     await anna.sync();
     expect(await remoteFile('marcel', 'Projects/Trip/Route.md')).toBe('north\n');
+    expect(await anna.save()).toBeGreaterThan(0);
     expect(await remoteLog('marcel', '%an|%cn')).toBe('anna|Vault Colab');
 
     await marcel.sync();
@@ -270,6 +305,7 @@ describe('sync engine against the service', () => {
     expect(r!.pushed).toBe(1);
     expect(await remoteFile('marcel', 'Archive/Inbox.md')).toBe('private\n');
     expect(await remoteFile('marcel', 'Inbox.md')).toBeNull();
+    await marcel.save();
     const status = (
       await git(['show', '--name-status', '--format=', '-M', 'main'], { cwd: remotes.marcel! })
     ).stdout.toString();
@@ -449,46 +485,41 @@ describe('renamesToKeep', () => {
 });
 
 describe('a branch deleted on the host', () => {
-  it("pauses the owner's sync and keeps every local file", async () => {
+  it("keeps the owner's devices syncing against the working copy, and saves once it is back", async () => {
     const before = marcel.files.paths();
     expect(before.length).toBeGreaterThan(3);
     const head = (await git(['rev-parse', 'main'], { cwd: remotes.marcel! })).stdout.toString().trim();
     await git(['update-ref', '-d', 'refs/heads/main'], { cwd: remotes.marcel! });
     try {
+      marcel.files.set('While gone.md', 'still syncing\n');
       const [r] = await marcel.sync();
-      expect(r!.paused).toBe('branch_missing');
-      expect(marcel.files.paths()).toEqual(before);
+      expect(r!.paused).toBeNull();
+      expect(r!.deletedLocally).toBe(0);
+      expect(marcel.files.paths()).toEqual([...before, 'While gone.md'].sort());
+      await phone.sync();
+      expect(phone.files.text('While gone.md')).toBe('still syncing\n');
+      await expect(marcel.save()).rejects.toThrow(/branch/);
     } finally {
       await git(['update-ref', 'refs/heads/main', head], { cwd: remotes.marcel! });
     }
-    const [r] = await marcel.sync();
-    expect(r!.paused).toBeNull();
-    expect(marcel.files.paths()).toEqual(before);
+    expect(await marcel.save()).toBeGreaterThan(0);
+    expect(await savedFile('marcel', 'While gone.md')).toBe('still syncing\n');
   });
 });
 
 describe('a repo that lost push access', () => {
-  it('still pulls, holds the local changes back without an error, and sends them once it is fixed', async () => {
+  it('keeps syncing between devices; only a save needs the host', async () => {
     await marcel.sync();
     await phone.sync();
-    phone.files.set('From phone.md', 'phone\n');
-    await phone.sync();
-
     const repoId = (await marcel.api.me()).repos[0]!.id;
     db.run("UPDATE repos SET state = 'no_push' WHERE id = ?", repoId);
     marcel.files.set('From laptop.md', 'laptop\n');
-    const [held] = await marcel.sync();
-    // From laptop.md, plus the laptop's own workspace.json, where the local version always wins.
-    expect(held!.noPush).toBe(2);
-    expect(held!.pulled).toBe(1);
-    expect(marcel.files.text('From phone.md')).toBe('phone\n');
-    expect(await remoteFile('marcel', 'From laptop.md')).toBeNull();
-
-    db.run("UPDATE repos SET state = 'ok' WHERE id = ?", repoId);
     const [sent] = await marcel.sync();
     expect(sent!.noPush).toBe(0);
-    expect(sent!.pushed).toBe(2);
     expect(await remoteFile('marcel', 'From laptop.md')).toBe('laptop\n');
+    await phone.sync();
+    expect(phone.files.text('From laptop.md')).toBe('laptop\n');
+    db.run("UPDATE repos SET state = 'ok' WHERE id = ?", repoId);
   });
 });
 
@@ -496,14 +527,19 @@ describe('cases beyond the walkthrough', () => {
   const commits = async () =>
     Number((await git(['rev-list', '--count', 'main'], { cwd: remotes.marcel! })).stdout.toString().trim());
 
-  it('splits more than 50 changes into several commits', async () => {
+  it('sends more than 50 changes in several requests, which one save commits as one', async () => {
     await marcel.sync();
+    await marcel.save();
     const before = await commits();
+    const sent = marcel.changeRequests;
     for (let i = 0; i < 120; i++) marcel.files.set(`Bulk/${i}.md`, `${i}\n`);
     const [r] = await marcel.sync();
     expect(r!.pushed).toBe(120);
-    expect((await commits()) - before).toBe(3);
+    expect(marcel.changeRequests - sent).toBe(3);
     expect(await remoteFile('marcel', 'Bulk/119.md')).toBe('119\n');
+    expect(await commits()).toBe(before);
+    expect(await marcel.save()).toBe(120);
+    expect((await commits()) - before).toBe(1);
   });
 
   it('merges or keeps both versions when two devices of one user edit the same note', async () => {
@@ -565,28 +601,23 @@ describe('cases beyond the walkthrough', () => {
     marcel.files.set('Live note.md', 'a\nlive\n');
     phone.files.set('Live note.md', 'a\nlive, and more\n');
     await phone.sync();
-    // Commits of the note itself; the workspace file goes out on every sync.
-    const commitsOfNote = async () =>
-      Number(
-        (await git(['rev-list', '--count', 'main', '--', 'Live note.md'], { cwd: remotes.marcel! })).stdout.toString(),
-      );
-    const before = await commitsOfNote();
-
+    // What the service holds for the note: the laptop's sync must not send its own text.
     const [whileLive] = await marcel.sync();
     expect(whileLive!.conflicts).toEqual([]);
     expect(whileLive!.pulled).toBe(0);
     expect(marcel.files.text('Live note.md')).toBe('a\nlive\n');
-    expect(await commitsOfNote()).toBe(before);
+    expect(await remoteFile('marcel', 'Live note.md')).toBe('a\nlive, and more\n');
 
-    // The note left live with the service's text in the file: nothing to commit, the base moves.
+    // The note left live with the service's text in the file: nothing to send, the base moves.
+    const sends = marcel.changeRequests;
     marcel.live.delete('Live note.md');
     marcel.files.set('Live note.md', 'a\nlive, and more\n');
     const [after] = await marcel.sync();
-    expect([after!.pulled, after!.conflicts.length]).toEqual([0, 0]);
-    expect(await commitsOfNote()).toBe(before);
+    expect([after!.pulled, after!.pushed, after!.conflicts.length]).toEqual([0, 0, 0]);
+    expect(marcel.changeRequests).toBe(sends);
     marcel.files.set('Live note.md', 'a\nlive, and more\nlater\n');
     await marcel.sync();
-    expect(await commitsOfNote()).toBe(before + 1);
+    expect(marcel.changeRequests).toBe(sends + 1);
     expect(await remoteFile('marcel', 'Live note.md')).toBe('a\nlive, and more\nlater\n');
   });
 
@@ -678,22 +709,23 @@ describe('a vault that moves to another repo', () => {
     // device's sync state for the old repo, where every file has a base.
     const device = new Device('anna');
     await device.login('anna-password');
-    const repoIds: number[] = [];
+    const ids: number[] = [];
     for (const name of ['anna-old', 'anna-new']) {
       remotes[name] = join(root, `${name}.git`);
       await git(['init', '--quiet', '--bare', '--initial-branch=main', remotes[name]!]);
       const repo = await device.api.createRepo({ url: remotes[name]!, branch: 'main', auth_kind: 'none' });
       await device.api.verifyRepo(repo.id);
-      repoIds.push(repo.id);
+      ids.push(repo.id);
+      repoIds[name] = repo.id;
     }
     const vault = await device.api.createVault('Moving');
     device.vaultId = vault.id;
-    await device.api.setRoot(vault.id, repoIds[0]!);
+    await device.api.setRoot(vault.id, ids[0]!);
     device.files.set('Notes/Keep.md', 'keep me\n');
     await device.sync();
     expect(await remoteFile('anna-old', 'Notes/Keep.md')).toBe('keep me\n');
 
-    await device.api.setRoot(vault.id, repoIds[1]!);
+    await device.api.setRoot(vault.id, ids[1]!);
     const [r] = await device.sync();
     expect(r!.deletedLocally).toBe(0);
     expect(device.files.text('Notes/Keep.md')).toBe('keep me\n');
@@ -721,8 +753,8 @@ describe('paths from the service', () => {
     const api: SyncApi = {
       tree: async () => ({ head: 'a'.repeat(40), files }),
       blob: async (_mount, sha) => blobs.get(sha)!,
-      commit: async () => {
-        throw new Error('nothing to commit');
+      changes: async () => {
+        throw new Error('nothing to send');
       },
     };
     const vault: VaultInfo = {

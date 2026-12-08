@@ -75,7 +75,7 @@ every repo credential, and a new key makes them unreadable.
 **Backups.** Back up `<data dir>/backup/vault-colab.sqlite`, not the live
 database: the service writes that consistent snapshot at startup and every hour,
 and `node src/backup.ts` (in a container: `docker exec <container> node
-src/backup.ts`) writes one at once. `clones/` needs no backup. The master key
+src/backup.ts`) writes one at once. `clones/` holds each repo's working copy, the changes synced but not saved, and the service pushes it to the repo's host as `refs/vault-colab/work` within 5 minutes of a change, so `clones/` needs no backup of its own. The master key
 belongs in a separate safe place: a restored database without it is useless.
 
 | Variable | Default | Meaning |
@@ -84,7 +84,9 @@ belongs in a separate safe place: a restored database without it is useless.
 | `VAULT_COLAB_ADMIN_PASSWORD` | none | Creates `admin` when the database has no users |
 | `VAULT_COLAB_DATA_DIR` | `./data` | SQLite database and the bare clones |
 | `VAULT_COLAB_PUBLIC_HOST` | `localhost` | Used in noreply addresses and the committer email |
-| `VAULT_COLAB_FETCH_INTERVAL_MS` | `5000` | Minimum time between fetches of one repo |
+| `VAULT_COLAB_FETCH_INTERVAL_MS` | `60000` | Minimum time between fetches of one repo for reads; a save always fetches |
+| `VAULT_COLAB_WORK_BACKUP_MS` | `300000` | Longest time after a change before the working copy goes to the repo's host as its backup; `0` turns it off |
+| `VAULT_COLAB_AUTOSAVE_HOUR` | `3` | Hour, service time, of the nightly save of every repo's unsaved changes; `off` turns it off |
 | `VAULT_COLAB_BACKUP_INTERVAL_MS` | `3600000` | Time between database snapshots for backups; `0` turns them off |
 | `VAULT_COLAB_MAX_FILE_MB` | `25` | Largest file the service accepts, in MiB (1 to 2048); the plugin skips larger ones with a notice. Allow the container about four times this in memory |
 | `VAULT_COLAB_TRUST_PROXY` | unset | `1` behind a reverse proxy such as Caddy: the login limit per client address then uses the last `X-Forwarded-For` entry |
@@ -152,14 +154,15 @@ plugin loads. The commands are in the command palette under *Vault Colab*.
 | Step | In | Do | Expect |
 | --- | --- | --- | --- |
 | 1 | Alice | **Log in** as `alice` / `alice-password`, use the vault *Alice* | Status bar: not synced yet |
-| 2 | Alice | **Sync now** (or the ribbon icon) | `dev/remotes/alice.git` holds the notes and `.obsidian/`, never `plugins/vault-colab/data.json` |
+| 2 | Alice | Wait a few seconds, then **Save** (or the ribbon icon) | Status bar: synced, then `N unsaved` until the save; `dev/remotes/alice.git` holds the notes and `.obsidian/`, never `plugins/vault-colab/data.json` or `workspace.json` |
 | 3 | Alice | Right-click `Projects/Trip`, **Share folder…** to `bob`, can edit | Notice: shared |
 | 4 | Bob | **Log in** as `bob` / `bob-password`, use the vault *Bob* | |
 | 5 | Bob | **Add a folder shared with you**, keep the name *Trip* | `Trip/` appears with Packing.md and Route.md; `Private/` does not |
-| 6 | Bob | Edit `Trip/Packing.md`, **Sync now** | |
-| 7 | Alice | **Sync now** | Bob's edit in `Projects/Trip/Packing.md` |
-| 8 | both | Edit different lines of one note, sync Alice, then Bob | Bob's sync merges both edits |
-| 9 | both | Edit the same line, sync Alice, then Bob | A `(conflict … bob)` copy next to the note, in both vaults after the next sync |
+| 6 | Bob | Edit `Trip/Packing.md` (in a second editor tab closed again, so it is not live), add an image to `Trip/` | |
+| 7 | Alice | Wait up to 30 s | Bob's edit and image in `Projects/Trip/`, with nobody running a command; nothing new in `dev/remotes/alice.git` until someone saves |
+| 7a | Bob | **Save** | One commit in Alice's repo by Bob |
+| 8 | both | Turn **Automatic sync** off; edit different lines of one note, **Sync now** Alice, then Bob | Bob's sync merges both edits |
+| 9 | both | Edit the same line, **Sync now** Alice, then Bob; turn **Automatic sync** on again | A `(conflict … bob)` copy next to the note, in both vaults after the next sync |
 | 10 | Bob | Rename the `Trip` folder | The mount follows the new name; nothing changes in Alice's repo |
 | 11 | Alice | Rename `Projects/Trip` | Refused with a notice: unshare first |
 | 12 | Alice | **Manage shares**, *Make read only*; then Bob edits and syncs | Bob's notice: changes in read-only folders were not uploaded |
@@ -172,12 +175,12 @@ says so.
 | Step | In | Do | Expect |
 | --- | --- | --- | --- |
 | L1 | both | Open `Projects/Trip/Packing.md` (Alice) and `Trip/Packing.md` (Bob) | Status bar: `● Live with bob` and `● Live with alice` |
-| L2 | both | Type in the note, Alice more than Bob | Each sees the other's text, and the other's cursor with their name. About 10 s after the last edit, one commit in Alice's repo by Alice, with `Co-authored-by: Bob` |
+| L2 | both | Type in the note, Alice more than Bob | Each sees the other's text, and the other's cursor with their name, which never ends up in the text. Nothing in Alice's repo until **Save**: then one commit by Alice, with `Co-authored-by: Bob` |
 | L3 | Alice | Cmd+Z, and **Edit → Undo** | Only Alice's own edits go; Bob's stay |
 | L4 | Alice | **Manage shares**, *Make read only*; then *Allow editing* | Bob's status says `read only` and his editor takes no input; then editable again |
 | L5 | Bob | Open `Trip/Route.md` in the same tab | The tab follows: Route is live, Packing is left as it was |
-| L6 | — | Stop the service (Ctrl+C in terminal 1); Bob types a line; start the service again | Within a minute both are live again, Bob's line in both windows and in Git, once |
-| L7 | both | **Sync now** while the note is live | No conflict copy, and no commit besides the service's live one |
+| L6 | — | Stop the service (Ctrl+C in terminal 1); Bob types a line; start the service again | Within a minute both are live again, Bob's line in both windows, and once in the repo after **Save** |
+| L7 | both | **Sync now** while the note is live, then **Save** | No conflict copy, and one commit of the note |
 
 To see who wrote what in Alice's repo:
 

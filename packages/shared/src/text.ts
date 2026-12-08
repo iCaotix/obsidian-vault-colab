@@ -51,6 +51,21 @@ export function rebaseText(base: string, local: string, remote: string): string 
   return merged.map((line, i) => (i < merged.length - 1 && !line.endsWith('\n') ? `${line}\n` : line)).join('');
 }
 
+/**
+ * Three-way merge of `local` and `remote` against `base`, line by line, that
+ * succeeds only where the two changed different lines; null when they
+ * overlap. For the working copy following a moved branch (design doc: Working
+ * copy and Save), where an overlap becomes a conflict copy.
+ */
+export function mergeClean(base: string, local: string, remote: string): string | null {
+  const merged: string[] = [];
+  for (const region of diff3Merge(lines(local), lines(base), lines(remote), { excludeFalseConflicts: true })) {
+    if (!region.ok) return null;
+    merged.push(...region.ok);
+  }
+  return merged.join('');
+}
+
 /** One splice of a text: delete `remove` characters at `index`, then insert `insert` there. */
 export interface TextEdit {
   index: number;

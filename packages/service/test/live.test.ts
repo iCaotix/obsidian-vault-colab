@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
 import { type ServerType, serve } from '@hono/node-server';
-import type { LiveResponse } from '@vault-colab/shared';
+import type { LiveResponse, TreeResponse } from '@vault-colab/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { bootstrapAdmin, createApp } from '../src/app.ts';
@@ -78,6 +78,8 @@ beforeAll(async () => {
     adminPassword: 'admin-password-123',
     allowLocalRemotes: true,
     fetchIntervalMs: 0,
+    workBackupMs: 0,
+    autosaveHour: null,
     backupDir: join(root, 'backup'),
     backupIntervalMs: 0,
     maxFileBytes: 25 * 1024 * 1024,
@@ -89,7 +91,7 @@ beforeAll(async () => {
   server = await new Promise<ServerType>((resolve) => {
     const s = serve({ fetch: app.fetch, port: 0, hostname: '127.0.0.1' }, () => resolve(s));
   });
-  // Commits 3 s after the last edit here, instead of 10.
+  // Writes into the working copy 3 s after the last edit here, instead of 2, to see the pause.
   live = new LiveServer(db, backend, { debounceMs: 3000, maxDebounceMs: 20_000, retryMs: 500, pollMs: 300 });
   live.attach(server);
   base = `127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -119,6 +121,7 @@ beforeAll(async () => {
       { op: 'create', path: 'Inbox.md', content: b64('private\n') },
     ],
   });
+  await ok('marcel', 'POST', `/mounts/${mounts.marcel}/save`);
   for (const [name, mode] of [
     ['anna', 'rw'],
     ['bob', 'ro'],
@@ -180,6 +183,16 @@ const inGit = async (path: string) =>
   (
     await git(['show', `main:${path}`], { cwd: remote }).catch(() => ({ stdout: Buffer.from('<missing>') }))
   ).stdout.toString();
+/** The file in the service's working copy of Marcel's repo, saved or not. */
+const inWork = async (path: string) => {
+  const tree = await ok<TreeResponse>('marcel', 'GET', `/mounts/${mounts.marcel}/tree`);
+  const file = tree.files.find((f) => f.path === path);
+  if (!file) return '<missing>';
+  const res = await fetch(`http://${base}/mounts/${mounts.marcel}/blob/${file.sha}`, {
+    headers: { authorization: `Bearer ${tokens.marcel}` },
+  });
+  return res.text();
+};
 /** Commits that changed a file in Marcel's repo. */
 const commitsOf = async (path: string) =>
   Number((await git(['rev-list', '--count', 'main', '--', path], { cwd: remote })).stdout.toString());
@@ -258,7 +271,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     expect(await connect(id, 'not-a-session-token').failed).toBe('unauthenticated');
   });
 
-  it("load the note from Git, and commit both people's edits as one commit after a pause", async () => {
+  it("load the note from the working copy, write both people's edits into it after a pause, and save them as one commit", async () => {
     await ok('marcel', 'POST', `/mounts/${mounts.marcel}/commit`, {
       changes: [{ op: 'create', path: 'Projects/Trip/Plan.md', content: b64('one\ntwo\nthree\n') }],
     });
@@ -276,17 +289,22 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     expect(await until(() => plan.marcel.text.toString() === expected)).toBe(true);
     // Nothing before the pause.
     await new Promise((r) => setTimeout(r, 1000));
-    expect(await inGit('Projects/Trip/Plan.md')).toBe('one\ntwo\nthree\n');
+    expect(await inWork('Projects/Trip/Plan.md')).toBe('one\ntwo\nthree\n');
 
-    for (let i = 0; i < 100 && (await inGit('Projects/Trip/Plan.md')) !== expected; i++) {
+    for (let i = 0; i < 100 && (await inWork('Projects/Trip/Plan.md')) !== expected; i++) {
       await new Promise((r) => setTimeout(r, 100));
     }
+    expect(await inWork('Projects/Trip/Plan.md')).toBe(expected);
+    // In the working copy only, until someone saves.
+    expect(await inGit('Projects/Trip/Plan.md')).toBe('<missing>');
+    expect(await commitsOf('Projects/Trip/Plan.md')).toBe(before);
+    await ok('anna', 'POST', `/mounts/${mounts.anna}/save`);
     expect(await inGit('Projects/Trip/Plan.md')).toBe(expected);
-    expect(await commitsOf('Projects/Trip/Plan.md')).toBe(before + 1);
     const log = (
       await git(['log', '-1', '--format=%an|%cn|%B', 'main', '--', 'Projects/Trip/Plan.md'], { cwd: remote })
     ).stdout.toString();
-    expect(log).toContain('marcel|Vault Colab|marcel: 1 file, edited live via Vault Colab');
+    // Earlier tests left other files of the folder unsaved; the save takes them too.
+    expect(log).toMatch(/^marcel\|Vault Colab\|anna: saved \d+ files via Vault Colab/);
     expect(log).toContain('Co-authored-by: anna <anna@users.noreply.colab.example>');
   });
 
@@ -311,13 +329,13 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     plan.marcel.text.insert(at, 'TWO');
     const expected = 'one, with a longer edit from Marcel\nTWO\nthree\nfour, from outside\n';
     expect(await until(() => plan.anna.text.toString() === expected, 8000)).toBe(true);
-    for (let i = 0; i < 50 && (await inGit('Projects/Trip/Plan.md')) !== expected; i++) {
+    for (let i = 0; i < 50 && (await inWork('Projects/Trip/Plan.md')) !== expected; i++) {
       await new Promise((r) => setTimeout(r, 100));
     }
-    expect(await inGit('Projects/Trip/Plan.md')).toBe(expected);
+    expect(await inWork('Projects/Trip/Plan.md')).toBe(expected);
   });
 
-  it('commit as soon as the last editor leaves', async () => {
+  it('write into the working copy as soon as the last editor leaves', async () => {
     plan.marcel.text.insert(0, '# Plan\n');
     await until(() => plan.anna.text.toString().startsWith('# Plan\n'));
     plan.marcel.leave();
@@ -326,7 +344,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     let committed = false;
     for (let i = 0; i < 15 && !committed; i++) {
       await new Promise((r) => setTimeout(r, 100));
-      committed = (await inGit('Projects/Trip/Plan.md')).startsWith('# Plan\n');
+      committed = (await inWork('Projects/Trip/Plan.md')).startsWith('# Plan\n');
     }
     expect(committed).toBe(true);
   });
@@ -348,6 +366,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
   });
 
   it('show a push from another Git client after the next fetch', async () => {
+    await ok('marcel', 'POST', `/mounts/${mounts.marcel}/save`);
     const clone = join(root, 'outside');
     const env = {
       GIT_AUTHOR_NAME: 'Outside',
@@ -476,14 +495,14 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     expect(await connect(id, 'anna').failed).toBeTruthy();
   });
 
-  it('commit open documents when the service stops', async () => {
+  it('write open documents into the working copy when the service stops', async () => {
     const { id } = await liveId('marcel', 'marcel', 'Inbox.md');
     const marcel = connect(id, 'marcel');
     await marcel.synced;
     marcel.text.insert(marcel.text.length, 'last words\n');
     await new Promise((r) => setTimeout(r, 200));
     await live.close();
-    expect(await inGit('Inbox.md')).toBe('private\nlast words\n');
+    expect(await inWork('Inbox.md')).toBe('private\nlast words\n');
   });
 
   it('answer 404 to a WebSocket upgrade anywhere but /live', async () => {

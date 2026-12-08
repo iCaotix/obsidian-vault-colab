@@ -32,6 +32,7 @@ import {
   ShareModal,
   VaultPickerModal,
 } from './obsidian/modals.ts';
+import { AutoSync } from './sync/auto.ts';
 import { mountContexts, recordRename, renamesToKeep } from './sync/contexts.ts';
 import { SyncEngine } from './sync/engine.ts';
 import { defaultIgnore, type IgnoreMatcher, ignoreMatcher, ignoreProblems } from './sync/ignore.ts';
@@ -51,6 +52,8 @@ interface Settings {
   sizeWarned: Record<string, number>;
   /** Live co-editing of open Markdown notes (design doc: Live co-editing). */
   live: boolean;
+  /** Sync by itself; Save commits (design doc: Working copy and Save). */
+  autoSync: boolean;
   /**
    * Per vault path, the blob sha of the text a note last had in common with
    * its live document, kept in the base store: the base for edits made after
@@ -73,6 +76,7 @@ const DEFAULTS: Settings = {
   pendingRenames: [],
   sizeWarned: {},
   live: true,
+  autoSync: true,
   liveBases: {},
   ignore: null,
 };
@@ -88,8 +92,10 @@ export default class VaultColabPlugin extends Plugin {
   private statusEl!: HTMLElement;
   private liveEl!: HTMLElement;
   private live!: LiveManager;
-  private syncing = false;
   private lastSync: Date | null = null;
+  /** Files synced but not saved, in every mount of the vault, as of the last check. */
+  private unsaved = 0;
+  private auto!: AutoSync;
   /** The last /me answer, for rename handling between syncs. */
   me: MeResponse | null = null;
   private ignoredCache: { text: string; match: IgnoreMatcher } | null = null;
@@ -150,11 +156,47 @@ export default class VaultColabPlugin extends Plugin {
     let hiddenAt = 0;
     this.registerDomEvent(document, 'visibilitychange', () => {
       if (document.visibilityState === 'hidden') hiddenAt = Date.now();
-      else this.live.wake(hiddenAt > 0 && Date.now() - hiddenAt > WAKE_RECONNECT_MS);
+      else {
+        this.live.wake(hiddenAt > 0 && Date.now() - hiddenAt > WAKE_RECONNECT_MS);
+        this.auto.now();
+      }
     });
-    this.registerDomEvent(window, 'online', () => this.live.wake(true));
+    this.registerDomEvent(window, 'online', () => {
+      this.live.wake(true);
+      this.auto.now();
+    });
 
-    this.addRibbonIcon('refresh-cw', 'Vault Colab: Sync now', () => void this.syncNow());
+    // Design doc: Working copy and Save. The device syncs by itself; Save commits.
+    this.auto = new AutoSync({
+      enabled: () =>
+        this.settings.autoSync &&
+        this.settings.token !== null &&
+        this.settings.vaultId !== null &&
+        document.visibilityState === 'visible',
+      sync: () => this.sync(true),
+      moved: () => this.moved(),
+    });
+    const changed = (path: string) => {
+      // A live note reaches the others through the service; the plugin's own files never sync.
+      if (this.live.find(path) || !this.mountOf(path)) return;
+      this.auto.changed(path);
+    };
+    this.registerEvent(this.app.vault.on('create', (f) => changed(f.path)));
+    this.registerEvent(this.app.vault.on('modify', (f) => changed(f.path)));
+    this.registerEvent(this.app.vault.on('delete', (f) => changed(f.path)));
+    this.registerEvent(
+      this.app.vault.on('rename', (f, oldPath) => {
+        changed(oldPath);
+        changed(f.path);
+      }),
+    );
+    this.app.workspace.onLayoutReady(() => {
+      this.auto.start();
+      this.auto.now();
+    });
+
+    this.addRibbonIcon('save', 'Vault Colab: Save', () => void this.saveNow());
+    this.addCommand({ id: 'save', name: 'Save', callback: () => void this.saveNow() });
     this.addCommand({ id: 'sync-now', name: 'Sync now', callback: () => void this.syncNow() });
     this.addCommand({ id: 'log-in', name: 'Log in', callback: () => void this.logIn() });
     this.addCommand({ id: 'log-out', name: 'Log out', callback: () => void this.logOut() });
@@ -193,6 +235,7 @@ export default class VaultColabPlugin extends Plugin {
   }
 
   override onunload(): void {
+    this.auto.stop();
     this.live.closeAll();
     this.liveAction?.el.remove();
   }
@@ -311,8 +354,10 @@ export default class VaultColabPlugin extends Plugin {
       return;
     }
     if (!this.settings.token) this.statusEl.setText('Vault Colab: logged out');
-    else if (this.lastSync) this.statusEl.setText(`Vault Colab: synced ${this.lastSync.toLocaleTimeString()}`);
-    else this.statusEl.setText('Vault Colab: not synced yet');
+    else if (this.lastSync) {
+      const unsaved = this.unsaved > 0 ? ` · ${this.unsaved} unsaved` : '';
+      this.statusEl.setText(`Vault Colab: synced ${this.lastSync.toLocaleTimeString()}${unsaved}`);
+    } else this.statusEl.setText('Vault Colab: not synced yet');
   }
 
   private async refreshMe(): Promise<MeResponse | null> {
@@ -737,20 +782,57 @@ export default class VaultColabPlugin extends Plugin {
 
   // --- sync ------------------------------------------------------------------
 
+  /** Sync now, as the command does: with a notice of what happened. */
   async syncNow(): Promise<void> {
-    if (this.syncing || !this.requireVault()) return;
-    this.syncing = true;
+    if (!this.requireVault()) return;
+    await this.sync(false);
+  }
+
+  private current: Promise<string[] | null> | null = null;
+
+  /**
+   * One sync of every mount, after any that is running; `quiet` for
+   * automatic sync, which shows a notice only for something new. Answers the
+   * vault paths it wrote, or null when it failed.
+   */
+  async sync(quiet: boolean): Promise<string[] | null> {
+    while (this.current) await this.current.catch(() => null);
+    this.current = this.runSync(quiet);
+    try {
+      return await this.current;
+    } finally {
+      this.current = null;
+    }
+  }
+
+  /** Notices of a quiet sync that were shown already, so that each shows once. */
+  private readonly shownQuietly = new Set<string>();
+
+  private notify(quiet: boolean, text: string, duration?: number): void {
+    if (quiet) {
+      if (this.shownQuietly.has(text)) return;
+      this.shownQuietly.add(text);
+    } else {
+      this.shownQuietly.clear();
+    }
+    new Notice(text, duration);
+  }
+
+  private async runSync(quiet: boolean): Promise<string[] | null> {
+    if (!this.settings.token || this.settings.vaultId === null) return null;
     this.renderStatus('syncing…');
+    let ok = false;
     try {
       const me = await this.refreshMe();
       const vault = me && this.currentVault();
       if (!me || !vault) {
-        new Notice(
+        this.notify(
+          quiet,
           me
             ? 'The vault chosen for this device no longer exists. Choose another in the settings.'
             : 'Could not reach Vault Colab.',
         );
-        return;
+        return null;
       }
       // Renames that arrive while this runs are appended after these.
       const synced = this.settings.pendingRenames.length;
@@ -774,15 +856,15 @@ export default class VaultColabPlugin extends Plugin {
           const r = await this.engine.syncMount(ctx);
           if (r.gone) {
             await this.api.deleteMount(ctx.id);
-            new Notice(`${label} is no longer shared with you.`);
+            this.notify(quiet, `${label} is no longer shared with you.`);
           }
           if (r.paused) {
             unfinished.add(ctx.id);
-            new Notice(this.pausedText(label, ctx.id, r.paused, vault), 15_000);
+            this.notify(quiet, this.pausedText(label, ctx.id, r.paused, vault), 15_000);
           }
           if (r.noPush > 0) {
             unfinished.add(ctx.id);
-            new Notice(this.noPushText(label, ctx.id, r.noPush, me), 20_000);
+            this.notify(quiet, this.noPushText(label, ctx.id, r.noPush, me), 20_000);
           }
           results.push(r);
         } catch (e) {
@@ -798,11 +880,12 @@ export default class VaultColabPlugin extends Plugin {
       }
       await this.saveSettings();
       await this.collectBases(contexts.map((c) => c.id));
-      this.report(results, errors, syncLimits(me.limits).maxFileBytes);
+      this.report(results, errors, syncLimits(me.limits).maxFileBytes, quiet);
       await this.sizeAlerts(me);
       const broken = ((await this.refreshMe())?.shares_owned ?? []).filter((s) => s.state === 'broken');
       if (broken.length > 0) {
-        new Notice(
+        this.notify(
+          quiet,
           `Shared folders missing from your repo, so their recipients are paused:\n${broken
             .map((s) => `${s.path} (with ${s.recipient})`)
             .join('\n')}\nRestore the folder, or stop sharing it in Manage shares.`,
@@ -810,6 +893,8 @@ export default class VaultColabPlugin extends Plugin {
         );
       }
       this.lastSync = new Date();
+      ok = errors.length === 0;
+      await this.refreshUnsaved();
 
       const configDir = `${this.app.vault.configDir}/`;
       if (results.some((r) => r.changedLocally.some((p) => p.startsWith(configDir)))) {
@@ -823,12 +908,74 @@ export default class VaultColabPlugin extends Plugin {
             'app:reload',
           );
       }
+      return results.flatMap((r) => r.changedLocally);
     } catch (e) {
-      new Notice(`Sync failed: ${message(e)}`, 10_000);
+      this.notify(quiet, `Sync failed: ${message(e)}`, 10_000);
+      return null;
     } finally {
-      this.syncing = false;
-      this.renderStatus();
+      this.renderStatus(ok || !quiet ? undefined : 'not synced, see Sync now');
     }
+  }
+
+  /** The vault's unsaved count, for the status bar; false when the service can't be reached. */
+  private async refreshUnsaved(): Promise<boolean> {
+    if (!this.settings.token || this.settings.vaultId === null) return false;
+    try {
+      const { mounts } = await this.api.heads(this.settings.vaultId);
+      this.unsaved = mounts.reduce((n, m) => n + m.unsaved, 0);
+      this.renderStatus();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Automatic sync's check: has another device's change moved a mount's working copy? */
+  private async moved(): Promise<boolean> {
+    if (!this.settings.token || this.settings.vaultId === null) return false;
+    const { mounts } = await this.api.heads(this.settings.vaultId);
+    this.unsaved = mounts.reduce((n, m) => n + m.unsaved, 0);
+    this.renderStatus();
+    for (const m of mounts) {
+      if (m.head !== null && (await this.state.load(m.id))?.head !== m.head) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Save: sync, then commit every mount's unsaved changes to its repo
+   * (design doc: Working copy and Save).
+   */
+  async saveNow(): Promise<void> {
+    if (!this.requireVault()) return;
+    if ((await this.sync(true)) === null) {
+      new Notice('Not saved: the sync before it failed. Try Sync now to see why.', 10_000);
+      return;
+    }
+    const vault = this.currentVault();
+    if (!vault) return;
+    let saved = 0;
+    const errors: string[] = [];
+    try {
+      for (const m of (await this.api.heads(vault.id)).mounts) {
+        const mount = vault.mounts.find((x) => x.id === m.id);
+        if (m.unsaved === 0 || !mount || mount.mode === 'ro') continue;
+        const label = mount.kind === 'root' ? 'vault' : mount.name!;
+        try {
+          saved += (await this.api.save(m.id)).saved;
+        } catch (e) {
+          errors.push(`${label}: ${message(e)}`);
+        }
+      }
+    } catch (e) {
+      errors.push(message(e));
+    }
+    await this.refreshUnsaved();
+    if (errors.length > 0) new Notice(`Not everything was saved:\n${errors.join('\n')}`, 15_000);
+    else
+      new Notice(
+        saved > 0 ? `Vault Colab: saved ${saved} ${saved === 1 ? 'file' : 'files'}.` : 'Vault Colab: nothing to save.',
+      );
   }
 
   private pausedText(label: string, mountId: number, reason: PauseReason, vault: VaultInfo): string {
@@ -863,7 +1010,7 @@ export default class VaultColabPlugin extends Plugin {
     return `${label}: ${mount?.shared_by ?? 'the owner'}'s repo no longer accepts changes. ${held} They have to fix its access.`;
   }
 
-  private report(results: MountResult[], errors: string[], maxFileBytes: number): void {
+  private report(results: MountResult[], errors: string[], maxFileBytes: number, quiet: boolean): void {
     const sum = (k: 'pulled' | 'pushed' | 'merged' | 'deletedLocally' | 'readOnlyChanges') =>
       results.reduce((n, r) => n + r[k], 0);
     const conflicts = results.flatMap((r) => r.conflicts);
@@ -871,29 +1018,31 @@ export default class VaultColabPlugin extends Plugin {
     const parts = [`${sum('pulled')} pulled`, `${sum('pushed')} pushed`];
     if (sum('merged')) parts.push(`${sum('merged')} merged`);
     if (sum('deletedLocally')) parts.push(`${sum('deletedLocally')} deleted`);
-    new Notice(`Vault Colab: ${parts.join(', ')}.`);
-    if (conflicts.length) new Notice(`Conflicts, both versions kept:\n${conflicts.join('\n')}`, 15_000);
+    if (!quiet) this.notify(quiet, `Vault Colab: ${parts.join(', ')}.`);
+    if (conflicts.length) this.notify(quiet, `Conflicts, both versions kept:\n${conflicts.join('\n')}`, 15_000);
     if (skipped.length) {
       const mib = Math.round((maxFileBytes / 1024 ** 2) * 10) / 10;
-      new Notice(`Skipped, larger than the service's limit of ${mib} MiB:\n${skipped.join('\n')}`, 15_000);
+      this.notify(quiet, `Skipped, larger than the service's limit of ${mib} MiB:\n${skipped.join('\n')}`, 15_000);
     }
     const collisions = results.flatMap((r) => r.caseCollisions);
     if (collisions.length) {
-      new Notice(
+      this.notify(
+        quiet,
         `Not synced, because their names differ only in letter case, which macOS and Windows cannot hold. Rename one of each:\n${collisions.join('\n')}`,
         20_000,
       );
     }
     const refused = results.flatMap((r) => r.refusedPaths);
     if (refused.length) {
-      new Notice(
+      this.notify(
+        quiet,
         `Not synced, because their paths are not allowed (a ".." or ".git" folder, or a backslash):\n${refused.join('\n')}`,
         20_000,
       );
     }
     if (sum('readOnlyChanges'))
-      new Notice(`${sum('readOnlyChanges')} change(s) in read-only folders were not uploaded.`);
-    if (errors.length) new Notice(`Some folders did not sync:\n${errors.join('\n')}`, 15_000);
+      this.notify(quiet, `${sum('readOnlyChanges')} change(s) in read-only folders were not uploaded.`);
+    if (errors.length) this.notify(quiet, `Some folders did not sync:\n${errors.join('\n')}`, 15_000);
   }
 
   /** Keep base content only for files some mount still references. */
@@ -964,9 +1113,22 @@ class VaultColabSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
+      .setName('Automatic sync')
+      .setDesc(
+        'Sync by itself: shortly after a change, when someone else changed something, and every few minutes. ' +
+          'Changes reach the others at once and are committed to the repo when someone saves. Off: only Save and Sync now sync.',
+      )
+      .addToggle((t) =>
+        t.setValue(s.autoSync).onChange(async (v) => {
+          s.autoSync = v;
+          await this.plugin.saveSettings();
+        }),
+      );
+
+    new Setting(containerEl)
       .setName('Live editing')
       .setDesc(
-        'Open Markdown notes in your mounts are live: everyone in a note sees the others type, and the service commits after a pause. Takes effect for notes opened from now on.',
+        'Open Markdown notes in your mounts are live: everyone in a note sees the others type, and the service takes the text within seconds, for the other devices and the next save. Takes effect for notes opened from now on.',
       )
       .addToggle((t) =>
         t.setValue(s.live).onChange(async (v) => {

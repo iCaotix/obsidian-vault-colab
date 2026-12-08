@@ -14,8 +14,12 @@ export interface Config {
   adminPassword: string | null;
   /** Accept local paths as repo URLs, with no credential. Tests only. */
   allowLocalRemotes: boolean;
-  /** Minimum time between two fetches of one repo for reads. */
+  /** Minimum time between two fetches of one repo for reads; a save always fetches. */
   fetchIntervalMs: number;
+  /** At most this long after the working copy changed, it is pushed to the host as its backup; 0 turns that off. */
+  workBackupMs: number;
+  /** The hour, service time, at which every repo's unsaved changes are saved; null turns it off. */
+  autosaveHour: number | null;
   /** Where the database snapshot for backups goes. */
   backupDir: string;
   /** Time between two snapshots; 0 turns them off. */
@@ -48,13 +52,26 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     publicHost: env.VAULT_COLAB_PUBLIC_HOST ?? 'localhost',
     adminPassword: env.VAULT_COLAB_ADMIN_PASSWORD ?? null,
     allowLocalRemotes: env.VAULT_COLAB_ALLOW_LOCAL_REMOTES === '1',
-    fetchIntervalMs: Number(env.VAULT_COLAB_FETCH_INTERVAL_MS ?? 5000),
+    fetchIntervalMs: Number(env.VAULT_COLAB_FETCH_INTERVAL_MS ?? 60_000),
+    workBackupMs: Number(env.VAULT_COLAB_WORK_BACKUP_MS ?? 300_000),
+    autosaveHour: autosaveHour(env.VAULT_COLAB_AUTOSAVE_HOUR),
     backupDir: join(dataDir, 'backup'),
     backupIntervalMs: Number(env.VAULT_COLAB_BACKUP_INTERVAL_MS ?? 3_600_000),
     trustProxy: env.VAULT_COLAB_TRUST_PROXY === '1',
     maxFileBytes: maxFileMb(env.VAULT_COLAB_MAX_FILE_MB) * 1024 * 1024,
     accessLog: true,
   };
+}
+
+/** VAULT_COLAB_AUTOSAVE_HOUR: 0 to 23, 3 by default, or `off`. */
+function autosaveHour(raw: string | undefined): number | null {
+  if (raw === undefined || raw === '') return 3;
+  if (raw === 'off') return null;
+  const hour = Number(raw);
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
+    throw new Error('VAULT_COLAB_AUTOSAVE_HOUR must be an hour from 0 to 23, or off');
+  }
+  return hour;
 }
 
 /**

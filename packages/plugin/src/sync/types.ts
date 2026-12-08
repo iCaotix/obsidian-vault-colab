@@ -52,7 +52,8 @@ export interface StateStore {
 export interface SyncApi {
   tree(mountId: number): Promise<TreeResponse>;
   blob(mountId: number, sha: string): Promise<Uint8Array>;
-  commit(mountId: number, request: CommitRequest): Promise<CommitResponse>;
+  /** Into the service's working copy. */
+  changes(mountId: number, request: CommitRequest): Promise<CommitResponse>;
 }
 
 export interface MountContext {

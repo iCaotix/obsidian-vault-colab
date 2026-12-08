@@ -93,6 +93,8 @@ beforeAll(async () => {
     adminPassword: 'admin-password-123',
     allowLocalRemotes: true,
     fetchIntervalMs: 0,
+    workBackupMs: 0,
+    autosaveHour: null,
     backupDir: join(root, 'backup'),
     backupIntervalMs: 0,
     maxFileBytes: 25 * 1024 * 1024,
@@ -116,7 +118,7 @@ beforeAll(async () => {
   await alice.api.verifyRepo(repo.id);
   const vault = await alice.api.createVault('Alice');
   mounts.alice = (await alice.api.setRoot(vault.id, repo.id)).mounts[0]!.id;
-  await alice.api.commit(mounts.alice, {
+  await alice.api.changes(mounts.alice, {
     changes: [{ op: 'create', path: 'Projects/Trip/Packing.md', content: btoa('- tent\n') }],
   });
   shareId = (await alice.api.createShare(repo.id, 'Projects/Trip', 'bob', 'rw')).id;
@@ -184,7 +186,7 @@ describe('live notes on the device', () => {
     const tree = await alice.api.tree(mounts.alice);
     const sha = tree.files.find((f) => f.path === 'Projects/Trip/Packing.md')!.sha;
     // Bob holds the note open; a second file keeps the shared folder alive.
-    await alice.api.commit(mounts.alice, {
+    await alice.api.changes(mounts.alice, {
       changes: [
         { op: 'create', path: 'Projects/Trip/Route.md', content: btoa('north\n') },
         { op: 'delete', path: 'Projects/Trip/Packing.md', sha },
@@ -206,7 +208,7 @@ describe('offline edits', () => {
 
   it("go into the live note as the device's own edits, next to the live ones", async () => {
     await phone.login();
-    await alice.api.commit(mounts.alice, {
+    await alice.api.changes(mounts.alice, {
       changes: [{ op: 'create', path: 'List.md', content: btoa('one\ntwo\nthree\n') }],
     });
     const laptop = await alice.manager.open(mounts.alice, 'List.md', 'List.md');
@@ -221,12 +223,14 @@ describe('offline edits', () => {
 
     phone.manager.release(onPhone);
     alice.manager.release(laptop);
-    let inGit = '';
-    for (let i = 0; i < 50 && inGit !== merged; i++) {
+    // In the service's working copy, for every device's next sync.
+    let inWork = '';
+    for (let i = 0; i < 50 && inWork !== merged; i++) {
       await new Promise((r) => setTimeout(r, 100));
-      inGit = (await git(['show', 'main:List.md'], { cwd: remote })).stdout.toString();
+      const file = (await alice.api.tree(mounts.alice)).files.find((f) => f.path === 'List.md')!;
+      inWork = new TextDecoder().decode(await alice.api.blob(mounts.alice, file.sha));
     }
-    expect(inGit).toBe(merged);
+    expect(inWork).toBe(merged);
   });
 
   it('keep the text the service last had all of, as the base after a dropped connection', async () => {

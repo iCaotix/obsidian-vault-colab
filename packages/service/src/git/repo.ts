@@ -18,14 +18,25 @@ export interface Identity {
   email: string;
 }
 
-/** A change to the index, in repo paths. */
+/** A change to the index, in repo paths. `set` takes a blob the clone already has. */
 export type IndexChange =
   | { op: 'upsert'; path: string; content: Uint8Array }
+  | { op: 'set'; path: string; mode: string; sha: string }
   | { op: 'delete'; path: string }
   | { op: 'rename'; fromPath: string; path: string; content?: Uint8Array };
 
+/** One path that differs between two commits; a null sha is a missing file. */
+export interface TreeChange {
+  path: string;
+  oldSha: string | null;
+  newSha: string | null;
+  newMode: string | null;
+}
+
 export interface BuildCommitOptions {
   parent: string | null;
+  /** The commit whose tree the changes apply to; the parent when left out. */
+  from?: string | null;
   changes: readonly IndexChange[];
   author: Identity;
   committer: Identity;
@@ -44,6 +55,18 @@ export class PushRejectedError extends Error {
 
 /** Regular files only. Symlinks (120000) and submodules (160000) are not synced. */
 const FILE_MODES = new Set(['100644', '100755']);
+
+/** Git's empty tree, which every repo knows without storing it. */
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+
+/**
+ * The working copy (design doc: Working copy and Save): one commit whose
+ * parent is the branch head it is based on and whose tree holds every synced
+ * change not saved yet.
+ */
+export const WORK_REF = 'refs/vault-colab/work';
+/** The working copy as the host holds it, from the last fetch: its backup. */
+export const HOST_WORK_REF = 'refs/vault-colab-host/work';
 
 /**
  * The service's bare clone of one connected repo (design doc: Data model, Clones).
@@ -77,12 +100,104 @@ export class BareRepo {
     return repo;
   }
 
-  /** Fetch every branch from origin; returns the head of our branch, or null if it has none yet. */
+  /**
+   * Fetch every branch from origin, and the backup of the working copy;
+   * returns the head of our branch, or null if it has none yet.
+   */
   async fetch(): Promise<string | null> {
     await withAuth(this.auth, (env) =>
-      git(['fetch', '--quiet', '--prune', 'origin', '+refs/heads/*:refs/remotes/origin/*'], { cwd: this.dir, env }),
+      git(
+        [
+          'fetch',
+          '--quiet',
+          '--prune',
+          'origin',
+          '+refs/heads/*:refs/remotes/origin/*',
+          '+refs/vault-colab/*:refs/vault-colab-host/*',
+        ],
+        { cwd: this.dir, env },
+      ),
     );
     return this.head();
+  }
+
+  /** The commit a ref points at, or null when it does not exist. */
+  async resolve(ref: string): Promise<string | null> {
+    try {
+      const { stdout } = await git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { cwd: this.dir });
+      return stdout.toString('utf8').trim();
+    } catch (e) {
+      if (e instanceof GitError && e.code === 1) return null;
+      throw e;
+    }
+  }
+
+  async setRef(ref: string, commit: string | null): Promise<void> {
+    await git(commit ? ['update-ref', ref, commit] : ['update-ref', '-d', ref], { cwd: this.dir });
+  }
+
+  /** The first parent of a commit, or null for a root commit. */
+  async parentOf(commit: string): Promise<string | null> {
+    const { stdout } = await git(['rev-list', '--parents', '-n', '1', commit], { cwd: this.dir });
+    return stdout.toString('utf8').trim().split(' ')[1] ?? null;
+  }
+
+  async treeOf(commit: string): Promise<string> {
+    return (await git(['rev-parse', `${commit}^{tree}`], { cwd: this.dir })).stdout.toString('utf8').trim();
+  }
+
+  /**
+   * The paths that differ between two commits, regular files only; `from`
+   * null compares with an empty tree. Renames are a delete and a create.
+   */
+  async diff(from: string | null, to: string): Promise<TreeChange[]> {
+    const { stdout } = await git(['diff-tree', '-r', '-z', '--no-renames', '--raw', from ?? EMPTY_TREE, to], {
+      cwd: this.dir,
+    });
+    const parts = stdout.toString('utf8').split('\0');
+    const changes: TreeChange[] = [];
+    for (let i = 0; i + 1 < parts.length; i += 2) {
+      const [oldMode, newMode, oldSha, newSha] = parts[i]!.slice(1).split(' ');
+      const path = parts[i + 1]!;
+      const regular = (mode: string | undefined) => mode !== undefined && FILE_MODES.has(mode);
+      if (!isValidRelPath(path) || (!regular(oldMode) && !regular(newMode))) continue;
+      changes.push({
+        path,
+        oldSha: regular(oldMode) ? oldSha! : null,
+        newSha: regular(newMode) ? newSha! : null,
+        newMode: regular(newMode) ? newMode! : null,
+      });
+    }
+    return changes;
+  }
+
+  /** A commit of an existing tree; no parent for a root commit. */
+  async commitTree(tree: string, parent: string | null, message: string, author: Identity, committer: Identity) {
+    const args = ['commit-tree', tree];
+    if (parent) args.push('-p', parent);
+    args.push('-F', '-');
+    const { stdout } = await git(args, {
+      cwd: this.dir,
+      input: message,
+      env: {
+        GIT_AUTHOR_NAME: author.name,
+        GIT_AUTHOR_EMAIL: author.email,
+        GIT_COMMITTER_NAME: committer.name,
+        GIT_COMMITTER_EMAIL: committer.email,
+      },
+    });
+    return stdout.toString('utf8').trim();
+  }
+
+  /**
+   * Push the working copy to the host's WORK_REF, its backup there. Forced,
+   * since each working copy replaces the last; a branch is never pushed so.
+   */
+  async pushWork(commit: string): Promise<void> {
+    await withAuth(this.auth, (env) =>
+      git(['push', '--porcelain', '--quiet', '--force', 'origin', `${commit}:${WORK_REF}`], { cwd: this.dir, env }),
+    );
+    await this.setRef(HOST_WORK_REF, commit);
   }
 
   async head(): Promise<string | null> {
@@ -137,11 +252,12 @@ export class BareRepo {
   async buildCommit(opts: BuildCommitOptions): Promise<string> {
     const indexFile = join(this.dir, `vault-colab-index-${randomUUID()}`);
     const env = { GIT_INDEX_FILE: indexFile };
+    const from = opts.from === undefined ? opts.parent : opts.from;
     try {
-      await git(opts.parent ? ['read-tree', opts.parent] : ['read-tree', '--empty'], { cwd: this.dir, env });
+      await git(from ? ['read-tree', from] : ['read-tree', '--empty'], { cwd: this.dir, env });
 
       const touched = opts.changes.flatMap((c) => (c.op === 'rename' ? [c.fromPath, c.path] : [c.path]));
-      const existing = opts.parent ? await this.entriesAt(opts.parent, touched) : new Map<string, TreeEntry>();
+      const existing = from ? await this.entriesAt(from, touched) : new Map<string, TreeEntry>();
 
       let info = '';
       for (const change of opts.changes) {
@@ -149,6 +265,8 @@ export class BareRepo {
           const sha = await this.writeBlob(change.content);
           const mode = existing.get(change.path)?.mode ?? '100644';
           info += `${mode} ${sha}\t${change.path}\0`;
+        } else if (change.op === 'set') {
+          info += `${change.mode} ${change.sha}\t${change.path}\0`;
         } else if (change.op === 'delete') {
           info += `0 ${ZERO_SHA}\t${change.path}\0`;
         } else {
@@ -162,20 +280,7 @@ export class BareRepo {
       await git(['update-index', '-z', '--index-info'], { cwd: this.dir, env, input: info });
 
       const tree = (await git(['write-tree'], { cwd: this.dir, env })).stdout.toString('utf8').trim();
-      const args = ['commit-tree', tree];
-      if (opts.parent) args.push('-p', opts.parent);
-      args.push('-F', '-');
-      const { stdout } = await git(args, {
-        cwd: this.dir,
-        input: opts.message,
-        env: {
-          GIT_AUTHOR_NAME: opts.author.name,
-          GIT_AUTHOR_EMAIL: opts.author.email,
-          GIT_COMMITTER_NAME: opts.committer.name,
-          GIT_COMMITTER_EMAIL: opts.committer.email,
-        },
-      });
-      return stdout.toString('utf8').trim();
+      return await this.commitTree(tree, opts.parent, opts.message, opts.author, opts.committer);
     } finally {
       await rm(indexFile, { force: true });
     }

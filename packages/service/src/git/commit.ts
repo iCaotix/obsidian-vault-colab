@@ -67,7 +67,7 @@ export async function commitChanges(repo: BareRepo, opts: CommitChangesOptions):
   throw new PushRetriesExhaustedError();
 }
 
-async function verifyExpectations(repo: BareRepo, head: string | null, changes: readonly CheckedChange[]) {
+export async function verifyExpectations(repo: BareRepo, head: string | null, changes: readonly CheckedChange[]) {
   const paths = changes.flatMap((c) => (c.op === 'rename' ? [c.fromPath, c.path] : [c.path]));
   const current = head ? await repo.entriesAt(head, paths) : new Map();
   const stale: string[] = [];
@@ -84,7 +84,7 @@ async function verifyExpectations(repo: BareRepo, head: string | null, changes: 
   if (stale.length > 0) throw new ConflictError(stale);
 }
 
-function toIndexChange(c: CheckedChange): IndexChange {
+export function toIndexChange(c: CheckedChange): IndexChange {
   switch (c.op) {
     case 'create':
     case 'update':

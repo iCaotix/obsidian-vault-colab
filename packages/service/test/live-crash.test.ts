@@ -99,9 +99,19 @@ const inGit = async (path: string) =>
     await git(['show', `main:${path}`], { cwd: remote }).catch(() => ({ stdout: Buffer.from('<missing>') }))
   ).stdout.toString();
 
-async function untilInGit(path: string, check: (text: string) => boolean) {
-  for (let i = 0; i < 100 && !check(await inGit(path)); i++) await new Promise((r) => setTimeout(r, 100));
-  return inGit(path);
+/** The file in the service's working copy, saved or not. */
+const inWork = async (path: string) => {
+  const tree = await api<{ files: { path: string; sha: string }[] }>('GET', `/mounts/${mount}/tree`);
+  const file = tree.files.find((f) => f.path === path);
+  if (!file) return '<missing>';
+  return (
+    await fetch(`${base}/mounts/${mount}/blob/${file.sha}`, { headers: { authorization: `Bearer ${token}` } })
+  ).text();
+};
+
+async function untilInWork(path: string, check: (text: string) => boolean) {
+  for (let i = 0; i < 100 && !check(await inWork(path)); i++) await new Promise((r) => setTimeout(r, 100));
+  return inWork(path);
 }
 
 beforeAll(async () => {
@@ -148,6 +158,7 @@ beforeAll(async () => {
   await api('POST', `/mounts/${mount}/commit`, {
     changes: [{ op: 'create', path: 'Plan.md', content: Buffer.from('one\ntwo\n').toString('base64') }],
   });
+  await api('POST', `/mounts/${mount}/save`);
 }, 60_000);
 
 afterAll(async () => {
@@ -156,16 +167,17 @@ afterAll(async () => {
 });
 
 describe('a service killed in the middle of a live edit', () => {
-  it('commits the edit when it starts again', async () => {
+  it('writes the edit into the working copy when it starts again', async () => {
     const leave = await typeIntoPlan('typed before the crash\n');
     await kill();
     leave();
     expect(await inGit('Plan.md')).toBe('one\ntwo\n');
 
     await start();
-    expect(await untilInGit('Plan.md', (t) => t.includes('crash'))).toBe('one\ntwo\ntyped before the crash\n');
+    expect(await untilInWork('Plan.md', (t) => t.includes('crash'))).toBe('one\ntwo\ntyped before the crash\n');
+    await api('POST', `/mounts/${mount}/save`);
     const author = (await git(['log', '-1', '--format=%an|%s', 'main'], { cwd: remote })).stdout.toString().trim();
-    expect(author).toBe('Marcel|marcel: 1 file, edited live via Vault Colab');
+    expect(author).toBe('Marcel|marcel: saved 1 file via Vault Colab');
   });
 
   it('keeps the edit as a conflict copy when the file changed in Git meanwhile', async () => {
@@ -183,9 +195,9 @@ describe('a service killed in the middle of a live edit', () => {
 
     await start();
     const copy = conflictPath('Plan.md', 'marcel', new Date());
-    expect(await untilInGit(copy, (t) => t !== '<missing>')).toBe(
+    expect(await untilInWork(copy, (t) => t !== '<missing>')).toBe(
       'one\ntwo\ntyped before the crash\ntyped before the second crash\n',
     );
-    expect(await inGit('Plan.md')).toBe('one\ntwo\ntyped before the crash\nfrom outside\n');
+    expect(await inWork('Plan.md')).toBe('one\ntwo\ntyped before the crash\nfrom outside\n');
   });
 });

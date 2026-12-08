@@ -46,18 +46,24 @@ export interface LiveBackend {
   /** The file's text and blob sha at the branch head; empty text and a null sha when it is missing. */
   load(repoId: number, path: string): Promise<{ text: string; sha: string | null }>;
   /**
-   * Commit `text` as the file through the usual commit path, expecting the blob
-   * `base` at the head (null: the file must not exist). `authors` are user ids,
-   * the main author first. Throws ConflictError when the file moved on; answers
-   * the new blob sha.
+   * Write `text` as the file into the working copy, expecting the blob `base`
+   * there (null: the file must not exist). `typed` is the bytes each user typed
+   * since the last write, for the save's authors. Throws ConflictError when the
+   * file moved on; answers the new blob sha.
    */
-  commit(repoId: number, path: string, base: string | null, text: string, authors: number[]): Promise<string>;
+  commit(
+    repoId: number,
+    path: string,
+    base: string | null,
+    text: string,
+    typed: ReadonlyMap<number, number>,
+  ): Promise<string>;
 }
 
 export interface LiveOptions {
-  /** Commit this long after the last edit (design doc: 10 seconds). */
+  /** Write into the working copy this long after the last edit (design doc: 2 seconds). */
   debounceMs?: number;
-  /** At most this long between commits while typing goes on (design doc: 60 seconds). */
+  /** At most this long between writes while typing goes on (design doc: 10 seconds). */
   maxDebounceMs?: number;
   /** Try a failed commit again after this long. */
   retryMs?: number;
@@ -158,8 +164,8 @@ export class LiveServer {
     this.hocuspocus = new Hocuspocus<LiveContext>({
       name: 'vault-colab',
       quiet: true,
-      debounce: options.debounceMs ?? 10_000,
-      maxDebounce: options.maxDebounceMs ?? 60_000,
+      debounce: options.debounceMs ?? 2_000,
+      maxDebounce: options.maxDebounceMs ?? 10_000,
       // A socket that has not authenticated within this time is closed.
       authenticationTimeout: 10_000,
 
@@ -308,11 +314,9 @@ export class LiveServer {
         return;
       }
       const typed = new Map(doc.typed);
-      // The one who typed most is the author; the others are co-authors.
-      const authors = [...typed].sort((a, b) => b[1] - a[1]).map(([id]) => id);
-      if (authors.length === 0) return;
+      if (typed.size === 0) return;
       try {
-        const sha = await this.backend.commit(doc.repoId, doc.path, doc.base.sha, text, authors);
+        const sha = await this.backend.commit(doc.repoId, doc.path, doc.base.sha, text, typed);
         doc.base = { sha, text };
         for (const [id, n] of typed) {
           const left = (doc.typed.get(id) ?? 0) - n;
@@ -427,13 +431,14 @@ export class LiveServer {
     const kept = this.store.read(documentId);
     const file = this.backend.locate(documentId);
     if (!kept || !file) return this.store.clear(documentId);
-    const authors = [...kept.typed].sort((a, b) => b[1] - a[1]).map(([id]) => id);
-    if (kept.text !== kept.base.text && authors.length > 0) {
+    const typed = new Map(kept.typed);
+    const most = [...typed].sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (kept.text !== kept.base.text && most !== undefined) {
       const head = await this.backend.load(file.repoId, file.path);
       if (head.sha === kept.base.sha) {
-        await this.backend.commit(file.repoId, file.path, head.sha, kept.text, authors);
+        await this.backend.commit(file.repoId, file.path, head.sha, kept.text, typed);
       } else if (head.text !== kept.text) {
-        const who = this.backend.username(authors[0]!) ?? 'live';
+        const who = this.backend.username(most) ?? 'live';
         for (let attempt = 0; ; attempt++) {
           try {
             await this.backend.commit(
@@ -441,7 +446,7 @@ export class LiveServer {
               conflictPath(file.path, who, new Date(), attempt),
               null,
               kept.text,
-              authors,
+              typed,
             );
             break;
           } catch (e) {

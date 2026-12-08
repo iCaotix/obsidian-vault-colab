@@ -1,5 +1,5 @@
 // Two Hocuspocus clients open one note through the service's /live WebSocket:
-// it loads from Git, each sees the other's text, and leaving commits it. Run
+// it loads from the working copy, each sees the other's text, and leaving writes it there. Run
 // by smoke.sh against the container; exits non-zero on failure.
 //
 //   node scripts/docker/live-client.ts http://127.0.0.1:18787 <session token> <mount id> <path>

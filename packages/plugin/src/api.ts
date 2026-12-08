@@ -2,6 +2,7 @@ import type {
   CommitRequest,
   CommitResponse,
   ErrorResponse,
+  HeadsResponse,
   InviteResponse,
   LiveRequest,
   LiveResponse,
@@ -11,6 +12,7 @@ import type {
   OwnedShareInfo,
   RegisterRequest,
   RepoInfo,
+  SaveResponse,
   SessionInfo,
   ShareMode,
   TreeResponse,
@@ -222,8 +224,19 @@ export class ApiClient implements SyncApi {
     return (await this.request('GET', `/mounts/${mountId}/blob/${sha}`)).bytes;
   }
 
-  commit(mountId: number, request: CommitRequest): Promise<CommitResponse> {
-    return this.json('POST', `/mounts/${mountId}/commit`, request);
+  /** A device's changes, into the service's working copy (design doc: Working copy and Save). */
+  changes(mountId: number, request: CommitRequest): Promise<CommitResponse> {
+    return this.json('POST', `/mounts/${mountId}/changes`, request);
+  }
+
+  /** Commit the mount's unsaved changes to its repo's branch. */
+  save(mountId: number): Promise<SaveResponse> {
+    return this.json('POST', `/mounts/${mountId}/save`);
+  }
+
+  /** Each mount's working copy and unsaved count, for automatic sync to check between syncs. */
+  heads(vaultId: number): Promise<HeadsResponse> {
+    return this.json('GET', `/vaults/${vaultId}/heads`);
   }
 
   // --- live co-editing ---

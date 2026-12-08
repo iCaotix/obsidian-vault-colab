@@ -269,6 +269,21 @@ INSERT INTO sqlite_sequence (name, seq) SELECT '${t}', COALESCE(MAX(id), 0) + 10
   ),
 ].join('\n');
 
+/**
+ * Working copy and Save: who changed which path since it was last saved, in
+ * bytes, for the author and co-authors of the save. The working copy itself
+ * is a ref in each clone.
+ */
+const SCHEMA_V6 = `
+CREATE TABLE work_changes (
+  repo_id INTEGER NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
+  path TEXT NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  bytes INTEGER NOT NULL,
+  changed_at TEXT NOT NULL,
+  PRIMARY KEY (repo_id, path, user_id)
+);`;
+
 interface Migration {
   sql: string;
   /** Rebuilds tables that others reference: run with foreign keys off, then check them. */
@@ -282,6 +297,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { sql: SCHEMA_V3 },
   { sql: SCHEMA_V4 },
   { sql: SCHEMA_V5, rebuildsTables: true },
+  { sql: SCHEMA_V6 },
 ];
 
 export type Row = Record<string, SQLInputValue>;

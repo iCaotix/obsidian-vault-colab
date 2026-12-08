@@ -367,7 +367,7 @@ export class SyncEngine {
     let bytes = 0;
     const flush = async () => {
       if (chunk.length === 0) return;
-      const { head } = await this.api.commit(m.id, { changes: chunk.map((p) => p.op) });
+      const { head } = await this.api.changes(m.id, { changes: chunk.map((p) => p.op) });
       for (const p of chunk) {
         for (const [path, entry] of Object.entries(p.base)) {
           if (entry) st.files[path] = entry;

@@ -1,15 +1,16 @@
 import { existsSync } from 'node:fs';
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { RepoInfo, RepoState } from '@vault-colab/shared';
 import type { Config } from './config.ts';
 import { type Db, now } from './db.ts';
 import { HttpError } from './errors.ts';
 import type { RepoAuth } from './git/auth.ts';
-import { type CommitChangesOptions, commitChanges, KeyedMutex } from './git/commit.ts';
-import { GitError } from './git/exec.ts';
-import { BareRepo } from './git/repo.ts';
+import { type CheckedChange, KeyedMutex, PushRetriesExhaustedError } from './git/commit.ts';
+import { GitError, git } from './git/exec.ts';
+import { BareRepo, HOST_WORK_REF, type Identity, PushRejectedError, type TreeChange, WORK_REF } from './git/repo.ts';
 import { parseSshTarget, scanHostKeys } from './git/ssh.ts';
+import { currentWork, followBranch, save, stage, unsavedChanges, type WorkCopy } from './git/work.ts';
 import { decryptSecret } from './security.ts';
 
 export interface RepoRow {
@@ -86,29 +87,78 @@ export class RepoManager {
     const dir = this.dir(row.id);
     if (existsSync(dir)) return new BareRepo(dir, row.branch, this.auth(row));
     await mkdir(this.config.clonesDir, { recursive: true });
-    return BareRepo.clone(row.url, dir, row.branch, this.auth(row));
+    const repo = await BareRepo.clone(row.url, dir, row.branch, this.auth(row));
+    // A lost clone: the working copy comes back from its backup on the host.
+    const backup = await repo.resolve(HOST_WORK_REF);
+    if (backup && !(await repo.resolve(WORK_REF))) {
+      await repo.setRef(WORK_REF, backup);
+      console.warn(`repo ${row.id}: working copy restored from the host's backup`);
+    }
+    return repo;
   }
 
   private setState(id: number, state: RepoState, detail: string | null): void {
     this.db.run('UPDATE repos SET state = ?, state_detail = ? WHERE id = ?', state, detail, id);
   }
 
+  /** The branch head the service last fetched or pushed, and the clone's size. */
   private async recordHead(id: number, repo: BareRepo, head: string | null): Promise<void> {
-    const before = this.row(id)?.known_head ?? null;
     const size = await repo.packedSize();
     this.db.run('UPDATE repos SET known_head = ?, size_bytes = ? WHERE id = ?', head, size, id);
     this.lastFetch.set(id, Date.now());
-    if (head !== before) for (const listener of this.headListeners) listener(id);
   }
 
   private readonly headListeners = new Set<(repoId: number) => void>();
+  /** The working copy each repo had when last seen, to tell the listeners when it moves. */
+  private readonly lastWork = new Map<number, string | null>();
 
   /**
-   * Called whenever a fetch or a commit moves a repo's head. The listener runs
+   * Called whenever a repo's working copy moves: a device's changes, a live
+   * note, a save, or a branch moved by another Git client. The listener runs
    * while the repo's lock is held, so it must not wait for the repo itself.
    */
   onHeadChange(listener: (repoId: number) => void): void {
     this.headListeners.add(listener);
+  }
+
+  private noteWork(id: number, commit: string | null): void {
+    if (this.lastWork.get(id) === commit) return;
+    this.lastWork.set(id, commit);
+    for (const listener of this.headListeners) listener(id);
+  }
+
+  /** Vault Colab, as the author and committer of working-copy commits. */
+  private get ident(): Identity {
+    return { name: 'Vault Colab', email: `noreply@${this.config.publicHost}` };
+  }
+
+  /** Who changed an unsaved path most, for a conflict copy's name. */
+  private changedMost(repoId: number, path: string): string {
+    const row = this.db.get<{ username: string }>(
+      `SELECT u.username FROM work_changes w JOIN users u ON u.id = w.user_id
+       WHERE w.repo_id = ? AND w.path = ? ORDER BY w.bytes DESC, u.id LIMIT 1`,
+      repoId,
+      path,
+    );
+    return row?.username ?? 'unsaved';
+  }
+
+  /**
+   * The working copy, moved onto `head` when the branch moved. Keeps it as it
+   * is while the branch is missing. The caller holds the lock.
+   */
+  private async work(row: RepoRow, repo: BareRepo, head: string | null): Promise<WorkCopy> {
+    let work = await currentWork(repo, head, this.ident);
+    if (head !== null && work.base !== head) {
+      work = await followBranch(repo, work, head, {
+        ident: this.ident,
+        label: (p) => this.changedMost(row.id, p),
+        now: new Date(),
+      });
+      this.scheduleBackup(row.id);
+    }
+    this.noteWork(row.id, work.commit);
+    return work;
   }
 
   /**
@@ -129,14 +179,28 @@ export class RepoManager {
           throw new HttpError(502, 'unreachable', errorText(e));
         }
       }
-      await rm(this.dir(row.id), { recursive: true, force: true });
+      // The old clone holds the working copy: it moves aside, and its working
+      // copy goes into the new clone, which follows the new branch head later.
+      const dir = this.dir(row.id);
+      const previous = `${dir}.previous`;
+      await rm(previous, { recursive: true, force: true });
+      if (existsSync(dir)) await rename(dir, previous);
       let repo: BareRepo;
       try {
         repo = await this.open(row);
+        if (existsSync(previous)) {
+          const old = new BareRepo(previous, row.branch, { kind: 'none' });
+          if (await old.resolve(WORK_REF)) {
+            await git(['fetch', '--quiet', '--no-tags', previous, `+${WORK_REF}:${WORK_REF}`], { cwd: dir });
+          }
+        }
       } catch (e) {
+        await rm(dir, { recursive: true, force: true });
+        if (existsSync(previous)) await rename(previous, dir);
         this.setState(row.id, 'unreachable', errorText(e));
         throw new HttpError(502, 'unreachable', errorText(e));
       }
+      await rm(previous, { recursive: true, force: true });
       try {
         await repo.probePush(PROBE_REF);
       } catch (e) {
@@ -175,47 +239,251 @@ export class RepoManager {
     });
   }
 
-  /** Head of the branch, fetching at most once per fetch interval. */
-  async fresh(row: RepoRow): Promise<{ repo: BareRepo; head: string | null }> {
+  /**
+   * The working copy, with the branch fetched at most once per fetch interval
+   * (design doc: Syncing against it). A host out of reach doesn't stop it:
+   * the clone's own branch head serves until the next fetch succeeds. `head`
+   * is the working copy's commit; `unsaved` its paths that differ from the branch.
+   */
+  async fresh(row: RepoRow): Promise<{ repo: BareRepo; head: string | null; unsaved: TreeChange[] }> {
     return this.mutex.run(String(row.id), async () => {
       const repo = await this.openOrFail(row);
+      let head = await repo.head();
       const last = this.lastFetch.get(row.id) ?? 0;
-      if (Date.now() - last < this.config.fetchIntervalMs) return { repo, head: await repo.head() };
-      try {
-        const head = await repo.fetch();
-        await this.checkHistory(row.id, repo, head);
-        await this.recordHead(row.id, repo, head);
-        if (row.state === 'unreachable') this.setState(row.id, 'ok', null);
-        return { repo, head };
-      } catch (e) {
-        if (e instanceof GitError) {
-          this.setState(row.id, 'unreachable', errorText(e));
-          throw new HttpError(502, 'unreachable', errorText(e));
+      if (Date.now() - last >= this.config.fetchIntervalMs) {
+        try {
+          head = await this.fetch(row, repo);
+        } catch (e) {
+          // The branch is gone from the host: work on with the working copy while there is one.
+          if (!(e instanceof HttpError && e.code === 'branch_missing' && (await repo.resolve(WORK_REF)))) throw e;
+          head = null;
         }
-        throw e;
+      }
+      const work = await this.work(row, repo, head);
+      return { repo, head: work.commit, unsaved: await unsavedChanges(repo, work) };
+    });
+  }
+
+  /** Fetch, check the history, record the branch head. Throws `unreachable` or `branch_missing`. */
+  private async fetch(row: RepoRow, repo: BareRepo): Promise<string | null> {
+    let head: string | null;
+    try {
+      head = await repo.fetch();
+    } catch (e) {
+      if (!(e instanceof GitError)) throw e;
+      this.setState(row.id, 'unreachable', errorText(e));
+      this.lastFetch.set(row.id, Date.now());
+      if (!(await repo.resolve(WORK_REF)) && !(await repo.head()))
+        throw new HttpError(502, 'unreachable', errorText(e));
+      return repo.head();
+    }
+    await this.checkHistory(row.id, repo, head);
+    await this.recordHead(row.id, repo, head);
+    if (this.row(row.id)?.state === 'unreachable') this.setState(row.id, 'ok', null);
+    return head;
+  }
+
+  /**
+   * Apply changes to the working copy and record who made them: a user id,
+   * counted in bytes of the content they sent, or for a live note the bytes
+   * each person typed. Answers the working copy's commit. Throws
+   * ConflictError when an expected sha no longer matches.
+   */
+  async stage(
+    row: RepoRow,
+    changes: readonly CheckedChange[],
+    by: number | ReadonlyMap<number, number>,
+  ): Promise<string> {
+    return this.mutex.run(String(row.id), async () => {
+      const repo = await this.openOrFail(row);
+      const work = await stage(repo, await this.work(row, repo, await repo.head()), changes, this.ident);
+      const at = now();
+      this.db.tx(() => {
+        for (const c of changes) {
+          const sent = 'content' in c && c.content ? c.content.byteLength : 1;
+          const people = typeof by === 'number' ? new Map([[by, sent]]) : by;
+          const paths = c.op === 'rename' ? [c.fromPath, c.path] : [c.path];
+          for (const path of paths)
+            for (const [userId, bytes] of people) {
+              this.db.run(
+                `INSERT INTO work_changes (repo_id, path, user_id, bytes, changed_at) VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT (repo_id, path, user_id) DO UPDATE SET bytes = bytes + excluded.bytes, changed_at = excluded.changed_at`,
+                row.id,
+                path,
+                userId,
+                Math.max(bytes, 1),
+                at,
+              );
+            }
+        }
+      });
+      this.noteWork(row.id, work.commit);
+      this.scheduleBackup(row.id);
+      return work.commit!;
+    });
+  }
+
+  /**
+   * Commit the unsaved changes whose paths `select` takes to the branch, as
+   * one commit (design doc: Save). `saver` is who asked; null for the nightly
+   * save. The author is whoever changed the most bytes of those paths, and
+   * the others who changed one are co-authors.
+   */
+  async save(
+    row: RepoRow,
+    select: (path: string) => boolean,
+    saver: { username: string; author_name: string; author_email: string } | null,
+  ): Promise<{ head: string | null; saved: number; commit: string | null }> {
+    return this.mutex.run(String(row.id), async () => {
+      const repo = await this.openOrFail(row);
+      for (let attempt = 1; attempt <= 4; attempt++) {
+        const head = await this.fetch(row, repo);
+        if (this.row(row.id)?.state === 'unreachable') {
+          throw new HttpError(502, 'unreachable', 'the Git host cannot be reached; the changes stay unsaved');
+        }
+        const work = await this.work(row, repo, head);
+        const changes = (await unsavedChanges(repo, work)).filter((c) => select(c.path));
+        if (changes.length === 0) return { head: work.commit, saved: 0, commit: null };
+
+        const people = this.changedBy(row.id, new Set(changes.map((c) => c.path)));
+        const [main, ...others] = people;
+        const author: Identity = main
+          ? { name: main.author_name, email: main.author_email }
+          : saver
+            ? { name: saver.author_name, email: saver.author_email }
+            : this.ident;
+        const n = changes.length;
+        const files = `${n} ${n === 1 ? 'file' : 'files'}`;
+        const subject =
+          head === null
+            ? 'Initial import'
+            : saver
+              ? `${saver.username}: saved ${files} via Vault Colab`
+              : `${main?.username ?? 'Vault Colab'}: ${files} saved automatically via Vault Colab`;
+        const trailers = others.map((u) => `Co-authored-by: ${u.author_name} <${u.author_email}>`).join('\n');
+        let saved: { work: WorkCopy; commit: string };
+        try {
+          saved = await save(repo, work, {
+            changes,
+            author,
+            committer: this.ident,
+            message: trailers ? `${subject}\n\n${trailers}` : subject,
+            ident: this.ident,
+          });
+        } catch (e) {
+          if (e instanceof PushRejectedError) continue;
+          if (e instanceof GitError) {
+            this.setState(row.id, 'no_push', errorText(e));
+            throw new HttpError(502, 'no_push', errorText(e));
+          }
+          throw e;
+        }
+        this.db.tx(() => {
+          for (const c of changes)
+            this.db.run('DELETE FROM work_changes WHERE repo_id = ? AND path = ?', row.id, c.path);
+        });
+        if (this.row(row.id)?.state === 'no_push') this.setState(row.id, 'ok', null);
+        await this.recordHead(row.id, repo, saved.commit);
+        this.noteWork(row.id, saved.work.commit);
+        this.scheduleBackup(row.id);
+        return { head: saved.work.commit, saved: n, commit: saved.commit };
+      }
+      throw new PushRetriesExhaustedError();
+    });
+  }
+
+  /** The users who changed these paths since their last save, most bytes first. */
+  private changedBy(repoId: number, paths: ReadonlySet<string>) {
+    const bytes = new Map<number, number>();
+    for (const r of this.db.all<{ path: string; user_id: number; bytes: number }>(
+      'SELECT path, user_id, bytes FROM work_changes WHERE repo_id = ?',
+      repoId,
+    )) {
+      if (paths.has(r.path)) bytes.set(r.user_id, (bytes.get(r.user_id) ?? 0) + r.bytes);
+    }
+    return [...bytes]
+      .sort((a, b) => b[1] - a[1] || a[0] - b[0])
+      .map(([id]) =>
+        this.db.get<{ username: string; author_name: string; author_email: string }>(
+          'SELECT username, author_name, author_email FROM users WHERE id = ?',
+          id,
+        ),
+      )
+      .filter((u) => u !== undefined);
+  }
+
+  /**
+   * Unsaved files in the clone's working copy as it is, with no fetch and
+   * whatever the repo's state: what a disconnect would throw away.
+   */
+  async unsavedCount(row: RepoRow): Promise<number> {
+    return this.mutex.run(String(row.id), async () => {
+      if (!existsSync(this.dir(row.id))) return 0;
+      const repo = new BareRepo(this.dir(row.id), row.branch, { kind: 'none' });
+      const commit = await repo.resolve(WORK_REF);
+      if (!commit) return 0;
+      return (await unsavedChanges(repo, { commit, base: await repo.parentOf(commit) })).length;
+    });
+  }
+
+  /** At startup: back up every working copy that changed after its last backup. */
+  async backupAll(): Promise<void> {
+    for (const { id } of this.db.all<{ id: number }>('SELECT id FROM repos')) {
+      await this.backup(id).catch((e: unknown) => console.error(`repo ${id}: backup failed:`, e));
+    }
+  }
+
+  /** Repo ids whose working copy has unsaved changes, for the nightly save. */
+  async withUnsaved(): Promise<number[]> {
+    const ids: number[] = [];
+    for (const { id } of this.db.all<{ id: number }>("SELECT id FROM repos WHERE state != 'unverified'")) {
+      const row = this.row(id)!;
+      try {
+        if ((await this.fresh(row)).unsaved.length > 0) ids.push(id);
+      } catch {
+        // Out of reach or paused: the next night tries again.
+      }
+    }
+    return ids;
+  }
+
+  // --- the working copy's backup on the host (design doc: Off the service's disk)
+
+  private readonly backupTimers = new Map<number, NodeJS.Timeout>();
+
+  private scheduleBackup(id: number): void {
+    if (this.config.workBackupMs <= 0 || this.backupTimers.has(id)) return;
+    const timer = setTimeout(() => void this.backup(id), this.config.workBackupMs);
+    timer.unref();
+    this.backupTimers.set(id, timer);
+  }
+
+  /** Push the working copy to the host when it differs from the host's copy. */
+  async backup(id: number): Promise<void> {
+    const timer = this.backupTimers.get(id);
+    if (timer) clearTimeout(timer);
+    this.backupTimers.delete(id);
+    const row = this.row(id);
+    if (!row || row.state === 'unverified') return;
+    await this.mutex.run(String(id), async () => {
+      if (!existsSync(this.dir(id))) return;
+      const repo = await this.open(row);
+      const work = await repo.resolve(WORK_REF);
+      if (!work || work === (await repo.resolve(HOST_WORK_REF))) return;
+      try {
+        await repo.pushWork(work);
+      } catch (e) {
+        const detail = `the backup of unsaved changes on the host failed at ${now()}: ${errorText(e)}`;
+        console.warn(`repo ${id}: ${detail}`);
+        this.db.run('UPDATE repos SET state_detail = ? WHERE id = ?', detail, id);
+        this.scheduleBackup(id);
       }
     });
   }
 
-  /** Commit under the repo's lock and record the new head. */
-  async commit(row: RepoRow, opts: CommitChangesOptions): Promise<string> {
-    return this.mutex.run(String(row.id), async () => {
-      const repo = await this.openOrFail(row);
-      try {
-        const head = await commitChanges(repo, {
-          ...opts,
-          afterFetch: (fetched) => this.checkHistory(row.id, repo, fetched),
-        });
-        await this.recordHead(row.id, repo, head);
-        return head;
-      } catch (e) {
-        if (e instanceof GitError && /push/.test(e.args[0] ?? '')) {
-          this.setState(row.id, 'no_push', errorText(e));
-          throw new HttpError(502, 'no_push', errorText(e));
-        }
-        throw e;
-      }
-    });
+  /** For shutdown: every backup that is due, at once. */
+  async flushBackups(): Promise<void> {
+    await Promise.allSettled([...this.backupTimers.keys()].map((id) => this.backup(id)));
   }
 
   /**

@@ -168,9 +168,15 @@ export interface TreeFile {
 }
 
 export interface TreeResponse {
-  /** Null while the repo has no commit on its branch. */
+  /** The working copy's commit; null while the repo has no files at all. */
   head: string | null;
   files: TreeFile[];
+  /**
+   * Mount paths that differ between the working copy and the branch: synced
+   * but not saved (design doc: Working copy and Save). Missing from services
+   * older than the working copy.
+   */
+  unsaved?: string[];
 }
 
 /** One change in a commit request. `content` is base64. `sha` is the blob the client expects to replace. */
@@ -185,7 +191,23 @@ export interface CommitRequest {
 }
 
 export interface CommitResponse {
+  /** The working copy's commit after the changes. */
   head: string;
+}
+
+/** POST /mounts/{id}/save: the mount's unsaved changes, committed to the branch. */
+export interface SaveResponse {
+  /** The working copy's commit afterwards. */
+  head: string | null;
+  /** Files the commit saved; 0 when nothing was unsaved, and then there is no commit. */
+  saved: number;
+  /** The new commit on the branch, or null. */
+  commit: string | null;
+}
+
+/** GET /vaults/{id}/heads: what the plugin's automatic sync checks between syncs. */
+export interface HeadsResponse {
+  mounts: { id: number; head: string | null; unsaved: number }[];
 }
 
 export interface ErrorResponse {

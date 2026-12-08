@@ -10,7 +10,7 @@ const config = loadConfig();
 mkdirSync(config.dataDir, { recursive: true });
 const db = new Db(config.dbFile);
 await bootstrapAdmin(db, config);
-const { app, live: liveBackend } = createApp(db, config);
+const { app, repos, live: liveBackend } = createApp(db, config);
 
 // A consistent copy of the database for the host's backup, at startup and then
 // every backupIntervalMs (design doc: Deployment, backups).
@@ -24,6 +24,27 @@ if (config.backupIntervalMs > 0) {
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`vault-colab service listening on :${info.port}`);
 });
+// Design doc: Saved automatically. Every repo's unsaved changes are saved once
+// a night, in the hour config.autosaveHour, service time.
+let savedOn = '';
+const autosave = async () => {
+  const now = new Date();
+  const today = now.toDateString();
+  if (config.autosaveHour === null || now.getHours() !== config.autosaveHour || savedOn === today) return;
+  savedOn = today;
+  for (const id of await repos.withUnsaved()) {
+    const row = repos.row(id);
+    if (!row) continue;
+    await repos
+      .save(row, () => true, null)
+      .then((r) => console.log(`repo ${id}: saved ${r.saved} files automatically`))
+      .catch((e: unknown) => console.error(`repo ${id}: automatic save failed:`, e));
+  }
+};
+setInterval(() => void autosave(), 60_000).unref();
+// Working copies that changed after their last backup, before the service stopped.
+void repos.backupAll();
+
 // Live documents share the port: WebSocket upgrades to /live go to Hocuspocus.
 const live = new LiveServer(db, liveBackend);
 // Edits a crash left behind go to Git before anyone can open a document again.
@@ -36,13 +57,17 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     console.log(`${signal}: shutting down`);
     setTimeout(() => process.exit(1), 10_000).unref();
-    // Open live documents are committed first (design doc: Live co-editing).
-    void live.close().then(() => {
-      server.close(() => {
-        db.close();
-        process.exit(0);
+    // Open live documents go into the working copy first, and every working
+    // copy changed since its last backup goes to its host.
+    void live
+      .close()
+      .then(() => repos.flushBackups())
+      .then(() => {
+        server.close(() => {
+          db.close();
+          process.exit(0);
+        });
+        if ('closeIdleConnections' in server) server.closeIdleConnections();
       });
-      if ('closeIdleConnections' in server) server.closeIdleConnections();
-    });
   });
 }

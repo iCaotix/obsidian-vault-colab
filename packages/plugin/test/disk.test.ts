@@ -63,6 +63,12 @@ class DiskVault {
   }
 }
 
+/** What the plugin's Save does: commit every writable mount's unsaved changes. */
+async function saveAll(device: { api: ApiClient; vaultId: number }): Promise<void> {
+  const vault = (await device.api.me()).vaults.find((v) => v.id === device.vaultId)!;
+  for (const m of vault.mounts) if (m.mode === 'rw') await device.api.save(m.id);
+}
+
 async function remoteFiles(remote: string): Promise<string[]> {
   const { stdout } = await git(['ls-tree', '-r', '--name-only', 'main'], { cwd: remote });
   return stdout.toString().trim().split('\n').sort();
@@ -84,6 +90,8 @@ beforeAll(async () => {
     adminPassword: 'admin-password-123',
     allowLocalRemotes: true,
     fetchIntervalMs: 0,
+    workBackupMs: 0,
+    autosaveHour: null,
     backupDir: join(root, 'backup'),
     backupIntervalMs: 0,
     maxFileBytes: 25 * 1024 * 1024,
@@ -135,6 +143,7 @@ describe('the plugin file layer on disk', () => {
     await alice.put('Projects/.DS_Store', 'finder');
     const [r] = await alice.sync();
     expect(r!.pushed).toBe(5);
+    await saveAll(alice);
     expect(await remoteFiles(remotes.alice!)).toEqual([
       '.obsidian/app.json',
       `${PLUGIN_DIR}/main.js`,
@@ -160,6 +169,7 @@ describe('the plugin file layer on disk', () => {
     await bob.sync();
     await alice.sync();
     expect(await alice.text('Projects/Trip/Packing.md')).toBe('- tent\n- stove\n');
+    await saveAll(bob);
     const log = (await git(['log', '-1', '--format=%an|%cn', 'main'], { cwd: remotes.alice! })).stdout
       .toString()
       .trim();

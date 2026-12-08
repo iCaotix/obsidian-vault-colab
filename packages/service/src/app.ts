@@ -4,6 +4,7 @@ import {
   type ChangeOp,
   caseCollisions,
   gitBlobSha,
+  type HeadsResponse,
   LIMITS,
   type LiveResponse,
   type MeResponse,
@@ -13,6 +14,7 @@ import {
   type OfferedShareInfo,
   type OwnedShareInfo,
   PathError,
+  type SaveResponse,
   type SessionInfo,
   type ShareMode,
   type ShareState,
@@ -165,7 +167,10 @@ async function optionalBody<T extends z.ZodType>(c: Context, schema: T): Promise
   return parsed.data;
 }
 
-const isCommit = (c: Context) => c.req.method === 'POST' && /^\/mounts\/[^/]+\/commit$/.test(c.req.path);
+/** Requests that write: into the working copy, or a save. */
+const isCommit = (c: Context) => c.req.method === 'POST' && /^\/mounts\/[^/]+\/(commit|changes|save)$/.test(c.req.path);
+/** Requests whose body carries file content. */
+const isUpload = (c: Context) => c.req.method === 'POST' && /^\/mounts\/[^/]+\/(commit|changes)$/.test(c.req.path);
 
 /** Every request body except a commit's; the largest legitimate one is a few KB. */
 const MAX_BODY_BYTES = 64 * 1024;
@@ -197,7 +202,6 @@ function param(c: Context, name: string): number {
 
 export function createApp(db: Db, config: Config, repos = new RepoManager(db, config)) {
   const app = new Hono<Env>();
-  const committer = { name: 'Vault Colab', email: `noreply@${config.publicHost}` };
 
   // --- access log --------------------------------------------------------------
 
@@ -314,7 +318,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   // A commit gets its larger limit only after the session check, below, so a
   // client without a session never makes the service buffer more than this.
   const smallBody = limitBody(MAX_BODY_BYTES);
-  app.use('*', (c, next) => (isCommit(c) ? next() : smallBody(c, next)));
+  app.use('*', (c, next) => (isUpload(c) ? next() : smallBody(c, next)));
   const commitBody = limitBody(maxCommitBodyBytes(config.maxFileBytes));
 
   // --- public ----------------------------------------------------------------
@@ -787,6 +791,9 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       row.id,
     )!.n;
     if (open > 0) throw conflict('repo_shared', `stop sharing its ${open} shared folder(s) first`);
+    // The clone holds what is synced but not saved: disconnecting would lose it.
+    const unsaved = await repos.unsavedCount(row);
+    if (unsaved > 0) throw conflict('unsaved_changes', `save first: ${unsaved} file(s) are synced but not saved`);
     db.run('DELETE FROM repos WHERE id = ?', row.id);
     await repos.removeClone(row.id);
     return c.body(null, 204);
@@ -1018,7 +1025,10 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     `${r.repo.id}:${head}:${r.prefix}:${[...r.excluded].sort().join('/')}`;
 
   async function mountTree(r: Resolved) {
-    const { repo, head } = await repos.fresh(r.repo);
+    const { repo, head, unsaved: changed } = await repos.fresh(r.repo);
+    const unsaved = changed
+      .map((ch) => toMountPath(r.prefix, ch.path))
+      .filter((p): p is string => p !== null && !isExcluded(r, p));
     const files = head
       ? (await repo.listTree(head, r.prefix))
           .map((e) => ({ path: toMountPath(r.prefix, e.path)!, sha: e.sha, size: e.size }))
@@ -1032,10 +1042,10 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
         throw conflict('share_broken', "the shared folder is missing from the owner's repo; the share is paused");
       }
     }
-    if (!head) return { repo, head, files };
+    if (!head) return { repo, head, files, unsaved };
     subtreeCache.set(subtreeKey(r, head), new Set(files.map((f) => f.sha)));
     if (subtreeCache.size > 200) subtreeCache.delete(subtreeCache.keys().next().value!);
-    return { repo, head, files };
+    return { repo, head, files, unsaved };
   }
 
   /** The blob shas a mount may read at its current head, from the cache when it has them. */
@@ -1054,10 +1064,56 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
 
   app.get('/mounts/:id/tree', async (c) => {
     const r = resolveMount(param(c, 'id'), c.get('user').id);
-    const { head, files } = await mountTree(r);
+    const { head, files, unsaved } = await mountTree(r);
     // The owner's sync notices too, e.g. after a push from another Git client.
     if (!r.share) await refreshShares(r.repo);
-    return c.json({ head, files } satisfies TreeResponse);
+    return c.json({ head, files, unsaved } satisfies TreeResponse);
+  });
+
+  // What automatic sync checks between syncs: each mount's working copy and its unsaved count.
+  app.get('/vaults/:id/heads', async (c) => {
+    const user = c.get('user');
+    const vault = ownVault(param(c, 'id'), user.id);
+    const mounts: HeadsResponse['mounts'] = [];
+    for (const m of db.all<MountRow>('SELECT * FROM mounts WHERE vault_id = ? ORDER BY id', vault.id)) {
+      let r: Resolved;
+      try {
+        r = resolveMount(m.id, user.id);
+      } catch {
+        continue; // gone: the next sync of the mount finds out and cleans up
+      }
+      try {
+        const { head, unsaved } = await repos.fresh(r.repo);
+        const count = unsaved.filter((ch) => {
+          const p = toMountPath(r.prefix, ch.path);
+          return p !== null && !isExcluded(r, p);
+        }).length;
+        mounts.push({ id: m.id, head, unsaved: count });
+      } catch {
+        mounts.push({ id: m.id, head: null, unsaved: 0 });
+      }
+    }
+    return c.json({ mounts } satisfies HeadsResponse);
+  });
+
+  // Design doc: Save. The mount's unsaved changes, as one commit on the branch.
+  app.post('/mounts/:id/save', async (c) => {
+    const user = c.get('user');
+    const r = resolveMount(param(c, 'id'), user.id);
+    if (r.mode !== 'rw') throw forbidden('the share is read-only');
+    if (r.share && r.share.state !== 'active') {
+      throw conflict('share_broken', "the shared folder is missing from the owner's repo; the share is paused");
+    }
+    const result = await repos.save(
+      r.repo,
+      (path) => {
+        const p = toMountPath(r.prefix, path);
+        return p !== null && !isExcluded(r, p);
+      },
+      user,
+    );
+    await refreshShares(r.repo);
+    return c.json(result satisfies SaveResponse);
   });
 
   app.get('/mounts/:id/blob/:sha', async (c) => {
@@ -1070,11 +1126,12 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     return c.body(new Uint8Array(content), 200, { 'content-type': 'application/octet-stream' });
   });
 
-  app.post('/mounts/:id/commit', commitBody, async (c) => {
+  // A device's changes go into the working copy (design doc: Syncing against
+  // it). /commit is the name plugins before the working copy use.
+  const applyChanges = async (c: Context<Env>) => {
     const user = c.get('user');
     const r = resolveMount(param(c, 'id'), user.id);
     if (r.mode !== 'rw') throw forbidden('the share is read-only');
-    if (r.repo.state === 'no_push') throw conflict('no_push', 'the service has lost push access to this repo');
     const b = await body(c, CommitBody);
 
     let total = 0;
@@ -1112,7 +1169,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     if (new Set(touched).size !== touched.length) throw badRequest('a path appears twice in one commit');
 
     // Access rules, step 6: no two paths that differ only in case.
-    const { files, head: before } = await mountTree(r);
+    const { files } = await mountTree(r);
     const result = new Set(files.map((f) => toRepoPath(r.prefix, f.path)));
     for (const ch of changes) {
       if (ch.op === 'delete') result.delete(ch.path);
@@ -1136,16 +1193,8 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       );
     }
 
-    const n = changes.length;
     try {
-      const head = await repos.commit(r.repo, {
-        changes,
-        author: { name: user.author_name, email: user.author_email },
-        committer,
-        // Design doc: First sync on a device. The first commit into an empty repo is the import.
-        message:
-          before === null ? 'Initial import' : `${user.username}: ${n} ${n === 1 ? 'file' : 'files'} via Vault Colab`,
-      });
+      const head = await repos.stage(r.repo, changes, user.id);
       await refreshShares(r.repo);
       return c.json({ head });
     } catch (e) {
@@ -1156,7 +1205,9 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       }
       throw e;
     }
-  });
+  };
+  app.post('/mounts/:id/changes', commitBody, applyChanges);
+  app.post('/mounts/:id/commit', commitBody, applyChanges);
 
   // --- live documents (design doc: Live co-editing) ----------------------------
 
@@ -1263,27 +1314,19 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       return { text: utf8.decode(await repo.readBlob(entry.sha)), sha: entry.sha };
     },
 
-    async commit(repoId, path, base, text, authors) {
+    async commit(repoId, path, base, text, typed) {
       const row = repos.row(repoId);
       if (!row) throw notFound();
-      if (row.state === 'no_push') throw conflict('no_push', 'the service has lost push access to this repo');
       const content = new TextEncoder().encode(text);
       if (content.byteLength > config.maxFileBytes) {
         throw new HttpError(413, 'file_too_large', `${path} is larger than ${mib(config.maxFileBytes)}`);
       }
-      const people = authors
-        .map((id) => db.get<UserRow>('SELECT * FROM users WHERE id = ?', id))
-        .filter((u): u is UserRow => u !== undefined);
-      const [author, ...others] = people;
-      if (!author) throw new Error('a live commit needs an author');
-      // Design doc, Decisions: one commit per pause, the others as co-authors.
-      const trailers = others.map((u) => `Co-authored-by: ${u.author_name} <${u.author_email}>`).join('\n');
-      await repos.commit(row, {
-        changes: [base ? { op: 'update', path, sha: base, content } : { op: 'create', path, content }],
-        author: { name: author.author_name, email: author.author_email },
-        committer,
-        message: `${author.username}: 1 file, edited live via Vault Colab${trailers ? `\n\n${trailers}` : ''}`,
-      });
+      // Into the working copy; the save that commits it names whoever typed most.
+      await repos.stage(
+        row,
+        [base ? { op: 'update', path, sha: base, content } : { op: 'create', path, content }],
+        typed,
+      );
       await refreshShares(row);
       return gitBlobSha(content);
     },
