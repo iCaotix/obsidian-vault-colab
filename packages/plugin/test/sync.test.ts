@@ -35,6 +35,8 @@ class Device {
   offlineForCommits = false;
   /** Requests with changes this device sent. */
   changeRequests = 0;
+  /** Runs once before this device's next blob read: another device's change landing in between. */
+  beforeBlob: (() => Promise<void>) | null = null;
   /** Vault paths of notes live on this device right now. */
   readonly live = new Set<string>();
   /** The ignore list in the settings. */
@@ -44,7 +46,12 @@ class Device {
 
   constructor(username: string) {
     this.username = username;
-    this.api = new ApiClient('http://vault-colab.test', null, (req) => {
+    this.api = new ApiClient('http://vault-colab.test', null, async (req) => {
+      if (req.url.includes('/blob/') && this.beforeBlob) {
+        const hook = this.beforeBlob;
+        this.beforeBlob = null;
+        await hook();
+      }
       if (!req.url.endsWith('/changes')) return transport(req);
       if (this.offlineForCommits) return Promise.reject(new Error('offline'));
       this.changeRequests++;
@@ -640,6 +647,21 @@ describe('cases beyond the walkthrough', () => {
     await marcel.files.remove('Empty new note.md');
     await marcel.sync();
     await phone.sync();
+  });
+
+  it('reads the tree again when a file changed between its tree read and its blob read', async () => {
+    await marcel.sync();
+    await phone.sync();
+    phone.files.set('Embedded.md', '![[photo.jpg]]\n');
+    await phone.sync();
+    // While the laptop pulls the note, the phone's next change to it lands.
+    marcel.beforeBlob = async () => {
+      phone.files.set('Embedded.md', '![[photo.jpg]]\nA caption.\n');
+      await phone.sync();
+    };
+    const [r] = await marcel.sync();
+    expect(marcel.files.text('Embedded.md')).toBe('![[photo.jpg]]\nA caption.\n');
+    expect(r!.conflicts).toEqual([]);
   });
 
   it('does not bring back a new note renamed right after typing in it live', async () => {

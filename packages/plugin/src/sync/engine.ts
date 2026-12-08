@@ -65,6 +65,11 @@ const pauseOf = (e: unknown): PauseReason | null =>
   e instanceof ApiError && e.status === 409 && PAUSES.has(e.code) ? (e.code as PauseReason) : null;
 const isCaseCollision = (e: unknown) =>
   e instanceof ApiError && e.status === 409 && e.code === 'case_collision' && e.paths.length > 0;
+/**
+ * A file changed again in the working copy between this run's tree read and
+ * its blob read: the blob is no longer the mount's. A newer tree has the new one.
+ */
+const isStaleBlob = (e: unknown) => e instanceof ApiError && e.status === 404 && e.code === 'blob_not_in_mount';
 /** 409 when the repo is already known to be `no_push`, 502 when this very push was refused. */
 const isNoPush = (e: unknown) => e instanceof ApiError && e.code === 'no_push';
 
@@ -130,6 +135,8 @@ export class SyncEngine {
       const paths = new Set([...Object.keys(st.files), ...local.keys(), ...remote.keys()]);
       for (const path of paths) if (!isValidRelPath(path)) refused.add(path);
       result.refusedPaths = [...refused].map((p) => m.folder + p);
+      /** A pull found its blob gone: the working copy moved meanwhile, and the next attempt reads it again. */
+      let stale = false;
       for (const path of paths) {
         if (refused.has(path)) continue;
         if (handled.has(path) || blocked.has(path) || result.skipped.includes(m.folder + path)) continue;
@@ -149,19 +156,30 @@ export class SyncEngine {
         if (!loc && rem && rem.sha !== baseSha && m.liveBase(path) === rem.sha) baseSha = rem.sha;
         let action = classify(baseSha, loc?.sha ?? null, rem?.sha ?? null);
         if (m.localWins(path) && loc && rem && (action === 'merge' || action === 'pull')) action = 'push-update';
-        await this.apply(m, st, result, pushes, path, action, base, loc, rem);
+        try {
+          await this.apply(m, st, result, pushes, path, action, base, loc, rem);
+        } catch (e) {
+          if (!isStaleBlob(e)) throw e;
+          stale = true;
+        }
       }
+      // Out of attempts with a file still stale: no error. The head stays unrecorded, so the
+      // event or check for the working copy's move syncs again.
+      const again = stale && attempt < MAX_ATTEMPTS;
 
       if (pushes.length === 0) {
-        st.head = tree.head;
+        if (!stale) st.head = tree.head;
         await this.state.save(m.id, st);
+        if (again) continue;
         return result;
       }
       const pushedBefore = result.pushed;
       try {
         await this.push(m, st, result, pushes);
         renames = [];
+        if (stale) st.head = null;
         await this.state.save(m.id, st);
+        if (again) continue;
         return result;
       } catch (e) {
         await this.state.save(m.id, st);
