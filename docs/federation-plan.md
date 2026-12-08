@@ -25,17 +25,18 @@ before `verifyPassword`.
 
 ## Steps
 
-**1. Service name and key** (`S`)
+**1. Service name and key** (`S`, done on the `federation` branch: `src/federation/identity.ts`, schema version 7, `test/federation.test.ts`)
 
 - `config.ts`: `serverName` from `VAULT_COLAB_SERVER_NAME`, default `publicHost`; checked
   against `^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`. Add it to the test configs, next to
   `autosaveHour`.
 - An Ed25519 key pair, made on first start with `crypto.generateKeyPairSync('ed25519')`,
   the private key stored encrypted with the master key (`encryptSecret`, as for repo
-  credentials) in a one-row table `service_key`.
+  credentials) in a one-row table `service_key` (schema version 7). `signBytes` and
+  `verifyBytes` sign and check with it; step 3 builds on them.
 - `GET /federation/v1/about`, unsigned: `{name, public_key, version: 1}`.
 
-**2. Schema version 7** (`M`, rebuilds `mounts`, so `rebuildsTables: true`, as version 5 did)
+**2. Schema version 8** (`M`, rebuilds `mounts`, so `rebuildsTables: true`, as version 5 did)
 
 - `peers`: `id`, `name` (unique), `url`, `public_key`, `state` (`active`, `ended`),
   `created_by`, `created_at`.

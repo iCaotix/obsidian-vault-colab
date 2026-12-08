@@ -219,6 +219,17 @@ export interface ErrorResponse {
   retry_after?: number;
 }
 
+// --- federation -------------------------------------------------------------
+
+/** GET /federation/v1/about: who a service is, for one about to peer with it (design doc: Federation). */
+export interface FederationAbout {
+  /** The name peers know it by, as in `jenny@jennys-server`. */
+  name: string;
+  /** Its raw Ed25519 public key, base64url. */
+  public_key: string;
+  version: 1;
+}
+
 // --- events ---------------------------------------------------------------
 
 /**

@@ -3,6 +3,7 @@ import { getConnInfo } from '@hono/node-server/conninfo';
 import {
   type ChangeOp,
   caseCollisions,
+  type FederationAbout,
   gitBlobSha,
   type HeadsResponse,
   LIMITS,
@@ -33,6 +34,7 @@ import { z } from 'zod';
 import type { Config } from './config.ts';
 import { type Db, inDays, now } from './db.ts';
 import { badRequest, conflict, forbidden, HttpError, notFound } from './errors.ts';
+import { serviceIdentity } from './federation/identity.ts';
 import { type CheckedChange, ConflictError } from './git/commit.ts';
 import { generateDeployKey, parseSshTarget } from './git/ssh.ts';
 import type { LiveBackend, LiveGrant } from './live.ts';
@@ -324,6 +326,12 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   // --- public ----------------------------------------------------------------
 
   app.get('/healthz', (c) => c.json({ ok: true }));
+
+  // Federation: who this service is, for a service about to peer with it. Unsigned and public.
+  const identity = serviceIdentity(db, config);
+  app.get('/federation/v1/about', (c) =>
+    c.json({ name: identity.name, public_key: identity.publicKey, version: 1 } satisfies FederationAbout),
+  );
 
   // The admin page (design doc: Accounts): static files, served without a
   // session; the page logs in through /login and only an admin gets further.

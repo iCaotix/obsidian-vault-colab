@@ -284,6 +284,18 @@ CREATE TABLE work_changes (
   PRIMARY KEY (repo_id, path, user_id)
 );`;
 
+/**
+ * Federation: this service's Ed25519 key pair, made on first start; the
+ * private key encrypted under the master key (design doc: Federation).
+ */
+const SCHEMA_V7 = `
+CREATE TABLE service_key (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  private_enc BLOB NOT NULL,
+  public_key TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);`;
+
 interface Migration {
   sql: string;
   /** Rebuilds tables that others reference: run with foreign keys off, then check them. */
@@ -298,6 +310,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { sql: SCHEMA_V4 },
   { sql: SCHEMA_V5, rebuildsTables: true },
   { sql: SCHEMA_V6 },
+  { sql: SCHEMA_V7 },
 ];
 
 export type Row = Record<string, SQLInputValue>;

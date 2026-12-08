@@ -84,6 +84,7 @@ belongs in a separate safe place: a restored database without it is useless.
 | `VAULT_COLAB_ADMIN_PASSWORD` | none | Creates `admin` when the database has no users |
 | `VAULT_COLAB_DATA_DIR` | `./data` | SQLite database and the bare clones |
 | `VAULT_COLAB_PUBLIC_HOST` | `localhost` | Used in noreply addresses and the committer email |
+| `VAULT_COLAB_SERVER_NAME` | the public host | The name peers know this service by, as in `jenny@jennys-server`: lower-case letters, digits, dots and dashes, no domain needed (federation, not built yet beyond this) |
 | `VAULT_COLAB_FETCH_INTERVAL_MS` | `60000` | Minimum time between fetches of one repo for reads; a save always fetches |
 | `VAULT_COLAB_WORK_BACKUP_MS` | `300000` | Longest time after a change before the working copy goes to the repo's host as its backup; `0` turns it off |
 | `VAULT_COLAB_AUTOSAVE_HOUR` | `3` | Hour, service time, of the nightly save of every repo's unsaved changes; `off` turns it off |

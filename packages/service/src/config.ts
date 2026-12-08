@@ -1,4 +1,5 @@
 import { join, resolve } from 'node:path';
+import { SERVER_NAME } from './federation/identity.ts';
 import type { RateLimits } from './ratelimit.ts';
 
 export interface Config {
@@ -10,6 +11,11 @@ export interface Config {
   masterKey: Buffer;
   /** Host name used in noreply addresses: `<user>@users.noreply.<host>`. */
   publicHost: string;
+  /**
+   * The name peers know this service by, in addresses such as `jenny@jennys-server`
+   * (design doc: Federation). Not a domain. `publicHost` when left out.
+   */
+  serverName?: string;
   /** Password for the first admin, created when the database has no users. */
   adminPassword: string | null;
   /** Accept local paths as repo URLs, with no credential. Tests only. */
@@ -50,6 +56,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     clonesDir: join(dataDir, 'clones'),
     masterKey,
     publicHost: env.VAULT_COLAB_PUBLIC_HOST ?? 'localhost',
+    serverName: serverName(env.VAULT_COLAB_SERVER_NAME ?? env.VAULT_COLAB_PUBLIC_HOST ?? 'localhost'),
     adminPassword: env.VAULT_COLAB_ADMIN_PASSWORD ?? null,
     allowLocalRemotes: env.VAULT_COLAB_ALLOW_LOCAL_REMOTES === '1',
     fetchIntervalMs: Number(env.VAULT_COLAB_FETCH_INTERVAL_MS ?? 60_000),
@@ -61,6 +68,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxFileBytes: maxFileMb(env.VAULT_COLAB_MAX_FILE_MB) * 1024 * 1024,
     accessLog: true,
   };
+}
+
+/** VAULT_COLAB_SERVER_NAME, or the public host: lower-case letters, digits, dots and dashes. */
+function serverName(raw: string): string {
+  const name = raw.toLowerCase();
+  if (!SERVER_NAME.test(name)) {
+    throw new Error(
+      'VAULT_COLAB_SERVER_NAME must be lower-case letters, digits, dots and dashes, such as jennys-server',
+    );
+  }
+  return name;
 }
 
 /** VAULT_COLAB_AUTOSAVE_HOUR: 0 to 23, 3 by default, or `off`. */
