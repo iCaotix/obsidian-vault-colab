@@ -8,6 +8,7 @@ README.
 **Contents**
 
 - [Order of work](#order-of-work)
+- [P1 — Working copy and Save](#p1--working-copy-and-save)
 - [P2 — Hardening and polish](#p2--hardening-and-polish)
 - [P3 — Deployment](#p3--deployment)
 - [Live co-editing (after v1)](#live-co-editing-after-v1)
@@ -16,8 +17,8 @@ README.
 **Priorities.** P0 holds what stops the end-to-end test in Obsidian. P1 holds behaviour
 that is wrong today, P2 what the design doc describes but the code does not have yet, P3
 milestone 7, and Housekeeping the repo itself. [Parked](#parked) holds the design's open
-questions and the work after v1. P0, P1 and Housekeeping are empty, and their headings
-come back with their next item.
+questions and the work after v1. P0 and Housekeeping are empty, and their headings come
+back with their next item.
 
 **Sizing.** `S` is hours, `M` is about a day, and `L` spans several sessions. A leading `!`
 marks work whose mistake loses or overwrites notes, or leaks a credential, in a way that
@@ -27,9 +28,11 @@ is hard to see or hard to undo. `!` is about blast radius, not difficulty.
 
 ## Order of work
 
-First [P2](#p2--hardening-and-polish), what is left from the end-to-end test and security
-review of 2026-11-22. What is left of v1 after that needs the owner: accounts, devices, or
-the selfhosted repo.
+First [P1](#p1--working-copy-and-save), automatic sync with Save as the commit, from the
+test on fiddler of 2026-12-08: the service's working copy, then the plugin, then the
+nightly save. Then [P2](#p2--hardening-and-polish), what is left from the end-to-end test
+and security review of 2026-11-22. What is left of v1 after that needs the owner: accounts,
+devices, or the selfhosted repo.
 
 1. [Test against GitHub](#p3--deployment): a throwaway repo, a deploy key and a
    fine-grained token.
@@ -40,6 +43,37 @@ the selfhosted repo.
 4. [WebSockets on the server](#live-co-editing-after-v1), in the role.
 
 ---
+
+## P1 — Working copy and Save
+
+Devices sync by themselves against a working copy on the service, and a commit happens
+only when someone saves (ruled on 2026-12-08). The mechanism is in
+[docs/design.md](docs/design.md#working-copy-and-save-planned).
+
+- [ ] `!L` **The working copy on the service.** `refs/vault-colab/work` in each clone,
+      `work_head`, `work_pushed` and `work_changes` with their migration; tree and blob
+      reads, and `POST /mounts/{id}/changes`, against the working copy, with `/commit` as
+      an alias; `POST /mounts/{id}/save` with author and co-authors; moving the working
+      copy onto a moved branch head; fetching at most every 60 seconds; live documents
+      written into the working copy instead of committed. **Check:** a device's change and
+      a live edit both show up on another device before anyone saves, and one save makes
+      one commit with both people in it.
+
+- [ ] `!M` **The working copy's copy on the host.** Push `refs/vault-colab/work` with force
+      at most every 5 minutes and at shutdown, fetch it back with a lost clone, and note a
+      host that refuses it in `state_detail`. **Check:** delete a clone with unsaved
+      changes, restart the service, and the changes are still there.
+
+- [ ] `M` **Automatic sync and Save in the plugin.** The setting, the triggers (5 seconds
+      after a change, `GET /vaults/{id}/heads` every 30 seconds in the foreground, every 5
+      minutes, startup, wake), **Save** on the ribbon and as a command, and the unsaved
+      count in the status bar. **Check:** an image pasted into a live note appears on the
+      other device within a minute, with nobody running a command.
+
+- [ ] `S` **Save unsaved changes every night**, at `VAULT_COLAB_AUTOSAVE_HOUR`.
+
+- [ ] `S` **Leave workspace files out of sync**, if confirmed: `.obsidian/workspace.json`
+      and `workspace-mobile.json`, in both directions.
 
 ## P2 — Hardening and polish
 
@@ -134,9 +168,3 @@ after v1.
   four times the maximum file size. Streaming uploads, for example one raw request per large
   file, would lift that, together with Git LFS.
 - **Login through an identity provider (OIDC).** Planned for after v1.
-- **Workspace files push on every sync.** `.obsidian/workspace.json` changes with every
-  click, and the local version wins (design doc: Conflict handling), so nearly every
-  **Sync now** of a root mount sends it and makes a commit of it. Open: whether to leave it
-  out of the repo entirely, as a per-device file.
-- **Automatic sync, after v1, as a setting** (ruled on 2026-11-21): for example a sync after
-  a minute without typing, and one at startup. v1 syncs only on **Sync now**.

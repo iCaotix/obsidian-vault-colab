@@ -19,14 +19,14 @@ Three pieces do this: the Vault Colab service with invite-only accounts, the Vau
 - Recipients' edits are committed with the recipient as author, and pushed with the repo's credential.
 - Recipients never get access to the owner's repo, its address or its history.
 - It works on desktop and mobile with no Git on the device.
-- Sync runs when the user triggers it.
+- Sync runs when the user triggers it. Planned instead: devices sync by themselves, and a commit happens only when someone saves ([Working copy and Save](#working-copy-and-save-planned)).
 - Owners are warned when a repo grows past a size threshold.
 
 **Non-goals for v1**
 
 - History access for recipients.
 - Re-sharing, nested shares, or sharing single files.
-- Automatic background sync.
+- Sync while Obsidian is closed.
 - Login through an external identity provider such as OIDC. This is planned for later.
 - Commit signing.
 - Host-specific features: no host APIs, webhooks or pull requests. Git LFS may follow after v1.
@@ -217,7 +217,7 @@ A grant only names the mount: when a connection opens a document, the mount's ac
 
 Both are emptied for a document once it is committed and closed.
 
-**Clones.** One full bare clone per repo, with all history and blobs, at `clones/<repo id>.git` in the service's data directory. They are caches: a lost clone is fetched again.
+**Clones.** One full bare clone per repo, with all history and blobs, at `clones/<repo id>.git` in the service's data directory. They are caches: a lost clone is fetched again. [Working copy and Save](#working-copy-and-save-planned) will keep unsaved changes in them, backed up to each repo's host.
 
 **Plugin state, per device.** The plugin keeps its state in its own plugin folder, `<config dir>/plugins/vault-colab/`: `data.json` (session token, vault id) and `state/`. Both are excluded from sync. The plugin's code files (`main.js`, `manifest.json`, `styles.css`) sync like any other file. `state/` holds:
 
@@ -430,6 +430,77 @@ The service is one small container on the owner's server, deployed by its own An
 - **Monitoring:** an uptime probe of `/healthz` in the existing uptime monitoring.
 - **Logs:** the container log has one line per answered request, `--> POST /mounts/3/commit 200 41ms`: method, path, status and time, never bodies or headers (Hono's `logger`). Health checks are left out.
 - **Plugin releases:** GitHub releases of this repo's push mirror. A tag `plugin-<version>` runs `.github/workflows/release.yml`, which builds with `npm run release:plugin` (no source map) and creates a draft release with `main.js` and `manifest.json`; publishing it makes it visible to BRAT, which devices install and update from. The community catalogue may follow.
+
+## Working copy and Save (planned)
+
+Ruled on 2026-12-08, after the first test with the service on fiddler, and not built yet: until it is, the sections above describe what runs. Devices sync by themselves, and a commit happens only when someone saves.
+
+**Why.** Today every **Sync now** is a commit, and so is every pause in a live note. A file reaches the others only once both sides have run **Sync now**, so an image pasted into a live note is a broken link for everyone else until then. And half an hour of live typing leaves a commit every few minutes or faster.
+
+**The working copy.** For each repo, the service keeps a working copy: the branch's files plus every change that was synced but not saved. It is like a checkout with uncommitted changes, held on the service and shared by every device of everyone with access. In the service's clone it is one commit at the ref `refs/vault-colab/work`, whose parent is the branch head and whose tree holds the working copy's files. Each change replaces that commit (`git update-ref`), so the ref always holds exactly one commit on top of the branch. The unsaved changes are the difference between the branch head and the working copy. The table `work_changes` records who changed which path since it was last saved.
+
+**Syncing against it.** The sync algorithm stays as it is, with the working copy in place of the branch:
+
+- `GET /mounts/{id}/tree` lists the mount's subtree of the working copy. It answers the working copy's commit as `head`, and the mount's unsaved paths as `unsaved`. A blob read checks the sha against that subtree.
+- `POST /mounts/{id}/changes` replaces `POST /mounts/{id}/commit` and applies a device's changes to the working copy. The request is the same, the expected shas are checked against the working copy, and a mismatch answers `409` as before. The service builds the new working-copy commit with a temporary index as before, and pushes nothing to the branch. `/commit` stays as an alias for plugins of an earlier version, whose syncs then go into the working copy too.
+- Tree reads no longer fetch every time, since changes made through the service are in the working copy already. The service fetches at most once every 60 seconds per repo, and before every save, to see pushes from other Git clients. A host that can't be reached no longer stops syncing: devices keep syncing against the working copy, and only saves wait.
+
+**Save.** `POST /mounts/{id}/save` commits the mount's unsaved changes to the branch as one commit:
+
+1. Under the repo's lock, fetch, and move the working copy onto a moved branch head (below).
+2. Take the unsaved paths under the mount: the whole repo for a root mount, only the shared folder for a share mount. A recipient's save includes the owner's unsaved changes in that folder, and nothing outside it. A read-only share can't save (`403`).
+3. Build the commit: the branch head's tree with those paths as they are in the working copy, and the head as parent. Git detects renames by content, as for any commit.
+4. The author is whoever changed the most bytes of those paths since they were last saved. Everyone else who changed one of them goes into a `Co-authored-by:` trailer, as with live notes. The committer is Vault Colab, and the message names the person who saved: `Anna: saved 4 files via Vault Colab`.
+5. Push, never with force. If the push is rejected, go back to step 1, up to three times. Then give the working copy the new head as its parent (its tree stays the same), and clear `work_changes` for the saved paths.
+
+A save with nothing unsaved under the mount answers `{"saved": 0}` and makes no commit.
+
+**When the branch moves**, from a push by another Git client, the working copy follows the new head:
+
+- A path with no unsaved change takes the new head's version.
+- An unsaved path that the new head did not change keeps its unsaved version.
+- An unsaved path the new head changed to the same content stops being unsaved.
+- A path both changed is merged as in Conflict handling, with the branch's version as remote and the unsaved one as local. A clean text merge stays unsaved. Otherwise the branch's version stays at the path, and the unsaved one becomes a conflict copy next to it, which is itself unsaved.
+
+A force push, or a repo moved to another host, goes through the same steps against the new head; the other rules in Rules for edge cases stay.
+
+**The plugin.**
+
+- **Automatic sync** is a setting, on by default. The plugin syncs every mount of the vault:
+    - 5 seconds after the last change that the vault's events report for a file outside live notes;
+    - when the working copy has moved. While Obsidian is in the foreground, the plugin checks every 30 seconds with `GET /vaults/{id}/heads`, which answers each mount's working-copy head and unsaved count without a fetch;
+    - every 5 minutes in any case, for `.obsidian/`, whose changes the vault's events don't report;
+    - at startup, and when the app or the network comes back.
+
+    One sync runs at a time. A change made while one runs starts another one after it.
+- **Save** is a command, and replaces Sync now on the ribbon. It syncs, then saves every mount of the vault that has unsaved changes, and shows in a notice what it saved. A user can put it on Mod-S in Obsidian's hotkey settings.
+- **Sync now** stays as a command, to sync at once without waiting. With Automatic sync off, it and Save are the only ways to sync.
+- The status bar shows the unsaved count after the time of the last sync, for example `3 unsaved`. Obsidian mobile has no status bar, so there the count shows in Save's notice.
+
+**Live notes** go into the working copy instead of being committed. The service writes a live document's text into the working copy 2 seconds after the last edit, at most every 10 seconds while typing goes on, when the last editor leaves, and at shutdown. Devices that sync pick it up within seconds, and the bytes each person typed go into `work_changes`. Everything else in Live co-editing stays, with the working copy wherever it says Git or the branch. A document's base is its blob in the working copy, and "Git moved meanwhile" also covers a device's change to the same file that was synced into the working copy.
+
+**Off the service's disk.** Unsaved changes are on the service's disk only, and the host it runs on may not be backed up (fiddler isn't). So the service pushes the working copy to the repo's host as `refs/vault-colab/work`: at most every 5 minutes after it changed, and at shutdown. That one ref is pushed with force, because each working copy replaces the last one; the branch never is. When a clone is lost, the service fetches it again together with this ref, so losing the disk loses at most the last 5 minutes of unsaved changes. A ref outside `refs/heads/` is already pushed by the probe push, and Git hosts' web pages don't list such refs. If a host refuses it, the working copy has no copy on the host, and `state_detail` tells the owners so.
+
+**Saved automatically.** Changes nobody saved are saved by the service every night at 3:00 service time, for each repo, with author and co-authors as above, and the message `Anna: saved 4 files automatically via Vault Colab`. `VAULT_COLAB_AUTOSAVE_HOUR` sets the hour, and `off` turns it off.
+
+**Workspace files leave sync** (proposed, to be confirmed). `.obsidian/workspace.json` and `workspace-mobile.json` change with every click and differ per device. With automatic sync, the devices would overwrite each other's copy all the time, and both files would never stop being unsaved. The plugin would leave them out in both directions, like its own `data.json`; copies already in a repo stay there, untouched.
+
+**Data model.** `repos` gains `work_head`, the working-copy commit, and `work_pushed`, the one last pushed to the host. The new table `work_changes` has `repo_id`, `path` and `user_id`, together the primary key, plus `bytes` and `changed_at`. The migration starts every repo's working copy at its branch head, with nothing unsaved. A clone is then no longer only a cache: it holds the working copy, and the ref on the host is that copy's backup.
+
+**What else changes.**
+
+- Goals: "Sync runs when the user triggers it" becomes "Devices sync by themselves; a commit happens when someone saves".
+- Conflict handling: two devices rarely edit the same file between syncs, since they sync within seconds of each other.
+- The rate limit of 60 commit requests per minute counts changes requests and saves.
+- Push access lost, or a host that can't be reached: syncing goes on, and saves fail with `no_push` or `unreachable` until an owner fixes it.
+
+**Not part of it:** discarding unsaved changes, seeing who changed what before saving beyond the list of unsaved paths, and telling plugins about a moved working copy over the WebSocket instead of the 30-second check.
+
+**Decisions** (ruled on 2026-12-08)
+
+- The working copy lives on the service, not on the devices. Devices need no Git, recipients never get the repo, and every device sees the others' changes at once.
+- Save covers the saving vault's mounts: the whole repo for an owner, the shared folder for a recipient.
+- Changes nobody saved are saved automatically every night.
 
 ## Live co-editing (after v1)
 
