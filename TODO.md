@@ -141,11 +141,12 @@ Each person runs their own service, and the services, once peered, let their use
 folders with each other: a user logs in at her own service only, and content and access
 stay with the service that owns the repo. Every user is listed to peers, and a service is
 known by a name its admin sets, not a domain (ruled on 2026-12-08). The mechanism is in
-[docs/design.md](docs/design.md#federation-between-services-proposal).
+[docs/design.md](docs/design.md#federation-between-services-proposal), and the steps to
+build it, against the code, in [docs/federation-plan.md](docs/federation-plan.md).
 
 - [ ] `!L` **Service names, peering and signed server-to-server requests.**
       `VAULT_COLAB_SERVER_NAME`, peer invites, the `peers` table with each peer's name and
-      Ed25519 key, a clashing name refused at peering, RFC 9421 signatures on
+      Ed25519 key, a clashing name refused at peering, signatures on
       `/federation/v1/…`, and ending a peering. Plain HTTP allowed, with a warning. A peer
       acts only for its own users. **Check:** a request signed with another key, or naming
       a user of another peer, is refused.

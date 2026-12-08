@@ -1,0 +1,148 @@
+# Federation: implementation plan
+
+The steps to build [federation between services](design.md#federation-between-services-proposal),
+in order, each one committed with its tests before the next. Written on 2026-12-08 against
+the code at `b099332`; check the names below against the code before relying on them.
+Below, **owning** is the service whose repo holds the shared folder (Marcel's), and **home**
+is the recipient's own service (Jenny's).
+
+## The one idea that keeps it small
+
+On the owning service, a remote user is an ordinary row in `users`, marked with the peer it
+belongs to: username `jenny@jennys-server`, no password, and a hidden vault created with
+the row. A remote session is then an ordinary `sessions` row for that user. Everything that
+keys on user ids works unchanged:
+
+- `resolveMount` and the access rules: a share's `recipient_id` is the remote user's id, and
+  the mount sits in their hidden vault;
+- tree, blob, changes, save, heads, `/live` (`live_grants`, `liveAccess`), `/events`
+  (`EventServer.listeners`), `work_changes` and the save's author and co-authors, which
+  read `author_name` and `author_email` from the row.
+
+Local usernames can't contain `@` (the `username` schema in `app.ts` allows letters, digits
+and `. _ -` only), so the two kinds never clash. `/login` must refuse a remote user outright,
+before `verifyPassword`.
+
+## Steps
+
+**1. Service name and key** (`S`)
+
+- `config.ts`: `serverName` from `VAULT_COLAB_SERVER_NAME`, default `publicHost`; checked
+  against `^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`. Add it to the test configs, next to
+  `autosaveHour`.
+- An Ed25519 key pair, made on first start with `crypto.generateKeyPairSync('ed25519')`,
+  the private key stored encrypted with the master key (`encryptSecret`, as for repo
+  credentials) in a one-row table `service_key`.
+- `GET /federation/v1/about`, unsigned: `{name, public_key, version: 1}`.
+
+**2. Schema version 7** (`M`, rebuilds `mounts`, so `rebuildsTables: true`, as version 5 did)
+
+- `peers`: `id`, `name` (unique), `url`, `public_key`, `state` (`active`, `ended`),
+  `created_by`, `created_at`.
+- `peer_invites`: `code_hash`, `created_by`, `expires_at`, `used_at`.
+- `users`: `peer_id` (null for local users); remote rows have `password_hash = '!'`.
+- `mounts`: kind `remote` beside `root` and `share`, with `peer_id`, `remote_share_id` and
+  `remote_mount_id` (the owning service's ids); widen the `CHECK`.
+- `remote_offers` (on the home service): `id`, `peer_id`, `remote_share_id`, `recipient_id`,
+  `shared_by` (`marcel@notes.icaotix.de`), `folder_name`, `mode`, `state`.
+- `assertion_uses` (on the owning service): `jti`, `expires_at`, against replays.
+- A test in the migration style of `api.test.ts` ("keeps every row when the schema moves").
+
+**3. Signed requests** (`M`, new `src/federation/sign.ts`)
+
+- The sender adds `Vault-Colab-Peer: <its name>`, `Vault-Colab-Created: <unix seconds>`
+  and `Vault-Colab-Signature: <base64 Ed25519>` over
+  `method \n path-and-query \n created \n sha256(body) hex`: a small scheme of our own
+  rather than full RFC 9421, as the design doc says.
+- A Hono middleware on `/federation/v1/*` (except `about` and the peering handshake):
+  look up the peer by name, verify with its key, refuse more than 300 s of skew. It
+  sets `c.get('peer')`.
+- `fetchPeer(peer, method, path, body)`: the client side, which signs and sends.
+- Tests: a valid request passes; a changed body, another key, an unknown peer, an old
+  `created` and an ended peer are refused.
+
+**4. Peering** (`M`)
+
+- Admin API: `POST /admin/peers/invites` answers a code (single use, 7 days, stored hashed
+  like invites); `POST /admin/peers` with `{url, code}` redeems one: the redeeming service
+  fetches `about`, then calls `POST /federation/v1/peer` on the inviting one with
+  `{code, name, url, public_key}`, signed with its new key. Both store a `peers` row.
+- Refuse a name equal to the service's own or an active peer's, on both sides, with
+  `409 name_clash` naming it. Refuse a change of `serverName` at startup while there are
+  active peers.
+- `DELETE /admin/peers/{id}`: tell the peer (`DELETE /federation/v1/peer`), revoke every
+  share with its users, end their sessions (the `onAccessChange` listeners close live and
+  event sockets), and end its remote offers and mounts at home.
+- Admin page: a Peers table with the URL, a warning on plain `http://`, and the two buttons.
+
+**5. Directory** (`S`)
+
+- `GET /federation/v1/users`: `[{username, author_name, author_email}]` of every active local
+  user.
+- `GET /peers/users`, for any logged-in user: the merged lists of all active peers, as
+  `name@server`, fetched at most once a minute per peer. The plugin's `ShareModal` takes it
+  for suggestions.
+
+**6. Offering a share to a remote user** (`M`)
+
+- `POST /shares` accepts a recipient `name@server`: find the active peer by server name and
+  the user in its directory; create or refresh the remote `users` row and its hidden vault;
+  create the share as today; send `POST /federation/v1/offers` with `{share_id, recipient,
+  shared_by, folder_name, mode}`. The home service stores a `remote_offers` row and lists it
+  in `/me`'s `shares_offered` with `shared_by` as `marcel@notes.icaotix.de`.
+- Changes travel by `POST /federation/v1/offers/{share_id}` with `{state, mode}` from the
+  owning service: stop, read-only, editable. The home service updates the offer and its
+  mount; its plugin sees `revoked` like a local share's.
+
+**7. Mounting at home** (`M`)
+
+- `POST /shares/{id}/mounts` for a remote offer: the home service calls
+  `POST /federation/v1/shares/{share_id}/accept` with `{recipient}`; the owning service
+  mounts the share into the remote user's hidden vault (the existing `mounts` code) and
+  answers the mount id. Home stores the `remote` mount with the vault's name checks it does
+  today (no clash with the root repo's top-level folders).
+- `DELETE /mounts/{id}` of a remote mount: `POST /federation/v1/shares/{share_id}/leave`.
+- `/me` lists a remote mount as `{id, kind: 'remote', name, mode, shared_by, service: {name,
+  url}, remote_mount_id}`. Extend `MountInfo` in `shared/src/protocol.ts`.
+
+**8. Remote sessions** (`M`)
+
+- Home: `POST /peers/{id}/assertion` for the logged-in user: `base64url(json) + '.' +
+  base64url(signature)`, json `{iss, aud, sub, iat, exp: iat + 60, jti}`.
+- Owning: `POST /federation/v1/session` (unsigned; the assertion is the proof) with
+  `{assertion, device_name}`: verify with the `iss` peer's key, `aud` = own name, not
+  expired, `jti` unused; find the user `sub@iss`, refuse `403` without one; create a
+  session as `/login` does and answer `{token}`.
+- When the home service disables an account or a user leaves, it tells its peers
+  (`POST /federation/v1/users/{name}/disabled`), which end that user's sessions.
+
+**9. The plugin with several services** (`L`)
+
+- Settings: `serviceTokens: Record<serverName, string>`, beside `token`.
+- `main.ts`: an `ApiClient` per service (home plus one per `service` in the vault's mounts),
+  each with a transport that, on `401`, gets a new assertion from home, a new session, and
+  retries once.
+- `mountContexts`: remote mounts become share-like contexts with `id = remote_mount_id` and
+  the service they belong to; `syncNow` runs each context through a `SyncEngine` built on
+  that service's `ApiClient`. `SyncEngine` itself needs no change.
+- `LiveManager` and `EventsClient`: one per service. `mountOf` answers the service too, so
+  `acquireLive` opens the note on the right one; `remoteChanged` and `moved` look at each
+  service's heads.
+- Status bar and notices name the folder, never the owning service's URL.
+
+**10. Tests and dev setup** (`M`)
+
+- A test file with two `createApp`s in one process, each on its own port, as
+  `plugin/test/events.test.ts` does: peering, a clash, directory, offer, mount, a sync both
+  ways with two `Device`s from `sync.test.ts`, live editing across, revocation, and ending
+  the peering.
+- `scripts/dev/server.sh` takes `PORT`, `VAULT_COLAB_DATA_DIR` and `VAULT_COLAB_SERVER_NAME`
+  from the environment; a `dev:federation` setup that starts two, peers them and gives
+  Alice and Bob a vault each, Alice on one, Bob on the other.
+
+## Order and checks
+
+Steps 1 to 3 have no visible effect and can land one by one. Steps 4 to 8 are service-only
+and each is checked through its API tests. Step 9 is checked in the dev setup of step 10 in
+Obsidian: Bob, on the second service, logs in there only and edits Alice's shared folder
+live, and her save commits it with Bob as author.
