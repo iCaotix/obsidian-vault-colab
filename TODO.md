@@ -72,9 +72,6 @@ only when someone saves (ruled on 2026-12-08). The mechanism is in
 
 - [ ] `S` **Save unsaved changes every night**, at `VAULT_COLAB_AUTOSAVE_HOUR`.
 
-- [ ] `S` **Leave workspace files out of sync**, if confirmed: `.obsidian/workspace.json`
-      and `workspace-mobile.json`, in both directions.
-
 ## P2 — Hardening and polish
 
 - [ ] `S` **A password change leaves the other sessions valid.** `PATCH /me` with a new

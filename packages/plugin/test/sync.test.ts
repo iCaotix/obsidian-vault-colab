@@ -11,6 +11,7 @@ import { git } from '../../service/src/git/exec.ts';
 import { ApiClient, type Transport } from '../src/api.ts';
 import { mountContexts, recordRename, renamesToKeep } from '../src/sync/contexts.ts';
 import { SyncEngine } from '../src/sync/engine.ts';
+import { ignoreMatcher } from '../src/sync/ignore.ts';
 import { mergeText } from '../src/sync/merge.ts';
 import type { MountResult, SyncApi } from '../src/sync/types.ts';
 import { MemoryFiles, MemoryState } from './memory.ts';
@@ -32,6 +33,8 @@ class Device {
   offlineForCommits = false;
   /** Vault paths of notes live on this device right now. */
   readonly live = new Set<string>();
+  /** The ignore list in the settings. */
+  ignore = '';
 
   constructor(username: string) {
     this.username = username;
@@ -63,6 +66,7 @@ class Device {
       username: this.username,
       renames: [...this.renames],
       live: (p) => this.live.has(p),
+      ignored: ignoreMatcher(this.ignore),
     });
     const results: MountResult[] = [];
     const unfinished = new Set<number>();
@@ -295,6 +299,36 @@ describe('sync engine against the service', () => {
     expect(r!.conflicts).toEqual([]);
     expect(phone.files.text('.obsidian/workspace.json')).toBe('{"phone":true}');
     expect(await remoteFile('marcel', '.obsidian/workspace.json')).toBe('{"phone":true}');
+  });
+
+  it('leaves files on the ignore list alone in both directions', async () => {
+    phone.files.set('Notes.tmp', 'from the phone\n');
+    await phone.sync();
+    marcel.ignore = '# scratch files\n*.tmp\nScratch/\n';
+    marcel.files.set('Notes.tmp', 'from the laptop\n');
+    marcel.files.set('Scratch/Draft.md', 'draft\n');
+    const [first] = await marcel.sync();
+    expect(first!.changedLocally).toEqual([]);
+    expect(first!.conflicts).toEqual([]);
+    expect(marcel.files.text('Notes.tmp')).toBe('from the laptop\n');
+    expect(await remoteFile('marcel', 'Notes.tmp')).toBe('from the phone\n');
+    expect(await remoteFile('marcel', 'Scratch/Draft.md')).toBeNull();
+
+    // Deleted on the laptop, still ignored: the repo keeps it.
+    await marcel.files.remove('Notes.tmp');
+    await marcel.sync();
+    expect(await remoteFile('marcel', 'Notes.tmp')).toBe('from the phone\n');
+
+    // Off the list again: the laptop catches up like any device.
+    marcel.ignore = '';
+    await marcel.sync();
+    expect(marcel.files.text('Notes.tmp')).toBe('from the phone\n');
+    expect(await remoteFile('marcel', 'Scratch/Draft.md')).toBe('draft\n');
+    marcel.files.set('Scratch/Draft.md', '');
+    await marcel.files.remove('Scratch/Draft.md');
+    await marcel.files.remove('Notes.tmp');
+    await marcel.sync();
+    await phone.sync();
   });
 
   it("pauses a share whose folder is gone from the owner's repo, leaving the copy alone", async () => {

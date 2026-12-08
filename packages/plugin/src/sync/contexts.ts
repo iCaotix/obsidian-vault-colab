@@ -13,6 +13,8 @@ export interface ContextOptions {
   limits?: SyncLimits;
   /** Vault paths of notes that are live right now. */
   live?: (vaultPath: string) => boolean;
+  /** Vault paths on the ignore list in the settings, left out of sync in both directions. */
+  ignored?: (vaultPath: string) => boolean;
 }
 
 /**
@@ -35,6 +37,7 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
   const shareFolders = shares.map((m) => m.name!);
   const inShare = (p: string) => shareFolders.some((f) => isInFolder(f, p));
   const ownState = (p: string) => p === `${opts.pluginDir}/data.json` || isInFolder(`${opts.pluginDir}/state`, p);
+  const ignored = opts.ignored ?? (() => false);
   const workspace = new Set([`${opts.configDir}/workspace.json`, `${opts.configDir}/workspace-mobile.json`]);
 
   const contexts: MountContext[] = [];
@@ -45,7 +48,7 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
       id: root.id,
       folder: '',
       readOnly: false,
-      exclude: (p) => inShare(p) || ownState(p) || hasGitSegment(p),
+      exclude: (p) => inShare(p) || ownState(p) || hasGitSegment(p) || ignored(p),
       localWins: (p) => workspace.has(p),
       live: (p) => opts.live?.(p) ?? false,
       renames: opts.renames.filter(([a, b]) => ownsRename(a, b)),
@@ -61,7 +64,7 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
       id: m.id,
       folder,
       readOnly: m.mode === 'ro',
-      exclude: hasGitSegment,
+      exclude: (p) => hasGitSegment(p) || ignored(p),
       localWins: () => false,
       live: (p) => opts.live?.(folder + p) ?? false,
       renames: opts.renames

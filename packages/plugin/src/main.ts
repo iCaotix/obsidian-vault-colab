@@ -34,6 +34,7 @@ import {
 } from './obsidian/modals.ts';
 import { mountContexts, recordRename, renamesToKeep } from './sync/contexts.ts';
 import { SyncEngine } from './sync/engine.ts';
+import { defaultIgnore, type IgnoreMatcher, ignoreMatcher, ignoreProblems } from './sync/ignore.ts';
 import type { MountResult, PauseReason } from './sync/types.ts';
 
 interface Settings {
@@ -56,6 +57,11 @@ interface Settings {
    * it left live. Cleared by Sync now, whose base is newer.
    */
   liveBases: Record<string, string>;
+  /**
+   * The ignore list, one pattern per line: vault paths this device leaves out
+   * of sync. Null until set, which means the default list.
+   */
+  ignore: string | null;
 }
 
 const DEFAULTS: Settings = {
@@ -68,6 +74,7 @@ const DEFAULTS: Settings = {
   sizeWarned: {},
   live: true,
   liveBases: {},
+  ignore: null,
 };
 
 const CONFLICT = / \(conflict \d{4}-\d{2}-\d{2} [^)]+\)/;
@@ -85,6 +92,19 @@ export default class VaultColabPlugin extends Plugin {
   private lastSync: Date | null = null;
   /** The last /me answer, for rename handling between syncs. */
   me: MeResponse | null = null;
+  private ignoredCache: { text: string; match: IgnoreMatcher } | null = null;
+
+  /** The ignore list as it is in the settings, or the default list. */
+  get ignoreText(): string {
+    return this.settings.ignore ?? defaultIgnore(this.app.vault.configDir);
+  }
+
+  /** Vault paths on the ignore list. */
+  ignored(path: string): boolean {
+    const text = this.ignoreText;
+    if (this.ignoredCache?.text !== text) this.ignoredCache = { text, match: ignoreMatcher(text) };
+    return this.ignoredCache.match(path);
+  }
 
   get pluginDir(): string {
     return this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`;
@@ -210,6 +230,7 @@ export default class VaultColabPlugin extends Plugin {
       pluginDir: this.pluginDir,
       username: this.settings.username,
       renames: [],
+      ignored: (p) => this.ignored(p),
     });
     const mount = contexts.find((m) => path.startsWith(m.folder) && !m.exclude(path));
     return mount ? { id: mount.id, mountPath: path.slice(mount.folder.length) } : null;
@@ -740,6 +761,7 @@ export default class VaultColabPlugin extends Plugin {
         renames: [...this.settings.pendingRenames],
         limits: syncLimits(me.limits),
         live: (path) => this.live.find(path) !== null,
+        ignored: (p) => this.ignored(p),
       });
 
       const results: MountResult[] = [];
@@ -952,6 +974,37 @@ class VaultColabSettingTab extends PluginSettingTab {
           await this.plugin.saveSettings();
         }),
       );
+
+    const ignore = new Setting(containerEl)
+      .setName('Ignored files')
+      .setDesc(
+        'Never synced from or to this device, one pattern per line. "name" matches a file or folder at any depth, ' +
+          '"folder/file" a path from the vault root, "folder/" a whole folder; * and ? match within a name, ** across folders. ' +
+          'Files already in the repo stay there, untouched.',
+      )
+      .addTextArea((t) => {
+        t.setValue(this.plugin.ignoreText).onChange(async (v) => {
+          s.ignore = v;
+          await this.plugin.saveSettings();
+          problems.setText(ignoreProblems(v).join('\n'));
+        });
+        t.inputEl.rows = 6;
+        t.inputEl.cols = 40;
+      })
+      .addExtraButton((b) =>
+        b
+          .setIcon('reset')
+          .setTooltip('Restore the default list')
+          .onClick(async () => {
+            s.ignore = null;
+            await this.plugin.saveSettings();
+            this.display();
+          }),
+      );
+    const problems = ignore.descEl.createDiv({
+      cls: 'mod-warning',
+      text: ignoreProblems(this.plugin.ignoreText).join('\n'),
+    });
 
     if (!s.token) return;
 

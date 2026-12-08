@@ -219,7 +219,7 @@ Both are emptied for a document once it is committed and closed.
 
 **Clones.** One full bare clone per repo, with all history and blobs, at `clones/<repo id>.git` in the service's data directory. They are caches: a lost clone is fetched again. [Working copy and Save](#working-copy-and-save-planned) will keep unsaved changes in them, backed up to each repo's host.
 
-**Plugin state, per device.** The plugin keeps its state in its own plugin folder, `<config dir>/plugins/vault-colab/`: `data.json` (session token, vault id) and `state/`. Both are excluded from sync. The plugin's code files (`main.js`, `manifest.json`, `styles.css`) sync like any other file. `state/` holds:
+**Plugin state, per device.** The plugin keeps its state in its own plugin folder, `<config dir>/plugins/vault-colab/`: `data.json` (session token, vault id, settings such as the ignore list) and `state/`. Both are excluded from sync. The plugin's code files (`main.js`, `manifest.json`, `styles.css`) sync like any other file. `state/` holds:
 
 - for each mount: the head commit as of the last sync, plus a map `path → {sha, size, mtime}`;
 - for text files: a copy of the base content, so merges work offline;
@@ -331,7 +331,7 @@ Text files are merged automatically when the edits don't overlap. Everything els
 - **Binary files:** never merged. The remote wins at the path, and the local version becomes a conflict copy.
 - **Edit against delete:** the edit wins (table in Sync algorithm). The deleted file reappears with the edit.
 
-**Workspace files.** `.obsidian/workspace.json` and `workspace-mobile.json` change with every click and differ per device. They never produce conflict copies: the local version wins and is pushed.
+**Workspace files.** `.obsidian/workspace.json` and `workspace-mobile.json` change with every click and differ per device, so they are on the ignore list by default (Rules for edge cases) and don't sync at all. On a device that takes them off the list, they never produce conflict copies: the local version wins and is pushed.
 
 Conflict markers (`<<<<<<<`) are never written. They break the rendered note and JSON files.
 
@@ -398,8 +398,9 @@ Each rule picks the simpler option, so v1 has fewer states to get right.
 | Owner deletes the shared folder | Same as a missing path: `broken`. |
 | Recipient deletes every file of a share | Refused with `409 would_empty_share`. Git has no empty folders, so the shared folder would vanish for everyone and read as broken. |
 | Share revoked or left | On the next sync, a mount with no unsynced changes is deleted locally. One with local changes is renamed to `<name> (unshared)` and becomes part of the vault's own content. |
-| Excluded from sync | Only `.git/`, the plugin's own `data.json` and `state/`, and Finder's `.DS_Store`, which between two Macs only produces binary conflict copies. Everything else syncs, including `.obsidian/` and `.trash/`. |
-| Workspace files | `.obsidian/workspace.json` and `workspace-mobile.json`: the local version wins, never a conflict copy. |
+| Excluded from sync | `.git/`, the plugin's own `data.json` and `state/`, Finder's `.DS_Store`, which between two Macs only produces binary conflict copies, and the device's ignore list. Everything else syncs, including `.obsidian/` and `.trash/`. |
+| Ignore list | A setting per device (ruled on 2026-12-08), one pattern per line, in a subset of `.gitignore`'s syntax: a name without a slash matches a file or folder at any depth, one with a slash a path from the vault's root, and a trailing slash a whole folder; `*` and `?` match within a name and `**` across folders; letter case doesn't matter, and `!` is not supported. A matching vault path is left alone in both directions: never uploaded, pulled, deleted or live, and the copy in the repo stays as it is. A device that takes a path off the list syncs it from then on like a new device would. The default list holds the two workspace files. |
+| Workspace files | `.obsidian/workspace.json` and `workspace-mobile.json`: on the ignore list by default. Off it, the local version wins, never a conflict copy. |
 | Empty folders | Not synced, since Git doesn't track them. |
 | Line endings | Bytes are stored as they are, with no conversion. |
 | Text that is not UTF-8 | Synced as bytes like any file, but never merged. A text file that isn't valid UTF-8, such as an old UTF-16 CSV, ends in a conflict copy when two sides change it. |
@@ -483,7 +484,7 @@ A force push, or a repo moved to another host, goes through the same steps again
 
 **Saved automatically.** Changes nobody saved are saved by the service every night at 3:00 service time, for each repo, with author and co-authors as above, and the message `Anna: saved 4 files automatically via Vault Colab`. `VAULT_COLAB_AUTOSAVE_HOUR` sets the hour, and `off` turns it off.
 
-**Workspace files leave sync** (proposed, to be confirmed). `.obsidian/workspace.json` and `workspace-mobile.json` change with every click and differ per device. With automatic sync, the devices would overwrite each other's copy all the time, and both files would never stop being unsaved. The plugin would leave them out in both directions, like its own `data.json`; copies already in a repo stay there, untouched.
+**Workspace files** are on the ignore list by default (Rules for edge cases): with automatic sync, devices would overwrite each other's copy all the time, and both files would never stop being unsaved.
 
 **Data model.** `repos` gains `work_head`, the working-copy commit, and `work_pushed`, the one last pushed to the host. The new table `work_changes` has `repo_id`, `path` and `user_id`, together the primary key, plus `bytes` and `changed_at`. The migration starts every repo's working copy at its branch head, with nothing unsaved. A clone is then no longer only a cache: it holds the working copy, and the ref on the host is that copy's backup.
 

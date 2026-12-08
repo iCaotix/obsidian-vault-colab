@@ -60,7 +60,11 @@ export interface MountContext {
   /** Vault folder of the mount: "" for the root mount, "Trip/" for a share mount. */
   folder: string;
   readOnly: boolean;
-  /** Vault paths the scan skips: share-mount folders and the plugin's own state, for the root mount. */
+  /**
+   * Vault paths left out of sync in both directions: never scanned, pulled or
+   * deleted. Share-mount folders and the plugin's own state, for the root
+   * mount; Git metadata and the ignore list, for every mount.
+   */
   exclude: (vaultPath: string) => boolean;
   /** Mount paths where the local version always wins (workspace files). */
   localWins: (mountPath: string) => boolean;
