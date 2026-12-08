@@ -3,6 +3,7 @@ import { EditorView, keymap, ViewPlugin, type ViewUpdate } from '@codemirror/vie
 import { textEdits } from '@vault-colab/shared';
 import { yCollab, ySyncAnnotation, yUndoManagerKeymap } from 'y-codemirror.next';
 import { bringIn } from './bring-in.ts';
+import { liveCursors } from './cursors.ts';
 import type { LiveNote } from './manager.ts';
 
 // The binding of live notes to Obsidian's editor (CodeMirror 6). Every editor
@@ -57,7 +58,9 @@ function liveExtensions(host: LiveEditorHost, note: LiveNote): Extension {
     EditorState.transactionFilter.of((tr) =>
       tr.docChanged && host.fileOf(tr.startState) !== note.path ? [tr, { effects: compartment.reconfigure([]) }] : tr,
     ),
-    yCollab(note.text, note.awareness, { undoManager: note.undoManager }),
+    // No awareness for yCollab: its cursors put names into the editor as text, which a phone's keyboard took into the note.
+    yCollab(note.text, null, { undoManager: note.undoManager }),
+    liveCursors(note.text, note.awareness),
     // Mod-z and Mod-Shift-z undo one's own live edits, before Obsidian's history sees them.
     Prec.highest(keymap.of(yUndoManagerKeymap)),
     othersOutOfHistory,

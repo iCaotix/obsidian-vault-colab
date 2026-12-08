@@ -6,7 +6,7 @@ import { EditorView } from '@codemirror/view';
 import type { HocuspocusProvider } from '@hocuspocus/provider';
 import { afterEach, describe, expect, it } from 'vitest';
 import { yUndoManagerKeymap } from 'y-codemirror.next';
-import { Awareness } from 'y-protocols/awareness';
+import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 import { type LiveEditorHost, liveEditor } from '../src/live/editor.ts';
 import { LiveNote } from '../src/live/manager.ts';
@@ -196,5 +196,72 @@ describe('the live editor binding', () => {
     await settle();
     expect(v.state.doc.toString()).toBe('one\nwhile away\n');
     expect(wakers.size).toBe(0);
+  });
+
+  it("draws the others' cursors without putting their names into the text", async () => {
+    const { note, others } = liveNote('Trip.md', 'Therme\n');
+    notes.set('Trip.md', note);
+    const v = editor('Therme\n');
+    await settle();
+    // Bob, on another device, with his cursor at the end of the word.
+    const bob = new Awareness(others.doc!);
+    bob.setLocalState({
+      user: { name: 'bob', color: '#aa3355' },
+      cursor: {
+        anchor: Y.createRelativePositionFromTypeIndex(others, 6),
+        head: Y.createRelativePositionFromTypeIndex(others, 6),
+      },
+    });
+    applyAwarenessUpdate(note.awareness, encodeAwarenessUpdate(bob, [bob.clientID]), 'net');
+
+    const caret = v.contentDOM.querySelector<HTMLElement>('.vc-live-caret');
+    expect(caret?.getAttribute('data-name')).toBe('bob');
+    expect(caret?.style.getPropertyValue('--vc-live-color')).toBe('#aa3355');
+    // The name is CSS generated content: no text a keyboard or CodeMirror could read into the note.
+    expect(caret?.textContent).toBe('');
+    expect(v.contentDOM.textContent).not.toContain('bob');
+
+    type(v, 6, ' Bad');
+    expect(others.toString()).toBe('Therme Bad\n');
+    bob.destroy();
+  });
+
+  it("keeps a colour that is not a hex colour out of the others' cursor", async () => {
+    const { note, others } = liveNote('Trip.md', 'x\n');
+    notes.set('Trip.md', note);
+    const v = editor('x\n');
+    await settle();
+    const eve = new Awareness(others.doc!);
+    eve.setLocalState({
+      user: { name: 'eve', color: 'red; background-image: url(https://example.invalid/)' },
+      cursor: {
+        anchor: Y.createRelativePositionFromTypeIndex(others, 0),
+        head: Y.createRelativePositionFromTypeIndex(others, 1),
+      },
+    });
+    applyAwarenessUpdate(note.awareness, encodeAwarenessUpdate(eve, [eve.clientID]), 'net');
+    expect(v.contentDOM.querySelector<HTMLElement>('.vc-live-caret')?.style.getPropertyValue('--vc-live-color')).toBe(
+      '#30bced',
+    );
+    const selection = v.contentDOM.querySelector<HTMLElement>('.vc-live-selection');
+    expect(selection?.style.backgroundColor).toBe('rgba(48, 188, 237, 0.2)');
+    expect(selection?.getAttribute('style')).not.toContain('url');
+    eve.destroy();
+  });
+
+  it('sends its own cursor to the others while focused', async () => {
+    const { note } = liveNote('Trip.md', 'tent\n');
+    notes.set('Trip.md', note);
+    const v = editor('tent\n');
+    await settle();
+    v.focus();
+    v.dispatch({ selection: { anchor: 2 } });
+    const cursor = (note.awareness.getLocalState() as { cursor?: { head: unknown } }).cursor;
+    expect(cursor).toBeTruthy();
+    const head = Y.createAbsolutePositionFromRelativePosition(
+      Y.createRelativePositionFromJSON(cursor!.head),
+      note.ydoc,
+    );
+    expect(head?.index).toBe(2);
   });
 });
