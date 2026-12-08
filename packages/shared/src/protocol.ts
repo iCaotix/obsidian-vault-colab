@@ -219,6 +219,21 @@ export interface ErrorResponse {
   retry_after?: number;
 }
 
+// --- events ---------------------------------------------------------------
+
+/**
+ * WebSocket path of the events that tell a device to sync (design doc:
+ * Events). The first message is `{"token": "<session token>"}`; the service
+ * answers `{"event": "ready"}`, then `changed` whenever a mount's working copy
+ * moved. Events carry no content.
+ */
+export const EVENTS_PATH = '/events';
+
+export type EventMessage =
+  | { event: 'ready' }
+  /** These mounts' working copies moved to `head`: sync them. */
+  | { event: 'changed'; mounts: { id: number; head: string | null }[] };
+
 // --- live co-editing --------------------------------------------------------
 
 /** WebSocket path of the live documents, on the service's own port. */

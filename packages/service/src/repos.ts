@@ -30,6 +30,14 @@ export interface RepoRow {
 
 export const PROBE_REF = 'refs/vault-colab/probe';
 
+/** A working copy moved: a device's changes, a live note (`live`), a save, or a branch that moved. */
+export interface WorkMove {
+  repoId: number;
+  before: string | null;
+  after: string | null;
+  live: boolean;
+}
+
 /**
  * Owns the bare clones (design doc: Data model, Clones). Every operation on
  * one repo runs under that repo's lock, so fetches and commits never overlap.
@@ -121,10 +129,43 @@ export class RepoManager {
     this.headListeners.add(listener);
   }
 
-  private noteWork(id: number, commit: string | null): void {
-    if (this.lastWork.get(id) === commit) return;
+  /** The working copy's commit as last seen, without the lock or Git. */
+  lastWorkOf(repoId: number): string | null {
+    return this.lastWork.get(repoId) ?? null;
+  }
+
+  private readonly moveListeners = new Set<(move: WorkMove) => void>();
+
+  /**
+   * Called with every move of a working copy, where it came from and went
+   * to; for the events that tell devices to sync. Runs with the lock held.
+   */
+  onWorkMove(listener: (move: WorkMove) => void): void {
+    this.moveListeners.add(listener);
+  }
+
+  private noteWork(id: number, commit: string | null, live = false): void {
+    const before = this.lastWork.get(id);
+    if (before === commit) return;
     this.lastWork.set(id, commit);
     for (const listener of this.headListeners) listener(id);
+    for (const listener of this.moveListeners) listener({ repoId: id, before: before ?? null, after: commit, live });
+  }
+
+  /**
+   * The repo paths that differ between two working-copy commits, from the
+   * clone as it is, without the lock: commits never change. Null when that
+   * can't be told, which counts as every path.
+   */
+  async changedPaths(repoId: number, before: string | null, after: string | null): Promise<string[] | null> {
+    const row = this.row(repoId);
+    if (!row || !before || !after || !existsSync(this.dir(repoId))) return null;
+    try {
+      const repo = new BareRepo(this.dir(repoId), row.branch, { kind: 'none' });
+      return (await repo.diff(before, after)).map((c) => c.path);
+    } catch {
+      return null;
+    }
   }
 
   /** Vault Colab, as the author and committer of working-copy commits. */
@@ -293,6 +334,7 @@ export class RepoManager {
     row: RepoRow,
     changes: readonly CheckedChange[],
     by: number | ReadonlyMap<number, number>,
+    opts: { live?: boolean } = {},
   ): Promise<string> {
     return this.mutex.run(String(row.id), async () => {
       const repo = await this.openOrFail(row);
@@ -317,7 +359,7 @@ export class RepoManager {
             }
         }
       });
-      this.noteWork(row.id, work.commit);
+      this.noteWork(row.id, work.commit, opts.live);
       this.scheduleBackup(row.id);
       return work.commit!;
     });

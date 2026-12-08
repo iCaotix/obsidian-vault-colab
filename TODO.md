@@ -53,8 +53,8 @@ mechanism is in [docs/design.md](docs/design.md#working-copy-and-save).
       L2 in desktop Obsidian with the dev server, then with the plugin released and the
       service deployed. Watch for automatic syncs that run more often than they should
       (the sync's own writes coming back as change events), and for notices that repeat.
-      **Check:** an image pasted into a live note appears on the other device within a
-      minute, with nobody running a command, and one **Save** makes one commit.
+      **Check:** an image pasted into a live note appears on the other device within a few
+      seconds (events), with nobody running a command, and one **Save** makes one commit.
 
 - [ ] `S` **Tell the `vault_colab` role about the working copy** (selfhosted repo, owner).
       Its README calls `data/clones/` a cache: it now holds unsaved changes, whose backup
@@ -130,7 +130,8 @@ Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/s
 
 **Tests, docs and deployment**
 
-- [ ] `S` **WebSockets on the server.** Caddy proxies them already; check the idle timeout and
+- [ ] `S` **WebSockets on the server.** `/live` and, since the events, `/events`, which every
+      logged-in device keeps open. Caddy proxies them already; check the idle timeout and
       memory under `mem_limit`, in the role in the selfhosted repo (owner).
 
 ## Parked

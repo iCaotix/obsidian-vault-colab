@@ -4,7 +4,7 @@ import { AutoSync, type AutoSyncHost } from '../src/sync/auto.ts';
 // Automatic sync's timing, with fake timers: when it syncs, and that one
 // sync runs at a time.
 
-const times = { afterChangeMs: 5_000, checkMs: 30_000, fullMs: 300_000 };
+const times = { afterChangeMs: 5_000, afterEventMs: 1_000, checkMs: 30_000, fullMs: 300_000 };
 
 function host(overrides: Partial<AutoSyncHost> = {}) {
   const calls = { sync: 0, moved: 0 };
@@ -112,5 +112,45 @@ describe('automatic sync', () => {
     await vi.advanceTimersByTimeAsync(600_000);
     expect(h.calls).toEqual({ sync: 0, moved: 0 });
     auto.stop();
+  });
+
+  it('makes one sync of a burst of events, a second after the first', async () => {
+    const h = host();
+    const auto = new AutoSync(h, times);
+    auto.remoteChanged();
+    await vi.advanceTimersByTimeAsync(500);
+    auto.remoteChanged();
+    auto.remoteChanged();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(h.calls.sync).toBe(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.calls.sync).toBe(1);
+  });
+
+  it('checks only while events do not reach the device, and once when they do again', async () => {
+    const h = host();
+    const auto = new AutoSync(h, times);
+    auto.start();
+    auto.eventsConnected(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.calls.moved).toBe(1);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(h.calls.moved).toBe(1);
+    auto.eventsConnected(false);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(h.calls.moved).toBe(2);
+    auto.stop();
+  });
+
+  it('syncs again after a running sync for an event that came during it', async () => {
+    const h = host();
+    h.slow = true;
+    const auto = new AutoSync(h, times);
+    auto.now();
+    await vi.advanceTimersByTimeAsync(1);
+    auto.remoteChanged();
+    h.finish();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.calls.sync).toBe(2);
   });
 });

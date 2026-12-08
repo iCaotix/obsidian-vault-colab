@@ -35,6 +35,7 @@ import {
 import { AutoSync } from './sync/auto.ts';
 import { mountContexts, recordRename, renamesToKeep } from './sync/contexts.ts';
 import { SyncEngine } from './sync/engine.ts';
+import { EventsClient } from './sync/events.ts';
 import { defaultIgnore, type IgnoreMatcher, ignoreMatcher, ignoreProblems } from './sync/ignore.ts';
 import type { MountResult, PauseReason } from './sync/types.ts';
 
@@ -96,6 +97,7 @@ export default class VaultColabPlugin extends Plugin {
   /** Files synced but not saved, in every mount of the vault, as of the last check. */
   private unsaved = 0;
   private auto!: AutoSync;
+  private events!: EventsClient;
   /** The last /me answer, for rename handling between syncs. */
   me: MeResponse | null = null;
   private ignoredCache: { text: string; match: IgnoreMatcher } | null = null;
@@ -157,12 +159,15 @@ export default class VaultColabPlugin extends Plugin {
     this.registerDomEvent(document, 'visibilitychange', () => {
       if (document.visibilityState === 'hidden') hiddenAt = Date.now();
       else {
-        this.live.wake(hiddenAt > 0 && Date.now() - hiddenAt > WAKE_RECONNECT_MS);
+        const long = hiddenAt > 0 && Date.now() - hiddenAt > WAKE_RECONNECT_MS;
+        this.live.wake(long);
+        this.events.wake(long);
         this.auto.now();
       }
     });
     this.registerDomEvent(window, 'online', () => {
       this.live.wake(true);
+      this.events.wake(true);
       this.auto.now();
     });
 
@@ -191,9 +196,17 @@ export default class VaultColabPlugin extends Plugin {
         changed(f.path);
       }),
     );
+    // Design doc: Events. The service says when to sync; the timers stand in while it can't.
+    this.events = new EventsClient({
+      serviceUrl: () => this.api.baseUrl,
+      token: () => this.settings.token,
+      changed: (mounts) => void this.remoteChanged(mounts),
+      connected: (up) => this.auto.eventsConnected(up),
+    });
     this.app.workspace.onLayoutReady(() => {
       this.auto.start();
       this.auto.now();
+      if (this.settings.token) this.events.start();
     });
 
     this.addRibbonIcon('save', 'Vault Colab: Save', () => void this.saveNow());
@@ -237,6 +250,7 @@ export default class VaultColabPlugin extends Plugin {
 
   override onunload(): void {
     this.auto.stop();
+    this.events.stop();
     this.live.closeAll();
     this.liveAction?.el.remove();
   }
@@ -377,6 +391,7 @@ export default class VaultColabPlugin extends Plugin {
 
   private async forgetSession(): Promise<void> {
     this.live.closeAll();
+    this.events.stop();
     this.settings.token = null;
     this.api.token = null;
     this.me = null;
@@ -404,6 +419,8 @@ export default class VaultColabPlugin extends Plugin {
       this.api.token = token;
       Object.assign(this.settings, { serviceUrl: this.api.baseUrl, username: user.username, token });
       await this.saveSettings();
+      this.events.stop();
+      this.events.start();
       await this.chooseVault();
     } catch (e) {
       new Notice(`${input.invite ? 'Creating the account' : 'Login'} failed: ${message(e)}`, 10_000);
@@ -935,6 +952,22 @@ export default class VaultColabPlugin extends Plugin {
       return true;
     } catch {
       return false;
+    }
+  }
+
+  /**
+   * An event: these mounts' working copies moved. Sync when one of this
+   * vault's moved past what this device last synced; its own changes come
+   * back as events too, and stop here.
+   */
+  private async remoteChanged(mounts: { id: number; head: string | null }[]): Promise<void> {
+    const vault = this.currentVault();
+    for (const m of mounts) {
+      if (vault && !vault.mounts.some((x) => x.id === m.id)) continue;
+      if ((await this.state.load(m.id))?.head !== m.head) {
+        this.auto.remoteChanged();
+        return;
+      }
     }
   }
 

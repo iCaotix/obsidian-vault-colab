@@ -159,7 +159,7 @@ plugin loads. The commands are in the command palette under *Vault Colab*.
 | 4 | Bob | **Log in** as `bob` / `bob-password`, use the vault *Bob* | |
 | 5 | Bob | **Add a folder shared with you**, keep the name *Trip* | `Trip/` appears with Packing.md and Route.md; `Private/` does not |
 | 6 | Bob | Edit `Trip/Packing.md` (in a second editor tab closed again, so it is not live), add an image to `Trip/` | |
-| 7 | Alice | Wait up to 30 s | Bob's edit and image in `Projects/Trip/`, with nobody running a command; nothing new in `dev/remotes/alice.git` until someone saves |
+| 7 | Alice | Wait a few seconds | Bob's edit and image in `Projects/Trip/`, with nobody running a command; nothing new in `dev/remotes/alice.git` until someone saves |
 | 7a | Bob | **Save** | One commit in Alice's repo by Bob |
 | 8 | both | Turn **Automatic sync** off; edit different lines of one note, **Sync now** Alice, then Bob | Bob's sync merges both edits |
 | 9 | both | Edit the same line, **Sync now** Alice, then Bob; turn **Automatic sync** on again | A `(conflict … bob)` copy next to the note, in both vaults after the next sync |

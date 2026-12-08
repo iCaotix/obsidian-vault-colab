@@ -256,6 +256,7 @@ The plugin uses a JSON API of about twenty-five endpoints. Everything except reg
 | `GET /vaults/{id}/heads` | vault's user | Each mount's working-copy `head` and `unsaved` count, for automatic sync | fetch at most every 60 s |
 | `POST /mounts/{id}/live` | vault's user | `{path}` of a Markdown note in the mount: `{id, mode}`, its live document's id, and `ro` for a read-only share (Live co-editing) | none |
 | `GET /live` (WebSocket) | vault's user | The live documents, through Hocuspocus | see Live co-editing |
+| `GET /events` (WebSocket) | any user | Tells devices which mounts' working copies moved, so they sync (Events) | none |
 | `GET /admin` | anyone | The admin page; it logs in through `/login` and needs an admin | none |
 | `/admin/…` | admin | JSON for the page: `invites`, `users` (disable, enable), `sessions` (end), `overview` of vaults, repos and shares | none |
 
@@ -474,8 +475,8 @@ A force push, or a repo moved to another host, goes through the same steps again
 **The plugin.**
 
 - **Automatic sync** is a setting, on by default. The plugin syncs every mount of the vault:
-    - 5 seconds after the last change that the vault's events report for a file outside live notes;
-    - when the working copy has moved. While Obsidian runs, the plugin checks every 30 seconds with `GET /vaults/{id}/heads`, which answers each mount's working-copy head and unsaved count, and a mount this device has never synced counts as moved. A desktop window covered by another app keeps syncing, though macOS reports it as hidden; on a phone, the app syncs only in the foreground;
+    - 2 seconds after the last change that the vault's events report for a file outside live notes;
+    - a second after an event says the working copy moved (Events). While the events socket is down, the plugin checks every 30 seconds instead, with `GET /vaults/{id}/heads`, which answers each mount's working-copy head and unsaved count, and a mount this device has never synced counts as moved. A desktop window covered by another app keeps syncing, though macOS reports it as hidden; on a phone, the app syncs only in the foreground;
     - every 5 minutes in any case, for `.obsidian/`, whose changes the vault's events don't report;
     - at startup, when a vault is chosen or a repo connected, and when the app or the network comes back.
 
@@ -502,7 +503,16 @@ A force push, or a repo moved to another host, goes through the same steps again
 - Disconnecting a repo with unsaved changes is refused with `409 unsaved_changes`, since its clone, which a disconnect deletes, is where they are; an owner saves first.
 - Push access lost, or a host that can't be reached: syncing goes on, and saves fail with `no_push` or `unreachable` until an owner fixes it.
 
-**Not part of it:** discarding unsaved changes, seeing who changed what before saving beyond the list of unsaved paths, and telling plugins about a moved working copy over the WebSocket instead of the 30-second check.
+**Not part of it:** discarding unsaved changes, and seeing who changed what before saving beyond the list of unsaved paths.
+
+### Events
+
+Ruled on 2026-12-08 and built: devices sync when something changed, not on a timer. A device holds its own changes back until a pause, 2 seconds, and sends them as one changes request; that moves the repo's working copy, and the service tells every device that needs to know. Events carry no content, only which mounts moved and their new head; the device syncs as always.
+
+- **The socket.** `GET /events`, a WebSocket on the service's own port, next to `/live`. The first message is `{"token": "<session token>"}`, never the URL; the service answers `{"event": "ready"}`. A socket that has not authenticated within 10 seconds is closed with `4401`, a message is at most 4 KiB, and a user has at most 20 event sockets. The service pings every 30 seconds and closes a socket that stopped answering. Ending a session or disabling an account closes its sockets with `4403`.
+- **Who hears what.** Whenever a working copy moves (a device's changes, a save, a live note, a branch that moved), the service sends `{"event": "changed", "mounts": [{"id", "head"}]}` to every socket of a user with a mount that reaches a changed path: an owner's root mount for any change, a recipient's share mount only for a change in the shared folder. A save, which changes no file, reaches only the owners. The access rules are the mount's: a revoked share or a removed owner hears nothing more.
+- **Live notes** are held back: their writes tell devices at most every 30 seconds per repo, since the note's editors see them live already; any other change in the repo sends the held one at once.
+- **On the device.** The plugin keeps the socket open while it is logged in, and connects again after 2, 5, 15, 30 and then every 60 seconds; when the app or the network comes back it reconnects at once. An event for a mount whose head this device already has, its own changes coming back, starts nothing; any other starts a sync a second later, so a burst of events makes one sync. While the socket is up, the 30-second check pauses, and when it comes up again, one check catches up with what it missed. The 5-minute sync stays, for `.obsidian/`.
 
 **Decisions** (ruled on 2026-12-08)
 
@@ -514,7 +524,7 @@ A force push, or a repo moved to another host, goes through the same steps again
 
 Built, and checked in Obsidian 1.15.1 on macOS; not yet on iOS and Android, and live editing ships only together with them. The decisions are at the end of this section. Live co-editing lets several people type in one note at once and see each other's cursors, on top of the sync above, without changing what is stored where. Git stays the source of truth: the live state of a note is a cache that the service commits like any other change.
 
-**Pieces.** The note's text lives in a [Yjs](https://yjs.dev) document, a CRDT that merges concurrent edits without a server-side decision. The plugin binds it to Obsidian's editor (CodeMirror 6) with `y-codemirror.next`, and draws the other people's cursors from Yjs *awareness* itself: `y-codemirror.next`'s caret holds the person's name as text in the editor, and a phone's keyboard that rewrote the word at the cursor took that name into the note. The plugin's caret is an empty element whose name and dot are CSS generated content, and the colours other devices send are taken only as hex. The service runs a [Hocuspocus](https://tiptap.dev/docs/hocuspocus) server for the documents at `/live`, a WebSocket on the service's own port, so Caddy needs nothing beyond proxying WebSockets. Hono's node-server answers HTTP, and the service takes the server's `upgrade` events itself: `/live` goes to Hocuspocus through `crossws`'s Node adapter, the same one Hocuspocus's own server uses, and any other path gets `404`. (`@hono/node-ws` wants node-server 1.x, and Hocuspocus's own server would need a port of its own.) A WebSocket message is at most 4 MiB, and a socket that has not authenticated within 10 seconds is closed.
+**Pieces.** The note's text lives in a [Yjs](https://yjs.dev) document, a CRDT that merges concurrent edits without a server-side decision. The plugin binds it to Obsidian's editor (CodeMirror 6) with `y-codemirror.next`, and draws the other people's cursors from Yjs *awareness* itself: `y-codemirror.next`'s caret holds the person's name as text in the editor, and a phone's keyboard that rewrote the word at the cursor took that name into the note. The plugin's caret is an empty element whose name and dot are CSS generated content, and the colours other devices send are taken only as hex. The service runs a [Hocuspocus](https://tiptap.dev/docs/hocuspocus) server for the documents at `/live`, a WebSocket on the service's own port, so Caddy needs nothing beyond proxying WebSockets. Hono's node-server answers HTTP, and the service takes the server's `upgrade` events itself: `/live` goes to Hocuspocus through `crossws`'s Node adapter, the same one Hocuspocus's own server uses, `/events` to the events (Working copy and Save), and any other path gets `404`. (`@hono/node-ws` wants node-server 1.x, and Hocuspocus's own server would need a port of its own.) A WebSocket message is at most 4 MiB, and a socket that has not authenticated within 10 seconds is closed.
 
 **Which notes.** Markdown files (`.md`) in any mount, opened in an editor while the device is online and logged in. Other files, and notes that are closed, sync only through **Sync now**, as before. `.canvas` and other JSON would need a structured document instead of text, and come later if at all.
 

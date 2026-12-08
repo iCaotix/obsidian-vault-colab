@@ -8,6 +8,7 @@ import { ConflictError } from './git/commit.ts';
 import { type LiveBase, LiveStore } from './live-store.ts';
 import { RateLimiter } from './ratelimit.ts';
 import { sessionActive, sessionUser } from './session.ts';
+import { routeUpgrades, type UpgradeSource } from './upgrades.ts';
 
 // Live co-editing (design doc: Live co-editing): Hocuspocus serves Yjs
 // documents over a WebSocket at /live, on the service's own port. Hono's
@@ -133,11 +134,6 @@ const closing = (code: number, reason: 'rate_limited' | 'too_large') =>
 
 /** The largest WebSocket message; it applies before authentication, too. */
 const MAX_MESSAGE_BYTES = 4 * 1024 * 1024;
-
-/** The parts of a Node server this module needs: its upgrade requests. */
-export interface UpgradeSource {
-  on(event: 'upgrade', listener: (req: IncomingMessage, socket: Duplex, head: Buffer) => void): unknown;
-}
 
 export class LiveServer {
   readonly hocuspocus: Hocuspocus<LiveContext>;
@@ -458,19 +454,17 @@ export class LiveServer {
     this.store.clear(documentId);
   }
 
-  /** Take the server's WebSocket upgrades: /live is served, anything else gets 404. */
-  attach(server: UpgradeSource): void {
-    server.on('upgrade', (req, socket, head) => {
-      const path = new URL(req.url ?? '/', 'http://localhost').pathname;
-      if (path !== LIVE_PATH) {
-        socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
-        return;
-      }
-      this.ws.handleUpgrade(req, socket, head).catch((e: unknown) => {
-        console.error('live upgrade failed:', e);
-        socket.destroy();
-      });
+  /** A WebSocket upgrade to /live. */
+  readonly upgrade = (req: IncomingMessage, socket: Duplex, head: Buffer): void => {
+    this.ws.handleUpgrade(req, socket, head).catch((e: unknown) => {
+      console.error('live upgrade failed:', e);
+      socket.destroy();
     });
+  };
+
+  /** Take the server's WebSocket upgrades with /live only; main.ts routes /events too. */
+  attach(server: UpgradeSource): void {
+    routeUpgrades(server, { [LIVE_PATH]: this.upgrade });
   }
 
   /** For shutdown: commit every document with pending edits, then close every connection. */

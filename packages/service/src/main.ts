@@ -1,10 +1,13 @@
 import { mkdirSync } from 'node:fs';
 import { serve } from '@hono/node-server';
+import { EVENTS_PATH, LIVE_PATH } from '@vault-colab/shared';
 import { bootstrapAdmin, createApp } from './app.ts';
 import { snapshot } from './backup.ts';
 import { loadConfig } from './config.ts';
 import { Db } from './db.ts';
+import { EventServer } from './events.ts';
 import { LiveServer } from './live.ts';
+import { routeUpgrades } from './upgrades.ts';
 
 const config = loadConfig();
 mkdirSync(config.dataDir, { recursive: true });
@@ -49,7 +52,9 @@ void repos.backupAll();
 const live = new LiveServer(db, liveBackend);
 // Edits a crash left behind go to Git before anyone can open a document again.
 await live.recover();
-live.attach(server);
+// Events that tell devices to sync now, on the same port (design doc: Events).
+const events = new EventServer(db, repos, liveBackend.onAccessChange);
+routeUpgrades(server, { [LIVE_PATH]: live.upgrade, [EVENTS_PATH]: events.upgrade });
 
 // `docker stop` sends SIGTERM: finish the requests in flight, then close the
 // database so its WAL is checkpointed. A request that hangs gets 10 seconds.
@@ -61,7 +66,10 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     // copy changed since its last backup goes to its host.
     void live
       .close()
-      .then(() => repos.flushBackups())
+      .then(() => {
+        events.close();
+        return repos.flushBackups();
+      })
       .then(() => {
         server.close(() => {
           db.close();

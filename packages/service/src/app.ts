@@ -1326,6 +1326,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
         row,
         [base ? { op: 'update', path, sha: base, content } : { op: 'create', path, content }],
         typed,
+        { live: true },
       );
       await refreshShares(row);
       return gitBlobSha(content);
