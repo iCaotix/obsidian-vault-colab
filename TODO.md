@@ -13,6 +13,7 @@ README.
 - [P3 — Deployment](#p3--deployment)
 - [Live co-editing (after v1)](#live-co-editing-after-v1)
 - [Federation (after v1)](#federation-after-v1)
+- [Settings (suggestions)](#settings-suggestions)
 - [Parked](#parked)
 
 **Priorities.** P0 holds what stops the end-to-end test in Obsidian. P1 holds behaviour
@@ -156,6 +157,55 @@ the README walks through it with two services on this Mac.
       by itself, Save with Bob as author, read-only, stopping, and ending the peering in the
       admin page. Left: two machines such as fiddler and this Mac, over the LAN and over
       HTTPS, and Obsidian mobile with a folder from a peer.
+
+## Settings (suggestions)
+
+Settings worth adding, suggested on 2026-12-08 and not decided. Today the plugin has
+**Automatic sync**, **Live editing**, **Ignored files** and the device name; the service
+has its environment variables. Marked ★: the most useful for the least work.
+
+**In the plugin, per device** (`data.json`, the settings tab)
+
+- [ ] `S` ★ **Pause automatic sync**: a command and a status-bar click, for an hour or until
+      turned on again; for a phone on a bad connection or a big reorganisation of files.
+- [ ] `S` ★ **A message for Save**: an optional field when saving, which becomes the
+      commit's subject instead of `<name>: saved N files via Vault Colab`. Service: an
+      optional `message` on `POST /mounts/{id}/save`.
+- [ ] `S` **Delay before sending local changes**: 2 seconds now; longer for someone who
+      writes attachments in bursts, or on a metered phone.
+- [ ] `S` **Largest file this device syncs**, below the service's maximum: a phone that skips
+      videos and big PDFs, which sync between desktops only. Skipped files are named, as files
+      over the service's limit are today.
+- [ ] `S` **Reload after settings or plugins changed elsewhere**: ask (today), reload at once,
+      or never; asking is a modal that interrupts typing when automatic sync pulls `.obsidian/`.
+- [ ] `S` **Notices**: all, problems only (automatic sync today), or none; with the status
+      bar showing the last sync and the unsaved count either way.
+- [ ] `S` **Others' names at their cursors**: on hover (today), always, or never; always helps
+      on a phone, which has no hover.
+- [ ] `M` **Conflict copies in one folder**, such as `Conflicts/`, instead of next to the file.
+
+**On the service, per repo** (owners, in **Manage this vault's repo**)
+
+- [ ] `S` ★ **When unsaved changes are saved by themselves**: at night (today), after a time
+      without changes such as two hours, or never. Service-wide today
+      (`VAULT_COLAB_AUTOSAVE_HOUR`).
+- [ ] `M` ★ **An ignore list for the whole repo**, beside each device's: paths the service
+      never takes into the working copy from anyone, such as `.obsidian/workspace*.json`
+      or `.trash/`, so every device and every recipient leaves them out.
+- [ ] `S` **Who may save**: anyone who can edit (today), or owners only, with recipients'
+      changes waiting in the working copy for an owner's save.
+- [ ] `S` **Commit message template** for saves, with the saver, the file count and the date.
+
+**On the service, per share** (owners, in **Manage shares**)
+
+- [ ] `S` **An end date**: the share stops by itself then, for a trip or a project.
+- [ ] `S` **Live editing on or off** for the recipient, for a folder meant to be read and
+      synced but not typed in together.
+
+**On the service, for the admin** (environment variables today; maybe the admin page)
+
+- [ ] `S` **Session lifetime and invite validity**: 90 and 7 days, fixed today.
+- [ ] `M` **A storage quota per user or repo**, on top of the size alert, which only warns.
 
 ## Parked
 
