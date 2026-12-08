@@ -12,6 +12,7 @@ README.
 - [P2 — Hardening and polish](#p2--hardening-and-polish)
 - [P3 — Deployment](#p3--deployment)
 - [Live co-editing (after v1)](#live-co-editing-after-v1)
+- [Federation (after v1)](#federation-after-v1)
 - [Parked](#parked)
 
 **Priorities.** P0 holds what stops the end-to-end test in Obsidian. P1 holds behaviour
@@ -133,6 +134,42 @@ Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/s
 - [ ] `S` **WebSockets on the server.** `/live` and, since the events, `/events`, which every
       logged-in device keeps open. Caddy proxies them already; check the idle timeout and
       memory under `mem_limit`, in the role in the selfhosted repo (owner).
+
+## Federation (after v1)
+
+Each person runs their own service, and the services, once peered, let their users share
+folders with each other: identity stays with a user's own service, content and access with
+the service that owns the repo. Proposed on 2026-12-08, not decided; the mechanism is in
+[docs/design.md](docs/design.md#federation-between-services-proposal), and its three
+[open questions](docs/design.md#open-questions) come first: sessions at the owning service
+or a relay, who is listed to peers, and how devices reach a home service.
+
+- [ ] `!L` **Peering and signed server-to-server requests.** Peer invites, the `peers` table
+      with each peer's Ed25519 key, RFC 9421 signatures on `/federation/v1/…`, and ending a
+      peering. A peer acts only for its own users. **Check:** a request signed with another
+      key, or naming a user of another peer, is refused.
+
+- [ ] `M` **Directory and remote users.** `GET /federation/v1/users`, `remote_users`, and
+      `name@host` in the share dialog.
+
+- [ ] `!L` **Shares and mounts across services.** A remote recipient on a share, offers sent
+      to her service, mounts of kind `remote`, and stopping, leaving and read-only carried
+      across, acting on open connections. **Check:** a folder Marcel stops sharing is gone on
+      every device of Jenny's at their next request, as for a local recipient.
+
+- [ ] `!M` **Sessions for remote users.** Assertions from the home service, sessions limited
+      to share mounts at the owning service, and their end with the share, the peering or the
+      account. **Check:** an assertion for another peer, an expired one, or one replayed after
+      its use is refused.
+
+- [ ] `L` **The plugin with several services.** A session per service, and sync, live
+      editing and events per service for remote mounts.
+
+- [ ] `M` **Tests and a dev setup with two services.** Two services in one test process;
+      `npm run dev:server` on two ports, with a vault on each.
+
+- [ ] `S` **A public HTTPS name for fiddler, or one network between the households**
+      (selfhosted repo, owner), depending on the reachability question.
 
 ## Parked
 

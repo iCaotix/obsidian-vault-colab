@@ -567,6 +567,41 @@ Built, and checked in Obsidian 1.15.1 on macOS; not yet on iOS and Android, and 
 - **Every Markdown note in any mount** is live while open, the root mount included, so one person's laptop and phone edit live too.
 - **Desktop and mobile together:** live editing ships when it works on iOS and Android as well.
 
+## Federation between services (proposal)
+
+Proposed on 2026-12-08; not decided, not built. Today everyone in a share has an account on the same service. Federation lets each person run their own service and still share folders across them: Marcel's repo is connected to his service, Jenny's to hers, and either of them can share a folder with the other.
+
+**The model: identity at home, content at the owner's service.** Each service stays the only one that touches its repos, checks access to them and holds their credentials. A user's home service vouches for who they are; the service that owns a repo decides what they may reach in it. Jenny's devices log in at her own service only. For a folder Marcel shares with her, they get a session on Marcel's service through hers, and sync, edit live and hear events there directly. Neither service ever holds the other's credentials, and Jenny still never learns where Marcel's repo is hosted.
+
+**Example.**
+
+1. Marcel and Jenny, as the admins of their services, peer them.
+2. Marcel shares `Projects/Trip` with `jenny@jenny.example`, a user his share dialog found in the directory of Jenny's service.
+3. Jenny's service lists the offer, and she mounts it as `Trip` in one of her vaults.
+4. Her devices get a session on Marcel's service and sync the folder there. Her edits go into the working copy of Marcel's repo, and a save commits them with Jenny's author name and email, as for any recipient.
+
+**Pieces.**
+
+- **Peering.** An admin creates a peer invite on one service: its URL, its public key and a single-use code. The other admin redeems it, the two services exchange Ed25519 public keys, and each keeps a `peers` row: URL, public key, state. Either side can end a peering. Both sides must be on HTTPS.
+- **Server-to-server requests** at `/federation/v1/…`, signed with the sending service's key (HTTP Message Signatures, RFC 9421) and checked against the key stored for that peer. A peer acts only for its own users: a request it makes for `jenny` is mapped to the remote user `jenny@jenny.example` and to nobody else.
+- **Directory.** Each service answers `GET /federation/v1/users` to its peers with the username, author name and author email of each listed user; the share dialog suggests `name@host` from it. A service keeps the remote users it shares with in `remote_users` (peer, username, author name and email, refreshed from the directory), for commit authors, the share list and the admin page.
+- **Shares to remote users.** A share's recipient is a local or a remote user. Offering one sends it to the recipient's service (`POST /federation/v1/offers`), which lists it among her offered shares as a local offer would be. Mounting it stores a mount of kind `remote` in her vault on her service: the peer, the owning service's share id and the folder name. Her service tells the owning one, and the share becomes `active`. Stopping, leaving and making read-only travel the same way, and act on open connections at once, as today.
+- **Sessions for remote users.** The plugin asks its home service for an assertion for a peer (`POST /peers/{id}/assertion`): a token of a minute's validity, signed by the home service, naming the user and that peer. It presents it to the owning service (`POST /federation/v1/session`), which checks signature, audience and expiry and answers a session limited to that remote user's share mounts. Such sessions show in the owner's admin page, and end with the share, with the peering, or when the home service says the account was disabled.
+- **The plugin** keeps a session per service. `GET /me` at home lists a remote mount with the owning service's URL and the mount's id there; that mount's sync, live notes and events go to that service, with one live WebSocket and one events socket per service. Cursors show `jenny@jenny.example`.
+- **What stays the same.** On the owning service a remote user is a recipient like any other, through the same endpoints: access rules, path checks, the working copy, Save, conflict handling, live editing, events. The recipient's own service never sees the shared content.
+
+**Reachability.** Every device of a recipient has to reach the owning service, not only her own. Fiddler serves plain HTTP on the LAN (the `vault_colab` role's Access section), so Marcel's service would need a public HTTPS name behind Caddy, or the two households one network, such as a WireGuard or Tailscale mesh.
+
+**Trust.**
+
+- A peer vouches for its own users. A compromised or hostile peer can act as any of them, and so reach every folder shared with them, and nothing more: no other folder, no repo URL, no credential.
+- The directory hands usernames and author identities to every peer. Author emails default to noreply addresses, so a real address goes out only where a user set one.
+- Ending a peering revokes every share with its users and ends their sessions at once.
+
+**The alternative: the home service relays.** Jenny's devices would talk to her service only, which would forward every mount request, the live documents and the events to Marcel's service for her. Devices would need to reach their own service only, but her service would see and pass on all shared content, relaying Yjs documents and events between two Hocuspocus servers is a good deal more code, and every request gains a hop. Worth it only if devices often can't reach the owning service.
+
+**Effort.** More than live co-editing was: peering and signed requests, the directory and remote users, shares and mounts across services, remote sessions, the plugin with several services, and tests with two services in one process plus a dev setup with two. The open questions below come first.
+
 ## Development and testing
 
 The proof of concept is tested at three levels, all on one machine and without a Git host:
@@ -600,3 +635,6 @@ Once milestone 5 is done, two people with repos on different hosts can test one 
 
 - [ ] Where is the image built and stored? To decide after the proof of concept.
 - [ ] Git LFS, which follows after v1: does the service fetch and push LFS objects through its clones, and which hosts must it support?
+- [ ] Federation (proposal): do a recipient's devices get sessions at the owning service, as proposed, or does her own service relay everything?
+- [ ] Federation: is every user listed to every peer, or only users who opt in? And may any owner share with any user of a peer, or does the peer's admin approve each share?
+- [ ] Federation: how do devices reach a service on a home LAN: a public HTTPS name, or one network between the households?
