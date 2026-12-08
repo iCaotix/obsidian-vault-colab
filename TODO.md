@@ -56,6 +56,16 @@ mechanism is in [docs/design.md](docs/design.md#working-copy-and-save).
       **Check:** an image pasted into a live note appears on the other device within a few
       seconds (events), with nobody running a command, and one **Save** makes one commit.
 
+- [ ] `!M` **A live note renamed right after typing leaves its old name behind.** Found in
+      the dev vaults on 2026-12-08: create a note, type into it, then rename it within a few
+      seconds, and the working copy keeps the note under both names; the other devices get
+      both. The old name's live document writes into the working copy, the device never
+      synced that path, so no sync deletes it, and its last write can land after the rename.
+      Obsidian's own flow, title first and then the body, is not affected: the note is empty
+      under its first name and never written. A fix has to rename in the working copy and
+      keep the old document from writing afterwards. **Check:** type, rename, and only the
+      new name exists everywhere.
+
 - [ ] `S` **Tell the `vault_colab` role about the working copy** (selfhosted repo, owner).
       Its README calls `data/clones/` a cache: it now holds unsaved changes, whose backup
       is `refs/vault-colab/work` on each repo's host, pushed within 5 minutes. The nightly

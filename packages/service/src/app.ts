@@ -1326,7 +1326,8 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
         row,
         [base ? { op: 'update', path, sha: base, content } : { op: 'create', path, content }],
         typed,
-        { live: true },
+        // A note new to the repo goes out at once: the others' devices lack the file, not just its latest text.
+        { live: base !== null },
       );
       await refreshShares(row);
       return gitBlobSha(content);

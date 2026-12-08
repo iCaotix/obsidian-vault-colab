@@ -20,6 +20,7 @@ let db: Db;
 let server: ServerType;
 let events: EventServer;
 let repos: RepoManager;
+let backend: ReturnType<typeof createApp>['live'];
 let base: string;
 const tokens: Record<string, string> = {};
 const mounts: Record<string, number> = {};
@@ -89,6 +90,7 @@ beforeAll(async () => {
   await bootstrapAdmin(db, config);
   const created = createApp(db, config);
   repos = created.repos;
+  backend = created.live;
   server = await new Promise<ServerType>((resolve) => {
     const s = serve({ fetch: created.app.fetch, port: 0, hostname: '127.0.0.1' }, () => resolve(s));
   });
@@ -207,6 +209,21 @@ describe('events', () => {
     expect(await until(() => laptop.changed().length === 1, 4000)).toBe(true);
     await sleep(2500);
     expect(laptop.changed()).toHaveLength(1);
+    laptop.ws.close();
+  });
+
+  it('send a live note that is new to the repo at once, and hold back its later writes', async () => {
+    const laptop = await listen(tokens.marcel!);
+    await until(() => laptop.heard.length === 1);
+    const marcel = (await call<{ user: { id: number } }>('marcel', 'GET', '/me')).user.id;
+    const typed = new Map([[marcel, 5]]);
+    const first = await backend.commit(repoId, 'Projects/Trip/New note.md', null, 'hello\n', typed);
+    // Well within the 2 s hold: the others' devices lack the file.
+    expect(await until(() => laptop.changed().length === 1, 1000)).toBe(true);
+    await backend.commit(repoId, 'Projects/Trip/New note.md', first, 'hello\nmore\n', typed);
+    await sleep(500);
+    expect(laptop.changed()).toHaveLength(1);
+    expect(await until(() => laptop.changed().length === 2, 4000)).toBe(true);
     laptop.ws.close();
   });
 
