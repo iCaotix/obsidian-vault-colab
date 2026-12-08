@@ -138,16 +138,17 @@ Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/s
 ## Federation (after v1)
 
 Each person runs their own service, and the services, once peered, let their users share
-folders with each other: identity stays with a user's own service, content and access with
-the service that owns the repo. Proposed on 2026-12-08, not decided; the mechanism is in
-[docs/design.md](docs/design.md#federation-between-services-proposal), and its three
-[open questions](docs/design.md#open-questions) come first: sessions at the owning service
-or a relay, who is listed to peers, and how devices reach a home service.
+folders with each other: a user logs in at her own service only, and content and access
+stay with the service that owns the repo. Every user is listed to peers, and a service is
+known by a name its admin sets, not a domain (ruled on 2026-12-08). The mechanism is in
+[docs/design.md](docs/design.md#federation-between-services-proposal).
 
-- [ ] `!L` **Peering and signed server-to-server requests.** Peer invites, the `peers` table
-      with each peer's Ed25519 key, RFC 9421 signatures on `/federation/v1/…`, and ending a
-      peering. A peer acts only for its own users. **Check:** a request signed with another
-      key, or naming a user of another peer, is refused.
+- [ ] `!L` **Service names, peering and signed server-to-server requests.**
+      `VAULT_COLAB_SERVER_NAME`, peer invites, the `peers` table with each peer's name and
+      Ed25519 key, a clashing name refused at peering, RFC 9421 signatures on
+      `/federation/v1/…`, and ending a peering. Plain HTTP allowed, with a warning. A peer
+      acts only for its own users. **Check:** a request signed with another key, or naming
+      a user of another peer, is refused.
 
 - [ ] `M` **Directory and remote users.** `GET /federation/v1/users`, `remote_users`, and
       `name@host` in the share dialog.
@@ -160,16 +161,14 @@ or a relay, who is listed to peers, and how devices reach a home service.
 - [ ] `!M` **Sessions for remote users.** Assertions from the home service, sessions limited
       to share mounts at the owning service, and their end with the share, the peering or the
       account. **Check:** an assertion for another peer, an expired one, or one replayed after
-      its use is refused.
+      its use is refused; the user never logs in anywhere but at her own service.
 
 - [ ] `L` **The plugin with several services.** A session per service, and sync, live
       editing and events per service for remote mounts.
 
 - [ ] `M` **Tests and a dev setup with two services.** Two services in one test process;
-      `npm run dev:server` on two ports, with a vault on each.
-
-- [ ] `S` **A public HTTPS name for fiddler, or one network between the households**
-      (selfhosted repo, owner), depending on the reachability question.
+      `npm run dev:server` on two ports, with a vault on each; then two containers, or two
+      machines such as fiddler and this Mac.
 
 ## Parked
 
