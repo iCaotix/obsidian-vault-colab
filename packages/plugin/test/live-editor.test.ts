@@ -37,6 +37,7 @@ const notes = new Map<string, LiveNote>();
 const released: string[] = [];
 const remembered: [string, string][] = [];
 const wakers = new Set<() => void>();
+const renamers = new Set<(from: string) => void>();
 let base: string | null = null;
 
 const host: LiveEditorHost = {
@@ -48,6 +49,10 @@ const host: LiveEditorHost = {
   onWake: (listener) => {
     wakers.add(listener);
     return () => wakers.delete(listener);
+  },
+  onRename: (listener) => {
+    renamers.add(listener);
+    return () => renamers.delete(listener);
   },
 };
 
@@ -71,6 +76,7 @@ afterEach(() => {
   released.length = 0;
   remembered.length = 0;
   wakers.clear();
+  renamers.clear();
   file = 'Trip.md';
   base = null;
 });
@@ -263,5 +269,26 @@ describe('the live editor binding', () => {
       note.ydoc,
     );
     expect(head?.index).toBe(2);
+  });
+
+  it('leaves a note renamed while live at once, without waiting for an editor update', async () => {
+    const old = liveNote('Draft.md', 'typed\n');
+    const renamed = liveNote('Final.md', '');
+    notes.set('Draft.md', old.note);
+    notes.set('Final.md', renamed.note);
+    file = 'Draft.md';
+    const v = editor('typed\n');
+    await settle();
+    // Obsidian renames the file: the editor shows the same text, and no transaction happens.
+    file = 'Final.md';
+    for (const listener of [...renamers]) listener('Draft.md');
+    await settle();
+    expect(released).toEqual(['Draft.md']);
+    expect(remembered).toEqual([['Draft.md', 'typed\n']]);
+    // Live under the new name, with the text brought in.
+    expect(renamed.others.toString()).toBe('typed\n');
+    type(v, v.state.doc.length, 'more\n');
+    expect(renamed.others.toString()).toBe('typed\nmore\n');
+    expect(old.others.toString()).toBe('typed\n');
   });
 });

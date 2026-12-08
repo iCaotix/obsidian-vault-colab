@@ -140,7 +140,11 @@ export class SyncEngine {
         const base = st.files[path] ?? null;
         const loc = local.get(path) ?? null;
         const rem = remote.get(path) ?? null;
-        let action = classify(base?.sha ?? null, loc?.sha ?? null, rem?.sha ?? null);
+        let baseSha = base?.sha ?? null;
+        // Renamed or deleted here right after typing in it live: the remote holds this device's own
+        // live text, written after the last sync. That is nobody's edit, and must not win over the delete.
+        if (!loc && rem && rem.sha !== baseSha && m.liveBase(path) === rem.sha) baseSha = rem.sha;
+        let action = classify(baseSha, loc?.sha ?? null, rem?.sha ?? null);
         if (m.localWins(path) && loc && rem && (action === 'merge' || action === 'pull')) action = 'push-update';
         await this.apply(m, st, result, pushes, path, action, base, loc, rem);
       }

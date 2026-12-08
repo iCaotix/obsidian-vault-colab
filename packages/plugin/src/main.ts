@@ -97,6 +97,8 @@ export default class VaultColabPlugin extends Plugin {
   /** Files synced but not saved, in every mount of the vault, as of the last check. */
   private unsaved = 0;
   private auto!: AutoSync;
+  /** Live editor bindings, told of renames: a note renamed while live follows to its new name at once. */
+  private readonly renameListeners = new Set<(from: string) => void>();
   private events!: EventsClient;
   /** The last /me answer, for rename handling between syncs. */
   me: MeResponse | null = null;
@@ -151,6 +153,10 @@ export default class VaultColabPlugin extends Plugin {
         baseText: (path) => this.baseText(path),
         rememberBase: (path, text) => this.rememberBase(path, text),
         onWake: (listener) => this.live.onWake(listener),
+        onRename: (listener) => {
+          this.renameListeners.add(listener);
+          return () => this.renameListeners.delete(listener);
+        },
       }),
     );
     this.registerEvent(this.app.workspace.on('active-leaf-change', () => this.renderLive()));
@@ -242,7 +248,12 @@ export default class VaultColabPlugin extends Plugin {
         }
       }),
     );
-    this.registerEvent(this.app.vault.on('rename', (file, oldPath) => void this.onRename(file, oldPath)));
+    this.registerEvent(
+      this.app.vault.on('rename', (file, oldPath) => {
+        for (const listener of [...this.renameListeners]) listener(oldPath);
+        void this.onRename(file, oldPath);
+      }),
+    );
     this.addSettingTab(new VaultColabSettingTab(this.app, this));
 
     if (this.settings.token) this.app.workspace.onLayoutReady(() => void this.refreshMe());
@@ -869,6 +880,7 @@ export default class VaultColabPlugin extends Plugin {
         limits: syncLimits(me.limits),
         live: (path) => this.live.find(path) !== null,
         ignored: (p) => this.ignored(p),
+        liveBase: (p) => this.settings.liveBases[p] ?? null,
       });
 
       const results: MountResult[] = [];

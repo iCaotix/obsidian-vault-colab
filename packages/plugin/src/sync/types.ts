@@ -74,6 +74,12 @@ export interface MountContext {
    * so the sync leaves file and base alone (design doc: Sync now and live notes).
    */
   live: (mountPath: string) => boolean;
+  /**
+   * The blob a note last had in common with its live document on this
+   * device, when it left live; null when there is none. A remote file that
+   * holds exactly that is this device's own live typing, not anyone's edit.
+   */
+  liveBase: (mountPath: string) => string | null;
   /** Renames seen since the last sync, as mount paths, oldest first. */
   renames: ReadonlyArray<readonly [from: string, to: string]>;
   /** True when a rename between these two vault paths belongs to this mount. */

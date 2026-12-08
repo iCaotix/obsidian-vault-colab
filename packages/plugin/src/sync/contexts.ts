@@ -15,6 +15,8 @@ export interface ContextOptions {
   live?: (vaultPath: string) => boolean;
   /** Vault paths on the ignore list in the settings, left out of sync in both directions. */
   ignored?: (vaultPath: string) => boolean;
+  /** Per vault path, the blob a note last had in common with its live document, when it left live. */
+  liveBase?: (vaultPath: string) => string | null;
 }
 
 /**
@@ -51,6 +53,7 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
       exclude: (p) => inShare(p) || ownState(p) || hasGitSegment(p) || ignored(p),
       localWins: (p) => workspace.has(p),
       live: (p) => opts.live?.(p) ?? false,
+      liveBase: (p) => opts.liveBase?.(p) ?? null,
       renames: opts.renames.filter(([a, b]) => ownsRename(a, b)),
       ownsRename,
       username: opts.username,
@@ -67,6 +70,7 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
       exclude: (p) => hasGitSegment(p) || ignored(p),
       localWins: () => false,
       live: (p) => opts.live?.(folder + p) ?? false,
+      liveBase: (p) => opts.liveBase?.(folder + p) ?? null,
       renames: opts.renames
         .filter(([a, b]) => ownsRename(a, b))
         .map(([a, b]) => [a.slice(folder.length), b.slice(folder.length)] as const),

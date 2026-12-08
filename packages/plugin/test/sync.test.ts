@@ -39,6 +39,8 @@ class Device {
   readonly live = new Set<string>();
   /** The ignore list in the settings. */
   ignore = '';
+  /** Per vault path, the blob a note last had in common with its live document (the plugin's liveBases). */
+  readonly liveBases = new Map<string, string>();
 
   constructor(username: string) {
     this.username = username;
@@ -83,6 +85,7 @@ class Device {
       renames: [...this.renames],
       live: (p) => this.live.has(p),
       ignored: ignoreMatcher(this.ignore),
+      liveBase: (p) => this.liveBases.get(p) ?? null,
     });
     const results: MountResult[] = [];
     const unfinished = new Set<number>();
@@ -619,6 +622,54 @@ describe('cases beyond the walkthrough', () => {
     await marcel.sync();
     expect(marcel.changeRequests).toBe(sends + 1);
     expect(await remoteFile('marcel', 'Live note.md')).toBe('a\nlive, and more\nlater\n');
+  });
+
+  it('does not bring back a new note renamed right after typing in it live', async () => {
+    await marcel.sync();
+    // The laptop's live document wrote the new note into the working copy (here through the
+    // phone, as the service's write would land); the laptop never synced it.
+    phone.files.set('Draft.md', 'typed live\n');
+    await phone.sync();
+    // The laptop renamed it while live: the file is at its new name, live under it, and
+    // the note left live under the old name with exactly that text.
+    marcel.files.set('Final.md', 'typed live\n');
+    marcel.live.add('Final.md');
+    marcel.renames.push(['Draft.md', 'Final.md']);
+    marcel.liveBases.set('Draft.md', await gitBlobSha(new TextEncoder().encode('typed live\n')));
+    const [r] = await marcel.sync();
+    expect(r!.pulled).toBe(0);
+    expect(marcel.files.text('Draft.md')).toBeUndefined();
+    expect(await remoteFile('marcel', 'Draft.md')).toBeNull();
+    await phone.sync();
+    expect(phone.files.text('Draft.md')).toBeUndefined();
+    marcel.live.delete('Final.md');
+    marcel.liveBases.clear();
+    await marcel.files.remove('Final.md');
+    await marcel.sync();
+  });
+
+  it("deletes a note typed in live just before, but lets someone else's later edit win", async () => {
+    marcel.files.set('Typed.md', 'a\n');
+    marcel.files.set('Theirs.md', 'a\n');
+    await marcel.sync();
+    await phone.sync();
+    // The laptop typed live in both (written into the working copy), then deleted both.
+    phone.files.set('Typed.md', 'a\nlive\n');
+    phone.files.set('Theirs.md', 'a\nlive\n');
+    await phone.sync();
+    const sha = await gitBlobSha(new TextEncoder().encode('a\nlive\n'));
+    marcel.liveBases.set('Typed.md', sha);
+    marcel.liveBases.set('Theirs.md', sha);
+    // Someone else changed one of them after the laptop's live text.
+    phone.files.set('Theirs.md', 'a\nlive\ntheirs\n');
+    await phone.sync();
+    await marcel.files.remove('Typed.md');
+    await marcel.files.remove('Theirs.md');
+    await marcel.sync();
+    expect(await remoteFile('marcel', 'Typed.md')).toBeNull();
+    expect(marcel.files.text('Theirs.md')).toBe('a\nlive\ntheirs\n');
+    expect(await remoteFile('marcel', 'Theirs.md')).toBe('a\nlive\ntheirs\n');
+    marcel.liveBases.clear();
   });
 
   let roMount = 0;

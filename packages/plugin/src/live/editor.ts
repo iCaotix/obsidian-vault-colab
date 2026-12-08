@@ -31,6 +31,12 @@ export interface LiveEditorHost {
   rememberBase(path: string, text: string): Promise<void>;
   /** Call `listener` when the app or the network comes back; answers a function that stops it. */
   onWake(listener: () => void): () => void;
+  /**
+   * Call `listener` when a file is renamed. A rename changes the path of the
+   * file an editor shows without any editor update, so the binding has to hear
+   * of it, or the note would stay live under its old name.
+   */
+  onRename?(listener: (from: string) => void): () => void;
 }
 
 const compartment = new Compartment();
@@ -81,6 +87,7 @@ export function liveEditor(host: LiveEditorHost): Extension {
     private generation = 0;
     private retry: ReturnType<typeof setTimeout> | null = null;
     private stopWaking: (() => void) | null = null;
+    private readonly stopRename: (() => void) | null;
     private attempts = 0;
     private destroyed = false;
     /** After a dropped connection: the text the service last had all of, for bringing in what came after. */
@@ -88,6 +95,10 @@ export function liveEditor(host: LiveEditorHost): Extension {
 
     constructor(view: EditorView) {
       this.view = view;
+      this.stopRename =
+        host.onRename?.((from) => {
+          if (from === this.path) queueMicrotask(() => this.follow());
+        }) ?? null;
       queueMicrotask(() => this.follow());
     }
 
@@ -98,6 +109,7 @@ export function liveEditor(host: LiveEditorHost): Extension {
 
     destroy(): void {
       this.destroyed = true;
+      this.stopRename?.();
       this.unbind();
     }
 
