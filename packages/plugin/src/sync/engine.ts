@@ -135,11 +135,14 @@ export class SyncEngine {
         if (handled.has(path) || blocked.has(path) || result.skipped.includes(m.folder + path)) continue;
         // Ignored, or another mount's: the file and its base stay as they are, whatever the remote holds.
         if (m.exclude(m.folder + path)) continue;
-        // Live right now: the service commits it, and a later sync records the base once file and Git agree.
-        if (m.live(path)) continue;
         const base = st.files[path] ?? null;
         const loc = local.get(path) ?? null;
         const rem = remote.get(path) ?? null;
+        // Live right now: the service writes it, and a later sync records the base once file and Git agree.
+        // But a note that is new here and missing remotely goes out like any new file, live or not:
+        // the live document writes only text that differs from the service's, and an empty new
+        // note never does. Should both send it, one gets a conflict, and both end up the same.
+        if (m.live(path) && (base || rem)) continue;
         let baseSha = base?.sha ?? null;
         // Renamed or deleted here right after typing in it live: the remote holds this device's own
         // live text, written after the last sync. That is nobody's edit, and must not win over the delete.

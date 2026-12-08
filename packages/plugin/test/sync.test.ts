@@ -624,6 +624,24 @@ describe('cases beyond the walkthrough', () => {
     expect(await remoteFile('marcel', 'Live note.md')).toBe('a\nlive, and more\nlater\n');
   });
 
+  it('sends a new note that is live and still empty, which its live document never writes', async () => {
+    marcel.files.set('Empty new note.md', '');
+    marcel.live.add('Empty new note.md');
+    const [r] = await marcel.sync();
+    expect(r!.pushed).toBeGreaterThan(0);
+    expect(await remoteFile('marcel', 'Empty new note.md')).toBe('');
+    await phone.sync();
+    expect(phone.files.text('Empty new note.md')).toBe('');
+    // Once on the service it is the live document's again: the sync leaves it alone.
+    marcel.files.set('Empty new note.md', 'typed live\n');
+    await marcel.sync();
+    expect(await remoteFile('marcel', 'Empty new note.md')).toBe('');
+    marcel.live.delete('Empty new note.md');
+    await marcel.files.remove('Empty new note.md');
+    await marcel.sync();
+    await phone.sync();
+  });
+
   it('does not bring back a new note renamed right after typing in it live', async () => {
     await marcel.sync();
     // The laptop's live document wrote the new note into the working copy (here through the
