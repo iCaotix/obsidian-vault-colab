@@ -52,7 +52,7 @@ interface VaultRow {
 interface MountRow {
   id: number;
   vault_id: number;
-  kind: 'root' | 'share';
+  kind: 'root' | 'share' | 'remote';
   repo_id: number | null;
   share_id: number | null;
   name: string | null;
@@ -294,9 +294,10 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     return v;
   };
 
+  /** The vault's top-level folders that are mounts of their own: shares, and shares from peers. */
   const shareMountNames = (vaultId: number) =>
     db
-      .all<{ name: string }>("SELECT name FROM mounts WHERE vault_id = ? AND kind = 'share'", vaultId)
+      .all<{ name: string }>("SELECT name FROM mounts WHERE vault_id = ? AND kind IN ('share', 'remote')", vaultId)
       .map((m) => m.name);
 
   const rootRepoOfVault = (vaultId: number) => {
@@ -396,7 +397,9 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     limit(loginByAddress, clientAddress(c));
     const b = await body(c, LoginBody);
     limit(loginByName, b.username.toLowerCase());
-    const user = userByName(b.username);
+    // A remote user (federation) has no password here: they log in at their own service.
+    const found = userByName(b.username);
+    const user = found && found.peer_id === null ? found : undefined;
     // Verify against a dummy hash for unknown users so timing does not reveal them.
     const ok = await verifyPassword(b.password, user?.password_hash ?? DUMMY_HASH);
     if (!user || !ok) throw new HttpError(401, 'invalid_login', 'wrong username or password');
@@ -519,7 +522,12 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   });
 
   function mountsOf(vaultId: number): MountInfo[] {
-    return db.all<MountRow>('SELECT * FROM mounts WHERE vault_id = ? ORDER BY kind, name', vaultId).map((m) => {
+    // Mounts of kind `remote` (federation) are listed from step 7 of docs/federation-plan.md on.
+    const rows = db.all<MountRow>(
+      "SELECT * FROM mounts WHERE vault_id = ? AND kind != 'remote' ORDER BY kind, name",
+      vaultId,
+    );
+    return rows.map((m) => {
       if (m.kind === 'root') {
         const repo = repos.row(m.repo_id!);
         return {
@@ -984,6 +992,8 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   /** Design doc: Access rules, steps 1 to 3. */
   function resolveMount(mountId: number, userId: number): Resolved {
     const m = ownMount(mountId, userId);
+    // A share from a peer (federation) lives on the peer: this service serves nothing of it.
+    if (m.kind === 'remote') throw notFound();
     if (m.kind === 'root') {
       const repo = repos.row(m.repo_id!);
       if (!repo || !isOwner(repo.id, userId)) throw notFound();

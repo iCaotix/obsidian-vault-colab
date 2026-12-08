@@ -36,14 +36,18 @@ before `verifyPassword`.
   `verifyBytes` sign and check with it; step 3 builds on them.
 - `GET /federation/v1/about`, unsigned: `{name, public_key, version: 1}`.
 
-**2. Schema version 8** (`M`, rebuilds `mounts`, so `rebuildsTables: true`, as version 5 did)
+**2. Schema version 8** (`M`, done on the `federation` branch; rebuilds `mounts`, so `rebuildsTables: true`, and carries its id counter over)
 
 - `peers`: `id`, `name` (unique), `url`, `public_key`, `state` (`active`, `ended`),
   `created_by`, `created_at`.
 - `peer_invites`: `code_hash`, `created_by`, `expires_at`, `used_at`.
 - `users`: `peer_id` (null for local users); remote rows have `password_hash = '!'`.
-- `mounts`: kind `remote` beside `root` and `share`, with `peer_id`, `remote_share_id` and
-  `remote_mount_id` (the owning service's ids); widen the `CHECK`.
+- `mounts`: kind `remote` beside `root` and `share`, with `offer_id` (its `remote_offers`
+  row, which names the peer and the owning service's share id) and `remote_mount_id` (the
+  owning service's mount id); the `CHECK` widened, and a remote mount's name unique in its
+  vault like a share mount's. Until step 7, `/me` leaves remote mounts out and
+  `resolveMount` answers `404` for them; their folders already count as mount folders that
+  the root mount leaves alone. `/login` refuses remote users.
 - `remote_offers` (on the home service): `id`, `peer_id`, `remote_share_id`, `recipient_id`,
   `shared_by` (`marcel@notes.icaotix.de`), `folder_name`, `mode`, `state`.
 - `assertion_uses` (on the owning service): `jti`, `expires_at`, against replays.

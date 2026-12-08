@@ -9,6 +9,8 @@ export interface UserRow {
   author_email: string;
   is_admin: number;
   state: 'active' | 'disabled';
+  /** Federation: the peer a remote user belongs to; null for this service's own users. */
+  peer_id: number | null;
 }
 
 export const SESSION_DAYS = 90;

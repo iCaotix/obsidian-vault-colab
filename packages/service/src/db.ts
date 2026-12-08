@@ -296,6 +296,82 @@ CREATE TABLE service_key (
   created_at TEXT NOT NULL
 );`;
 
+/**
+ * Federation (docs/federation-plan.md, step 2). Peers and their invites; a
+ * remote user is a `users` row with its peer, on the owning service; offers
+ * from peers and the mounts of kind `remote` they become, on the home
+ * service; and the assertion ids already used, against replays. `mounts` is
+ * rebuilt for the new kind, keeping its id counter, so ids never come back.
+ */
+const SCHEMA_V8 = `
+CREATE TABLE peers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  url TEXT NOT NULL,
+  public_key TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'ended')),
+  created_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  ended_at TEXT
+);
+CREATE UNIQUE INDEX peers_name ON peers (name COLLATE NOCASE) WHERE state = 'active';
+
+CREATE TABLE peer_invites (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code_hash TEXT NOT NULL UNIQUE,
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  peer_id INTEGER REFERENCES peers(id)
+);
+
+ALTER TABLE users ADD COLUMN peer_id INTEGER REFERENCES peers(id);
+
+CREATE TABLE remote_offers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  peer_id INTEGER NOT NULL REFERENCES peers(id) ON DELETE CASCADE,
+  remote_share_id INTEGER NOT NULL,
+  recipient_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  shared_by TEXT NOT NULL,
+  folder_name TEXT NOT NULL,
+  mode TEXT NOT NULL CHECK (mode IN ('rw', 'ro')),
+  state TEXT NOT NULL CHECK (state IN ('offered', 'active', 'revoked')),
+  created_at TEXT NOT NULL,
+  UNIQUE (peer_id, remote_share_id)
+);
+
+CREATE TABLE assertion_uses (
+  jti TEXT PRIMARY KEY,
+  expires_at TEXT NOT NULL
+);
+
+CREATE TEMP TABLE mounts_seq AS SELECT seq FROM sqlite_sequence WHERE name = 'mounts';
+CREATE TABLE mounts_v8 (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  vault_id INTEGER NOT NULL REFERENCES vaults(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('root', 'share', 'remote')),
+  repo_id INTEGER REFERENCES repos(id) ON DELETE CASCADE,
+  share_id INTEGER REFERENCES shares(id) ON DELETE CASCADE,
+  offer_id INTEGER REFERENCES remote_offers(id) ON DELETE CASCADE,
+  remote_mount_id INTEGER,
+  name TEXT,
+  CHECK (
+    (kind = 'root' AND repo_id IS NOT NULL AND share_id IS NULL AND offer_id IS NULL AND name IS NULL) OR
+    (kind = 'share' AND share_id IS NOT NULL AND repo_id IS NULL AND offer_id IS NULL AND name IS NOT NULL) OR
+    (kind = 'remote' AND offer_id IS NOT NULL AND remote_mount_id IS NOT NULL AND repo_id IS NULL
+      AND share_id IS NULL AND name IS NOT NULL)
+  )
+);
+INSERT INTO mounts_v8 (id, vault_id, kind, repo_id, share_id, name)
+  SELECT id, vault_id, kind, repo_id, share_id, name FROM mounts;
+DROP TABLE mounts;
+ALTER TABLE mounts_v8 RENAME TO mounts;
+UPDATE sqlite_sequence SET seq = MAX(seq, COALESCE((SELECT seq FROM mounts_seq), 0)) WHERE name = 'mounts';
+DROP TABLE mounts_seq;
+CREATE UNIQUE INDEX mounts_root ON mounts (vault_id) WHERE kind = 'root';
+CREATE UNIQUE INDEX mounts_name ON mounts (vault_id, name COLLATE NOCASE) WHERE kind IN ('share', 'remote');`;
+
 interface Migration {
   sql: string;
   /** Rebuilds tables that others reference: run with foreign keys off, then check them. */
@@ -311,6 +387,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { sql: SCHEMA_V5, rebuildsTables: true },
   { sql: SCHEMA_V6 },
   { sql: SCHEMA_V7 },
+  { sql: SCHEMA_V8, rebuildsTables: true },
 ];
 
 export type Row = Record<string, SQLInputValue>;
