@@ -475,9 +475,9 @@ A force push, or a repo moved to another host, goes through the same steps again
 
 - **Automatic sync** is a setting, on by default. The plugin syncs every mount of the vault:
     - 5 seconds after the last change that the vault's events report for a file outside live notes;
-    - when the working copy has moved. While Obsidian is in the foreground, the plugin checks every 30 seconds with `GET /vaults/{id}/heads`, which answers each mount's working-copy head and unsaved count;
+    - when the working copy has moved. While Obsidian runs, the plugin checks every 30 seconds with `GET /vaults/{id}/heads`, which answers each mount's working-copy head and unsaved count, and a mount this device has never synced counts as moved. A desktop window covered by another app keeps syncing, though macOS reports it as hidden; on a phone, the app syncs only in the foreground;
     - every 5 minutes in any case, for `.obsidian/`, whose changes the vault's events don't report;
-    - at startup, and when the app or the network comes back.
+    - at startup, when a vault is chosen or a repo connected, and when the app or the network comes back.
 
     One sync runs at a time. A change made while one runs starts another one after it, unless the sync wrote that file itself. An automatic sync shows a notice only for something it has not shown before, such as a new conflict copy; the status bar says when it last synced.
 - **Save** is a command, and replaces Sync now on the ribbon. It syncs, then saves every mount of the vault that has unsaved changes, and shows in a notice what it saved. A user can put it on Mod-S in Obsidian's hotkey settings.

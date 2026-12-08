@@ -172,7 +172,8 @@ export default class VaultColabPlugin extends Plugin {
         this.settings.autoSync &&
         this.settings.token !== null &&
         this.settings.vaultId !== null &&
-        document.visibilityState === 'visible',
+        // A desktop window behind another app reads as hidden, and keeps syncing; a phone's app in the background does not.
+        (!Platform.isMobile || document.visibilityState === 'visible'),
       sync: () => this.sync(true),
       moved: () => this.moved(),
     });
@@ -473,6 +474,8 @@ export default class VaultColabPlugin extends Plugin {
       ).ask();
       if (ok) await this.connectRepo();
     }
+    // A vault chosen: its first sync need not wait for a timer.
+    this.auto.now();
   }
 
   async connectRepo(): Promise<void> {
@@ -630,7 +633,12 @@ export default class VaultColabPlugin extends Plugin {
     if (!(await this.verifyRepo(repoId))) return;
     await this.api.setRoot(this.settings.vaultId!, repoId);
     await this.refreshMe();
-    new Notice('Repo connected. Run Sync now to upload this vault.');
+    new Notice(
+      this.settings.autoSync
+        ? 'Repo connected. This vault uploads now; Save commits it.'
+        : 'Repo connected. Run Sync now to upload this vault, and Save to commit it.',
+    );
+    this.auto.now();
   }
 
   private requireVault(): boolean {
@@ -937,7 +945,9 @@ export default class VaultColabPlugin extends Plugin {
     this.unsaved = mounts.reduce((n, m) => n + m.unsaved, 0);
     this.renderStatus();
     for (const m of mounts) {
-      if (m.head !== null && (await this.state.load(m.id))?.head !== m.head) return true;
+      const state = await this.state.load(m.id);
+      // Never synced on this device, or moved since: an empty repo's head is null, and still wants a first sync.
+      if (!state || state.head !== m.head) return true;
     }
     return false;
   }

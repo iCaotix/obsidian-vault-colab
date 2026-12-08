@@ -5,7 +5,7 @@
 // One sync runs at a time. Obsidian-free, so it runs under test with fake timers.
 
 export interface AutoSyncHost {
-  /** Automatic sync is on, the device logged in with a vault chosen, and Obsidian in the foreground. */
+  /** Automatic sync is on, the device logged in with a vault chosen, and on a phone the app in the foreground. */
   enabled(): boolean;
   /** One quiet sync of every mount: the vault paths it wrote itself, or null when it failed. */
   sync(): Promise<string[] | null>;
