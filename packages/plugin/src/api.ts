@@ -27,6 +27,7 @@ import type {
   UserInfo,
   VaultInfo,
 } from '@vault-colab/shared';
+import { t } from './i18n/index.ts';
 import type { SyncApi } from './sync/types.ts';
 
 export interface HttpRequest {
@@ -323,7 +324,7 @@ export function plainHttpWarning(url: string): string | null {
   }
   if (parsed.protocol !== 'http:') return null;
   if (['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)) return null;
-  return 'Plain HTTP: your password and session token travel unencrypted, readable by anyone on the network between this device and the service. Use https:// unless the network is your own.';
+  return t('http.warning');
 }
 
 /** Native in Obsidian 1.15's Chrome 150, Safari 18.2 and Android WebView 140. */

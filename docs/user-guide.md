@@ -1,7 +1,8 @@
 # Vault Colab: a guide for users
 
 For people who use the Vault Colab plugin in Obsidian: owners of a vault's repo, and
-people with a folder shared with them. How to run the service is in the
+people with a folder shared with them. The plugin speaks English, or German when Obsidian
+is set to Deutsch; this guide names its commands in English. How to run the service is in the
 [README](../README.md); how it works inside, in the [design doc](design.md).
 
 **Contents**

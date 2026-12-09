@@ -1,5 +1,6 @@
 import type { UnsavedFile } from '@vault-colab/shared';
 import { diffComm } from 'node-diff3';
+import { t } from './i18n/index.ts';
 import { isTextPath } from './sync/merge.ts';
 
 // What the next Save commits (TODO: Features): a file's unsaved change
@@ -89,5 +90,5 @@ export async function preview(file: UnsavedFile, blob: (sha: string) => Promise<
 export function changedByText(file: UnsavedFile): string {
   const names = file.changed_by.map((c) => c.username);
   if (names.length <= 1) return names[0] ?? '';
-  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+  return t('names.and', { list: names.slice(0, -1).join(', '), last: names.at(-1)! });
 }

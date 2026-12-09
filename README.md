@@ -13,7 +13,7 @@ missing is in [TODO.md](TODO.md).
 | --- | --- |
 | [packages/shared](packages/shared) | Code both sides use: Git blob hashing, path rules, the sync classification table, the API types |
 | [packages/service](packages/service) | The Vault Colab service: Hono on Node.js, SQLite through `node:sqlite`, `git` for every repo operation |
-| [packages/plugin](packages/plugin) | The Obsidian plugin: an Obsidian-free sync engine in `src/sync/`, and the Obsidian shell in `src/main.ts` and `src/obsidian/` |
+| [packages/plugin](packages/plugin) | The Obsidian plugin: an Obsidian-free sync engine in `src/sync/`, the Obsidian shell in `src/main.ts` and `src/obsidian/`, and its texts in English and German in `src/i18n/`, where a new text gets a key in both `en.ts` and `de.ts` |
 
 Node 24.15 or newer runs the service's TypeScript directly, so the service has no
 build step. The plugin is bundled with esbuild.
