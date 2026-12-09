@@ -34,8 +34,7 @@ is hard to see or hard to undo. `!` is about blast radius, not difficulty.
 
 Automatic sync with Save as the commit works on fiddler, deployed through the
 `vault_colab` role, with desktop Obsidian and a phone on one account (2026-12-09). First
-what is left of [P1](#p1--working-copy-and-save): a new URL or branch that drops unsaved
-changes, and the role's README. Then
+what is left of [P1](#p1--working-copy-and-save): the role's README. Then
 [P2](#p2--hardening-and-polish), what is left from the end-to-end test and security review
 of 2026-11-22, and from the security review of 2026-12-09. What is left after that needs
 the owner: accounts, devices, or the selfhosted repo.
@@ -65,19 +64,6 @@ branch, and the working copy's backup ref reached the repo's host.
       `refs/vault-colab/work` on each repo's host, pushed within 5 minutes. The nightly
       save runs at 3:00 in the container's time zone. The role sets no `TZ`, so on fiddler
       that is 3:00 UTC, 4:00 in Berlin in winter.
-
-- [ ] `!S` **A new URL or branch for a repo drops its unsaved changes.** `PATCH /repos/:id`
-      removes the clone at once, so `verify` never finds the old clone it is written to
-      carry the working copy over from (design doc: "Repo moves to another host"). What
-      comes back is only the backup on the host. With a new branch on the same host that
-      backup loses at most the last 5 minutes. On a new host it is missing, unless the
-      history was moved with `refs/vault-colab/*`, and every unsaved change is gone.
-      Reproduced on 2026-12-09, both ways. Fix (ruled on 2026-12-09): leave the clone in
-      place on `PATCH`, for `verify` to move aside and carry over as it already does; not
-      refusing the change while anything is unsaved, which would keep a deleted branch from
-      being swapped for a new one. **Check:** a test that changes the
-      URL to a mirror without the backup ref, with a file unsaved, and still finds it after
-      `verify`.
 
 ## P2 — Hardening and polish
 
@@ -141,25 +127,25 @@ branch, and the working copy's backup ref reached the repo's host.
 
 - [ ] `S` **Tell owners what a commit from another Git client does.** Allowed and built for
       (design doc: "When the branch moves"), but written down nowhere a user reads. For a
-      guide for users, `docs/user-guide.md` (ruled on 2026-12-09), linked from the README and
-      the plugin's settings tab, which later also explains the modal of unsaved changes: the
-      service sees the commit at its next fetch (at most a
-      minute, 15 seconds with a live note open, always before a Save) and moves the working
-      copy onto it. Unsaved changes stay: edits to other lines of a `.md` or `.txt` merge; the
-      same lines, or a file that is not text, leave the commit's version at the path and the
-      unsaved one as a conflict copy next to it, to merge by hand, delete and Save; an
-      unsaved edit wins over the commit's delete, and the commit's edit over an unsaved
-      delete. Open live notes take the commit in live, and the next Save commits on top of
-      it, never forced. What goes wrong, and the way out of each: a force push (above); a
-      branch deleted or renamed on the host, where devices keep syncing but every Save
-      answers `409 branch_missing` until the branch is pushed back, and a new branch set in
-      the service drops unsaved changes until [P1](#p1--working-copy-and-save)'s fix; a shared
-      folder moved, which pauses the share until the folder is back or the owner shares the
-      new path; a file over the maximum file size, which stays in Git and is skipped by
-      devices; and the same file edited in Obsidian and in Git within a minute, which may
-      leave a conflict copy. While at it: the design doc's row "Branch deleted on the host"
-      still says tree reads answer `409 branch_missing`, from before the working copy;
-      since then devices sync on against it and only saves wait.
+      guide for users, `docs/user-guide.md` (ruled on 2026-12-09), linked from the README
+      and the plugin's settings tab, which later also explains the modal of unsaved changes:
+      the service sees the commit at its next fetch (at most a minute, 15 seconds with a
+      live note open, always before a Save) and moves the working copy onto it. Unsaved
+      changes stay: edits to other lines of a `.md` or `.txt` merge; the same lines, or a
+      file that is not text, leave the commit's version at the path and the unsaved one as a
+      conflict copy next to it, to merge by hand, delete and Save; an unsaved edit wins over
+      the commit's delete, and the commit's edit over an unsaved delete. Open live notes
+      take the commit in live, and the next Save commits on top of it, never forced. What
+      goes wrong, and the way out of each: a force push (above); a branch deleted or renamed
+      on the host, where devices keep syncing but every Save answers `409 branch_missing`
+      until the branch is pushed back, and a new branch set in the service keeps its unsaved
+      changes once verified; a shared folder moved, which pauses the share until the folder
+      is back or the owner shares the new path; a file over the maximum file size, which
+      stays in Git and is skipped by devices; and the same file edited in Obsidian and in
+      Git within a minute, which may leave a conflict copy. While at it: the design doc's
+      row "Branch deleted on the host" still says tree reads answer `409 branch_missing`,
+      from before the working copy; since then devices sync on against it and only saves
+      wait.
 
 ---
 

@@ -198,6 +198,52 @@ describe('the copy on the host', () => {
     await ok('marcel', 'POST', `/repos/${repoId}/verify`);
     expect(await blob('marcel', mount, 'Kept.md')).toBe('kept\n');
   });
+
+  it('keeps unsaved changes when the repo gets a new URL, on a host without the backup', async () => {
+    const { remote, repoId, mount } = await vault('New URL');
+    await ok('marcel', 'POST', `/mounts/${mount}/changes`, {
+      changes: [{ op: 'create', path: 'Saved.md', content: b64('saved\n') }],
+    });
+    await ok('marcel', 'POST', `/mounts/${mount}/save`);
+    await ok('marcel', 'POST', `/mounts/${mount}/changes`, {
+      changes: [{ op: 'create', path: 'Unsaved.md', content: b64('not saved yet\n') }],
+    });
+    // The history moves to a new host, without refs/vault-colab/*.
+    const mirror = join(root, 'New-URL-mirror.git');
+    await git(['init', '--quiet', '--bare', '--initial-branch=main', mirror]);
+    await git(['push', '--quiet', mirror, 'main'], { cwd: remote });
+    expect((await git(['for-each-ref', 'refs/vault-colab'], { cwd: mirror })).stdout.toString()).toBe('');
+
+    await ok('marcel', 'PATCH', `/repos/${repoId}`, { url: mirror });
+    // Until verify, the clone still holds them: disconnecting is refused.
+    expect((await call<{ error: string }>('marcel', 'DELETE', `/repos/${repoId}`)).json.error).toBe('unsaved_changes');
+    await ok('marcel', 'POST', `/repos/${repoId}/verify`);
+    expect(await blob('marcel', mount, 'Unsaved.md')).toBe('not saved yet\n');
+    expect((await ok<TreeResponse>('marcel', 'GET', `/mounts/${mount}/tree`)).unsaved).toEqual(['Unsaved.md']);
+
+    // A save goes to the new host.
+    await ok('marcel', 'POST', `/mounts/${mount}/save`);
+    expect((await git(['show', 'main:Unsaved.md'], { cwd: mirror })).stdout.toString()).toBe('not saved yet\n');
+  });
+
+  it('keeps unsaved changes when the repo gets a new branch', async () => {
+    const { remote, repoId, mount } = await vault('Rebranched');
+    await ok('marcel', 'POST', `/mounts/${mount}/changes`, {
+      changes: [{ op: 'create', path: 'Saved.md', content: b64('saved\n') }],
+    });
+    await ok('marcel', 'POST', `/mounts/${mount}/save`);
+    await ok('marcel', 'POST', `/mounts/${mount}/changes`, {
+      changes: [{ op: 'create', path: 'Unsaved.md', content: b64('not saved yet\n') }],
+    });
+    await git(['branch', 'notes', 'main'], { cwd: remote });
+
+    await ok('marcel', 'PATCH', `/repos/${repoId}`, { branch: 'notes' });
+    await ok('marcel', 'POST', `/repos/${repoId}/verify`);
+    expect(await blob('marcel', mount, 'Unsaved.md')).toBe('not saved yet\n');
+    await ok('marcel', 'POST', `/mounts/${mount}/save`);
+    expect((await git(['show', 'notes:Unsaved.md'], { cwd: remote })).stdout.toString()).toBe('not saved yet\n');
+    expect((await git(['ls-tree', '--name-only', 'main'], { cwd: remote })).stdout.toString()).toBe('Saved.md\n');
+  });
 });
 
 describe('saves', () => {

@@ -557,6 +557,11 @@ export class RepoManager {
     }
   }
 
+  /** The next read fetches, as after a new URL or branch. */
+  forgetFetch(id: number): void {
+    this.lastFetch.delete(id);
+  }
+
   async removeClone(id: number): Promise<void> {
     await this.mutex.run(String(id), () => rm(this.dir(id), { recursive: true, force: true }));
     this.lastFetch.delete(id);

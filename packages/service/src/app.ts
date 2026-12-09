@@ -896,7 +896,10 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
         cred.publicKey,
         row.id,
       );
-      await repos.removeClone(row.id);
+      // The clone stays: it holds the working copy, which verify carries over
+      // into the fresh clone (design doc: "Repo moves to another host"). Until
+      // then the repo is unverified, and nothing reads or pushes through it.
+      repos.forgetFetch(row.id);
     }
     return c.json(repos.info(repos.row(row.id)!));
   });
