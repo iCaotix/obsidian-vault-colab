@@ -39,7 +39,7 @@ export function syncLimits(reported: ServiceLimits | undefined): SyncLimits {
 }
 
 export type ShareMode = 'rw' | 'ro';
-export type MountKind = 'root' | 'share';
+export type MountKind = 'root' | 'share' | 'remote';
 export type RepoState = 'unverified' | 'ok' | 'no_push' | 'unreachable';
 export type ShareState = 'offered' | 'active' | 'broken' | 'revoked';
 
@@ -105,6 +105,37 @@ export interface MountInfo {
   /** Share mounts: the share it mounts, so the plugin offers a share only to vaults that lack it. */
   share_id?: number | null;
   state: RepoState | ShareState;
+  /**
+   * Remote mounts (federation): a share from a user of a peer service. Its
+   * files are at that service, in the mount `remote_mount_id` there, reached
+   * with a session from POST /peers/{service.id}/assertion.
+   */
+  service?: PeerService;
+  remote_mount_id?: number;
+  /** Remote mounts: the offer it mounts, so the plugin offers it only to vaults that lack it. */
+  offer_id?: number;
+}
+
+/** A peer service, as a user of this one meets it: its id here, its name, and where to reach it. */
+export interface PeerService {
+  id: number;
+  name: string;
+  url: string;
+}
+
+/**
+ * A share offered by a user of a peer service (federation). Its id is the
+ * offer's, not a share's: it is added with POST /offers/{id}/mounts and left
+ * with DELETE /offers/{id}.
+ */
+export interface RemoteOfferInfo {
+  id: number;
+  /** `marcel@marcels-server`. */
+  shared_by: string;
+  folder_name: string;
+  mode: ShareMode;
+  state: 'offered' | 'active';
+  service: PeerService;
 }
 
 export interface VaultInfo {
@@ -154,6 +185,8 @@ export interface MeResponse {
   repos: RepoInfo[];
   shares_owned: OwnedShareInfo[];
   shares_offered: OfferedShareInfo[];
+  /** Shares from users of peer services; missing from services without federation. */
+  remote_offers?: RemoteOfferInfo[];
   /** Missing from services older than this field: then the defaults in LIMITS apply. */
   limits?: ServiceLimits;
 }
@@ -281,6 +314,18 @@ export interface PeerUsersResponse {
   users: { address: string; author_name: string }[];
   /** Peers that did not answer; their users are missing. */
   unreachable: string[];
+}
+
+/** POST /federation/v1/offers, signed by the owning service: a share for one of the receiving service's users. */
+export interface FederationOffer {
+  /** The share's id at the owning service. */
+  share_id: number;
+  /** The recipient's username at the receiving service. */
+  recipient: string;
+  /** The owner's username at the owning service. */
+  shared_by: string;
+  folder_name: string;
+  mode: ShareMode;
 }
 
 /** GET /federation/v1/ping, signed: that a peering works, seen from both sides. */

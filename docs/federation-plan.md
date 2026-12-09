@@ -117,27 +117,39 @@ before `verifyPassword`.
   dialog opens without them when the service has no such endpoint or no peers. Sharing
   with `name@server` is refused (`user_not_found`) until step 6.
 
-**6. Offering a share to a remote user** (`M`)
+**6. Offering a share to a remote user** (`M`, done on the `federation` branch: `src/federation/shares.ts`, `test/federation-shares.test.ts` with `test/two-services.ts`)
 
-- `POST /shares` accepts a recipient `name@server`: find the active peer by server name and
-  the user in its directory; create or refresh the remote `users` row and its hidden vault;
-  create the share as today; send `POST /federation/v1/offers` with `{share_id, recipient,
-  shared_by, folder_name, mode}`. The home service stores a `remote_offers` row and lists it
-  in `/me`'s `shares_offered` with `shared_by` as `marcel@notes.icaotix.de`.
-- Changes travel by `POST /federation/v1/offers/{share_id}` with `{state, mode}` from the
-  owning service: stop, read-only, editable. The home service updates the offer and its
-  mount; its plugin sees `revoked` like a local share's.
+- `POST /shares` accepts a recipient `name@server` (`parseAddress`): the active peer by
+  server name, the user in its directory (`Directory.users`, so cached for a minute);
+  `remoteRecipient` creates or refreshes the remote `users` row, moving one left from an
+  ended peering to the new peer, and its hidden vault (`HIDDEN_VAULT`). The share is
+  created as today, then `POST /federation/v1/offers` with `{share_id, recipient,
+  shared_by, folder_name, mode}` (`sendOffer`); when that fails the share is deleted
+  again and the owner gets the `502`.
+- The home service stores a `remote_offers` row (`receiveOffer`; repeated, it only updates
+  the mode) and lists it in `/me` as **`remote_offers`**, not `shares_offered`:
+  `{id, shared_by: 'marcel@marcels-server', folder_name, mode, state, service: {id, name,
+  url}}`, whose `id` is the offer's. In `shares_offered` an offer's id would clash with a
+  local share's, and plugins before federation would mount the wrong share.
+- `PATCH` and `DELETE /shares/{id}` send `POST /federation/v1/offers/{share_id}` with
+  `{mode, revoked}` (`sendOfferChange`), best effort: access is checked at the owning
+  service, so a home service that missed it only lists the share a while longer.
 
-**7. Mounting at home** (`M`)
+**7. Mounting at home** (`M`, done on the `federation` branch)
 
-- `POST /shares/{id}/mounts` for a remote offer: the home service calls
-  `POST /federation/v1/shares/{share_id}/accept` with `{recipient}`; the owning service
-  mounts the share into the remote user's hidden vault (the existing `mounts` code) and
-  answers the mount id. Home stores the `remote` mount with the vault's name checks it does
-  today (no clash with the root repo's top-level folders).
-- `DELETE /mounts/{id}` of a remote mount: `POST /federation/v1/shares/{share_id}/leave`.
-- `/me` lists a remote mount as `{id, kind: 'remote', name, mode, shared_by, service: {name,
-  url}, remote_mount_id}`. Extend `MountInfo` in `shared/src/protocol.ts`.
+- `POST /offers/{id}/mounts` with `{vault_id, name}`: the name checks of a share mount
+  (`checkMountName`), then `POST /federation/v1/shares/{share_id}/accept` with
+  `{recipient}`; the owning service mounts the share once into the remote user's hidden
+  vault, named `share-<id>`, makes it `active` and answers `{mount_id, mode}`. A share
+  ended there answers `410`, and the offer ends at home too.
+- `DELETE /offers/{id}` leaves: the offer ends at home, and `POST
+  /federation/v1/shares/{share_id}/leave` revokes the share at the owning service; answers
+  `{owner_told}`. `DELETE /mounts/{id}` of a remote mount only removes the mount, as for a
+  share mount; the offer stays and can be added again.
+- `/me` lists a remote mount as `{id, kind: 'remote', name, mode, shared_by, repo_id: null,
+  share_id: null, state, service: {id, name, url}, remote_mount_id, offer_id}`; `state` is
+  `revoked` once the offer or the peering ended. `PATCH /mounts/{id}` renames it at home.
+  `MountKind` has `remote`; plugins before federation ignore such mounts.
 
 **8. Remote sessions** (`M`)
 

@@ -37,6 +37,16 @@ import { Directory } from './federation/directory.ts';
 import { serviceIdentity } from './federation/identity.ts';
 import { createPeerInvite, endPeeringWith, type Federation, peerInfo, redeemPeerInvite } from './federation/peering.ts';
 import { federationRoutes } from './federation/routes.ts';
+import {
+  acceptOffer,
+  leaveOffer,
+  ownOffer,
+  parseAddress,
+  remoteOffersOf,
+  remoteRecipient,
+  sendOffer,
+  sendOfferChange,
+} from './federation/shares.ts';
 import type { PeerRow } from './federation/sign.ts';
 import { type CheckedChange, ConflictError } from './git/commit.ts';
 import { generateDeployKey, parseSshTarget } from './git/ssh.ts';
@@ -58,6 +68,9 @@ interface MountRow {
   kind: 'root' | 'share' | 'remote';
   repo_id: number | null;
   share_id: number | null;
+  /** Remote mounts: their offer, and the mount at the owning service. */
+  offer_id: number | null;
+  remote_mount_id: number | null;
   name: string | null;
 }
 
@@ -126,7 +139,11 @@ const PatchRepoBody = z.object({
 /** accept_history: take a repo whose history does not contain the head the service last saw. */
 const VerifyBody = z.object({ accept_history: z.boolean().optional() });
 const OwnerBody = z.object({ username });
-const ShareBody = z.object({ repo_id: id, path: z.string().min(1), recipient: username, mode: z.enum(['rw', 'ro']) });
+/** A recipient is a username here, or `name@server` for a user of a peer service (federation). */
+const recipient = z
+  .string()
+  .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{1,38}(@[A-Za-z0-9][A-Za-z0-9.-]{0,62})?$/, 'a username, or name@server');
+const ShareBody = z.object({ repo_id: id, path: z.string().min(1), recipient, mode: z.enum(['rw', 'ro']) });
 const PatchShareBody = z.object({ mode: z.enum(['rw', 'ro']) });
 const MountBody = z.object({ vault_id: id, name: z.string().min(1).max(200) });
 const ChangeBody = z.discriminatedUnion('op', [
@@ -529,17 +546,43 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       repos: repoRows.map((r) => repos.info(r)),
       shares_owned: owned,
       shares_offered: offered,
+      remote_offers: remoteOffersOf(db, user.id),
     };
     return c.json(me);
   });
 
   function mountsOf(vaultId: number): MountInfo[] {
-    // Mounts of kind `remote` (federation) are listed from step 7 of docs/federation-plan.md on.
-    const rows = db.all<MountRow>(
-      "SELECT * FROM mounts WHERE vault_id = ? AND kind != 'remote' ORDER BY kind, name",
-      vaultId,
-    );
-    return rows.map((m) => {
+    const rows = db.all<MountRow>('SELECT * FROM mounts WHERE vault_id = ? ORDER BY kind, name', vaultId);
+    return rows.map((m): MountInfo => {
+      if (m.kind === 'remote') {
+        // A share from a peer's user: served by that service, reached with a session there.
+        const o = db.get<{
+          mode: ShareMode;
+          state: string;
+          shared_by: string;
+          peer_id: number;
+          name: string;
+          url: string;
+          peer_state: string;
+        }>(
+          `SELECT o.mode, o.state, o.shared_by, o.peer_id, p.name, p.url, p.state AS peer_state
+           FROM remote_offers o JOIN peers p ON p.id = o.peer_id WHERE o.id = ?`,
+          m.offer_id!,
+        )!;
+        return {
+          id: m.id,
+          kind: 'remote',
+          name: m.name,
+          mode: o.mode,
+          shared_by: o.shared_by,
+          repo_id: null,
+          share_id: null,
+          state: o.state === 'revoked' || o.peer_state !== 'active' ? 'revoked' : 'active',
+          service: { id: o.peer_id, name: o.name, url: o.url },
+          remote_mount_id: m.remote_mount_id!,
+          offer_id: m.offer_id!,
+        };
+      }
       if (m.kind === 'root') {
         const repo = repos.row(m.repo_id!);
         return {
@@ -897,7 +940,9 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     const row = ownedRepo(b.repo_id, user.id);
     const path = normalizeFolderPath(b.path);
     if (path === '') throw badRequest("a repo's root cannot be shared");
-    const recipient = userByName(b.recipient);
+    // `name@server`: a user of a peer service (federation), made a remote user here.
+    const address = parseAddress(b.recipient);
+    const recipient = address ? (await remoteRecipient(federation, directory, address)).user : userByName(b.recipient);
     if (!recipient) throw notFound('user_not_found');
     if (recipient.id === user.id) throw badRequest('cannot share with yourself');
     const { repo, head } = await repos.fresh(row);
@@ -915,6 +960,15 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       b.mode,
       now(),
     );
+    if (recipient.peer_id !== null) {
+      // Her service lists the offer; without that she would never learn of it.
+      try {
+        await sendOffer(federation, shareFor(shareId)!, user.username);
+      } catch (e) {
+        db.run('DELETE FROM shares WHERE id = ?', shareId);
+        throw e;
+      }
+    }
     const info: OwnedShareInfo = {
       id: shareId,
       repo_id: row.id,
@@ -933,14 +987,16 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     if (!share || !isOwner(share.repo_id, c.get('user').id)) throw notFound();
     const { mode } = await body(c, PatchShareBody);
     db.run('UPDATE shares SET mode = ? WHERE id = ?', mode, share.id);
+    await sendOfferChange(federation, share.id);
     return c.body(null, 204);
   });
 
-  app.delete('/shares/:id', (c) => {
+  app.delete('/shares/:id', async (c) => {
     const userId = c.get('user').id;
     const share = shareFor(param(c, 'id'));
     if (!share || (share.recipient_id !== userId && !isOwner(share.repo_id, userId))) throw notFound();
     db.run("UPDATE shares SET state = 'revoked', revoked_at = ? WHERE id = ?", now(), share.id);
+    await sendOfferChange(federation, share.id);
     return c.body(null, 204);
   });
 
@@ -956,11 +1012,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       throw conflict('already_mounted', 'this folder is already in that vault');
     }
     const name = mountName(b.name);
-    if (shareMountNames(vault.id).some((n) => n.toLowerCase() === name.toLowerCase())) throw conflict('name_clash');
-    const root = rootRepoOfVault(vault.id);
-    if (root && (await topLevelFolders(root)).has(name.toLowerCase())) {
-      throw conflict('name_clash', `the vault already has a top-level folder ${name}`);
-    }
+    await checkMountName(vault.id, name);
     const { id: mountId } = db.tx(() => {
       db.run(
         "UPDATE shares SET state = 'active', accepted_at = COALESCE(accepted_at, ?) WHERE id = ?",
@@ -980,6 +1032,41 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     );
   });
 
+  // --- shares from peers (federation) ----------------------------------------------
+
+  /** Add a share from a peer's user to a vault: the owning service mounts it for her there. */
+  app.post('/offers/:id/mounts', async (c) => {
+    const user = c.get('user');
+    const { offer, peer } = ownOffer(db, param(c, 'id'), user.id);
+    if (offer.state === 'revoked') throw notFound();
+    const b = await body(c, MountBody);
+    const vault = ownVault(b.vault_id, user.id);
+    if (db.get('SELECT 1 AS x FROM mounts WHERE vault_id = ? AND offer_id = ?', vault.id, offer.id)) {
+      throw conflict('already_mounted', 'this folder is already in that vault');
+    }
+    const name = mountName(b.name);
+    await checkMountName(vault.id, name);
+    const remote = await acceptOffer(federation, offer, peer, user.username);
+    const { id: mountId } = db.run(
+      "INSERT INTO mounts (vault_id, kind, offer_id, remote_mount_id, name) VALUES (?, 'remote', ?, ?, ?)",
+      vault.id,
+      offer.id,
+      remote.mount_id,
+      name,
+    );
+    return c.json(
+      mountsOf(vault.id).find((m) => m.id === mountId),
+      201,
+    );
+  });
+
+  /** Leave a share from a peer's user: every vault's mount of it goes at the next sync. */
+  app.delete('/offers/:id', async (c) => {
+    const user = c.get('user');
+    const { offer, peer } = ownOffer(db, param(c, 'id'), user.id);
+    return c.json({ owner_told: await leaveOffer(federation, offer, peer, user.username) });
+  });
+
   // --- mounts ----------------------------------------------------------------
 
   /**
@@ -994,6 +1081,15 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     return name;
   }
 
+  /** A new mount's folder must not be another mount's, nor a top-level folder of the vault's repo. */
+  async function checkMountName(vaultId: number, name: string): Promise<void> {
+    if (shareMountNames(vaultId).some((n) => n.toLowerCase() === name.toLowerCase())) throw conflict('name_clash');
+    const root = rootRepoOfVault(vaultId);
+    if (root && (await topLevelFolders(root)).has(name.toLowerCase())) {
+      throw conflict('name_clash', `the vault already has a top-level folder ${name}`);
+    }
+  }
+
   const ownMount = (mountId: number, userId: number) => {
     const m = db.get<MountRow & { user_id: number }>(
       'SELECT m.*, v.user_id FROM mounts m JOIN vaults v ON v.id = m.vault_id WHERE m.id = ?',
@@ -1005,7 +1101,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
 
   app.patch('/mounts/:id', async (c) => {
     const m = ownMount(param(c, 'id'), c.get('user').id);
-    if (m.kind !== 'share') throw badRequest('only share mounts have a name');
+    if (m.kind === 'root') throw badRequest('only share mounts have a name');
     const name = mountName((await body(c, NameBody)).name);
     const others = shareMountNames(m.vault_id).filter((n) => n !== m.name);
     if (others.some((n) => n.toLowerCase() === name.toLowerCase())) throw conflict('name_clash');

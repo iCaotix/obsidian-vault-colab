@@ -151,7 +151,7 @@ describe('schema version 8', () => {
     db.close();
   });
 
-  it('keeps a remote user out of /login, and a remote mount out of /me and the mount endpoints', async () => {
+  it('keeps a remote user out of /login, and a remote mount out of the mount endpoints', async () => {
     const db = new Db(join(root, 'remote.sqlite'));
     const { app } = createApp(db, config);
     db.run(
@@ -187,8 +187,11 @@ describe('schema version 8', () => {
       "INSERT INTO mounts (vault_id, kind, offer_id, remote_mount_id, name) SELECT v.id, 'remote', o.id, 7, 'Trip' FROM vaults v, remote_offers o",
     );
     const mount = db.get<{ id: number }>("SELECT id FROM mounts WHERE kind = 'remote'")!.id;
-    const me = (await (await app.request('/me', { headers: auth })).json()) as { vaults: { mounts: unknown[] }[] };
-    expect(me.vaults[0]!.mounts).toEqual([]);
+    // Listed from step 7 on, with the service that serves it; this one serves nothing of it.
+    const me = (await (await app.request('/me', { headers: auth })).json()) as {
+      vaults: { mounts: { kind: string; remote_mount_id: number }[] }[];
+    };
+    expect(me.vaults[0]!.mounts).toMatchObject([{ kind: 'remote', remote_mount_id: 7 }]);
     expect((await app.request(`/mounts/${mount}/tree`, { headers: auth })).status).toBe(404);
     db.close();
   });
