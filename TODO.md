@@ -133,7 +133,11 @@ Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/s
 
 - [ ] `S` **WebSockets on the server.** `/live` and, since the events, `/events`, which every
       logged-in device keeps open. Caddy proxies them already; check the idle timeout and
-      memory under `mem_limit`, in the role in the selfhosted repo (owner).
+      memory under `mem_limit`, in the role in the selfhosted repo (owner). Seen on
+      2026-12-09: after the federation walkthrough with live editing, each container's
+      Node process held 225 to 248 MiB under a 256 MiB limit, nearly all of it outside the
+      JavaScript heap (about 20 MiB after a GC); idle it starts at about 120 MiB, on `main`
+      as on `federation`, and plain sync requests do not raise it. 256 MiB is too tight.
 
 ## Federation (after v1)
 
@@ -146,17 +150,12 @@ build it, against the code, in [docs/federation-plan.md](docs/federation-plan.md
 steps are built on the `federation` branch and tested with two services in one process;
 the README walks through it with two services on this Mac.
 
-- [ ] `!M` **Federation in Obsidian.** The service side and the plugin are built and tested
-      with two services in one process (steps 6 to 9): shares to `name@server`, offers,
-      remote mounts, sessions from assertions, and sync, Save, live editing and events per
-      service. What is left is to try it in Obsidian with the dev setup. **Check:** Bob, on
-      the second service, logs in there only, edits Alice's shared folder live and syncs
-      an image; Alice's Save commits it with Bob as author; a folder Alice stops sharing is
-      gone on every device of Bob's at their next sync.
-
-- [ ] `M` **Federation between machines.** The tests run two services in one process, and
-      `npm run dev:federation` two on this Mac. Left: two containers, then two machines such
-      as fiddler and this Mac, over the LAN and over HTTPS.
+- [ ] `M` **Federation between machines.** Walked through in desktop Obsidian on this Mac
+      on 2026-12-09, F1 to F6 of the README, against two services and against two
+      containers: sharing to `bob@bobs-server`, adding it, live editing both ways, an image
+      by itself, Save with Bob as author, read-only, stopping, and ending the peering in the
+      admin page. Left: two machines such as fiddler and this Mac, over the LAN and over
+      HTTPS, and Obsidian mobile with a folder from a peer.
 
 ## Parked
 

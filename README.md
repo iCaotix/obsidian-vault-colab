@@ -226,6 +226,22 @@ each logged in at its own service.
 `node scripts/dev/setup.ts --federation --plugin` copies a rebuilt plugin into
 these two vaults.
 
+**In containers.** The same with two containers from the Dockerfile, as in
+production. Each tells its peer and the devices `http://host.docker.internal:<port>`,
+which containers resolve to this Mac; the Mac itself does not, so Obsidian gets
+that name mapped to 127.0.0.1 when it starts:
+
+```sh
+scripts/dev/containers.sh                   # build, then alices-server on :18788 and bobs-server on :18789
+node scripts/dev/setup.ts --containers      # vaults in dev/containers/vaults, services peered
+/Applications/Obsidian.app/Contents/MacOS/Obsidian --user-data-dir=/tmp/obsidian-containers \
+  '--host-resolver-rules=MAP host.docker.internal 127.0.0.1'
+scripts/dev/containers.sh down              # afterwards: both containers and their volumes go
+```
+
+The separate `--user-data-dir` keeps this Obsidian apart from your own; open the
+two vaults in it and follow F1 to F6.
+
 ## License
 
 [AGPL-3.0](LICENSE). Anyone who runs a modified service for others has to offer
