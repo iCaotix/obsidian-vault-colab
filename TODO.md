@@ -31,7 +31,7 @@ is hard to see or hard to undo. `!` is about blast radius, not difficulty.
 
 First [P1](#p1--working-copy-and-save), automatic sync with Save as the commit, from the
 test on fiddler of 2026-12-08: built, and to be checked in Obsidian. Then [P2](#p2--hardening-and-polish), what is left from the end-to-end test
-and security review of 2026-11-22. What is left of v1 after that needs the owner: accounts,
+and security review of 2026-11-22, and from the security review of 2026-12-09. What is left of v1 after that needs the owner: accounts,
 devices, or the selfhosted repo.
 
 1. [Test against GitHub](#p3--deployment): a throwaway repo, a deploy key and a
@@ -77,6 +77,29 @@ mechanism is in [docs/design.md](docs/design.md#working-copy-and-save).
       ones, and reads up to 500 characters of the error back in `state_detail`. Accounts are
       invite-only, so this is low; options are to shorten the error text an owner sees, or to
       refuse private addresses unless `VAULT_COLAB_ALLOW_LOCAL_REMOTES` is set.
+
+- [ ] `S` **An SSH repo URL can pass options to `ssh-keyscan`.** `parseSshTarget` in
+      `git/ssh.ts` accepts a host that starts with `-`, and `scanHostKeys` hands it to
+      `ssh-keyscan` as an option. With the URL `-fpackage.json:x`, any logged-in user makes
+      `POST /repos/:id/verify` read that file as a host list: each line comes back in the
+      502's message, up to 500 characters, and is looked up in DNS. Only files in the
+      service's working directory with no `/` in their name are reachable; in the image that
+      is `/app/packages/service`, so `package.json` and nothing secret. Found in the security
+      review of 2026-12-09. Fix: refuse a host that starts with `-` in `parseSshTarget` (git
+      refuses those too), and pass `--` before the host to `ssh-keyscan`. **Check:** a test
+      that `POST /repos` with `-fpackage.json:x` answers 400.
+
+- [ ] `S` **`PATCH /repos/:id` takes any URL for a repo without credentials.** The URL checks
+      cover `ssh` and `https` only, so a repo of `auth_kind: 'none'` can be pointed at any
+      local path, another repo's clone under `data/clones/` included. Such repos exist only
+      where `VAULT_COLAB_ALLOW_LOCAL_REMOTES` was set when they were created, so production
+      has none. Fix: refuse a new URL for a `none` repo unless the setting is on now.
+
+- [ ] `S` **WebSockets that never log in cost nothing to open.** `/live` and `/events` close a
+      socket that has not sent its token after 10 seconds, but anyone may open as many as
+      they like until then: the per-user socket limits apply only after login. Fix: a limit
+      per client address on sockets not yet logged in (worked out as `clientAddress` in
+      `app.ts` does, so `VAULT_COLAB_TRUST_PROXY` counts), or a connection limit in Caddy, in the role.
 
 ---
 
