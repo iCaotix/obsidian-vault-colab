@@ -147,7 +147,7 @@ stay with the service that owns the repo. Every user is listed to peers, and a s
 known by a name its admin sets, not a domain (ruled on 2026-12-08). The mechanism is in
 [docs/design.md](docs/design.md#federation-between-services-proposal), and the steps to
 build it, against the code, in [docs/federation-plan.md](docs/federation-plan.md). All ten
-steps are built on the `federation` branch and tested with two services in one process;
+steps are built, released with plugin 0.3.0, and tested with two services in one process;
 the README walks through it with two services on this Mac.
 
 - [ ] `M` **Federation between machines.** Walked through in desktop Obsidian on this Mac

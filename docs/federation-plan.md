@@ -2,7 +2,8 @@
 
 The steps to build [federation between services](design.md#federation-between-services-proposal),
 in order, each one committed with its tests before the next. Written on 2026-12-08 against
-the code at `b099332`; check the names below against the code before relying on them.
+the code at `b099332`, built by 2026-12-09 and released with plugin 0.3.0; check the names
+below against the code before relying on them.
 Below, **owning** is the service whose repo holds the shared folder (Marcel's), and **home**
 is the recipient's own service (Jenny's).
 
@@ -25,7 +26,7 @@ before `verifyPassword`.
 
 ## Steps
 
-**1. Service name and key** (`S`, done on the `federation` branch: `src/federation/identity.ts`, schema version 7, `test/federation.test.ts`)
+**1. Service name and key** (`S`, done: `src/federation/identity.ts`, schema version 7, `test/federation.test.ts`)
 
 - `config.ts`: `serverName` from `VAULT_COLAB_SERVER_NAME`, default `publicHost`; checked
   against `^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`. Add it to the test configs, next to
@@ -36,7 +37,7 @@ before `verifyPassword`.
   `verifyBytes` sign and check with it; step 3 builds on them.
 - `GET /federation/v1/about`, unsigned: `{name, public_key, version: 1}`.
 
-**2. Schema version 8** (`M`, done on the `federation` branch; rebuilds `mounts`, so `rebuildsTables: true`, and carries its id counter over)
+**2. Schema version 8** (`M`, done; rebuilds `mounts`, so `rebuildsTables: true`, and carries its id counter over)
 
 - `peers`: `id`, `name` (unique), `url`, `public_key`, `state` (`active`, `ended`),
   `created_by`, `created_at`.
@@ -53,7 +54,7 @@ before `verifyPassword`.
 - `assertion_uses` (on the owning service): `jti`, `expires_at`, against replays.
 - A test in the migration style of `api.test.ts` ("keeps every row when the schema moves").
 
-**3. Signed requests** (`M`, done on the `federation` branch: `src/federation/sign.ts` and `routes.ts`)
+**3. Signed requests** (`M`, done: `src/federation/sign.ts` and `routes.ts`)
 
 - The sender adds `Vault-Colab-Peer: <its name>`, `Vault-Colab-Created: <unix seconds>`
   and `Vault-Colab-Signature: <base64url Ed25519>` over
@@ -76,7 +77,7 @@ before `verifyPassword`.
 - Within the 300 s a captured request can be replayed over plain HTTP, so what peers send
   each other must be idempotent.
 
-**4. Peering** (`M`, done on the `federation` branch: `src/federation/peering.ts`, schema version 9, the admin page's Peers section)
+**4. Peering** (`M`, done: `src/federation/peering.ts`, schema version 9, the admin page's Peers section)
 
 - `VAULT_COLAB_PUBLIC_URL` (`ownUrl(config)`): where peers reach this service, an origin;
   `https://<publicHost>` by default, `http://localhost:<port>` for `localhost`. A peer's URL
@@ -105,7 +106,7 @@ before `verifyPassword`.
   `jenny@jennys-server`, still hold their usernames, so step 6 moves such a row to the new
   peer and enables it rather than inserting one.
 
-**5. Directory** (`S`, done on the `federation` branch: `src/federation/directory.ts`)
+**5. Directory** (`S`, done: `src/federation/directory.ts`)
 
 - `GET /federation/v1/users`, signed: `[{username, author_name, author_email}]` of every
   active local user (`localDirectory`), never a remote or disabled one.
@@ -117,7 +118,7 @@ before `verifyPassword`.
   dialog opens without them when the service has no such endpoint or no peers. Sharing
   with `name@server` is refused (`user_not_found`) until step 6.
 
-**6. Offering a share to a remote user** (`M`, done on the `federation` branch: `src/federation/shares.ts`, `test/federation-shares.test.ts` with `test/two-services.ts`)
+**6. Offering a share to a remote user** (`M`, done: `src/federation/shares.ts`, `test/federation-shares.test.ts` with `test/two-services.ts`)
 
 - `POST /shares` accepts a recipient `name@server` (`parseAddress`): the active peer by
   server name, the user in its directory (`Directory.users`, so cached for a minute);
@@ -135,7 +136,7 @@ before `verifyPassword`.
   `{mode, revoked}` (`sendOfferChange`), best effort: access is checked at the owning
   service, so a home service that missed it only lists the share a while longer.
 
-**7. Mounting at home** (`M`, done on the `federation` branch)
+**7. Mounting at home** (`M`, done)
 
 - `POST /offers/{id}/mounts` with `{vault_id, name}`: the name checks of a share mount
   (`checkMountName`), then `POST /federation/v1/shares/{share_id}/accept` with
@@ -151,7 +152,7 @@ before `verifyPassword`.
   `revoked` once the offer or the peering ended. `PATCH /mounts/{id}` renames it at home.
   `MountKind` has `remote`; plugins before federation ignore such mounts.
 
-**8. Remote sessions** (`M`, done on the `federation` branch: `src/federation/sessions.ts`)
+**8. Remote sessions** (`M`, done: `src/federation/sessions.ts`)
 
 - Home: `POST /peers/{id}/assertion` for a logged-in local user answers `{assertion,
   expires_at}`: `base64url(json) + '.' + base64url(signature)`, json `{iss, aud, sub, iat,
@@ -171,7 +172,7 @@ before `verifyPassword`.
   disable sends `POST /federation/v1/users/{name}/disabled` to every active peer
   (`tellPeersDisabled`), which deletes that user's sessions and closes their sockets.
 
-**9. The plugin with several services** (`L`, done on the `federation` branch: `src/services.ts`, `src/live/managers.ts`, `test/federation.test.ts`; not yet tried in Obsidian)
+**9. The plugin with several services** (`L`, done: `src/services.ts`, `src/live/managers.ts`, `test/federation.test.ts`; walked through in Obsidian on 2026-12-09)
 
 - Settings: `remoteSessions: Record<serverName, {url, token, vaultId, username}>`, beside
   `token`; cleared on logout (each one logged out at its service first), on a new login and
@@ -195,7 +196,7 @@ before `verifyPassword`.
 - **Add a folder shared with you** and **Manage shares** list remote offers too, and add
   or leave them through `/offers`. Notices name the folder and its owner, never a URL.
 
-**10. Tests and dev setup** (`M`, done on the `federation` branch)
+**10. Tests and dev setup** (`M`, done)
 
 - `packages/service/test/two-services.ts` starts whole services, live and events
   included, each on its own port in one process, and peers them. With it,
