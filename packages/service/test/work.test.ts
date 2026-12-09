@@ -173,6 +173,33 @@ describe('the working copy, when another Git client moves the branch', () => {
   });
 });
 
+describe('a canvas, when another Git client moves the branch', () => {
+  it('merges by card with the unsaved version, which stays unsaved', async () => {
+    const line = (id: string) => `\t\t{"id":"${id}","type":"text","text":"${id}","x":0,"y":0,"width":250,"height":60}`;
+    const canvas = (...ids: string[]) => `{\n\t"nodes":[\n${ids.map(line).join(',\n')}\n\t],\n\t"edges":[]\n}`;
+    const { remote, mount } = await vault('Canvas');
+    await ok('marcel', 'POST', `/mounts/${mount}/changes`, {
+      changes: [{ op: 'create', path: 'Board.canvas', content: b64(canvas('a')) }],
+    });
+    await ok('marcel', 'POST', `/mounts/${mount}/save`);
+    await ok('marcel', 'POST', `/mounts/${mount}/changes`, {
+      changes: [
+        {
+          op: 'update',
+          path: 'Board.canvas',
+          sha: await sha('marcel', mount, 'Board.canvas'),
+          content: b64(canvas('a', 'mine')),
+        },
+      ],
+    });
+    await pushFromOutside(remote, { 'Board.canvas': canvas('a', 'theirs') });
+    const tree = await ok<TreeResponse>('marcel', 'GET', `/mounts/${mount}/tree`);
+    expect(tree.files.map((f) => f.path)).toEqual(['Board.canvas']);
+    expect(tree.unsaved).toEqual(['Board.canvas']);
+    expect(await blob('marcel', mount, 'Board.canvas')).toBe(canvas('a', 'theirs', 'mine'));
+  });
+});
+
 describe('the copy on the host', () => {
   it('is pushed as refs/vault-colab/work, and brings unsaved changes back to a lost clone', async () => {
     const { remote, repoId, mount } = await vault('Backed up');

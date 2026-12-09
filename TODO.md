@@ -12,16 +12,15 @@ README.
 - [P3 — Deployment](#p3--deployment)
 - [Live co-editing](#live-co-editing)
 - [Federation](#federation)
-- [Features](#features)
 - [Parked](#parked)
 
 **Priorities.** P0 holds what stops the end-to-end test in Obsidian. P1 holds behaviour
 that is wrong today, P2 what the design doc describes but the code does not have yet, P3
-milestone 7, and Housekeeping the repo itself. [Features](#features) holds new work that is
-decided, and [Parked](#parked) the design's open questions and what may come later. There
-is no v1 milestone (dropped on 2026-12-09): live editing and federation are built and
-released, and the backlog is one list in order of priority. P0, P2 and Housekeeping are
-empty, and their headings come back with their next item.
+milestone 7, Features new work that is decided, and Housekeeping the repo itself.
+[Parked](#parked) holds the design's open questions and what may come later. There is no v1
+milestone (dropped on 2026-12-09): live editing and federation are built and released, and
+the backlog is one list in order of priority. P0, P2, Features and Housekeeping are empty,
+and their headings come back with their next item.
 
 **Sizing.** `S` is hours, `M` is about a day, and `L` spans several sessions. A leading `!`
 marks work whose mistake loses or overwrites notes, or leaks a credential, in a way that
@@ -32,19 +31,19 @@ is hard to see or hard to undo. `!` is about blast radius, not difficulty.
 ## Order of work
 
 Automatic sync with Save as the commit works on fiddler, deployed through the
-`vault_colab` role, with desktop Obsidian and a phone on one account (2026-12-09). P2 is
-done (2026-12-09). What is left before the features needs the owner: accounts, devices,
-or the selfhosted repo.
+`vault_colab` role, with desktop Obsidian and a phone on one account (2026-12-09). P2 and
+the features are done (2026-12-09). What is left needs the owner: accounts, devices, or the
+selfhosted repo.
 
 1. [The role's README](#p1--working-copy-and-save), and `VAULT_COLAB_PRIVATE_GIT_HOSTS`
    if fiddler's Gitea is on a private address.
-2. [Test against GitHub](#p3--deployment): a throwaway repo, a deploy key and a
+2. [Release the plugin and try in Obsidian](#p3--deployment) what was built on 2026-12-09
+   without it.
+3. [Test against GitHub](#p3--deployment): a throwaway repo, a deploy key and a
    fine-grained token.
-3. [Test on Obsidian mobile](#p3--deployment) on iOS, together with
+4. [Test on Obsidian mobile](#p3--deployment) on iOS, together with
    [live editing on mobile](#live-co-editing); Android works.
-4. [The service's memory](#live-co-editing) under its limit on fiddler.
-
-Then [Features](#features), which need nobody and can go on in between: canvas merges.
+5. [The service's memory](#live-co-editing) under its limit on fiddler.
 
 ---
 
@@ -77,6 +76,18 @@ repo.
       deployed, but nothing watches the service: the image's own `HEALTHCHECK` shows only
       in `docker ps`, and the uptime monitor probes public HTTPS sites, while the service
       is reached on the LAN only.
+
+- [ ] `M` **Release the plugin, and try in Obsidian what was built without it** (2026-12-09).
+      Tested against the service and with a stubbed Obsidian only; deploy the service with
+      it, since the plugin needs its new endpoints. To try, desktop and phone: the warning
+      for an `http://` URL in **Log in**; **Show unsaved changes** with a diff of a note, an
+      image and a PDF, **Save ticked** with a message, **Revert ticked…** with its
+      confirmation, also as a recipient of a share and of a read-only one; the status bar's
+      menu, and pausing automatic sync for an hour; **Ask for a message on Save**; **Delay
+      before sending changes**; **Largest file this device syncs** on the phone; in **Manage
+      this vault's repo**, **Saved by themselves** and **Ignored in the whole repo**; the
+      notice of a force push; the **Guide** button; two cards added to one canvas on two
+      devices at once.
 
 - [ ] `M` **Test against GitHub.** SSH deploy keys are proven against Gitea only, in the
       tests. HTTPS tokens are proven against git's own smart HTTP server with basic auth,
@@ -145,34 +156,14 @@ the README walks through it with two services on this Mac.
       admin page. Left: two machines such as fiddler and this Mac, over the LAN and over
       HTTPS, and Obsidian mobile with a folder from a peer.
 
-## Features
-
-New work, decided on 2026-12-09: canvas merges by card. What the next Save commits and the
-settings are built (design doc: Reviewing before a save, Working copy and Save).
-
-### Settings
-
-All built, in the plugin and in **Manage this vault's repo** (design doc: Working copy and
-Save, Rules for edge cases). Dropped on 2026-12-09: reloading after settings or plugins
-changed elsewhere, notices, others' names at their cursors, one folder for conflict copies,
-who may save, a commit message template, a share's end date, live editing per share, session
-and invite lifetimes, and a storage quota.
-
-### Canvas merges by card
-
-- [ ] `M` **Merge a canvas by card** (ruled on 2026-12-09). A canvas merges line by line
-      today, which works when two people change cards that are not next to each other.
-      When both add a card, both change the line before it (its trailing comma), and the
-      result is a conflict copy. A three-way merge of the `nodes` and `edges` arrays by
-      `id` merges both, in `@vault-colab/shared` for both the plugin's merge and the
-      service's when the branch moves (`MERGEABLE` in `git/work.ts` takes `.md` and `.txt`
-      only today). Live editing stays Markdown only.
-
 ## Parked
 
 The design doc's [open questions](docs/design.md#open-questions), and work that may come
-later. Dropped on 2026-12-09: live editing of canvases and bases, and login through an
-identity provider (OIDC).
+later. Dropped on 2026-12-09: live editing of canvases and bases, login through an identity
+provider (OIDC), and these suggested settings: reloading after settings or plugins changed
+elsewhere, notices, others' names at their cursors, one folder for conflict copies, who may
+save, a commit message template, a share's end date, live editing per share, session and
+invite lifetimes, and a storage quota.
 
 - **Git LFS, later, opt in per repo** (ruled on 2026-11-21 and 2026-12-09). An owner turns
   it on for a repo whose vault needs big files; other repos keep the size limit. Open:

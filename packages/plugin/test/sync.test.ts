@@ -476,11 +476,24 @@ describe('sync engine against the service', () => {
 
 describe('mergeText', () => {
   const enc = (s: string) => new TextEncoder().encode(s);
+  it('merges a canvas by card, where both added one at the end', () => {
+    const line = (id: string) => `\t\t{"id":"${id}","type":"text","text":"${id}","x":0,"y":0,"width":250,"height":60}`;
+    const canvas = (...ids: string[]) => `{\n\t"nodes":[\n${ids.map(line).join(',\n')}\n\t],\n\t"edges":[]\n}`;
+    const merged = mergeText(
+      'Board.canvas',
+      enc(canvas('a')),
+      enc(canvas('a', 'mine')),
+      enc(canvas('a', 'theirs')),
+      parseYaml,
+    );
+    expect(new TextDecoder().decode(merged!)).toBe(canvas('a', 'theirs', 'mine'));
+  });
+
   it('refuses a merge that breaks JSON', () => {
     const base = enc('{\n"a": 1\n}\n');
     const local = enc('{\n"a": 1,\n"b": 2\n}\n');
     const remote = enc('{\n"a": 1,\n"c": 3\n}\n');
-    expect(mergeText('x.canvas', base, local, remote, parseYaml)).toBeNull();
+    expect(mergeText('x.json', base, local, remote, parseYaml)).toBeNull();
   });
 
   const base = enc('views:\n  - type: table\n    name: All\n    limit: 10\n  - type: cards\n    name: Board\n');

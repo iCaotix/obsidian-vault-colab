@@ -1,4 +1,4 @@
-import { conflictPath, mergeClean } from '@vault-colab/shared';
+import { conflictPath, mergeCanvas, mergeClean } from '@vault-colab/shared';
 import { type CheckedChange, toIndexChange, verifyExpectations } from './commit.ts';
 import { type BareRepo, type Identity, type IndexChange, type TreeChange, type TreeEntry, WORK_REF } from './repo.ts';
 
@@ -17,8 +17,9 @@ export interface WorkCopy {
 
 const WORK_MESSAGE = 'Vault Colab working copy\n\nChanges synced but not saved yet.';
 
-/** Files of these kinds are merged when the branch and the working copy both changed them. */
-const MERGEABLE = /\.(md|txt)$/i;
+/** Files of these kinds are merged when the branch and the working copy both changed them: canvases by card. */
+const MERGEABLE = /\.(md|txt|canvas)$/i;
+const CANVAS = /\.canvas$/i;
 
 /** The working copy, started at the branch head when there is none yet. */
 export async function currentWork(repo: BareRepo, head: string | null, ident: Identity): Promise<WorkCopy> {
@@ -113,7 +114,8 @@ async function mergeBlobs(
   const utf8 = new TextDecoder('utf-8', { fatal: true });
   try {
     const text = async (sha: string | null) => (sha ? utf8.decode(await repo.readBlob(sha)) : '');
-    const merged = mergeClean(await text(base), await text(local), await text(remote));
+    const merge = CANVAS.test(path) ? mergeCanvas : mergeClean;
+    const merged = merge(await text(base), await text(local), await text(remote));
     return merged === null ? null : new TextEncoder().encode(merged);
   } catch {
     return null; // not UTF-8

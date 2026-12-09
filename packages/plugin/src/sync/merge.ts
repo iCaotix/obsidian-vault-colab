@@ -1,7 +1,9 @@
+import { mergeCanvas } from '@vault-colab/shared';
 import { diff3Merge } from 'node-diff3';
 
-// Design doc: Conflict handling. Text files merge line by line; JSON- and
-// YAML-shaped results must still parse, or the caller falls back to a conflict copy.
+// Design doc: Conflict handling. Text files merge line by line, canvases card
+// by card first; JSON- and YAML-shaped results must still parse, or the caller
+// falls back to a conflict copy.
 
 const TEXT_EXTENSIONS = new Set(['md', 'txt', 'canvas', 'base', 'csv', 'css', 'json']);
 const JSON_EXTENSIONS = new Set(['canvas', 'json']);
@@ -50,13 +52,18 @@ export function mergeText(
 ): Uint8Array | null {
   const [b, l, r] = [decode(base), decode(local), decode(remote)];
   if (b === null || l === null || r === null) return null;
+  const ext = extension(path);
+  // A canvas by card first: two cards added at the end overlap line by line.
+  if (ext === 'canvas') {
+    const merged = mergeCanvas(b, l, r);
+    if (merged !== null) return encoder.encode(merged);
+  }
   const regions = diff3Merge(lines(l), lines(b), lines(r), { excludeFalseConflicts: true });
   let merged = '';
   for (const region of regions) {
     if (region.conflict) return null;
     merged += region.ok.join('');
   }
-  const ext = extension(path);
   const parse = JSON_EXTENSIONS.has(ext) ? JSON.parse : YAML_EXTENSIONS.has(ext) ? parseYaml : null;
   if (parse) {
     try {
