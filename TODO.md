@@ -34,7 +34,7 @@ role, with desktop Obsidian and a phone on one account (2026-12-09). P1, P2 and 
 are done (2026-12-09). What is left needs the owner: accounts, devices, or the selfhosted
 repo.
 
-1. [Publish plugin 0.4.0, deploy the service with it](#p3--deployment), and try on a phone
+1. [Publish plugin 0.4.1, deploy the service with it](#p3--deployment), and try on a phone
    what was built on 2026-12-09; desktop is tried.
 2. [Test against GitHub](#p3--deployment): a throwaway repo, a deploy key and a
    fine-grained token.
@@ -49,29 +49,30 @@ repo.
 Milestone 7 of the design doc. The deploy itself is run by the owner from the selfhosted
 repo, which holds the deployment and nothing else.
 
-- [ ] `M` **Publish plugin 0.4.0, deploy the service with it, and try on a phone what was
-      built on 2026-12-09.** Tagged `plugin-0.4.0` on 2026-12-09, which makes a draft
-      release on GitHub; publish it for BRAT, and deploy the service from the same commit,
-      since the plugin needs its new endpoints and the service migrates to schema version
-      11: the selfhosted repo's branch `vault-colab-0.4.0` pins it and brings the role's
-      README up to date with the working copy. Merge it, copy fiddler's `data/` first, then
-      `ansible-playbook playbooks/fiddler/deploy.yml --tags vault_colab`. Tried on desktop
-      on 2026-12-09 with the evaluation vaults, Alice and Bob, against the dev server, in a
-      second Obsidian 1.15.1 driven through its debugging port: the `http://` warning in
-      **Log in**; **Show unsaved changes** with a note's diff, **Save ticked** with a
-      message (one commit of the two ticked files), and **Revert ticked…** of Bob's edit
-      from Alice's vault, which reached Bob's, its confirmation naming the file and Bob; a
-      rename as one entry, reverted whole; pausing and resuming automatic sync; two cards
-      added to one canvas with automatic sync off, merged with no conflict copy; **Saved by
-      themselves** and **Ignored in the whole repo** in **Manage this vault's repo**,
-      `.cache` files kept off the service and Bob's vault; **Largest file this device
-      syncs** at 1 MiB on Bob's, a new 2 MiB file skipped and named; **Ask for a message on
-      Save**; the notice of a force push, naming the dropped note; the **Guide** button. The
-      status bar's menu too, in a second run with native menus off, which Obsidian on macOS
-      draws outside the page: all five items, and each works. Left: the same on a phone.
-      Found and fixed: the plugin's own `main.js`, 1.9 MB, was skipped by a device limit of
-      1 MiB; the config folder is now spared from a device's limit, and the second run
-      showed `main.js` reaching Bob's repo under it.
+- [ ] `M` **Publish plugin 0.4.1, deploy the service with it, and try on a phone what was
+      built on 2026-12-09.** Tagged `plugin-0.4.1` on 2026-12-10, 0.4.0 with the plugin in
+      German when Obsidian is; that makes a draft release on GitHub, publish it for BRAT and
+      delete the drafts of 0.4.0. Deploy the service from the same commit, since the plugin
+      needs its new endpoints and the service migrates to schema version 11: the selfhosted
+      repo's branch `vault-colab-0.4.1` pins it and brings the role's README up to date with
+      the working copy. Merge it, copy fiddler's `data/` first, then `ansible-playbook
+      playbooks/fiddler/deploy.yml --tags vault_colab`. Tried on desktop on 2026-12-09 with
+      the evaluation vaults, Alice and Bob, against the dev server, in a second Obsidian
+      1.15.1 driven through its debugging port: the `http://` warning in **Log in**; **Show
+      unsaved changes** with a note's diff, **Save ticked** with a message (one commit of
+      the two ticked files), and **Revert ticked…** of Bob's edit from Alice's vault, which
+      reached Bob's, its confirmation naming the file and Bob; a rename as one entry,
+      reverted whole; pausing and resuming automatic sync; two cards added to one canvas
+      with automatic sync off, merged with no conflict copy; **Saved by themselves** and
+      **Ignored in the whole repo** in **Manage this vault's repo**, `.cache` files kept off
+      the service and Bob's vault; **Largest file this device syncs** at 1 MiB on Bob's, a
+      new 2 MiB file skipped and named; **Ask for a message on Save**; the notice of a force
+      push, naming the dropped note; the **Guide** button. The status bar's menu too, in a
+      second run with native menus off, which Obsidian on macOS draws outside the page: all
+      five items, and each works. Left: the same on a phone. Found and fixed: the plugin's
+      own `main.js`, 1.9 MB, was skipped by a device limit of 1 MiB; the config folder is
+      now spared from a device's limit, and the second run showed `main.js` reaching Bob's
+      repo under it.
 
 - [ ] `M` **Test against GitHub.** SSH deploy keys are proven against Gitea only, in the
       tests. HTTPS tokens are proven against git's own smart HTTP server with basic auth,
