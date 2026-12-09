@@ -33,7 +33,8 @@ connection or you move many files around: a command, or a click on the status ba
 now and Save still sync while it is paused.
 
 **Show unsaved changes** (a command, or a click on the status bar) lists what the next Save
-commits: every unsaved file, who changed it, and when. A field below takes a commit
+commits: every unsaved file, who changed it, and when; a renamed file shows as
+`old → new`, and is saved or reverted whole. A field below takes a commit
 message; turn on **Ask for a message on Save** in the settings to be asked on every Save. Click a file to see what changed
 against Git. Tick files to save only those (**Save ticked**), or to throw their unsaved
 changes away and go back to the version in Git (**Revert ticked…**). A revert does that for

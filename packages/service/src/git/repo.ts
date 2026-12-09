@@ -171,6 +171,26 @@ export class BareRepo {
     return changes;
   }
 
+  /**
+   * The renames between two commits that Git finds by content (50% alike,
+   * as for `git log`): new path to old path, regular files only.
+   */
+  async renames(from: string | null, to: string): Promise<Map<string, string>> {
+    const { stdout } = await git(['diff-tree', '-r', '-z', '-M', '--diff-filter=R', '--raw', from ?? EMPTY_TREE, to], {
+      cwd: this.dir,
+    });
+    const parts = stdout.toString('utf8').split('\0');
+    const renames = new Map<string, string>();
+    // Each rename: ":<modes> <shas> R<score>", the old path, the new path.
+    for (let i = 0; i + 2 < parts.length; i += 3) {
+      const [oldMode, newMode] = parts[i]!.slice(1).split(' ');
+      const [oldPath, newPath] = [parts[i + 1]!, parts[i + 2]!];
+      if (!FILE_MODES.has(oldMode ?? '') || !FILE_MODES.has(newMode ?? '')) continue;
+      if (isValidRelPath(oldPath) && isValidRelPath(newPath)) renames.set(newPath, oldPath);
+    }
+    return renames;
+  }
+
   /** A commit of an existing tree; no parent for a root commit. */
   async commitTree(tree: string, parent: string | null, message: string, author: Identity, committer: Identity) {
     const args = ['commit-tree', tree];

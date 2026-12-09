@@ -81,7 +81,7 @@ repo.
       Tested against the service and with a stubbed Obsidian only; deploy the service with
       it, since the plugin needs its new endpoints. To try, desktop and phone: the warning
       for an `http://` URL in **Log in**; **Show unsaved changes** with a diff of a note, an
-      image and a PDF, **Save ticked** with a message, **Revert ticked…** with its
+      image, a PDF and a renamed note, **Save ticked** with a message, **Revert ticked…** with its
       confirmation, also as a recipient of a share and of a read-only one; the status bar's
       menu, and pausing automatic sync for an hour; **Ask for a message on Save**; **Delay
       before sending changes**; **Largest file this device syncs** on the phone; in **Manage

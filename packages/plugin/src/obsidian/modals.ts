@@ -790,7 +790,8 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
         });
       }
       line.createSpan({ text: file.change, cls: 'setting-item-description' });
-      const name = line.createEl('a', { text: group.folder + file.path, href: '#' });
+      const shown = file.old_path ? `${group.folder}${file.old_path} → ${file.path}` : group.folder + file.path;
+      const name = line.createEl('a', { text: shown, href: '#' });
       const by = changedByText(file);
       const last = file.changed_by
         .map((c) => c.changed_at)

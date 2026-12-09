@@ -540,3 +540,37 @@ describe("a repo's ignore list", () => {
     ]);
   });
 });
+
+describe('a rename among the unsaved files', () => {
+  it('is one entry, and a save or revert of either path takes both halves', async () => {
+    const { remote, mount } = await vault('Renames');
+    const text = 'a note long enough that Git finds it again by its content\n'.repeat(5);
+    await ok('marcel', 'POST', `/mounts/${mount}/changes`, {
+      changes: [{ op: 'create', path: 'Old.md', content: b64(text) }],
+    });
+    await ok('marcel', 'POST', `/mounts/${mount}/save`);
+    const rename = async () =>
+      ok('marcel', 'POST', `/mounts/${mount}/changes`, {
+        changes: [{ op: 'rename', from_path: 'Old.md', path: 'New.md', sha: await sha('marcel', mount, 'Old.md') }],
+      });
+    await rename();
+    const list = await ok<UnsavedResponse>('marcel', 'GET', `/mounts/${mount}/unsaved`);
+    expect(list.files.map((f) => [f.path, f.change, f.old_path, f.changed_by.map((c) => c.username)])).toEqual([
+      ['New.md', 'renamed', 'Old.md', ['marcel']],
+    ]);
+    expect(list.files[0]!.old_sha).toBe(list.files[0]!.new_sha);
+
+    // Reverting the new path brings the old one back too, and the other way round for a save.
+    expect(
+      (await ok<{ reverted: number }>('marcel', 'POST', `/mounts/${mount}/revert`, { paths: ['New.md'] })).reverted,
+    ).toBe(2);
+    expect(await blob('marcel', mount, 'Old.md')).toBe(text);
+    expect(await blob('marcel', mount, 'New.md')).toBeNull();
+    await rename();
+    const saved = await ok<{ saved: number; commit: string }>('marcel', 'POST', `/mounts/${mount}/save`, {
+      paths: ['Old.md'],
+    });
+    expect(saved.saved).toBe(2);
+    expect((await git(['ls-tree', '--name-only', 'main'], { cwd: remote })).stdout.toString()).toBe('New.md\n');
+  });
+});

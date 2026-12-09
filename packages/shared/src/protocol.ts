@@ -259,9 +259,15 @@ export interface UnsavedChanger {
 
 /** One unsaved file: how the working copy differs from the branch at this path. */
 export interface UnsavedFile {
-  /** Mount path. A rename shows as a delete and an add. */
+  /** Mount path; for a rename, the new one. */
   path: string;
-  change: 'added' | 'changed' | 'deleted';
+  /**
+   * A rename is one entry when Git finds it by content and both paths are in
+   * the mount; a save or revert of either path takes both.
+   */
+  change: 'added' | 'changed' | 'deleted' | 'renamed';
+  /** For a rename: the mount path it had on the branch. */
+  old_path?: string;
   /** The branch's blob, null for an added file; a blob read of the mount takes it. */
   old_sha: string | null;
   /** The working copy's blob, null for a deleted file. */

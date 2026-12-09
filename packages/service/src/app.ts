@@ -1286,6 +1286,30 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     };
   };
 
+  /** Unsaved renames with both paths in the mount, Git finding them by content: new mount path to old. */
+  async function mountRenames(r: Resolved): Promise<Map<string, string>> {
+    const { repo, head } = await repos.fresh(r.repo);
+    if (!head) return new Map();
+    const pairs = new Map<string, string>();
+    const keep = inMount(r);
+    for (const [to, from] of await repo.renames(await repo.parentOf(head), head)) {
+      if (keep(to) && keep(from)) pairs.set(toMountPath(r.prefix, to)!, toMountPath(r.prefix, from)!);
+    }
+    return pairs;
+  }
+
+  /** Mount paths with the other half of each rename among them: a rename is saved or reverted whole. */
+  async function withRenames(r: Resolved, paths: readonly string[]): Promise<string[]> {
+    const all = new Set(paths);
+    for (const [to, from] of await mountRenames(r)) {
+      if (all.has(to) || all.has(from)) {
+        all.add(to);
+        all.add(from);
+      }
+    }
+    return [...all];
+  }
+
   /** The working copy's unsaved changes in a mount, with repo paths. */
   async function unsavedOfMount(r: Resolved) {
     const { unsaved } = await repos.fresh(r.repo);
@@ -1350,7 +1374,8 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       throw conflict('share_broken', "the shared folder is missing from the owner's repo; the share is paused");
     }
     const b = await optionalBody(c, SaveBody);
-    const result = await repos.save(r.repo, inMount(r, b.paths), user, b.message);
+    const paths = b.paths && (await withRenames(r, b.paths));
+    const result = await repos.save(r.repo, inMount(r, paths), user, b.message);
     await refreshShares(r.repo);
     return c.json(result satisfies SaveResponse);
   });
@@ -1360,16 +1385,31 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     const r = resolveMount(param(c, 'id'), c.get('user').id);
     const { head } = await repos.fresh(r.repo);
     const changers = repos.changers(r.repo.id);
-    const files: UnsavedFile[] = (await unsavedOfMount(r))
-      .map(
-        (ch): UnsavedFile => ({
-          path: toMountPath(r.prefix, ch.path)!,
-          change: ch.oldSha === null ? 'added' : ch.newSha === null ? 'deleted' : 'changed',
-          old_sha: ch.oldSha,
-          new_sha: ch.newSha,
-          changed_by: changers.get(ch.path) ?? [],
-        }),
-      )
+    const listed = (await unsavedOfMount(r)).map(
+      (ch): UnsavedFile => ({
+        path: toMountPath(r.prefix, ch.path)!,
+        change: ch.oldSha === null ? 'added' : ch.newSha === null ? 'deleted' : 'changed',
+        old_sha: ch.oldSha,
+        new_sha: ch.newSha,
+        changed_by: changers.get(ch.path) ?? [],
+      }),
+    );
+    // A rename is one entry: the delete of the old path folds into the add of the new one.
+    const renames = await mountRenames(r);
+    const byPath = new Map(listed.map((f) => [f.path, f]));
+    const folded = new Set<string>();
+    for (const [to, from] of renames) {
+      const [added, deleted] = [byPath.get(to), byPath.get(from)];
+      if (added?.change !== 'added' || deleted?.change !== 'deleted') continue;
+      const names = new Set<string>();
+      const changedBy = [...added.changed_by, ...deleted.changed_by].filter(
+        (c) => !names.has(c.username) && names.add(c.username),
+      );
+      byPath.set(to, { ...added, change: 'renamed', old_path: from, old_sha: deleted.old_sha, changed_by: changedBy });
+      folded.add(from);
+    }
+    const files = [...byPath.values()]
+      .filter((f) => !folded.has(f.path))
       .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
     return c.json({ head, files } satisfies UnsavedResponse);
   });
@@ -1382,7 +1422,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       throw conflict('share_broken', "the shared folder is missing from the owner's repo; the share is paused");
     }
     const b = await body(c, RevertBody);
-    const result = await repos.revert(r.repo, inMount(r, b.paths));
+    const result = await repos.revert(r.repo, inMount(r, await withRenames(r, b.paths)));
     await refreshShares(r.repo);
     return c.json(result satisfies RevertResponse);
   });
