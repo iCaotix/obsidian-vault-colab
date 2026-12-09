@@ -3,6 +3,7 @@ import {
   classify,
   conflictPath,
   gitBlobSha,
+  ignoreMatcher,
   isValidRelPath,
   type SyncAction,
   type TreeFile,
@@ -98,7 +99,8 @@ export class SyncEngine {
     this.now = now;
   }
 
-  async syncMount(m: MountContext): Promise<MountResult> {
+  async syncMount(mount: MountContext): Promise<MountResult> {
+    let m = mount;
     const result = emptyResult();
     const st: MountState = (await this.state.load(m.id)) ?? { head: null, files: {} };
     let renames = [...m.renames];
@@ -119,6 +121,9 @@ export class SyncEngine {
         if (result.paused) return result;
         throw e;
       }
+      // The repo's ignore list, for this mount: left out like this device's own.
+      const repoIgnored = ignoreMatcher(tree.ignore ?? '');
+      m = { ...mount, exclude: (p) => mount.exclude(p) || repoIgnored(p.slice(mount.folder.length)) };
       const local = await this.scan(m, st, result);
       // Every path is checked before it reaches the disk, those from the
       // service too: one named `../x` would land outside the mount's folder.

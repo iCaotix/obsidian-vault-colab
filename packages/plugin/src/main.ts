@@ -847,6 +847,12 @@ export default class VaultColabPlugin extends Plugin {
           );
           break;
         }
+        case 'ignore': {
+          await this.api.updateRepo(repo.id, { ignore: action.text });
+          new Notice("The repo's ignore list is saved. Devices leave those paths out from their next sync.");
+          this.auto.now();
+          break;
+        }
         case 'add-owner': {
           // Design doc: Co-owners. Full rights include the plugins this vault runs.
           const ok = await new ConfirmModal(

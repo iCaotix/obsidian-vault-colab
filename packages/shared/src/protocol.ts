@@ -164,6 +164,11 @@ export interface RepoInfo {
    */
   autosave?: AutosaveMode;
   autosave_idle_minutes?: number;
+  /**
+   * Repo paths the working copy never takes from anyone, in the syntax of a
+   * device's ignore list. Missing from services older than it.
+   */
+  ignore?: string;
   owners: string[];
 }
 
@@ -219,6 +224,12 @@ export interface TreeResponse {
    * older than the working copy.
    */
   unsaved?: string[];
+  /**
+   * The repo's ignore list as it applies to this mount, for mount paths: a
+   * device leaves these out of sync, since the service drops changes to
+   * them. Missing from services older than it.
+   */
+  ignore?: string;
 }
 
 /** One change in a commit request. `content` is base64. `sha` is the blob the client expects to replace. */

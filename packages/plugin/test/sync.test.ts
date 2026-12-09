@@ -377,6 +377,31 @@ describe('sync engine against the service', () => {
     await phone.sync();
   });
 
+  it("leaves out what the repo's ignore list names, on every device, and sends nothing of it", async () => {
+    await marcel.api.updateRepo(repoIds.marcel!, { ignore: '*.cache\n' });
+    marcel.files.set('Index.cache', 'built on the laptop\n');
+    const sent: string[] = [];
+    const changes = marcel.api.changes.bind(marcel.api);
+    marcel.api.changes = async (id, request) => {
+      sent.push(...request.changes.map((c) => c.path));
+      return changes(id, request);
+    };
+    try {
+      await marcel.sync();
+    } finally {
+      marcel.api.changes = changes;
+    }
+    expect(sent).not.toContain('Index.cache');
+    expect(await remoteFile('marcel', 'Index.cache')).toBeNull();
+    expect(marcel.files.text('Index.cache')).toBe('built on the laptop\n');
+    await phone.sync();
+    expect(phone.files.text('Index.cache')).toBeUndefined();
+
+    await marcel.api.updateRepo(repoIds.marcel!, { ignore: '' });
+    await marcel.files.remove('Index.cache');
+    await marcel.sync();
+  });
+
   it("pauses a share whose folder is gone from the owner's repo, leaving the copy alone", async () => {
     await marcel.sync();
     await anna.sync();

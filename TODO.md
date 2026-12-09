@@ -44,8 +44,8 @@ or the selfhosted repo.
    [live editing on mobile](#live-co-editing); Android works.
 4. [The service's memory](#live-co-editing) under its limit on fiddler.
 
-Then [Features](#features), which need nobody and can go on in between: the settings
-marked ★, the other settings, and canvas merges.
+Then [Features](#features), which need nobody and can go on in between: the two settings
+left, and canvas merges.
 
 ---
 
@@ -153,9 +153,9 @@ by card. What the next Save commits is built (design doc: Reviewing before a sav
 
 ### Settings
 
-Decided on 2026-12-09, out of those suggested on 2026-12-08. Today the plugin has
-**Automatic sync**, **Live editing**, **Ignored files** and the device name; the service
-has its environment variables. Marked ★: the most useful for the least work.
+Decided on 2026-12-09, out of those suggested on 2026-12-08. Built since: pausing
+automatic sync, a message for Save, when a repo's unsaved changes save by themselves, and a
+repo's ignore list (design doc: Working copy and Save, Rules for edge cases).
 
 **In the plugin, per device** (`data.json`, the settings tab)
 
@@ -164,12 +164,6 @@ has its environment variables. Marked ★: the most useful for the least work.
 - [ ] `S` **Largest file this device syncs**, below the service's maximum: a phone that skips
       videos and big PDFs, which sync between desktops only. Skipped files are named, as files
       over the service's limit are today.
-
-**On the service, per repo** (owners, in **Manage this vault's repo**)
-
-- [ ] `M` ★ **An ignore list for the whole repo**, beside each device's: paths the service
-      never takes into the working copy from anyone, such as `.obsidian/workspace*.json`
-      or `.trash/`, so every device and every recipient leaves them out.
 
 Dropped on 2026-12-09: reloading after settings or plugins changed elsewhere, notices,
 others' names at their cursors, one folder for conflict copies, who may save, a commit

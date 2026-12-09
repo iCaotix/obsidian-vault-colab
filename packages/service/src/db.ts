@@ -382,6 +382,9 @@ const SCHEMA_V9 = `ALTER TABLE service_key ADD COLUMN name TEXT;`;
  * When a repo's unsaved changes are saved by themselves (TODO: Settings): at
  * night, as before, after a time without changes, or never.
  */
+/** A repo's ignore list (TODO: Settings): repo paths the working copy never takes from anyone. */
+const SCHEMA_V11 = `ALTER TABLE repos ADD COLUMN ignore TEXT NOT NULL DEFAULT '';`;
+
 const SCHEMA_V10 = `
 ALTER TABLE repos ADD COLUMN autosave TEXT NOT NULL DEFAULT 'night' CHECK (autosave IN ('night', 'idle', 'off'));
 ALTER TABLE repos ADD COLUMN autosave_idle_minutes INTEGER NOT NULL DEFAULT 120;`;
@@ -404,6 +407,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { sql: SCHEMA_V8, rebuildsTables: true },
   { sql: SCHEMA_V9 },
   { sql: SCHEMA_V10 },
+  { sql: SCHEMA_V11 },
 ];
 
 export type Row = Record<string, SQLInputValue>;

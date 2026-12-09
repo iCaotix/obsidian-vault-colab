@@ -458,3 +458,58 @@ describe('saving by itself', () => {
     expect(await repos.dueAutosaves(new Date(2099, 0, 2, 3, 5), 3)).not.toContain(off.repoId);
   });
 });
+
+describe("a repo's ignore list", () => {
+  it('drops changes to its paths from anyone, and tells each mount what it covers there', async () => {
+    const { repoId, mount } = await vault('Ignoring');
+    const patch = (body: unknown) =>
+      app.request(`/repos/${repoId}`, {
+        method: 'PATCH',
+        headers: { authorization: `Bearer ${tokens.marcel}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    expect((await patch({ ignore: '!keep.md' })).status).toBe(400);
+    expect((await patch({ ignore: '.trash/\n*.tmp\nTrip/drafts/\nElsewhere/x.md\n' })).status).toBe(200);
+    expect(repos.info(repos.row(repoId)!).ignore).toBe('.trash/\n*.tmp\nTrip/drafts/\nElsewhere/x.md');
+
+    const { head: before } = await ok<TreeResponse>('marcel', 'GET', `/mounts/${mount}/tree`);
+    const dropped = await ok<{ head: string }>('marcel', 'POST', `/mounts/${mount}/changes`, {
+      changes: [
+        { op: 'create', path: 'scratch.tmp', content: b64('x') },
+        { op: 'create', path: '.trash/old.md', content: b64('x') },
+      ],
+    });
+    expect(dropped.head).toBe(before);
+    await ok('marcel', 'POST', `/mounts/${mount}/changes`, {
+      changes: [
+        { op: 'create', path: 'Trip/drafts/a.md', content: b64('x') },
+        { op: 'create', path: 'Trip/Plan.md', content: b64('plan\n') },
+      ],
+    });
+    const tree = await ok<TreeResponse>('marcel', 'GET', `/mounts/${mount}/tree`);
+    expect(tree.files.map((f) => f.path)).toEqual(['Trip/Plan.md']);
+    expect(tree.ignore).toBe('.trash/\n*.tmp\nTrip/drafts/\nElsewhere/x.md');
+    expect((await call('marcel', 'POST', `/mounts/${mount}/live`, { path: 'Trip/drafts/a.md' })).status).toBe(409);
+
+    // In a folder shared from it: the list as it applies there, nothing about other folders.
+    const share = await ok<{ id: number }>('marcel', 'POST', '/shares', {
+      repo_id: repoId,
+      path: 'Trip',
+      recipient: 'anna',
+      mode: 'rw',
+    });
+    const annaVault = await ok<{ id: number }>('anna', 'POST', '/vaults', { name: 'Anna ignores' });
+    const annaMount = (
+      await ok<{ id: number }>('anna', 'POST', `/shares/${share.id}/mounts`, { vault_id: annaVault.id, name: 'Trip' })
+    ).id;
+    expect((await ok<TreeResponse>('anna', 'GET', `/mounts/${annaMount}/tree`)).ignore).toBe(
+      '.trash/\n*.tmp\n/drafts/',
+    );
+    await ok('anna', 'POST', `/mounts/${annaMount}/changes`, {
+      changes: [{ op: 'create', path: 'drafts/b.md', content: b64('x') }],
+    });
+    expect((await ok<TreeResponse>('anna', 'GET', `/mounts/${annaMount}/tree`)).files.map((f) => f.path)).toEqual([
+      'Plan.md',
+    ]);
+  });
+});

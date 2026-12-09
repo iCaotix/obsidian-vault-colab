@@ -29,6 +29,7 @@ export interface RepoRow {
   state_detail: string | null;
   autosave: AutosaveMode;
   autosave_idle_minutes: number;
+  ignore: string;
 }
 
 export const PROBE_REF = 'refs/vault-colab/probe';
@@ -79,6 +80,7 @@ export class RepoManager {
       size_alert_step: row.size_alert_step,
       autosave: row.autosave,
       autosave_idle_minutes: row.autosave_idle_minutes,
+      ignore: row.ignore,
       owners,
     };
   }

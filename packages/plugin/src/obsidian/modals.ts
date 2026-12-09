@@ -465,6 +465,7 @@ export type RepoAction =
   | { kind: 'token'; username: string; token: string }
   | { kind: 'size-step'; gib: number }
   | { kind: 'autosave'; mode: AutosaveMode; hours: number }
+  | { kind: 'ignore'; text: string }
   | { kind: 'add-owner'; username: string }
   | { kind: 'remove-owner'; username: string }
   | { kind: 'disconnect' };
@@ -570,6 +571,22 @@ export class ManageRepoModal extends FormModal<RepoAction> {
             if (mode !== 'idle' || hours > 0) this.finish({ kind: 'autosave', mode, hours });
           }),
         );
+    }
+
+    // TODO: Settings, "An ignore list for the whole repo". Older services lack it.
+    if (r.ignore !== undefined) {
+      let text = r.ignore;
+      new Setting(this.contentEl)
+        .setName('Ignored in the whole repo')
+        .setDesc(
+          'Paths no device of anyone syncs, and the service never takes into the repo: one per line, as in the ignore list of a device. Files already in Git stay there.',
+        )
+        .addTextArea((t) => {
+          t.setPlaceholder('.trash/\n*.tmp');
+          t.inputEl.rows = 4;
+          t.setValue(text).onChange((v) => (text = v));
+        })
+        .addButton((b) => b.setButtonText('Save').onClick(() => this.finish({ kind: 'ignore', text })));
     }
 
     let gib = r.size_alert_step / 1024 ** 3;

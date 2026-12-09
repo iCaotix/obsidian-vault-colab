@@ -193,6 +193,7 @@ export class ApiClient implements SyncApi {
       size_alert_step?: number;
       autosave?: AutosaveMode;
       autosave_idle_minutes?: number;
+      ignore?: string;
     },
   ): Promise<RepoInfo> {
     return this.json('PATCH', `/repos/${repoId}`, change);

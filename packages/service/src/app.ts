@@ -5,10 +5,13 @@ import {
   caseCollisions,
   gitBlobSha,
   type HeadsResponse,
+  ignoreMatcher,
+  ignoreProblems,
   LIMITS,
   type LiveResponse,
   type MeResponse,
   type MountInfo,
+  mountIgnore,
   normalizeFolderPath,
   normalizeRelPath,
   type OfferedShareInfo,
@@ -157,6 +160,7 @@ const PatchRepoBody = z.object({
     .min(10)
     .max(7 * 24 * 60)
     .optional(),
+  ignore: z.string().max(20_000).optional(),
   username: z.string().optional(),
   token: z.string().optional(),
 });
@@ -900,6 +904,11 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     const b = await body(c, PatchRepoBody);
     if (b.size_alert_step) db.run('UPDATE repos SET size_alert_step = ? WHERE id = ?', b.size_alert_step, row.id);
     if (b.autosave) db.run('UPDATE repos SET autosave = ? WHERE id = ?', b.autosave, row.id);
+    if (b.ignore !== undefined) {
+      const problems = ignoreProblems(b.ignore);
+      if (problems.length > 0) throw badRequest(problems.join('; '));
+      db.run('UPDATE repos SET ignore = ? WHERE id = ?', b.ignore.trim(), row.id);
+    }
     if (b.autosave_idle_minutes) {
       db.run('UPDATE repos SET autosave_idle_minutes = ? WHERE id = ?', b.autosave_idle_minutes, row.id);
     }
@@ -1302,7 +1311,8 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     const { head, files, unsaved } = await mountTree(r);
     // The owner's sync notices too, e.g. after a push from another Git client.
     if (!r.share) await refreshShares(r.repo);
-    return c.json({ head, files, unsaved } satisfies TreeResponse);
+    const ignore = mountIgnore(r.repo.ignore, r.prefix);
+    return c.json({ head, files, unsaved, ignore } satisfies TreeResponse);
   });
 
   // What automatic sync checks between syncs: each mount's working copy and its unsaved count.
@@ -1427,6 +1437,12 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       if (ch.content !== undefined) rename.content = decode(ch.content, ch.path);
       return rename;
     });
+    // The repo's ignore list: changes to those paths never reach the working
+    // copy, from anyone. A device that knows the list does not send them.
+    const ignored = ignoreMatcher(r.repo.ignore);
+    const taken = changes.filter((ch) => !ignored(ch.path));
+    if (taken.length === 0) return c.json({ head: (await repos.fresh(r.repo)).head });
+    changes.splice(0, changes.length, ...taken);
     // A file larger than the per-request budget travels alone (design doc: Commit request).
     if (total > LIMITS.maxCommitBytes && changes.length > 1) throw new HttpError(413, 'commit_too_large');
     const touched = changes.flatMap((ch) => (ch.op === 'rename' ? [ch.fromPath, ch.path] : [ch.path]));
@@ -1496,6 +1512,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     if (!isMarkdown(mountPath)) throw badRequest('only Markdown notes are live');
     const path = livePath(r, mountPath);
     if (path === null) throw badRequest(`${mountPath} belongs to a share mount`);
+    if (ignoreMatcher(r.repo.ignore)(path)) throw conflict('ignored', `${mountPath} is on the repo's ignore list`);
     const id = liveDocumentId(config.masterKey, r.repo.id, path);
     db.tx(() => {
       db.run('INSERT OR IGNORE INTO live_documents (id, repo_id, path) VALUES (?, ?, ?)', id, r.repo.id, path);

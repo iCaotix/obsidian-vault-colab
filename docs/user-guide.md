@@ -84,6 +84,9 @@ folder; Git does not. The share pauses: its recipients' devices stop syncing it 
 nothing. It resumes when the folder is back at its path, or the owner stops sharing it and
 shares the new path.
 
+**Paths a repo ignores.** A repo's owners can list paths, such as `.trash/` or `*.tmp`, in
+**Manage this vault's repo**. Those stay on each device and never reach the others or Git.
+
 **A file larger than the service's maximum** (25 MiB unless the admin changed it). It
 stays in Git, and devices skip it with a notice that names the limit.
 
