@@ -11,6 +11,8 @@ export interface ContextOptions {
   renames: ReadonlyArray<readonly [string, string]>;
   /** The service's limits; the defaults when it does not report them. */
   limits?: SyncLimits;
+  /** This device's own file size limit (the setting "Largest file this device syncs"); none when unset. */
+  deviceMaxFileBytes?: number | null;
   /** Vault paths of notes that are live right now. */
   live?: (vaultPath: string) => boolean;
   /** Vault paths on the ignore list in the settings, left out of sync in both directions. */
@@ -42,6 +44,10 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
   const ownState = (p: string) => p === `${opts.pluginDir}/data.json` || isInFolder(`${opts.pluginDir}/state`, p);
   const ignored = opts.ignored ?? (() => false);
   const workspace = new Set([`${opts.configDir}/workspace.json`, `${opts.configDir}/workspace-mobile.json`]);
+  const service = (opts.limits ?? LIMITS).maxFileBytes;
+  const own = Math.min(service, opts.deviceMaxFileBytes ?? Number.POSITIVE_INFINITY);
+  // The device's limit spares the config folder: without its plugins and settings the vault breaks.
+  const maxFileBytes = (p: string) => (isInFolder(opts.configDir, p) ? service : own);
 
   const contexts: MountContext[] = [];
   const root = vault.mounts.find((m) => m.kind === 'root');
@@ -59,6 +65,7 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
       ownsRename,
       username: opts.username,
       limits: opts.limits ?? { ...LIMITS },
+      maxFileBytes,
     });
   }
   for (const m of shares) {
@@ -78,6 +85,7 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
       ownsRename,
       username: opts.username,
       limits: opts.limits ?? { ...LIMITS },
+      maxFileBytes,
     });
   }
   return contexts;

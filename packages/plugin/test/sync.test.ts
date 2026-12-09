@@ -87,7 +87,8 @@ class Device {
     const vault = me.vaults.find((v) => v.id === this.vaultId)!;
     const synced = this.renames.length;
     const contexts = mountContexts(vault, {
-      limits: { ...syncLimits(me.limits), ...(this.maxFileBytes ? { maxFileBytes: this.maxFileBytes } : {}) },
+      limits: syncLimits(me.limits),
+      deviceMaxFileBytes: this.maxFileBytes,
       configDir: '.obsidian',
       pluginDir: '.obsidian/plugins/vault-colab',
       username: this.username,
@@ -418,6 +419,11 @@ describe('sync engine against the service', () => {
       const [second] = await phone.sync();
       expect(second!.skipped.sort()).toEqual(['Clip.bin', 'Video.bin']);
       expect(await remoteFile('marcel', 'Clip.bin')).toBeNull();
+      // A plugin larger than the limit still arrives: the config folder is spared.
+      marcel.files.set('.obsidian/plugins/big-plugin/main.js', big);
+      await marcel.sync();
+      await phone.sync();
+      expect(phone.files.text('.obsidian/plugins/big-plugin/main.js')).toBe(big);
       // The laptop's edit of the big file does not reach the phone, nor does the phone delete it.
       marcel.files.set('Video.bin', `${big}y`);
       await marcel.sync();
@@ -428,6 +434,7 @@ describe('sync engine against the service', () => {
     }
     await phone.files.remove('Clip.bin');
     await marcel.files.remove('Video.bin');
+    await marcel.files.remove('.obsidian/plugins/big-plugin/main.js');
     await marcel.sync();
     await phone.sync();
     expect(phone.files.text('Video.bin')).toBeUndefined();

@@ -88,12 +88,12 @@ repo.
       **Saved by themselves** and **Ignored in the whole repo** in **Manage this vault's
       repo**, `.cache` files kept off the service and Bob's vault; **Largest file this
       device syncs** at 1 MiB on Bob's, a new 2 MiB file skipped and named; **Ask for a
-      message on Save**; the notice of a force push, naming the dropped note; the
-      **Guide** button. Not seen: the status bar's menu, since no Obsidian menu opens in a
-      window behind other apps; its items are commands, and those work. Left: deploy the
-      service with the release, and the same on a phone. Found: the plugin's own `main.js`
-      is 1.9 MB, so a device limit below 2 MiB also keeps plugin updates off that device;
-      open whether `.obsidian/plugins/` should be exempt, or the setting say so.
+      message on Save**; the notice of a force push, naming the dropped note; the **Guide**
+      button. Not seen: the status bar's menu, since no Obsidian menu opens in a window
+      behind other apps; its items are commands, and those work. Left: deploy the service
+      with the release, and the same on a phone. Found: the plugin's own `main.js`, 1.9 MB,
+      was skipped by a device limit of 1 MiB; the config folder is now spared from a
+      device's limit.
 
 - [ ] `M` **Test against GitHub.** SSH deploy keys are proven against Gitea only, in the
       tests. HTTPS tokens are proven against git's own smart HTTP server with basic auth,

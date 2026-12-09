@@ -1145,7 +1145,8 @@ export default class VaultColabPlugin extends Plugin {
         pluginDir: this.pluginDir,
         username: me.user.username,
         renames: [...this.settings.pendingRenames],
-        limits: this.limits(me),
+        limits: syncLimits(me.limits),
+        deviceMaxFileBytes: this.settings.maxFileMib === null ? null : this.settings.maxFileMib * 1024 ** 2,
         live: (path) => this.live.find(path) !== null,
         ignored: (p) => this.ignored(p),
         liveBase: (p) => this.settings.liveBases[p] ?? null,
@@ -1593,7 +1594,7 @@ class VaultColabSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName('Largest file this device syncs')
       .setDesc(
-        "In MiB; larger files stay where they are and are named after a sync. Empty: the service's limit. For a phone that skips videos and big PDFs.",
+        "In MiB; larger files stay where they are and are named after a sync. Empty: the service's limit. For a phone that skips videos and big PDFs. Obsidian's settings and plugins sync whatever their size.",
       )
       .addText((t) => {
         t.inputEl.type = 'number';

@@ -151,7 +151,7 @@ export class SyncEngine {
         const loc = local.get(path) ?? null;
         const rem = remote.get(path) ?? null;
         // Larger than this device takes (a limit of its own, below the service's): not pulled, and left alone.
-        if (rem && rem.size > m.limits.maxFileBytes) {
+        if (rem && rem.size > m.maxFileBytes(m.folder + path)) {
           if (!result.skipped.includes(m.folder + path)) result.skipped.push(m.folder + path);
           continue;
         }
@@ -222,7 +222,7 @@ export class SyncEngine {
     for (const f of await this.fs.list(m.folder)) {
       if (m.exclude(f.path)) continue;
       const mountPath = f.path.slice(m.folder.length).normalize('NFC');
-      if (f.size > m.limits.maxFileBytes) {
+      if (f.size > m.maxFileBytes(f.path)) {
         if (!result.skipped.includes(f.path)) result.skipped.push(f.path);
         continue;
       }

@@ -88,6 +88,12 @@ export interface MountContext {
   username: string;
   /** The service's limits: files above maxFileBytes are skipped, pushes are split by the others. */
   limits: SyncLimits;
+  /**
+   * The largest file synced at a vault path: the service's limit, or this
+   * device's own where it is lower, except in Obsidian's config folder, whose
+   * settings and plugins every device needs. Larger files are skipped.
+   */
+  maxFileBytes: (vaultPath: string) => number;
 }
 
 export interface MountResult {
