@@ -9,7 +9,6 @@ README.
 
 - [Order of work](#order-of-work)
 - [P1 — Working copy and Save](#p1--working-copy-and-save)
-- [P2 — Hardening and polish](#p2--hardening-and-polish)
 - [P3 — Deployment](#p3--deployment)
 - [Live co-editing](#live-co-editing)
 - [Federation](#federation)
@@ -21,8 +20,8 @@ that is wrong today, P2 what the design doc describes but the code does not have
 milestone 7, and Housekeeping the repo itself. [Features](#features) holds new work that is
 decided, and [Parked](#parked) the design's open questions and what may come later. There
 is no v1 milestone (dropped on 2026-12-09): live editing and federation are built and
-released, and the backlog is one list in order of priority. P0 and Housekeeping are empty,
-and their headings come back with their next item.
+released, and the backlog is one list in order of priority. P0, P2 and Housekeeping are
+empty, and their headings come back with their next item.
 
 **Sizing.** `S` is hours, `M` is about a day, and `L` spans several sessions. A leading `!`
 marks work whose mistake loses or overwrites notes, or leaks a credential, in a way that
@@ -33,20 +32,20 @@ is hard to see or hard to undo. `!` is about blast radius, not difficulty.
 ## Order of work
 
 Automatic sync with Save as the commit works on fiddler, deployed through the
-`vault_colab` role, with desktop Obsidian and a phone on one account (2026-12-09). First
-what is left of [P1](#p1--working-copy-and-save): the role's README. Then
-[P2](#p2--hardening-and-polish), what is left from the end-to-end test and security review
-of 2026-11-22, and from the security review of 2026-12-09. What is left after that needs
-the owner: accounts, devices, or the selfhosted repo.
+`vault_colab` role, with desktop Obsidian and a phone on one account (2026-12-09). P2 is
+done (2026-12-09). What is left before the features needs the owner: accounts, devices,
+or the selfhosted repo.
 
-1. [Test against GitHub](#p3--deployment): a throwaway repo, a deploy key and a
+1. [The role's README](#p1--working-copy-and-save), and `VAULT_COLAB_PRIVATE_GIT_HOSTS`
+   if fiddler's Gitea is on a private address.
+2. [Test against GitHub](#p3--deployment): a throwaway repo, a deploy key and a
    fine-grained token.
-2. [Test on Obsidian mobile](#p3--deployment) on iOS, together with
+3. [Test on Obsidian mobile](#p3--deployment) on iOS, together with
    [live editing on mobile](#live-co-editing); Android works.
-3. [The service's memory](#live-co-editing) under its limit on fiddler.
+4. [The service's memory](#live-co-editing) under its limit on fiddler.
 
-Then [Features](#features): what the next Save commits, the settings marked ★, the other
-settings, and canvas merges.
+Then [Features](#features), which need nobody and can go on in between: what the next Save
+commits, the settings marked ★, the other settings, and canvas merges.
 
 ---
 
@@ -67,30 +66,6 @@ branch, and the working copy's backup ref reached the repo's host.
       fiddler at a private address, the role sets `VAULT_COLAB_PRIVATE_GIT_HOSTS` to it:
       without it, the next verify of a repo there is refused (`private_host`), while
       fetches and saves go on.
-
-## P2 — Hardening and polish
-
-- [ ] `S` **Tell owners what a commit from another Git client does.** Allowed and built for
-      (design doc: "When the branch moves"), but written down nowhere a user reads. For a
-      guide for users, `docs/user-guide.md` (ruled on 2026-12-09), linked from the README
-      and the plugin's settings tab, which later also explains the modal of unsaved changes:
-      the service sees the commit at its next fetch (at most a minute, 15 seconds with a
-      live note open, always before a Save) and moves the working copy onto it. Unsaved
-      changes stay: edits to other lines of a `.md` or `.txt` merge; the same lines, or a
-      file that is not text, leave the commit's version at the path and the unsaved one as a
-      conflict copy next to it, to merge by hand, delete and Save; an unsaved edit wins over
-      the commit's delete, and the commit's edit over an unsaved delete. Open live notes
-      take the commit in live, and the next Save commits on top of it, never forced. What
-      goes wrong, and the way out of each: a force push (design doc: "History rewritten"); a
-      branch deleted or renamed on the host, where devices keep syncing but every Save
-      answers `409 branch_missing` until the branch is pushed back, and a new branch set in
-      the service keeps its unsaved changes once verified; a shared folder moved, which
-      pauses the share until the folder is back or the owner shares the new path; a file
-      over the maximum file size, which stays in Git and is skipped by devices; and the same
-      file edited in Obsidian and in Git within a minute, which may leave a conflict copy.
-      While at it: the design doc's row "Branch deleted on the host" still says tree reads
-      answer `409 branch_missing`, from before the working copy; since then devices sync on
-      against it and only saves wait.
 
 ---
 

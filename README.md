@@ -1,7 +1,8 @@
 # Obsidian Vault Colab
 
 Keeps Obsidian vaults in Git repos on any host and lets users share single
-folders with each other. The design is in [docs/design.md](docs/design.md).
+folders with each other. The design is in [docs/design.md](docs/design.md), and
+what users of the plugin need to know is in [docs/user-guide.md](docs/user-guide.md).
 
 This is the proof of concept: milestones 1 to 5 of the design doc. What is still
 missing is in [TODO.md](TODO.md).

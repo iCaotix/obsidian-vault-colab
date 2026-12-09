@@ -1263,6 +1263,8 @@ export default class VaultColabPlugin extends Plugin {
   }
 }
 
+const USER_GUIDE_URL = 'https://github.com/iCaotix/obsidian-vault-colab/blob/main/docs/user-guide.md';
+
 class VaultColabSettingTab extends PluginSettingTab {
   private readonly plugin: VaultColabPlugin;
 
@@ -1294,6 +1296,11 @@ class VaultColabSettingTab extends PluginSettingTab {
                 this.display();
               }),
       );
+
+    new Setting(containerEl)
+      .setName('Guide')
+      .setDesc('Saving, commits from other Git clients, and what to do when something goes wrong.')
+      .addButton((b) => b.setButtonText('Open the guide').onClick(() => window.open(USER_GUIDE_URL)));
 
     new Setting(containerEl)
       .setName('Device name')

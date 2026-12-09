@@ -1,0 +1,78 @@
+# Vault Colab: a guide for users
+
+For people who use the Vault Colab plugin in Obsidian: owners of a vault's repo, and
+people with a folder shared with them. How to run the service is in the
+[README](../README.md); how it works inside, in the [design doc](design.md).
+
+**Contents**
+
+- [Syncing and saving](#syncing-and-saving)
+- [Commits from other Git clients](#commits-from-other-git-clients)
+- [When something goes wrong](#when-something-goes-wrong)
+
+## Syncing and saving
+
+Your devices sync by themselves, against a working copy that the service keeps for each
+repo. A change you make reaches everyone else with access within seconds, but it is not
+in Git yet: it is **unsaved**, and the status bar counts it, for example `3 unsaved`.
+
+**Save** (a command, and the ribbon button) commits every unsaved change of the vault to
+the repo's branch, as one commit with whoever changed most as its author and everyone
+else as co-authors. You can put it on Mod-S in Obsidian's hotkey settings. Whatever
+nobody saved is saved by the service every night, at 3:00 in the service's time zone.
+
+## Commits from other Git clients
+
+You may commit to the repo from anywhere else: the command line, a Git app, the host's
+web page. The service picks the commit up and brings it to every device.
+
+**When.** The service looks for new commits at most once a minute, every 15 seconds
+while someone has a live note open, and always just before a Save. Devices then sync
+within seconds.
+
+**What happens to unsaved changes.** They stay. The service moves the working copy onto
+the new commit, file by file:
+
+| The commit… | Your unsaved change… | Result |
+| --- | --- | --- |
+| left the file alone | any | Your unsaved version stays. |
+| changed the file the same way | edited it | Nothing to do: it is no longer unsaved. |
+| changed other lines of a `.md` or `.txt` file | edited it | Both merge, and the result stays unsaved. |
+| changed the same lines, or a file that is not text | edited it | The commit's version is at the path, and yours sits next to it as a conflict copy, such as `Packing (conflict 2026-12-09 anna).md`. |
+| deleted the file | edited it | Your edit wins: the file stays. |
+| edited the file | deleted it | The commit's edit wins: the file comes back. |
+
+A conflict copy is an ordinary unsaved file. Merge it into the real one by hand, delete
+the copy, and Save. **Show conflicts** lists them.
+
+**Live notes** take the commit in live: whoever has the note open sees the text change.
+
+**Your next Save** commits on top of the new commit. Vault Colab never force-pushes the
+branch.
+
+## When something goes wrong
+
+**History rewritten (force push).** Someone rewrote the branch: a rebase, an amend, or
+`reset --hard` and a force push. The service takes the new history as it is, so every
+file the rewrite dropped is deleted on every device. The repo's owners get a notice that
+names the files and the old commit that still has them, for example `a1b2c3d4e5f6`. To
+get them back, in a clone that has that commit (whoever force-pushed has it in
+`git reflog`), run `git checkout a1b2c3d4e5f6 -- <file>…`, commit and push. The admin of
+the service can also find it in the service's clone, until Git cleans it up.
+
+**Branch deleted or renamed on the host.** Devices keep syncing with each other, and
+nothing is lost, but every Save fails with `branch_missing` until the branch is back.
+Either push the branch back, or, as an owner, set the new branch in **Manage this
+vault's repo**, under Location. Unsaved changes move to the new branch.
+
+**A shared folder moved or renamed outside Obsidian.** Obsidian refuses to move a shared
+folder; Git does not. The share pauses: its recipients' devices stop syncing it and change
+nothing. It resumes when the folder is back at its path, or the owner stops sharing it and
+shares the new path.
+
+**A file larger than the service's maximum** (25 MiB unless the admin changed it). It
+stays in Git, and devices skip it with a notice that names the limit.
+
+**The same file edited in Obsidian and in Git within a minute.** The service may not have
+seen the commit yet when your edit arrives. Then the usual rules above apply, and you may
+get a conflict copy.
