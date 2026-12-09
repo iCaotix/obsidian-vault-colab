@@ -14,6 +14,7 @@ import {
   type OfferedShareInfo,
   type OwnedShareInfo,
   PathError,
+  type RevertResponse,
   type SaveResponse,
   type SessionInfo,
   type ShareMode,
@@ -22,6 +23,8 @@ import {
   toMountPath,
   topLevelFolder,
   toRepoPath,
+  type UnsavedFile,
+  type UnsavedResponse,
   type UserInfo,
   type VaultInfo,
 } from '@vault-colab/shared';
@@ -97,9 +100,9 @@ const REMOTE_USER_ROUTES: [string, RegExp][] = [
   ['GET', /^\/me$/],
   ['POST', /^\/logout$/],
   ['GET', /^\/vaults\/\d+\/heads$/],
-  ['GET', /^\/mounts\/\d+\/tree$/],
+  ['GET', /^\/mounts\/\d+\/(tree|unsaved)$/],
   ['GET', /^\/mounts\/\d+\/blob\/[0-9a-f]{40}$/],
-  ['POST', /^\/mounts\/\d+\/(changes|commit|save|live)$/],
+  ['POST', /^\/mounts\/\d+\/(changes|commit|save|revert|live)$/],
 ];
 
 const username = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{1,38}$/, 'letters, digits, . _ -, 2 to 39 characters');
@@ -152,6 +155,9 @@ const PatchRepoBody = z.object({
 });
 /** accept_history: take a repo whose history does not contain the head the service last saw. */
 const VerifyBody = z.object({ accept_history: z.boolean().optional() });
+const mountPaths = z.array(z.string().min(1).max(4096)).max(10_000);
+const SaveBody = z.object({ paths: mountPaths.optional() });
+const RevertBody = z.object({ paths: mountPaths.min(1) });
 const OwnerBody = z.object({ username });
 /** A recipient is a username here, or `name@server` for a user of a peer service (federation). */
 const recipient = z
@@ -205,7 +211,8 @@ async function optionalBody<T extends z.ZodType>(c: Context, schema: T): Promise
 }
 
 /** Requests that write: into the working copy, or a save. */
-const isCommit = (c: Context) => c.req.method === 'POST' && /^\/mounts\/[^/]+\/(commit|changes|save)$/.test(c.req.path);
+const isCommit = (c: Context) =>
+  c.req.method === 'POST' && /^\/mounts\/[^/]+\/(commit|changes|save|revert)$/.test(c.req.path);
 /** Requests whose body carries file content. */
 const isUpload = (c: Context) => c.req.method === 'POST' && /^\/mounts\/[^/]+\/(commit|changes)$/.test(c.req.path);
 
@@ -1250,6 +1257,21 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     return { repo, head, files, unsaved };
   }
 
+  /** Selects the repo paths in a mount, and of those only `paths` (mount paths) when given. */
+  const inMount = (r: Resolved, paths?: readonly string[]) => {
+    const wanted = paths ? new Set(paths) : null;
+    return (path: string) => {
+      const p = toMountPath(r.prefix, path);
+      return p !== null && !isExcluded(r, p) && (wanted === null || wanted.has(p));
+    };
+  };
+
+  /** The working copy's unsaved changes in a mount, with repo paths. */
+  async function unsavedOfMount(r: Resolved) {
+    const { unsaved } = await repos.fresh(r.repo);
+    return unsaved.filter((ch) => inMount(r)(ch.path));
+  }
+
   /** The blob shas a mount may read at its current head, from the cache when it has them. */
   async function mountShas(r: Resolved) {
     const { repo, head } = await repos.fresh(r.repo);
@@ -1306,16 +1328,42 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     if (r.share && r.share.state !== 'active') {
       throw conflict('share_broken', "the shared folder is missing from the owner's repo; the share is paused");
     }
-    const result = await repos.save(
-      r.repo,
-      (path) => {
-        const p = toMountPath(r.prefix, path);
-        return p !== null && !isExcluded(r, p);
-      },
-      user,
-    );
+    const b = await optionalBody(c, SaveBody);
+    const result = await repos.save(r.repo, inMount(r, b.paths), user);
     await refreshShares(r.repo);
     return c.json(result satisfies SaveResponse);
+  });
+
+  // What a save of the mount would commit, and who changed each file.
+  app.get('/mounts/:id/unsaved', async (c) => {
+    const r = resolveMount(param(c, 'id'), c.get('user').id);
+    const { head } = await repos.fresh(r.repo);
+    const changers = repos.changers(r.repo.id);
+    const files: UnsavedFile[] = (await unsavedOfMount(r))
+      .map(
+        (ch): UnsavedFile => ({
+          path: toMountPath(r.prefix, ch.path)!,
+          change: ch.oldSha === null ? 'added' : ch.newSha === null ? 'deleted' : 'changed',
+          old_sha: ch.oldSha,
+          new_sha: ch.newSha,
+          changed_by: changers.get(ch.path) ?? [],
+        }),
+      )
+      .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    return c.json({ head, files } satisfies UnsavedResponse);
+  });
+
+  // Put unsaved files back as they are on the branch, for every device. Whoever may save them may.
+  app.post('/mounts/:id/revert', async (c) => {
+    const r = resolveMount(param(c, 'id'), c.get('user').id);
+    if (r.mode !== 'rw') throw forbidden('the share is read-only');
+    if (r.share && r.share.state !== 'active') {
+      throw conflict('share_broken', "the shared folder is missing from the owner's repo; the share is paused");
+    }
+    const b = await body(c, RevertBody);
+    const result = await repos.revert(r.repo, inMount(r, b.paths));
+    await refreshShares(r.repo);
+    return c.json(result satisfies RevertResponse);
   });
 
   app.get('/mounts/:id/blob/:sha', async (c) => {
@@ -1323,7 +1371,10 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     const sha = c.req.param('sha');
     if (!/^[0-9a-f]{40}$/.test(sha)) throw notFound();
     const { repo, shas } = await mountShas(r);
-    if (!shas.has(sha)) throw notFound('blob_not_in_mount');
+    // Also the branch's version of an unsaved file, for its diff.
+    if (!shas.has(sha) && !(await unsavedOfMount(r)).some((ch) => ch.oldSha === sha)) {
+      throw notFound('blob_not_in_mount');
+    }
     const content = await repo.readBlob(sha);
     return c.body(new Uint8Array(content), 200, { 'content-type': 'application/octet-stream' });
   });

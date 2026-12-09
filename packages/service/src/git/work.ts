@@ -1,6 +1,6 @@
 import { conflictPath, mergeClean } from '@vault-colab/shared';
 import { type CheckedChange, toIndexChange, verifyExpectations } from './commit.ts';
-import { type BareRepo, type Identity, type IndexChange, type TreeChange, WORK_REF } from './repo.ts';
+import { type BareRepo, type Identity, type IndexChange, type TreeChange, type TreeEntry, WORK_REF } from './repo.ts';
 
 // The working copy (design doc: Working copy and Save): every change a device
 // syncs goes into one commit at WORK_REF, whose parent is the branch head it
@@ -135,6 +135,38 @@ export async function stage(
     parent: work.base,
     from: work.commit,
     changes: changes.map(toIndexChange),
+    author: ident,
+    committer: ident,
+    message: WORK_MESSAGE,
+  });
+  await repo.setRef(WORK_REF, commit);
+  return { commit, base: work.base };
+}
+
+/**
+ * Put unsaved paths back as they are on the branch, in the working copy:
+ * an added file goes, a changed or deleted one comes back (TODO: What the
+ * next Save commits, "Revert a file").
+ */
+export async function revert(
+  repo: BareRepo,
+  work: WorkCopy,
+  changes: readonly TreeChange[],
+  ident: Identity,
+): Promise<WorkCopy> {
+  const old = work.base
+    ? await repo.entriesAt(
+        work.base,
+        changes.map((c) => c.path),
+      )
+    : new Map<string, TreeEntry>();
+  const commit = await repo.buildCommit({
+    parent: work.base,
+    from: work.commit,
+    changes: changes.map((c): IndexChange => {
+      const entry = old.get(c.path);
+      return entry ? { op: 'set', path: c.path, mode: entry.mode, sha: entry.sha } : { op: 'delete', path: c.path };
+    }),
     author: ident,
     committer: ident,
     message: WORK_MESSAGE,

@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { conflictPath, type HeadsResponse, type TreeResponse } from '@vault-colab/shared';
+import { conflictPath, type HeadsResponse, type TreeResponse, type UnsavedResponse } from '@vault-colab/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bootstrapAdmin, createApp } from '../src/app.ts';
 import type { Config } from '../src/config.ts';
@@ -284,5 +284,112 @@ describe('saves', () => {
       'marcel|Initial import',
     );
     expect(await repos.withUnsaved()).not.toContain(repoId);
+  });
+});
+
+describe('what the next save commits', () => {
+  it('lists the unsaved files with who changed them, saves a choice of them, and reverts the rest', async () => {
+    const { remote, repoId, mount } = await vault('Review');
+    await ok('marcel', 'POST', `/mounts/${mount}/changes`, {
+      changes: [
+        { op: 'create', path: 'Trip/a.md', content: b64('a\n') },
+        { op: 'create', path: 'Trip/b.md', content: b64('b\n') },
+        { op: 'create', path: 'Own.md', content: b64('own\n') },
+      ],
+    });
+    await ok('marcel', 'POST', `/mounts/${mount}/save`);
+    const oldA = await sha('marcel', mount, 'Trip/a.md');
+
+    // Anna, with the folder shared to her, edits in it, and so does Marcel.
+    const share = await ok<{ id: number }>('marcel', 'POST', '/shares', {
+      repo_id: repoId,
+      path: 'Trip',
+      recipient: 'anna',
+      mode: 'rw',
+    });
+    const annaVault = await ok<{ id: number }>('anna', 'POST', '/vaults', { name: 'Anna reviews' });
+    const annaMount = (
+      await ok<{ id: number }>('anna', 'POST', `/shares/${share.id}/mounts`, { vault_id: annaVault.id, name: 'Trip' })
+    ).id;
+    await ok('anna', 'POST', `/mounts/${annaMount}/changes`, {
+      changes: [
+        { op: 'update', path: 'a.md', sha: oldA, content: b64('a, longer from Anna\n') },
+        { op: 'create', path: 'c.md', content: b64('c\n') },
+      ],
+    });
+    await ok('marcel', 'POST', `/mounts/${mount}/changes`, {
+      changes: [
+        { op: 'update', path: 'Trip/a.md', sha: await sha('marcel', mount, 'Trip/a.md'), content: b64('a!\n') },
+        { op: 'delete', path: 'Trip/b.md', sha: await sha('marcel', mount, 'Trip/b.md') },
+        { op: 'update', path: 'Own.md', sha: await sha('marcel', mount, 'Own.md'), content: b64('own!\n') },
+      ],
+    });
+
+    const list = await ok<UnsavedResponse>('marcel', 'GET', `/mounts/${mount}/unsaved`);
+    expect(list.head).toBe((await ok<TreeResponse>('marcel', 'GET', `/mounts/${mount}/tree`)).head);
+    expect(list.files.map((f) => [f.path, f.change, f.changed_by.map((p) => p.username)])).toEqual([
+      ['Own.md', 'changed', ['marcel']],
+      ['Trip/a.md', 'changed', ['anna', 'marcel']],
+      ['Trip/b.md', 'deleted', ['marcel']],
+      ['Trip/c.md', 'added', ['anna']],
+    ]);
+    const a = list.files.find((f) => f.path === 'Trip/a.md')!;
+    expect(a.old_sha).toBe(oldA);
+    expect(a.changed_by[0]).toMatchObject({ author_name: 'anna', bytes: 20 });
+    expect(list.files.find((f) => f.path === 'Trip/c.md')!.old_sha).toBeNull();
+
+    // Anna sees only her folder, paths in her mount, and may read the branch's version for a diff.
+    const annas = await ok<UnsavedResponse>('anna', 'GET', `/mounts/${annaMount}/unsaved`);
+    expect(annas.files.map((f) => f.path)).toEqual(['a.md', 'b.md', 'c.md']);
+    const old = await app.request(`/mounts/${annaMount}/blob/${oldA}`, {
+      headers: { authorization: `Bearer ${tokens.anna}` },
+    });
+    expect(await old.text()).toBe('a\n');
+    // Not the branch's version of a file outside her folder.
+    const ownOld = list.files.find((f) => f.path === 'Own.md')!.old_sha!;
+    const outside = await app.request(`/mounts/${annaMount}/blob/${ownOld}`, {
+      headers: { authorization: `Bearer ${tokens.anna}` },
+    });
+    expect(outside.status).toBe(404);
+
+    // Anna saves one file of hers: only it goes to the branch, with her as author.
+    const saved = await ok<{ saved: number; commit: string }>('anna', 'POST', `/mounts/${annaMount}/save`, {
+      paths: ['c.md', 'Own.md'],
+    });
+    expect(saved.saved).toBe(1);
+    expect((await git(['show', '--name-only', '--format=%an', saved.commit], { cwd: remote })).stdout.toString()).toBe(
+      'anna\n\nTrip/c.md\n',
+    );
+
+    // Anna reverts Marcel's delete and their edit: back as on the branch, for everyone.
+    const reverted = await ok<{ reverted: number }>('anna', 'POST', `/mounts/${annaMount}/revert`, {
+      paths: ['a.md', 'b.md', 'Own.md', 'nothing.md'],
+    });
+    expect(reverted.reverted).toBe(2);
+    expect(await blob('marcel', mount, 'Trip/a.md')).toBe('a\n');
+    expect(await blob('marcel', mount, 'Trip/b.md')).toBe('b\n');
+    expect(await blob('marcel', mount, 'Own.md')).toBe('own!\n');
+    const after = await ok<UnsavedResponse>('marcel', 'GET', `/mounts/${mount}/unsaved`);
+    expect(after.files.map((f) => f.path)).toEqual(['Own.md']);
+
+    // An added file reverted is gone; a read-only share can neither revert nor save.
+    await ok('marcel', 'POST', `/mounts/${mount}/changes`, {
+      changes: [{ op: 'create', path: 'New.md', content: b64('new\n') }],
+    });
+    await ok('marcel', 'POST', `/mounts/${mount}/revert`, { paths: ['New.md'] });
+    expect(await blob('marcel', mount, 'New.md')).toBeNull();
+    await app.request(`/shares/${share.id}`, {
+      method: 'PATCH',
+      headers: { authorization: `Bearer ${tokens.marcel}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ mode: 'ro' }),
+    });
+    expect((await call('anna', 'POST', `/mounts/${annaMount}/revert`, { paths: ['a.md'] })).status).toBe(403);
+    expect((await call('marcel', 'POST', `/mounts/${mount}/revert`, { paths: [] })).status).toBe(400);
+
+    // The next save commits what is left, and nothing reverted.
+    const last = await ok<{ commit: string }>('marcel', 'POST', `/mounts/${mount}/save`);
+    expect((await git(['show', '--name-only', '--format=', last.commit], { cwd: remote })).stdout.toString()).toBe(
+      'Own.md\n',
+    );
   });
 });

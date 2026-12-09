@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
 import { type ServerType, serve } from '@hono/node-server';
-import type { LiveResponse, TreeResponse } from '@vault-colab/shared';
+import type { LiveResponse, TreeResponse, UnsavedResponse } from '@vault-colab/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { bootstrapAdmin, createApp } from '../src/app.ts';
@@ -363,6 +363,35 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
       changes: [{ op: 'update', path: 'Projects/Trip/Notes.md', sha, content: b64('a\nb\nfrom a sync\n') }],
     });
     expect(await until(() => notes.text.toString() === 'a\nb\nfrom a sync\n')).toBe(true);
+  });
+
+  it('take a revert of the note, typing that reached the working copy included, and save none of it', async () => {
+    await ok('marcel', 'POST', `/mounts/${mounts.marcel}/changes`, {
+      changes: [{ op: 'create', path: 'Projects/Trip/Reverted.md', content: b64('one\n') }],
+    });
+    await ok('marcel', 'POST', `/mounts/${mounts.marcel}/save`);
+    const { id } = await liveId('anna', 'anna', 'Reverted.md');
+    const note = connect(id, 'anna');
+    await note.synced;
+    note.text.insert(note.text.length, 'two, typed by Anna\n');
+    // Written into the working copy after the pause: unsaved, with Anna as who changed it.
+    for (let i = 0; i < 100 && (await inWork('Projects/Trip/Reverted.md')) === 'one\n'; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    expect(await inWork('Projects/Trip/Reverted.md')).toBe('one\ntwo, typed by Anna\n');
+
+    const { reverted } = await ok<{ reverted: number }>('marcel', 'POST', `/mounts/${mounts.marcel}/revert`, {
+      paths: ['Projects/Trip/Reverted.md'],
+    });
+    expect(reverted).toBe(1);
+    expect(await until(() => note.text.toString() === 'one\n')).toBe(true);
+    expect(await inWork('Projects/Trip/Reverted.md')).toBe('one\n');
+    const unsaved = await ok<UnsavedResponse>('anna', 'GET', `/mounts/${mounts.anna}/unsaved`);
+    expect(unsaved.files.map((f) => f.path)).not.toContain('Reverted.md');
+    // Still not back after the note's next pause.
+    await new Promise((r) => setTimeout(r, 3500));
+    expect(await inWork('Projects/Trip/Reverted.md')).toBe('one\n');
+    note.leave();
   });
 
   it('show a push from another Git client after the next fetch', async () => {

@@ -21,6 +21,13 @@ the repo's branch, as one commit with whoever changed most as its author and eve
 else as co-authors. You can put it on Mod-S in Obsidian's hotkey settings. Whatever
 nobody saved is saved by the service every night, at 3:00 in the service's time zone.
 
+**Show unsaved changes** (a command, or a click on the status bar) lists what the next Save
+commits: every unsaved file, who changed it, and when. Click a file to see what changed
+against Git. Tick files to save only those (**Save ticked**), or to throw their unsaved
+changes away and go back to the version in Git (**Revert ticked…**). A revert does that for
+everyone, also for changes other people made, and it can't be undone. In a folder shared
+with you, you see and act on that folder only, and in a read-only share you can only look.
+
 ## Commits from other Git clients
 
 You may commit to the repo from anywhere else: the command line, a Git app, the host's

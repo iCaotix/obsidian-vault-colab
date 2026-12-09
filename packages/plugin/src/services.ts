@@ -4,8 +4,12 @@ import type {
   LiveResponse,
   MountInfo,
   PeerService,
+  RevertRequest,
+  RevertResponse,
+  SaveRequest,
   SaveResponse,
   TreeResponse,
+  UnsavedResponse,
   VaultInfo,
 } from '@vault-colab/shared';
 import { ApiClient, ApiError, type Transport } from './api.ts';
@@ -161,9 +165,19 @@ export class Services implements SyncApi {
     return client.changes(id, request);
   }
 
-  save(mountId: number): Promise<SaveResponse> {
+  save(mountId: number, request?: SaveRequest): Promise<SaveResponse> {
     const { client, id } = this.route(mountId);
-    return client.save(id);
+    return client.save(id, request);
+  }
+
+  unsaved(mountId: number): Promise<UnsavedResponse> {
+    const { client, id } = this.route(mountId);
+    return client.unsaved(id);
+  }
+
+  revert(mountId: number, request: RevertRequest): Promise<RevertResponse> {
+    const { client, id } = this.route(mountId);
+    return client.revert(id, request);
   }
 
   live(mountId: number, path: string): Promise<LiveResponse> {

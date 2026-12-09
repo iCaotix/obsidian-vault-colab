@@ -44,8 +44,8 @@ or the selfhosted repo.
    [live editing on mobile](#live-co-editing); Android works.
 4. [The service's memory](#live-co-editing) under its limit on fiddler.
 
-Then [Features](#features), which need nobody and can go on in between: what the next Save
-commits, the settings marked ★, the other settings, and canvas merges.
+Then [Features](#features), which need nobody and can go on in between: the settings
+marked ★, the other settings, and canvas merges.
 
 ---
 
@@ -148,58 +148,8 @@ the README walks through it with two services on this Mac.
 
 ## Features
 
-New work, decided on 2026-12-09 and not yet in the design doc: what the next Save commits,
-settings, and canvas merges by card.
-
-### What the next Save commits
-
-Git's staging, diff and revert for the working copy, in Obsidian (ruled on 2026-12-09).
-Today a device shows only how many files are unsaved (the status bar, Save's notice), and
-Save commits all of them under the mount. The design doc leaves out "seeing who changed
-what before saving beyond the list of unsaved paths" and "discarding unsaved changes"
-(Working copy and Save, "Not part of it"); this changes both.
-
-What is there to build on. The service has the working copy's commit and its parent, the
-branch head, so `unsavedChanges` in `git/work.ts` gives each unsaved path with its old and
-new blob; `work_changes` gives who changed each path, how many bytes and when; and
-`repos.save` already takes a filter on paths. A rename shows as a delete and an add, since
-`unsavedChanges` does not detect renames. The plugin has, after a sync, the working copy's
-version of each file on disk, and `node-diff3`.
-
-**Where it shows.** A modal, opened from the status bar's unsaved count and a command, the
-same on a phone. **Save** stays one click and commits everything, as now; the modal has its
-own Save button for the files ticked in it, with the field for a commit message (★ **A
-message for Save**, below). Not chosen: a view in a side pane, a page on the service, and
-the Git host's compare view on a branch the service pushes.
-
-Each step on top of the one before:
-
-- [ ] `S` **The list.** The vault's unsaved files per mount: added, changed or deleted, who
-      changed each, and when. Service: `GET /mounts/{id}/unsaved`, from `unsavedChanges`
-      and `work_changes`, cut to the mount the way the tree's `unsaved` is; a recipient sees
-      the owner's changes in the shared folder, as Save would commit them. Renames found by
-      content, as Git does for the commit, cost a `git diff --find-renames` per request.
-- [ ] `M` **A file's diff.** Choosing a text file shows its lines changed against the
-      branch; an image shows both versions; any other file its two sizes. The plugin
-      diffs: it has the new version on disk and fetches the branch's with a blob read, for
-      which the blob check also accepts a sha from the branch head's subtree of the mount,
-      not only the working copy's. The other way, the service answering a unified diff from
-      `git diff`, needs no diff code in the plugin but sends text the device mostly has.
-- [ ] `M` **Save a choice of files.** Ticks in the list; its Save button commits the ticked
-      files, and the rest stay unsaved, until a later save or the nightly one, which saves
-      everything. Service: an optional `paths` on `POST /mounts/{id}/save`, for the filter
-      `repos.save` takes. Author and co-authors come from the saved paths, as now. Both
-      halves of a rename go together, or the commit has a copy or loses the file.
-- [ ] `!M` **Revert a file.** Put a file back as it is on the branch, in the working copy,
-      so every device takes the branch's version at its next sync. Whoever may save a file
-      may revert it: owners anywhere in the repo, `rw` recipients in their shared folder.
-      The reverted version is not kept: a confirmation names the files and who changed them,
-      and says the change is gone for every device. Service: `POST /mounts/{id}/revert`
-      with `paths`, which writes the branch's blobs into the working copy and clears the
-      paths from `work_changes`. A note open live takes the branch's text too, or its next
-      write brings the reverted text back. Both halves of a rename revert together.
-      **Check:** a test that reverts a file a recipient changed and a note open live, and
-      finds neither change on any device nor in the next save.
+New work, decided on 2026-12-09 and not yet in the design doc: settings, and canvas merges
+by card. What the next Save commits is built (design doc: Reviewing before a save).
 
 ### Settings
 
@@ -212,8 +162,9 @@ has its environment variables. Marked ★: the most useful for the least work.
 - [ ] `S` ★ **Pause automatic sync**: a command and a status-bar click, for an hour or until
       turned on again; for a phone on a bad connection or a big reorganisation of files.
 - [ ] `S` ★ **A message for Save**: becomes the commit's subject instead of `<name>: saved
-      N files via Vault Colab`. The modal of unsaved changes has the field by its Save
-      button; the one-click Save asks for one only when this setting is on. Service: an
+      N files via Vault Colab`. The modal of unsaved changes (**Show unsaved changes**) has
+      the field by its Save button; the one-click Save asks for one only when this setting
+      is on. Service: an
       optional `message` on `POST /mounts/{id}/save`.
 - [ ] `S` **Delay before sending local changes**: 2 seconds now; longer for someone who
       writes attachments in bursts, or on a metered phone.

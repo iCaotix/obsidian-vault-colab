@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { mkdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { RepoInfo, RepoState } from '@vault-colab/shared';
+import type { RepoInfo, RepoState, UnsavedChanger } from '@vault-colab/shared';
 import type { Config } from './config.ts';
 import { type Db, now } from './db.ts';
 import { HttpError } from './errors.ts';
@@ -11,7 +11,7 @@ import { GitError, git } from './git/exec.ts';
 import { allowedHosts, privateHostProblem, repoHost } from './git/hosts.ts';
 import { BareRepo, HOST_WORK_REF, type Identity, PushRejectedError, type TreeChange, WORK_REF } from './git/repo.ts';
 import { parseSshTarget, scanHostKeys } from './git/ssh.ts';
-import { currentWork, followBranch, save, stage, unsavedChanges, type WorkCopy } from './git/work.ts';
+import { currentWork, followBranch, revert, save, stage, unsavedChanges, type WorkCopy } from './git/work.ts';
 import { decryptSecret } from './security.ts';
 
 export interface RepoRow {
@@ -439,6 +439,41 @@ export class RepoManager {
       }
       throw new PushRetriesExhaustedError();
     });
+  }
+
+  /**
+   * Put the unsaved paths `select` takes back as they are on the branch, for
+   * every device, and forget who changed them. Nothing keeps the reverted
+   * versions. Open live notes follow, as for any change to the working copy.
+   */
+  async revert(row: RepoRow, select: (path: string) => boolean): Promise<{ head: string | null; reverted: number }> {
+    return this.mutex.run(String(row.id), async () => {
+      const repo = await this.openOrFail(row);
+      let work = await this.work(row, repo, await repo.head());
+      const changes = (await unsavedChanges(repo, work)).filter((c) => select(c.path));
+      if (changes.length === 0) return { head: work.commit, reverted: 0 };
+      work = await revert(repo, work, changes, this.ident);
+      this.db.tx(() => {
+        for (const c of changes) this.db.run('DELETE FROM work_changes WHERE repo_id = ? AND path = ?', row.id, c.path);
+      });
+      this.noteWork(row.id, work.commit);
+      this.scheduleBackup(row.id);
+      return { head: work.commit, reverted: changes.length };
+    });
+  }
+
+  /** Who changed each unsaved path of a repo since it was last saved, most bytes first. */
+  changers(repoId: number): Map<string, UnsavedChanger[]> {
+    const byPath = new Map<string, UnsavedChanger[]>();
+    for (const r of this.db.all<UnsavedChanger & { path: string }>(
+      `SELECT w.path, u.username, u.author_name, w.bytes, w.changed_at FROM work_changes w
+       JOIN users u ON u.id = w.user_id WHERE w.repo_id = ? ORDER BY w.bytes DESC, u.username`,
+      repoId,
+    )) {
+      const { path, ...changer } = r;
+      byPath.set(path, [...(byPath.get(path) ?? []), changer]);
+    }
+    return byPath;
   }
 
   /** The users who changed these paths since their last save, most bytes first. */

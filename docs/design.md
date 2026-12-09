@@ -252,7 +252,9 @@ The plugin uses a JSON API of about twenty-five endpoints. Everything except reg
 | `GET /mounts/{id}/blob/{sha}` | vault's user | Raw content, only if `sha` is in the mount's current subtree | `git cat-file blob <sha>` |
 | `GET /mounts/{id}/tree` also answers `unsaved` | | The mount's paths that differ from the branch (Working copy and Save) | |
 | `POST /mounts/{id}/changes` | vault's user, `rw` for shares | Apply changes to the working copy, returns its new `head`; `POST /mounts/{id}/commit` is the same, for plugins of an earlier version | see below, without the push |
-| `POST /mounts/{id}/save` | vault's user, `rw` for shares | Commit the mount's unsaved changes to the branch: `{head, saved, commit}` | fetch, build, `git push` |
+| `POST /mounts/{id}/save` | vault's user, `rw` for shares | Commit the mount's unsaved changes to the branch: `{head, saved, commit}`; with `{paths}`, only those | fetch, build, `git push` |
+| `GET /mounts/{id}/unsaved` | vault's user | The mount's unsaved files: `{path, change, old_sha, new_sha, changed_by}` each (Reviewing before a save) | `git diff-tree` |
+| `POST /mounts/{id}/revert` | vault's user, `rw` for shares | `{paths}`: put these unsaved files back as on the branch, for every device: `{head, reverted}` | build the working copy |
 | `GET /vaults/{id}/heads` | vault's user | Each mount's working-copy `head` and `unsaved` count, for automatic sync | fetch at most every 60 s |
 | `POST /mounts/{id}/live` | vault's user | `{path}` of a Markdown note in the mount: `{id, mode}`, its live document's id, and `ro` for a read-only share (Live co-editing) | none |
 | `GET /live` (WebSocket) | vault's user | The live documents, through Hocuspocus | see Live co-editing |
@@ -504,7 +506,16 @@ A force push, or a repo moved to another host, goes through the same steps again
 - Disconnecting a repo with unsaved changes is refused with `409 unsaved_changes`, since its clone, which a disconnect deletes, is where they are; an owner saves first.
 - Push access lost, or a host that can't be reached: syncing goes on, and saves fail with `no_push` or `unreachable` until an owner fixes it.
 
-**Not part of it:** discarding unsaved changes, and seeing who changed what before saving beyond the list of unsaved paths. Both were decided on 2026-12-09, together with saving a choice of files, and are not built yet: [TODO.md](../TODO.md#what-the-next-save-commits).
+### Reviewing before a save
+
+Ruled on 2026-12-09 and built: Git's staging, diff and revert for the working copy, in Obsidian. **Save** stays one click and saves everything; the review is beside it.
+
+- **The list.** **Show unsaved changes**, a command and a click on the status bar, syncs and then lists the vault's unsaved files per mount: added, changed or deleted, who changed each since it was last saved (from `work_changes`, most bytes first), and when. `GET /mounts/{id}/unsaved` answers it, cut to the mount as the tree's `unsaved` is: a recipient sees the owner's changes in the shared folder, as a save of theirs would commit them, and a read-only share sees them without ticks. A rename shows as a delete and an add; renames are not detected.
+- **A file's diff.** A click on a file shows its lines against the branch for text (`.md`, `.txt`, `.canvas` and other text files that are UTF-8), three lines of context around each change; both versions of an image; the two sizes of anything else. The plugin diffs: it reads both blobs through the mount, and the blob check also accepts the branch's version of a file unsaved in the mount.
+- **Save a choice of files.** Ticked files, and **Save ticked**, go to `POST /mounts/{id}/save` as `paths`; the rest stay unsaved, until a later save or the nightly one. Author and co-authors come from the saved paths. Both halves of a rename should be ticked together, or the commit keeps a copy at the old path, or deletes it before the new one is saved.
+- **Revert.** **Revert ticked…** puts the ticked files back as they are on the branch, in the working copy, so every device takes the branch's version at its next sync: an added file goes, a changed or deleted one comes back. Whoever may save a file may revert it: owners anywhere in the repo, `rw` recipients in their shared folder. A confirmation names whose changes go, and says it can't be undone: nothing keeps the reverted versions, and the backup ref on the host is replaced at its next push. The paths leave `work_changes`. An open live note takes the branch's text as it takes any change to the working copy, and keeps edits typed after the revert. A revert counts as a commit request in the rate limit.
+
+**Not part of it:** a view in a side pane, a page on the service, the Git host's compare view on a pushed branch, and a commit message of one's own (a setting, in TODO.md).
 
 ### Events
 

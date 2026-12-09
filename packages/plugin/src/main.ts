@@ -31,8 +31,12 @@ import {
   ManageSharesModal,
   SessionsModal,
   ShareModal,
+  type UnsavedAction,
+  type UnsavedGroup,
+  UnsavedModal,
   VaultPickerModal,
 } from './obsidian/modals.ts';
+import { preview } from './review.ts';
 import { type RemoteSession, Services } from './services.ts';
 import { AutoSync } from './sync/auto.ts';
 import { mountContexts, recordRename, renamesToKeep } from './sync/contexts.ts';
@@ -154,6 +158,10 @@ export default class VaultColabPlugin extends Plugin {
     this.engine = new SyncEngine(this.files, this.services, this.state, parseYaml);
 
     this.statusEl = this.addStatusBarItem();
+    // A click shows what the next Save commits.
+    this.statusEl.addClass('mod-clickable');
+    this.statusEl.setAttr('aria-label', 'Show unsaved changes');
+    this.registerDomEvent(this.statusEl, 'click', () => void this.showUnsaved());
     this.renderStatus();
 
     // One live manager per service: home under '', a peer's under its name.
@@ -252,6 +260,7 @@ export default class VaultColabPlugin extends Plugin {
     this.addRibbonIcon('save', 'Vault Colab: Save', () => void this.saveNow());
     this.addCommand({ id: 'save', name: 'Save', callback: () => void this.saveNow() });
     this.addCommand({ id: 'sync-now', name: 'Sync now', callback: () => void this.syncNow() });
+    this.addCommand({ id: 'show-unsaved', name: 'Show unsaved changes', callback: () => void this.showUnsaved() });
     this.addCommand({ id: 'log-in', name: 'Log in', callback: () => void this.logIn() });
     this.addCommand({ id: 'log-out', name: 'Log out', callback: () => void this.logOut() });
     this.addCommand({
@@ -1154,6 +1163,88 @@ export default class VaultColabPlugin extends Plugin {
       new Notice(
         saved > 0 ? `Vault Colab: saved ${saved} ${saved === 1 ? 'file' : 'files'}.` : 'Vault Colab: nothing to save.',
       );
+  }
+
+  /**
+   * What the next Save commits: every unsaved file of the vault, with its
+   * diff, to save a choice of them or put them back as on the branch (TODO:
+   * Features). Syncs first, so this device's own changes are in the list.
+   */
+  async showUnsaved(): Promise<void> {
+    if (!this.requireVault()) return;
+    await this.sync(true);
+    const vault = this.currentVault();
+    if (!vault) return;
+    const groups: UnsavedGroup[] = [];
+    try {
+      for (const m of await this.services.heads(vault.id)) {
+        const mount = vault.mounts.find((x) => x.id === m.id);
+        if (!mount || m.unsaved === 0) continue;
+        const root = mount.kind === 'root';
+        const group: UnsavedGroup = {
+          mountId: m.id,
+          label: root ? 'This vault' : mount.name!,
+          folder: root ? '' : `${mount.name}/`,
+          readOnly: mount.mode === 'ro',
+          files: [],
+        };
+        try {
+          group.files = (await this.services.unsaved(m.id)).files;
+        } catch (e) {
+          group.error = message(e);
+        }
+        groups.push(group);
+      }
+    } catch (e) {
+      new Notice(`Vault Colab: the unsaved changes could not be listed: ${message(e)}`, 10_000);
+      return;
+    }
+    const action = await new UnsavedModal(this.app, groups, (group, file) =>
+      preview(file, (sha) => this.services.blob(group.mountId, sha)),
+    ).ask();
+    if (action) await this.actOnUnsaved(action, groups);
+  }
+
+  private async actOnUnsaved(action: UnsavedAction, groups: UnsavedGroup[]): Promise<void> {
+    const count = [...action.paths.values()].reduce((n, p) => n + p.length, 0);
+    const files = `${count} ${count === 1 ? 'file' : 'files'}`;
+    if (action.kind === 'revert') {
+      const others = new Set<string>();
+      for (const g of groups) {
+        const ticked = new Set(action.paths.get(g.mountId) ?? []);
+        for (const f of g.files) {
+          if (!ticked.has(f.path)) continue;
+          for (const c of f.changed_by) if (c.username !== this.settings.username) others.add(c.username);
+        }
+      }
+      const theirs = others.size > 0 ? ` That includes changes by ${[...others].sort().join(', ')}.` : '';
+      const ok = await new ConfirmModal(
+        this.app,
+        `Revert ${files} to the version in Git? Their unsaved changes are thrown away on every device.${theirs} ` +
+          'This cannot be undone.',
+        'Revert',
+      ).ask();
+      if (!ok) return;
+    }
+    let done = 0;
+    const errors: string[] = [];
+    for (const [mountId, paths] of action.paths) {
+      const label = groups.find((g) => g.mountId === mountId)?.label ?? 'a folder';
+      try {
+        done +=
+          action.kind === 'save'
+            ? (await this.services.save(mountId, { paths })).saved
+            : (await this.services.revert(mountId, { paths })).reverted;
+      } catch (e) {
+        errors.push(`${label}: ${message(e)}`);
+      }
+    }
+    // This device takes the reverted versions now, not at the next event.
+    if (action.kind === 'revert') await this.sync(true);
+    await this.refreshUnsaved();
+    const verb = action.kind === 'save' ? 'saved' : 'reverted';
+    if (errors.length > 0) new Notice(`Not everything was ${verb}:\n${errors.join('\n')}`, 15_000);
+    else new Notice(`Vault Colab: ${verb} ${done} ${done === 1 ? 'file' : 'files'}.`);
   }
 
   private pausedText(label: string, mountId: number, reason: PauseReason, vault: VaultInfo): string {

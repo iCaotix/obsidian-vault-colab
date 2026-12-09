@@ -5,10 +5,12 @@ import type {
   RepoInfo,
   SessionInfo,
   ShareMode,
+  UnsavedFile,
   VaultInfo,
 } from '@vault-colab/shared';
-import { type App, Modal, Setting } from 'obsidian';
+import { type App, Modal, Notice, Setting } from 'obsidian';
 import { plainHttpWarning } from '../api.ts';
+import { changedByText, type Preview } from '../review.ts';
 
 /** A small form: one Setting per field, a submit button, and a promise for the values. */
 abstract class FormModal<T> extends Modal {
@@ -582,5 +584,190 @@ export class ManageRepoModal extends FormModal<RepoAction> {
           .setWarning()
           .onClick(() => this.finish({ kind: 'disconnect' })),
       );
+  }
+}
+
+/** One mount's unsaved files, for the list of what the next Save commits. */
+export interface UnsavedGroup {
+  mountId: number;
+  /** "This vault", or the shared folder's name. */
+  label: string;
+  /** Where the mount's files are in this vault: '' or `<name>/`. */
+  folder: string;
+  readOnly: boolean;
+  files: UnsavedFile[];
+  /** Why the list could not be read, instead of files. */
+  error?: string;
+}
+
+/** What to do with the ticked files: their mount paths, per mount. */
+export interface UnsavedAction {
+  kind: 'save' | 'revert';
+  paths: Map<number, string[]>;
+}
+
+const sizeText = (n: number) =>
+  n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`;
+
+/**
+ * What the next Save commits (TODO: Features): every unsaved file of the
+ * vault, who changed it, and its diff on a click. Ticked files can be saved
+ * on their own, or reverted to the branch's version.
+ */
+export class UnsavedModal extends FormModal<UnsavedAction> {
+  private readonly groups: UnsavedGroup[];
+  private readonly show: (group: UnsavedGroup, file: UnsavedFile) => Promise<Preview>;
+  private readonly ticked = new Map<number, Set<string>>();
+  private readonly urls: string[] = [];
+
+  constructor(app: App, groups: UnsavedGroup[], show: (group: UnsavedGroup, file: UnsavedFile) => Promise<Preview>) {
+    super(app);
+    this.groups = groups;
+    this.show = show;
+  }
+
+  override onOpen(): void {
+    this.titleEl.setText('Unsaved changes');
+    const files = this.groups.reduce((n, g) => n + g.files.length, 0);
+    if (files === 0 && this.groups.every((g) => !g.error)) {
+      this.contentEl.createEl('p', { text: 'Nothing is unsaved: everything is in Git.' });
+      return;
+    }
+    this.contentEl.createEl('p', {
+      text:
+        'Synced to everyone, but not in Git yet. Click a file to see what changed. ' +
+        'Tick files to save or revert only those; Save on its own saves them all.',
+    });
+    for (const group of this.groups) this.renderGroup(group);
+    new Setting(this.contentEl)
+      .addButton((b) =>
+        b
+          .setButtonText('Revert ticked…')
+          .setWarning()
+          .onClick(() => this.act('revert')),
+      )
+      .addButton((b) =>
+        b
+          .setButtonText('Save ticked')
+          .setCta()
+          .onClick(() => this.act('save')),
+      );
+  }
+
+  override onClose(): void {
+    for (const url of this.urls) URL.revokeObjectURL(url);
+    super.onClose();
+  }
+
+  private act(kind: UnsavedAction['kind']): void {
+    const paths = new Map<number, string[]>();
+    for (const [id, set] of this.ticked) if (set.size > 0) paths.set(id, [...set]);
+    if (paths.size === 0) {
+      new Notice('Tick the files first.');
+      return;
+    }
+    this.finish({ kind, paths });
+  }
+
+  private renderGroup(group: UnsavedGroup): void {
+    const heading = group.readOnly ? `${group.label} (read-only)` : group.label;
+    this.contentEl.createEl('h4', { text: heading });
+    if (group.error) {
+      this.contentEl.createEl('p', { text: group.error, cls: 'mod-warning' });
+      return;
+    }
+    if (group.files.length === 0) {
+      this.contentEl.createEl('p', { text: 'Nothing unsaved.' });
+      return;
+    }
+    const ticked = new Set<string>();
+    this.ticked.set(group.mountId, ticked);
+    for (const file of group.files) {
+      const row = this.contentEl.createDiv();
+      const line = row.createDiv();
+      line.style.display = 'flex';
+      line.style.gap = '0.5em';
+      line.style.alignItems = 'baseline';
+      if (!group.readOnly) {
+        const box = line.createEl('input', { type: 'checkbox' });
+        box.addEventListener('change', () => {
+          if (box.checked) ticked.add(file.path);
+          else ticked.delete(file.path);
+        });
+      }
+      line.createSpan({ text: file.change, cls: 'setting-item-description' });
+      const name = line.createEl('a', { text: group.folder + file.path, href: '#' });
+      const by = changedByText(file);
+      const last = file.changed_by
+        .map((c) => c.changed_at)
+        .sort()
+        .at(-1);
+      const when = last ? new Date(last).toLocaleString() : '';
+      line.createSpan({ text: [by && `by ${by}`, when].filter(Boolean).join(', '), cls: 'setting-item-description' });
+      const details = row.createDiv();
+      details.hide();
+      let loaded = false;
+      name.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (details.isShown()) {
+          details.hide();
+          return;
+        }
+        details.show();
+        if (loaded) return;
+        loaded = true;
+        details.setText('Loading…');
+        this.show(group, file).then(
+          (p) => this.renderPreview(details, p),
+          (err: unknown) => details.setText(`Could not load it: ${err instanceof Error ? err.message : String(err)}`),
+        );
+      });
+    }
+  }
+
+  private renderPreview(el: HTMLElement, p: Preview): void {
+    el.empty();
+    if (p.kind === 'text') {
+      const pre = el.createEl('pre');
+      pre.style.whiteSpace = 'pre-wrap';
+      pre.style.userSelect = 'text';
+      for (const l of p.lines) {
+        if ('skipped' in l) {
+          const s = pre.createDiv({ text: `⋯ ${l.skipped} unchanged ${l.skipped === 1 ? 'line' : 'lines'}` });
+          s.style.color = 'var(--text-faint)';
+          continue;
+        }
+        const d = pre.createDiv({ text: `${l.kind} ${l.text}` });
+        if (l.kind === '+') d.style.color = 'var(--text-success)';
+        if (l.kind === '-') d.style.color = 'var(--text-error)';
+      }
+      if (p.lines.length === 0) el.createEl('p', { text: 'No lines changed.' });
+      return;
+    }
+    if (p.kind === 'image') {
+      const both = el.createDiv();
+      both.style.display = 'flex';
+      both.style.gap = '1em';
+      for (const [label, bytes] of [
+        ['On the branch', p.before],
+        ['Unsaved', p.after],
+      ] as const) {
+        const side = both.createDiv();
+        side.style.flex = '1';
+        side.createDiv({ text: label, cls: 'setting-item-description' });
+        if (!bytes) {
+          side.createDiv({ text: label === 'Unsaved' ? 'deleted' : 'new file' });
+          continue;
+        }
+        const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: p.type }));
+        this.urls.push(url);
+        const img = side.createEl('img', { attr: { src: url } });
+        img.style.maxWidth = '100%';
+      }
+      return;
+    }
+    const before = p.before === null ? 'new file' : sizeText(p.before);
+    const after = p.after === null ? 'deleted' : sizeText(p.after);
+    el.createEl('p', { text: `On the branch: ${before}. Unsaved: ${after}.` });
   }
 }

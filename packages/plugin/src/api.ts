@@ -15,10 +15,14 @@ import type {
   PeerUsersResponse,
   RegisterRequest,
   RepoInfo,
+  RevertRequest,
+  RevertResponse,
+  SaveRequest,
   SaveResponse,
   SessionInfo,
   ShareMode,
   TreeResponse,
+  UnsavedResponse,
   UserInfo,
   VaultInfo,
 } from '@vault-colab/shared';
@@ -273,9 +277,19 @@ export class ApiClient implements SyncApi {
     return this.json('POST', `/mounts/${mountId}/changes`, request);
   }
 
-  /** Commit the mount's unsaved changes to its repo's branch. */
-  save(mountId: number): Promise<SaveResponse> {
-    return this.json('POST', `/mounts/${mountId}/save`);
+  /** Commit the mount's unsaved changes to its repo's branch; with `paths`, only those. */
+  save(mountId: number, request?: SaveRequest): Promise<SaveResponse> {
+    return this.json('POST', `/mounts/${mountId}/save`, request);
+  }
+
+  /** What a save of the mount would commit, and who changed each file. */
+  unsaved(mountId: number): Promise<UnsavedResponse> {
+    return this.json('GET', `/mounts/${mountId}/unsaved`);
+  }
+
+  /** Put unsaved files back as they are on the branch, for every device. */
+  revert(mountId: number, request: RevertRequest): Promise<RevertResponse> {
+    return this.json('POST', `/mounts/${mountId}/revert`, request);
   }
 
   /** Each mount's working copy and unsaved count, for automatic sync to check between syncs. */

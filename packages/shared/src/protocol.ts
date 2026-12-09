@@ -228,6 +228,53 @@ export interface CommitResponse {
   head: string;
 }
 
+/** Someone who changed an unsaved file since it was last saved. */
+export interface UnsavedChanger {
+  username: string;
+  author_name: string;
+  /** Bytes of content they sent or typed: who changed most comes first, and authors the save. */
+  bytes: number;
+  changed_at: string;
+}
+
+/** One unsaved file: how the working copy differs from the branch at this path. */
+export interface UnsavedFile {
+  /** Mount path. A rename shows as a delete and an add. */
+  path: string;
+  change: 'added' | 'changed' | 'deleted';
+  /** The branch's blob, null for an added file; a blob read of the mount takes it. */
+  old_sha: string | null;
+  /** The working copy's blob, null for a deleted file. */
+  new_sha: string | null;
+  changed_by: UnsavedChanger[];
+}
+
+/** GET /mounts/{id}/unsaved: what a save of the mount would commit (TODO: What the next Save commits). */
+export interface UnsavedResponse {
+  /** The working copy's commit these files are from. */
+  head: string | null;
+  files: UnsavedFile[];
+}
+
+/** POST /mounts/{id}/save. With no body, or no `paths`, every unsaved file of the mount. */
+export interface SaveRequest {
+  /** Mount paths to save; the others stay unsaved. */
+  paths?: string[];
+}
+
+/** POST /mounts/{id}/revert: put these files back as they are on the branch, for every device. */
+export interface RevertRequest {
+  /** Mount paths; ones that are not unsaved are left alone. */
+  paths: string[];
+}
+
+export interface RevertResponse {
+  /** The working copy's commit afterwards. */
+  head: string | null;
+  /** Files put back; 0 when none was unsaved. */
+  reverted: number;
+}
+
 /** POST /mounts/{id}/save: the mount's unsaved changes, committed to the branch. */
 export interface SaveResponse {
   /** The working copy's commit afterwards. */
