@@ -898,6 +898,25 @@ describe('repo management', () => {
     await ok('marcel', 'DELETE', `/repos/${repo.id}`);
   });
 
+  it('takes a new URL for a repo without a credential only while local remotes are allowed', async () => {
+    const repo = await ok<RepoInfo>('marcel', 'POST', '/repos', {
+      url: await newRemote('local-only'),
+      auth_kind: 'none',
+    });
+    config.allowLocalRemotes = false;
+    try {
+      const clone = join(config.clonesDir, '1.git');
+      const r = await call<{ message: string }>('marcel', 'PATCH', `/repos/${repo.id}`, { url: clone });
+      expect(r.status).toBe(400);
+      expect(r.json.message).toBe('auth_kind none is only for local test remotes');
+      // Anything else about it may still change.
+      await ok('marcel', 'PATCH', `/repos/${repo.id}`, { size_alert_step: 2 * 1024 ** 3 });
+    } finally {
+      config.allowLocalRemotes = true;
+    }
+    await ok('marcel', 'DELETE', `/repos/${repo.id}`);
+  });
+
   it('never sends an HTTPS token to a host it was not given for', async () => {
     const repo = await ok<RepoInfo>('marcel', 'POST', '/repos', {
       url: 'https://git.example.org/marcel/notes.git',

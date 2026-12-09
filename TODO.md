@@ -70,12 +70,6 @@ branch, and the working copy's backup ref reached the repo's host.
 
 ## P2 — Hardening and polish
 
-- [ ] `S` **`PATCH /repos/:id` takes any URL for a repo without credentials.** The URL checks
-      cover `ssh` and `https` only, so a repo of `auth_kind: 'none'` can be pointed at any
-      local path, another repo's clone under `data/clones/` included. Such repos exist only
-      where `VAULT_COLAB_ALLOW_LOCAL_REMOTES` was set when they were created, so production
-      has none. Fix: refuse a new URL for a `none` repo unless the setting is on now.
-
 - [ ] `S` **WebSockets that never log in cost nothing to open.** `/live` and `/events` close a
       socket that has not sent its token after 10 seconds, but anyone may open as many as
       they like until then: the per-user socket limits apply only after login. Fix (ruled on

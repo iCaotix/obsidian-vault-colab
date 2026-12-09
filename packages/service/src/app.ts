@@ -892,6 +892,11 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     if (b.url !== undefined && row.auth_kind === 'ssh' && !parseSshTarget(url)) {
       throw badRequest('an SSH repo needs an ssh:// or user@host:path URL');
     }
+    // A repo without a credential takes local paths, another repo's clone
+    // included: only where local remotes are allowed now, never in production.
+    if (b.url !== undefined && row.auth_kind === 'none' && !config.allowLocalRemotes) {
+      throw badRequest('auth_kind none is only for local test remotes');
+    }
     if (b.url !== undefined && row.auth_kind === 'https' && !url.startsWith('https://')) {
       throw badRequest('an HTTPS repo needs an https:// URL');
     }
