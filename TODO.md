@@ -70,19 +70,6 @@ branch, and the working copy's backup ref reached the repo's host.
 
 ## P2 — Hardening and polish
 
-- [ ] `!S` **A force push deletes, on every device, what it dropped.** When the branch's new
-      history no longer contains the head the service last saw (rebase, amend,
-      `reset --hard`), the service takes it as it is and only notes it in the repo's
-      `state_detail` (design doc: "History rewritten (force push)"). Devices see the
-      difference as remote changes, so every file the rewrite dropped is deleted on every
-      device, with nothing on screen but the note. Recovery is by hand: the old commit, whose
-      first 12 characters the note names, from the pusher's `git reflog`, or from the
-      service's clone until git prunes it, pushed back or merged in. Ruled on 2026-12-09:
-      keep taking the new history, and name the dropped files to the owners, in
-      `state_detail` and in a notice in their plugin, with the old commit to get them back
-      from. Not chosen: pausing syncs and saves until an owner takes the new history, as
-      `verify` does for a moved repo (`history_mismatch`, `accept_history`).
-
 - [ ] `S` **Tell owners what a commit from another Git client does.** Allowed and built for
       (design doc: "When the branch moves"), but written down nowhere a user reads. For a
       guide for users, `docs/user-guide.md` (ruled on 2026-12-09), linked from the README
@@ -94,16 +81,16 @@ branch, and the working copy's backup ref reached the repo's host.
       conflict copy next to it, to merge by hand, delete and Save; an unsaved edit wins over
       the commit's delete, and the commit's edit over an unsaved delete. Open live notes
       take the commit in live, and the next Save commits on top of it, never forced. What
-      goes wrong, and the way out of each: a force push (above); a branch deleted or renamed
-      on the host, where devices keep syncing but every Save answers `409 branch_missing`
-      until the branch is pushed back, and a new branch set in the service keeps its unsaved
-      changes once verified; a shared folder moved, which pauses the share until the folder
-      is back or the owner shares the new path; a file over the maximum file size, which
-      stays in Git and is skipped by devices; and the same file edited in Obsidian and in
-      Git within a minute, which may leave a conflict copy. While at it: the design doc's
-      row "Branch deleted on the host" still says tree reads answer `409 branch_missing`,
-      from before the working copy; since then devices sync on against it and only saves
-      wait.
+      goes wrong, and the way out of each: a force push (design doc: "History rewritten"); a
+      branch deleted or renamed on the host, where devices keep syncing but every Save
+      answers `409 branch_missing` until the branch is pushed back, and a new branch set in
+      the service keeps its unsaved changes once verified; a shared folder moved, which
+      pauses the share until the folder is back or the owner shares the new path; a file
+      over the maximum file size, which stays in Git and is skipped by devices; and the same
+      file edited in Obsidian and in Git within a minute, which may leave a conflict copy.
+      While at it: the design doc's row "Branch deleted on the host" still says tree reads
+      answer `409 branch_missing`, from before the working copy; since then devices sync on
+      against it and only saves wait.
 
 ---
 

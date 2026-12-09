@@ -549,7 +549,9 @@ export class RepoManager {
       throw new HttpError(409, 'branch_missing', `the branch ${repo.branch} is missing on the host; syncs are paused`);
     }
     if (!known || !head || known === head || (await repo.isAncestor(known, head))) return;
-    const detail = `history rewritten at ${now()}: ${known.slice(0, 12)} is not in the history of ${head.slice(0, 12)}`;
+    // Devices delete what the new history dropped: name it, and where it is.
+    const dropped = (await repo.diff(known, head).catch(() => [])).filter((c) => c.newSha === null).map((c) => c.path);
+    const detail = `history rewritten at ${now()}: ${known.slice(0, 12)} is not in the history of ${head.slice(0, 12)}${droppedText(dropped, known)}`;
     console.warn(`repo ${id}: ${detail}`);
     this.db.run('UPDATE repos SET state_detail = ? WHERE id = ?', detail, id);
   }
@@ -578,4 +580,13 @@ export class RepoManager {
 function errorText(e: unknown): string {
   const text = e instanceof Error ? e.message : String(e);
   return text.length > 500 ? `${text.slice(0, 500)}…` : text;
+}
+
+/** The files a rewritten history dropped, for the owners' note: the first few by name. */
+function droppedText(paths: string[], old: string): string {
+  if (paths.length === 0) return '; it dropped no files';
+  const named = paths.slice(0, 5).join(', ');
+  const more = paths.length > 5 ? ` and ${paths.length - 5} more` : '';
+  const files = paths.length === 1 ? '1 file' : `${paths.length} files`;
+  return `; it dropped ${files}, now deleted on every device: ${named}${more}. They are in ${old.slice(0, 12)}`;
 }

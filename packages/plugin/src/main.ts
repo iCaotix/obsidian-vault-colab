@@ -53,6 +53,8 @@ interface Settings {
   pendingRenames: [string, string][];
   /** Highest size step already warned about, per repo id. */
   sizeWarned: Record<string, number>;
+  /** The note of a rewritten history already shown, per repo id. */
+  historyWarned: Record<string, string>;
   /** Live co-editing of open Markdown notes (design doc: Live co-editing). */
   live: boolean;
   /** Sync by itself; Save commits (design doc: Working copy and Save). */
@@ -83,6 +85,7 @@ const DEFAULTS: Settings = {
   vaultId: null,
   pendingRenames: [],
   sizeWarned: {},
+  historyWarned: {},
   live: true,
   autoSync: true,
   liveBases: {},
@@ -1038,6 +1041,7 @@ export default class VaultColabPlugin extends Plugin {
       await this.collectBases(contexts.map((c) => c.id));
       this.report(results, errors, syncLimits(me.limits).maxFileBytes, quiet);
       await this.sizeAlerts(me);
+      await this.historyAlerts(me);
       const broken = ((await this.refreshMe())?.shares_owned ?? []).filter((s) => s.state === 'broken');
       if (broken.length > 0) {
         this.notify(
@@ -1240,6 +1244,21 @@ export default class VaultColabPlugin extends Plugin {
         this.settings.sizeWarned[repo.id] = level;
         await this.saveSettings();
       }
+    }
+  }
+
+  /**
+   * A force push dropped files, which every device deleted: the owners hear
+   * which, and the commit that still has them, once per device (design doc:
+   * Rules for edge cases, "History rewritten").
+   */
+  private async historyAlerts(me: MeResponse): Promise<void> {
+    for (const repo of me.repos) {
+      const note = repo.state_detail;
+      if (!note?.startsWith('history rewritten') || this.settings.historyWarned[repo.id] === note) continue;
+      new Notice(`${repo.url}: ${note}`, 0);
+      this.settings.historyWarned[repo.id] = note;
+      await this.saveSettings();
     }
   }
 }

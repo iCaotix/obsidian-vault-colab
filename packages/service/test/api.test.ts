@@ -509,13 +509,18 @@ describe('history rewritten on the host', () => {
     expect(tree.files.map((f) => f.path)).toEqual(['b.md', 'unsaved.md']);
     expect(tree.unsaved).toEqual(['unsaved.md']);
     expect(await detail()).toMatch(
-      new RegExp(`^history rewritten .*${first!.slice(0, 12)} is not in .*${second.slice(0, 12)}`),
+      new RegExp(
+        `^history rewritten .*${first!.slice(0, 12)} is not in .*${second.slice(0, 12)}; ` +
+          `it dropped 1 file, now deleted on every device: a.md. They are in ${first!.slice(0, 12)}$`,
+      ),
     );
 
     // Seen by a save, which builds on the new head.
     const third = await rewriteRemote(remote, { 'c.md': 'c\n' });
     const saved = await save('marcel', mount);
-    expect(await detail()).toMatch(new RegExp(`${second.slice(0, 12)} is not in .*${third.slice(0, 12)}`));
+    expect(await detail()).toMatch(
+      new RegExp(`${second.slice(0, 12)} is not in .*${third.slice(0, 12)}; it dropped 1 file, .*: b\\.md\\.`),
+    );
     expect((await git(['rev-parse', `${saved.commit}^`], { cwd: remote })).stdout.toString().trim()).toBe(third);
     expect(await branchFile(remote, 'unsaved.md')).toBe('u\n');
     expect(await branchFile(remote, 'c.md')).toBe('c\n');
