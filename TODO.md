@@ -29,38 +29,48 @@ is hard to see or hard to undo. `!` is about blast radius, not difficulty.
 
 ## Order of work
 
-First [P1](#p1--working-copy-and-save), automatic sync with Save as the commit, from the
-test on fiddler of 2026-12-08: built, and to be checked in Obsidian. Then [P2](#p2--hardening-and-polish), what is left from the end-to-end test
-and security review of 2026-11-22, and from the security review of 2026-12-09. What is left of v1 after that needs the owner: accounts,
-devices, or the selfhosted repo.
+Automatic sync with Save as the commit works on fiddler, deployed through the
+`vault_colab` role, with desktop Obsidian and a phone on one account (2026-12-09). First
+what is left of [P1](#p1--working-copy-and-save): a new URL or branch that drops unsaved
+changes, and the role's README. Then
+[P2](#p2--hardening-and-polish), what is left from the end-to-end test and security review
+of 2026-11-22, and from the security review of 2026-12-09. What is left of v1 after that
+needs the owner: accounts, devices, or the selfhosted repo.
 
 1. [Test against GitHub](#p3--deployment): a throwaway repo, a deploy key and a
    fine-grained token.
-2. [The `vault_colab` role](#p3--deployment) in the selfhosted repo, once it is
-   decided where the image is built and stored.
-3. [Test on Obsidian mobile](#p3--deployment), iOS and Android, together with
-   [live editing on mobile](#live-co-editing-after-v1).
-4. [WebSockets on the server](#live-co-editing-after-v1), in the role.
+2. [Test on Obsidian mobile](#p3--deployment) on iOS, together with
+   [live editing on mobile](#live-co-editing-after-v1); Android works.
+3. [The service's memory](#live-co-editing-after-v1) under its limit on fiddler.
 
 ---
 
 ## P1 — Working copy and Save
 
 Devices sync by themselves against a working copy on the service, and a commit happens
-only when someone saves (ruled on 2026-12-08). Built and tested against the service; the
-mechanism is in [docs/design.md](docs/design.md#working-copy-and-save).
-
-- [ ] `!M` **Check it in Obsidian, then on fiddler.** The walkthrough's steps 2, 6 to 7a and
-      L2 in desktop Obsidian with the dev server, then with the plugin released and the
-      service deployed. Watch for automatic syncs that run more often than they should
-      (the sync's own writes coming back as change events), and for notices that repeat.
-      **Check:** an image pasted into a live note appears on the other device within a few
-      seconds (events), with nobody running a command, and one **Save** makes one commit.
+only when someone saves (ruled on 2026-12-08). The mechanism is in
+[docs/design.md](docs/design.md#working-copy-and-save). Checked on fiddler on 2026-12-09
+with plugin 0.3.1, desktop Obsidian and a phone: each **Save** made one commit on the
+branch, and the working copy's backup ref reached the repo's host.
 
 - [ ] `S` **Tell the `vault_colab` role about the working copy** (selfhosted repo, owner).
-      Its README calls `data/clones/` a cache: it now holds unsaved changes, whose backup
-      is `refs/vault-colab/work` on each repo's host, pushed within 5 minutes. The nightly
-      save runs at 3:00 in the container's time zone, UTC unless `TZ` is set.
+      Its README, and the fiddler table in `docs/backup-layout.md`, call `data/clones/` a
+      cache that needs no copy: it now holds unsaved changes, whose backup is
+      `refs/vault-colab/work` on each repo's host, pushed within 5 minutes. The nightly
+      save runs at 3:00 in the container's time zone. The role sets no `TZ`, so on fiddler
+      that is 3:00 UTC, 4:00 in Berlin in winter.
+
+- [ ] `!S` **A new URL or branch for a repo drops its unsaved changes.** `PATCH /repos/:id`
+      removes the clone at once, so `verify` never finds the old clone it is written to
+      carry the working copy over from (design doc: "Repo moves to another host"). What
+      comes back is only the backup on the host. With a new branch on the same host that
+      backup loses at most the last 5 minutes. On a new host it is missing, unless the
+      history was moved with `refs/vault-colab/*`, and every unsaved change is gone.
+      Reproduced on 2026-12-09, both ways. Fix: leave the clone in place on `PATCH`, for
+      `verify` to move aside and carry over as it already does, or refuse the change while
+      anything is unsaved, as `DELETE /repos/:id` does. **Check:** a test that changes the
+      URL to a mirror without the backup ref, with a file unsaved, and still finds it after
+      `verify`.
 
 ## P2 — Hardening and polish
 
@@ -70,7 +80,9 @@ mechanism is in [docs/design.md](docs/design.md#working-copy-and-save).
 
 - [ ] `S` **The plugin accepts `http://` service URLs.** Password and token then travel in
       clear. Refuse plain HTTP except for `localhost` and `127.0.0.1`, or warn in the **Log
-      in** dialog.
+      in** dialog. fiddler is reached over plain HTTP on the LAN by choice (the role's
+      README, Access), so refusing would lock its devices out: warn, or allow private
+      addresses.
 
 - [ ] `S` **A repo URL makes the service connect anywhere.** An owner can point
       `ssh-keyscan` and `git` at any host and port the service reaches, including internal
@@ -99,7 +111,40 @@ mechanism is in [docs/design.md](docs/design.md#working-copy-and-save).
       socket that has not sent its token after 10 seconds, but anyone may open as many as
       they like until then: the per-user socket limits apply only after login. Fix: a limit
       per client address on sockets not yet logged in (worked out as `clientAddress` in
-      `app.ts` does, so `VAULT_COLAB_TRUST_PROXY` counts), or a connection limit in Caddy, in the role.
+      `app.ts` does, so `VAULT_COLAB_TRUST_PROXY` counts), or a connection limit in a proxy in front of it;
+      fiddler has none.
+
+- [ ] `!S` **A force push deletes, on every device, what it dropped.** When the branch's new
+      history no longer contains the head the service last saw (rebase, amend,
+      `reset --hard`), the service takes it as it is and only notes it in the repo's
+      `state_detail` (design doc: "History rewritten (force push)"). Devices see the
+      difference as remote changes, so every file the rewrite dropped is deleted on every
+      device, with nothing on screen but the note. Recovery is by hand: the old commit, whose
+      first 12 characters the note names, from the pusher's `git reflog`, or from the
+      service's clone until git prunes it, pushed back or merged in. Open: pause syncs and
+      Saves until an owner takes the new history, as `verify` already does for a moved repo
+      (`history_mismatch`, `accept_history`), or keep taking it and name the dropped files in
+      the owners' plugin.
+
+- [ ] `S` **Tell owners what a commit from another Git client does.** Allowed and built for
+      (design doc: "When the branch moves"), but written down nowhere a user reads. For the
+      README, or a page for users: the service sees the commit at its next fetch (at most a
+      minute, 15 seconds with a live note open, always before a Save) and moves the working
+      copy onto it. Unsaved changes stay: edits to other lines of a `.md` or `.txt` merge; the
+      same lines, or a file that is not text, leave the commit's version at the path and the
+      unsaved one as a conflict copy next to it, to merge by hand, delete and Save; an
+      unsaved edit wins over the commit's delete, and the commit's edit over an unsaved
+      delete. Open live notes take the commit in live, and the next Save commits on top of
+      it, never forced. What goes wrong, and the way out of each: a force push (above); a
+      branch deleted or renamed on the host, where devices keep syncing but every Save
+      answers `409 branch_missing` until the branch is pushed back, and a new branch set in
+      the service drops unsaved changes until [P1](#p1--working-copy-and-save)'s fix; a shared
+      folder moved, which pauses the share until the folder is back or the owner shares the
+      new path; a file over the maximum file size, which stays in Git and is skipped by
+      devices; and the same file edited in Obsidian and in Git within a minute, which may
+      leave a conflict copy. While at it: the design doc's row "Branch deleted on the host"
+      still says tree reads answer `409 branch_missing`, from before the working copy;
+      since then devices sync on against it and only saves wait.
 
 ---
 
@@ -108,35 +153,32 @@ mechanism is in [docs/design.md](docs/design.md#working-copy-and-save).
 Milestone 7 of the design doc. The deploy itself is run by the owner from the selfhosted
 repo.
 
-- [ ] `!M` **The `vault_colab` role in the selfhosted repo.** Compose stack under
-      `/srv/vault_colab`, a Caddy site and a DNS record for
-      its public name (ruled on 2026-11-21), `mem_limit`, the
-      uptime probe of `/healthz`, and the vaulted `vault_colab_master_key` and
-      `vault_colab_admin_password`. `VAULT_COLAB_ALLOW_LOCAL_REMOTES` must not be set in
-      production: it lets any user read any path on the host as a repo; `VAULT_COLAB_TRUST_PROXY=1`
-      must be, so the login limit sees each client's address instead of Caddy's. restic backs up
-      the snapshot `backup/vault-colab.sqlite`, never the live database file, and the
-      master key has to be recoverable from the vault, not only from the host: losing it
-      makes every stored credential unreadable.
+- [ ] `S` **An uptime probe of `/healthz` on fiddler** (selfhosted repo, owner). The role is
+      deployed, but nothing watches the service: the image's own `HEALTHCHECK` shows only
+      in `docker ps`, and the uptime monitor probes public HTTPS sites, while the service
+      is reached on the LAN only.
 
-- [ ] `M` **Test against GitHub.** SSH deploy keys are proven against Gitea only, and HTTPS
-      tokens only against git's own smart HTTP server with basic auth, in the tests. The
-      second host is GitHub (ruled on 2026-11-21): a deploy key with write access, and a
-      fine-grained token limited to the one repo.
+- [ ] `M` **Test against GitHub.** SSH deploy keys are proven against Gitea only, in the
+      tests. HTTPS tokens are proven against git's own smart HTTP server with basic auth,
+      in the tests, and against Gitea on fiddler on 2026-12-09: saves, and the working
+      copy's backup ref. The second host is GitHub (ruled on 2026-11-21): a deploy key
+      with write access, and a fine-grained token limited to the one repo.
 
-- [ ] `M` **Test on Obsidian mobile, iOS and Android.** `requestUrl`, the DataAdapter on
-      both, and base64 encoding of large files without `Buffer`, through the runtime's own
-      `Uint8Array.toBase64()` and `toHex()`, which match the fallback in desktop Obsidian's
-      Chrome 150 but are untried in Safari and Android's WebView. The plugin holds a file in
-      memory whole while it hashes, encodes and sends it; try files at the maximum file size,
-      25 MiB by default and more where `VAULT_COLAB_MAX_FILE_MB` raises it, on an older phone.
+- [ ] `M` **Test on Obsidian mobile, iOS.** Android works against fiddler (2026-12-09):
+      sync, deleting files and creating them from links, and a 4 MB picture, through
+      `requestUrl`, the DataAdapter and the WebView's own `Uint8Array.toBase64()` and
+      `toHex()`. Left: the same on iOS, where they are untried in Safari's WebView. The
+      plugin holds a file in memory whole while it hashes, encodes and sends it; try files
+      at the maximum file size, 25 MiB by default and more where `VAULT_COLAB_MAX_FILE_MB`
+      raises it, on an older phone of each kind.
 
 ## Live co-editing (after v1)
 
 The mechanism and its decisions (ruled on 2026-11-21) are in
 [docs/design.md](docs/design.md#live-co-editing-after-v1): Hocuspocus, commits after a pause
 with co-authors, cursors with names, every Markdown note in any mount, and desktop and
-mobile together. Built and checked on desktop; what is left is mobile, and the deployment.
+mobile together. Built and checked on desktop, and deployed on fiddler; what is left is
+mobile, and the service's memory there.
 Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/server` and
 `@hocuspocus/provider` 4.9, which uses `crossws` for its WebSockets.
 
@@ -150,17 +192,20 @@ Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/s
       on-screen keyboard, and cursors on a small screen. Live editing ships only once this
       works. **Check:** on a phone and a tablet, edit a note live with a desktop, put the app
       in the background, edit on the desktop, come back: the phone catches up and nothing is
-      lost.
+      lost. Passed on an Android phone against fiddler on 2026-12-09, together with editing
+      offline and coming back online, and editing in the background after the connection
+      dropped. Left: iOS, and a tablet.
 
 **Tests, docs and deployment**
 
-- [ ] `S` **WebSockets on the server.** `/live` and, since the events, `/events`, which every
-      logged-in device keeps open. Caddy proxies them already; check the idle timeout and
-      memory under `mem_limit`, in the role in the selfhosted repo (owner). Seen on
-      2026-12-09: after the federation walkthrough with live editing, each container's
-      Node process held 225 to 248 MiB under a 256 MiB limit, nearly all of it outside the
-      JavaScript heap (about 20 MiB after a GC); idle it starts at about 120 MiB, on `main`
-      as on `federation`, and plain sync requests do not raise it. 256 MiB is too tight.
+- [ ] `S` **The service's memory on fiddler.** `/live` and `/events` work there, straight to
+      the port with no proxy (2026-12-09). Left is the memory under
+      the role's 256 MiB limit, which fiddler enforces: after the federation walkthrough
+      with live editing, on this Mac, each container's Node process held 225 to 248 MiB,
+      nearly all of it outside the JavaScript heap (about 20 MiB after a GC). On fiddler
+      it held 70 MiB 80 minutes after a start, with 45 opens of live notes in
+      between, and no restart. Watch it over a few days of use (`docker stats`, restarts,
+      `OOMKilled`), and raise the limit in the role if it climbs.
 
 ## Federation (after v1)
 
