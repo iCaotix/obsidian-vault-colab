@@ -849,6 +849,18 @@ describe('repo management', () => {
     expect((await ok<MeResponse>('marcel', 'GET', '/me')).repos.some((r) => r.id === repo.id)).toBe(false);
   });
 
+  it('refuses an SSH URL whose user or host ssh-keyscan would read as an option', async () => {
+    for (const url of ['-fpackage.json:x', 'git@-oProxyCommand=x:vault.git', 'ssh://-fpackage.json/x']) {
+      expect((await call('marcel', 'POST', '/repos', { url, auth_kind: 'ssh' })).status).toBe(400);
+    }
+    const repo = await ok<RepoInfo>('marcel', 'POST', '/repos', {
+      url: 'git@git.example.org:m/x.git',
+      auth_kind: 'ssh',
+    });
+    expect((await call('marcel', 'PATCH', `/repos/${repo.id}`, { url: '-fpackage.json:x' })).status).toBe(400);
+    await ok('marcel', 'DELETE', `/repos/${repo.id}`);
+  });
+
   it('never sends an HTTPS token to a host it was not given for', async () => {
     const repo = await ok<RepoInfo>('marcel', 'POST', '/repos', {
       url: 'https://git.example.org/marcel/notes.git',

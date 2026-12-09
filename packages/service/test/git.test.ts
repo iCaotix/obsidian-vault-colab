@@ -211,6 +211,13 @@ describe('parseSshTarget', () => {
     ['ssh://git@git.example.invalid:2222/owner/vault.git', { host: 'git.example.invalid', port: 2222 }],
     ['git@github.com:anna/vault.git', { host: 'github.com', port: 22 }],
     ['https://github.com/anna/vault.git', null],
+    // Read as options by ssh-keyscan and ssh: refused, as git does.
+    ['-fpackage.json:x', null],
+    ['git@-oProxyCommand=x:vault.git', null],
+    ['-oProxyCommand=x@host:vault.git', null],
+    ['ssh://-fpackage.json/x', null],
+    ['ssh://-oProxyCommand=x@host/x', null],
+    ['ssh://[bad', null],
   ])('%s', (url, expected) => {
     expect(parseSshTarget(url)).toEqual(expected);
   });

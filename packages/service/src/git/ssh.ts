@@ -33,16 +33,25 @@ export interface SshTarget {
 
 /**
  * The host and port an SSH clone URL connects to: `ssh://[user@]host[:port]/path`
- * or the scp-like `[user@]host:path`. Null for anything else (HTTPS, local paths).
+ * or the scp-like `[user@]host:path`. Null for anything else (HTTPS, local
+ * paths), and for a user or host that starts with `-`, which ssh-keyscan and
+ * ssh would read as an option; git refuses those too.
  */
 export function parseSshTarget(url: string): SshTarget | null {
   if (url.startsWith('ssh://')) {
-    const u = new URL(url);
-    return { host: u.hostname.replace(/^\[|\]$/g, ''), port: u.port ? Number(u.port) : 22 };
+    let u: URL;
+    try {
+      u = new URL(url);
+    } catch {
+      return null;
+    }
+    const host = u.hostname.replace(/^\[|\]$/g, '');
+    if (host === '' || host.startsWith('-') || decodeURIComponent(u.username).startsWith('-')) return null;
+    return { host, port: u.port ? Number(u.port) : 22 };
   }
-  const scp = /^(?:[^@/]+@)?([^:/]+):(?!\/)/.exec(url);
-  if (scp?.[1]) return { host: scp[1], port: 22 };
-  return null;
+  const scp = /^(?:([^@/]+)@)?([^:/]+):(?!\/)/.exec(url);
+  if (!scp?.[2] || scp[2].startsWith('-') || scp[1]?.startsWith('-')) return null;
+  return { host: scp[2], port: 22 };
 }
 
 /**
@@ -50,7 +59,7 @@ export function parseSshTarget(url: string): SshTarget | null {
  * pin: later connections refuse any other key (design doc: Credentials).
  */
 export async function scanHostKeys(target: SshTarget): Promise<string> {
-  const { stdout } = await run('ssh-keyscan', ['-T', '10', '-p', String(target.port), target.host], {
+  const { stdout } = await run('ssh-keyscan', ['-T', '10', '-p', String(target.port), '--', target.host], {
     timeout: 20_000,
   });
   const lines = stdout

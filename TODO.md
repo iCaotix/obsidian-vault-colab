@@ -79,17 +79,6 @@ branch, and the working copy's backup ref reached the repo's host.
       `http.followRedirects=false`, or a redirect leads past the check. The error text an
       owner sees stays as it is.
 
-- [ ] `S` **An SSH repo URL can pass options to `ssh-keyscan`.** `parseSshTarget` in
-      `git/ssh.ts` accepts a host that starts with `-`, and `scanHostKeys` hands it to
-      `ssh-keyscan` as an option. With the URL `-fpackage.json:x`, any logged-in user makes
-      `POST /repos/:id/verify` read that file as a host list: each line comes back in the
-      502's message, up to 500 characters, and is looked up in DNS. Only files in the
-      service's working directory with no `/` in their name are reachable; in the image that
-      is `/app/packages/service`, so `package.json` and nothing secret. Found in the security
-      review of 2026-12-09. Fix: refuse a host that starts with `-` in `parseSshTarget` (git
-      refuses those too), and pass `--` before the host to `ssh-keyscan`. **Check:** a test
-      that `POST /repos` with `-fpackage.json:x` answers 400.
-
 - [ ] `S` **`PATCH /repos/:id` takes any URL for a repo without credentials.** The URL checks
       cover `ssh` and `https` only, so a repo of `auth_kind: 'none'` can be pointed at any
       local path, another repo's clone under `data/clones/` included. Such repos exist only
