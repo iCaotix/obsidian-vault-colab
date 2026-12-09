@@ -37,8 +37,10 @@ import { Directory } from './federation/directory.ts';
 import { serviceIdentity } from './federation/identity.ts';
 import { createPeerInvite, endPeeringWith, type Federation, peerInfo, redeemPeerInvite } from './federation/peering.ts';
 import { federationRoutes } from './federation/routes.ts';
+import { makeAssertion, tellPeersDisabled } from './federation/sessions.ts';
 import {
   acceptOffer,
+  endIdleRemoteSessions,
   leaveOffer,
   ownOffer,
   parseAddress,
@@ -54,7 +56,7 @@ import type { LiveBackend, LiveGrant } from './live.ts';
 import { DEFAULT_RATE_LIMITS, RateLimiter } from './ratelimit.ts';
 import { RepoManager, type RepoRow } from './repos.ts';
 import { encryptSecret, hashPassword, liveDocumentId, randomToken, tokenHash, verifyPassword } from './security.ts';
-import { SESSION_DAYS, sessionUser, type UserRow } from './session.ts';
+import { createSession, sessionUser, type UserRow } from './session.ts';
 
 interface VaultRow {
   id: number;
@@ -87,6 +89,16 @@ interface ShareRow {
 type Env = { Variables: { user: UserRow; sessionHash: string } };
 
 const INVITE_DAYS = 7;
+
+/** What a session of a remote user (federation) may do: sync, save and edit live in its mounts. */
+const REMOTE_USER_ROUTES: [string, RegExp][] = [
+  ['GET', /^\/me$/],
+  ['POST', /^\/logout$/],
+  ['GET', /^\/vaults\/\d+\/heads$/],
+  ['GET', /^\/mounts\/\d+\/tree$/],
+  ['GET', /^\/mounts\/\d+\/blob\/[0-9a-f]{40}$/],
+  ['POST', /^\/mounts\/\d+\/(changes|commit|save|live)$/],
+];
 
 const username = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{1,38}$/, 'letters, digits, . _ -, 2 to 39 characters');
 const password = z.string().min(10).max(1024);
@@ -434,17 +446,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     // Verify against a dummy hash for unknown users so timing does not reveal them.
     const ok = await verifyPassword(b.password, user?.password_hash ?? DUMMY_HASH);
     if (!user || !ok) throw new HttpError(401, 'invalid_login', 'wrong username or password');
-    const token = randomToken();
-    db.run('DELETE FROM sessions WHERE expires_at < ?', now());
-    db.run(
-      'INSERT INTO sessions (token_hash, user_id, device_name, created_at, last_used_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
-      tokenHash(token),
-      user.id,
-      b.device_name,
-      now(),
-      now(),
-      inDays(SESSION_DAYS),
-    );
+    const token = createSession(db, user.id, b.device_name);
     return c.json({ token, user: userInfo(user) });
   });
 
@@ -458,6 +460,13 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     c.set('user', session.user);
     c.set('sessionHash', session.sessionHash);
     limit(isCommit(c) ? commitLimit : readLimit, String(session.user.id));
+    // A user of a peer (federation) reaches the mounts shared with them, and nothing else here.
+    if (
+      session.user.peer_id !== null &&
+      !REMOTE_USER_ROUTES.some(([m, p]) => m === c.req.method && p.test(c.req.path))
+    ) {
+      throw forbidden('a user of another service reaches only the folders shared with them here');
+    }
     await next();
   });
 
@@ -655,7 +664,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     );
   });
 
-  app.post('/admin/users/:id/disable', (c) => {
+  app.post('/admin/users/:id/disable', async (c) => {
     requireAdmin(c);
     const userId = param(c, 'id');
     if (userId === c.get('user').id) throw conflict('cannot_disable_self');
@@ -663,6 +672,9 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       db.run("UPDATE users SET state = 'disabled' WHERE id = ?", userId);
       db.run('DELETE FROM sessions WHERE user_id = ?', userId);
     });
+    // Their sessions at peers, for folders shared with them there, end too.
+    const disabled = db.get<UserRow>('SELECT * FROM users WHERE id = ?', userId);
+    if (disabled && disabled.peer_id === null) await tellPeersDisabled(federation, disabled.username);
     return c.body(null, 204);
   });
 
@@ -724,6 +736,13 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   app.delete('/admin/peers/:id', async (c) => {
     requireAdmin(c);
     return c.json(await endPeeringWith(federation, param(c, 'id')));
+  });
+
+  /** An assertion for a peer: the plugin trades it there for a session of this user's (federation). */
+  app.post('/peers/:id/assertion', (c) => {
+    const user = c.get('user');
+    if (user.peer_id !== null) throw forbidden('users of peers get assertions from their own service');
+    return c.json(makeAssertion(federation, param(c, 'id'), user.username));
   });
 
   /** The users of every peer, for the share dialog. Not for a remote user: they share from home. */
@@ -996,6 +1015,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     const share = shareFor(param(c, 'id'));
     if (!share || (share.recipient_id !== userId && !isOwner(share.repo_id, userId))) throw notFound();
     db.run("UPDATE shares SET state = 'revoked', revoked_at = ? WHERE id = ?", now(), share.id);
+    endIdleRemoteSessions(db, share.recipient_id);
     await sendOfferChange(federation, share.id);
     return c.body(null, 204);
   });

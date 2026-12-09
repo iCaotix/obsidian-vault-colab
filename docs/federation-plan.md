@@ -151,16 +151,25 @@ before `verifyPassword`.
   `revoked` once the offer or the peering ended. `PATCH /mounts/{id}` renames it at home.
   `MountKind` has `remote`; plugins before federation ignore such mounts.
 
-**8. Remote sessions** (`M`)
+**8. Remote sessions** (`M`, done on the `federation` branch: `src/federation/sessions.ts`)
 
-- Home: `POST /peers/{id}/assertion` for the logged-in user: `base64url(json) + '.' +
-  base64url(signature)`, json `{iss, aud, sub, iat, exp: iat + 60, jti}`.
+- Home: `POST /peers/{id}/assertion` for a logged-in local user answers `{assertion,
+  expires_at}`: `base64url(json) + '.' + base64url(signature)`, json `{iss, aud, sub, iat,
+  exp: iat + 60, jti}`. A remote user gets none (`403`).
 - Owning: `POST /federation/v1/session` (unsigned; the assertion is the proof) with
-  `{assertion, device_name}`: verify with the `iss` peer's key, `aud` = own name, not
-  expired, `jti` unused; find the user `sub@iss`, refuse `403` without one; create a
-  session as `/login` does and answer `{token}`.
-- When the home service disables an account or a user leaves, it tells its peers
-  (`POST /federation/v1/users/{name}/disabled`), which end that user's sessions.
+  `{assertion, device_name}` (`redeemAssertion`): signed by the active peer `iss`, `aud` the
+  own name, within 60 s of `exp` and `iat` either way for the clocks, `jti` unused
+  (`assertion_uses`, keyed by peer and jti); the user `sub@iss` or `403 nothing_shared`.
+  Answers `{token, username, vault_id}`, `vault_id` being the hidden vault, for `heads`.
+  Refusals are `401 bad_assertion`. `createSession` in `session.ts` is shared with
+  `/login`.
+- A remote user's session reaches only `REMOTE_USER_ROUTES` in `app.ts`: `GET /me`,
+  `POST /logout`, heads, and tree, blob, changes, commit, save and live of a mount; `403`
+  for anything else. `/live` and `/events` take its token like any other.
+- Sessions end with the last share to the user (`endIdleRemoteSessions`, on stop and on
+  leave), with the peering, and when the home service disables the account: the admin's
+  disable sends `POST /federation/v1/users/{name}/disabled` to every active peer
+  (`tellPeersDisabled`), which deletes that user's sessions and closes their sockets.
 
 **9. The plugin with several services** (`L`)
 

@@ -144,18 +144,13 @@ known by a name its admin sets, not a domain (ruled on 2026-12-08). The mechanis
 [docs/design.md](docs/design.md#federation-between-services-proposal), and the steps to
 build it, against the code, in [docs/federation-plan.md](docs/federation-plan.md). Service
 names, signed requests, peering and the directory are built on the `federation` branch,
-and shares across services on the service (steps 1 to 7).
+and shares and sessions across services on the service (steps 1 to 8).
 
-- [ ] `!L` **Shares and mounts across services.** Built on the service (steps 6 and 7):
-      remote users, offers, mounts of kind `remote`, and stopping, leaving and read-only
-      carried across. What is left needs remote sessions and the plugin. **Check:** a folder
+- [ ] `!L` **Shares and mounts across services.** Built on the service (steps 6 to 8):
+      remote users, offers, mounts of kind `remote`, stopping, leaving and read-only carried
+      across, and sessions for remote users from assertions. What is left is the plugin. **Check:** a folder
       Marcel stops sharing is gone on every device of Jenny's at their next request, as for a
       local recipient.
-
-- [ ] `!M` **Sessions for remote users.** Assertions from the home service, sessions limited
-      to share mounts at the owning service, and their end with the share, the peering or the
-      account. **Check:** an assertion for another peer, an expired one, or one replayed after
-      its use is refused; the user never logs in anywhere but at her own service.
 
 - [ ] `L` **The plugin with several services.** A session per service, and sync, live
       editing and events per service for remote mounts.

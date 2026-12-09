@@ -1,5 +1,5 @@
 import { type Db, inDays, now } from './db.ts';
-import { tokenHash } from './security.ts';
+import { randomToken, tokenHash } from './security.ts';
 
 export interface UserRow {
   id: number;
@@ -47,4 +47,20 @@ export function sessionActive(db: Db, sessionHash: string): boolean {
     sessionHash,
   );
   return row !== undefined && row.expires_at >= now();
+}
+
+/** A new session for a user: its token, which exists only in this answer and as a hash. */
+export function createSession(db: Db, userId: number, deviceName: string): string {
+  const token = randomToken();
+  db.run('DELETE FROM sessions WHERE expires_at < ?', now());
+  db.run(
+    'INSERT INTO sessions (token_hash, user_id, device_name, created_at, last_used_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+    tokenHash(token),
+    userId,
+    deviceName,
+    now(),
+    now(),
+    inDays(SESSION_DAYS),
+  );
+  return token;
 }

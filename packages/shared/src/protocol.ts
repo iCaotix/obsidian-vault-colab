@@ -328,6 +328,21 @@ export interface FederationOffer {
   mode: ShareMode;
 }
 
+/** POST /peers/{id}/assertion at home: proof of who the user is, for one peer, good for a minute and once. */
+export interface PeerAssertion {
+  assertion: string;
+  expires_at: string;
+}
+
+/** POST /federation/v1/session `{assertion, device_name}`: a session at the owning service. */
+export interface FederationSession {
+  token: string;
+  /** `jenny@jennys-server`: the remote user the session is of. */
+  username: string;
+  /** The vault the user's remote mounts are in there, for GET /vaults/{id}/heads. */
+  vault_id: number | null;
+}
+
 /** GET /federation/v1/ping, signed: that a peering works, seen from both sides. */
 export interface FederationPing {
   /** The answering service's name. */

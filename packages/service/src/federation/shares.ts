@@ -204,11 +204,25 @@ export function acceptShare(f: Federation, peer: PeerRow, shareId: number, recip
   });
 }
 
+/**
+ * At the owning service: a remote user's sessions end once nothing is shared
+ * with them any more; a new share lets them get a new one.
+ */
+export function endIdleRemoteSessions(db: Db, userId: number): void {
+  const open = db.get<{ n: number; peer_id: number | null }>(
+    `SELECT COUNT(s.id) AS n, u.peer_id FROM users u
+     LEFT JOIN shares s ON s.recipient_id = u.id AND s.state != 'revoked' WHERE u.id = ?`,
+    userId,
+  );
+  if (open?.peer_id != null && open.n === 0) db.run('DELETE FROM sessions WHERE user_id = ?', userId);
+}
+
 /** POST /federation/v1/shares/{id}/leave: the recipient left the share at home. */
 export function leaveShare(f: Federation, peer: PeerRow, shareId: number, recipient: string): void {
   try {
     const { share } = theirShare(f, peer, shareId, recipient);
     f.db.run("UPDATE shares SET state = 'revoked', revoked_at = ? WHERE id = ?", now(), share.id);
+    endIdleRemoteSessions(f.db, share.recipient_id);
   } catch (e) {
     // Left already: the same answer, so that a repeated request is harmless.
     if (!(e instanceof HttpError && e.status === 410)) throw e;

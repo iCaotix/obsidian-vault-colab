@@ -4,6 +4,7 @@ import type { z } from 'zod';
 import { badRequest, notFound } from '../errors.ts';
 import { localDirectory } from './directory.ts';
 import { acceptPeering, endPeering, type Federation, PeerRequestBody } from './peering.ts';
+import { redeemAssertion, remoteUserDisabled, SessionBody } from './sessions.ts';
 import {
   acceptShare,
   changeOffer,
@@ -55,6 +56,9 @@ export function federationRoutes(f: Federation) {
     return c.json(await acceptPeering(f, req, await body(c, PeerRequestBody)), 201);
   });
 
+  // A session for a user of a peer, from an assertion her own service signed.
+  fed.post('/session', async (c) => c.json(redeemAssertion(f, await body(c, SessionBody)), 201));
+
   // --- signed by an active peer ----------------------------------------------
 
   fed.use('*', requirePeer(db));
@@ -69,6 +73,12 @@ export function federationRoutes(f: Federation) {
   fed.delete('/peer', (c) => {
     endPeering(db, c.get('peer').id);
     f.accessChanged();
+    return c.body(null, 204);
+  });
+
+  // One of the peer's users was disabled there: their sessions here end.
+  fed.post('/users/:name/disabled', (c) => {
+    remoteUserDisabled(f, c.get('peer'), c.req.param('name'));
     return c.body(null, 204);
   });
 
