@@ -2,7 +2,7 @@
 
 The steps to build [federation between services](design.md#federation-between-services-proposal),
 in order, each one committed with its tests before the next. Written on 2026-12-08 against
-the code at `b099332`, built by 2026-12-09 and released with plugin 0.3.0; check the names
+the code at `b099332`, built by 2026-12-09 and released with plugin 0.3.1; check the names
 below against the code before relying on them.
 Below, **owning** is the service whose repo holds the shared folder (Marcel's), and **home**
 is the recipient's own service (Jenny's).

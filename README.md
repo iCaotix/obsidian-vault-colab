@@ -202,7 +202,7 @@ both vaults; reload Obsidian (Cmd+R) in each. `npm run dev:reset` deletes
 
 ### Federation: two services
 
-Since plugin 0.3.0. Alice logs in at `alices-server`,
+Since plugin 0.3.1. Alice logs in at `alices-server`,
 Bob at `bobs-server`, and the two services are peers. Everything lives in
 `dev/federation/`.
 
