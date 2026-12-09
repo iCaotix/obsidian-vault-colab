@@ -89,11 +89,12 @@ repo.
       repo**, `.cache` files kept off the service and Bob's vault; **Largest file this
       device syncs** at 1 MiB on Bob's, a new 2 MiB file skipped and named; **Ask for a
       message on Save**; the notice of a force push, naming the dropped note; the **Guide**
-      button. Not seen: the status bar's menu, since no Obsidian menu opens in a window
-      behind other apps; its items are commands, and those work. Left: deploy the service
-      with the release, and the same on a phone. Found: the plugin's own `main.js`, 1.9 MB,
-      was skipped by a device limit of 1 MiB; the config folder is now spared from a
-      device's limit.
+      button. The status bar's menu too, in a second run with native menus off, which
+      Obsidian on macOS draws outside the page: all five items, and each works. Left: deploy
+      the service with the release, and the same on a phone. Found and fixed: the plugin's
+      own `main.js`, 1.9 MB, was skipped by a device limit of 1 MiB; the config folder is
+      now spared from a device's limit, and the second run showed `main.js` reaching Bob's
+      repo under it.
 
 - [ ] `M` **Test against GitHub.** SSH deploy keys are proven against Gitea only, in the
       tests. HTTPS tokens are proven against git's own smart HTTP server with basic auth,
