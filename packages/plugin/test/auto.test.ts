@@ -46,6 +46,19 @@ describe('automatic sync', () => {
     expect(h.calls.sync).toBe(1);
   });
 
+  it('waits as long after a change as the setting says, from the next change on', async () => {
+    const h = host();
+    const auto = new AutoSync(h, times);
+    auto.setChangeDelay(30_000);
+    auto.changed('a.md');
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(h.calls.sync).toBe(0);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(h.calls.sync).toBe(1);
+    // The defaults are not changed for anyone else.
+    expect(times.afterChangeMs).toBe(5_000);
+  });
+
   it("syncs when a check finds another device's change, and only then", async () => {
     let moved = false;
     const h = host({ moved: async () => moved });

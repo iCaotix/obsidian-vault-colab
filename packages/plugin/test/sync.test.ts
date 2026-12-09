@@ -39,6 +39,8 @@ class Device {
   beforeBlob: (() => Promise<void>) | null = null;
   /** Vault paths of notes live on this device right now. */
   readonly live = new Set<string>();
+  /** This device's own limit, below the service's (the setting "Largest file this device syncs"). */
+  maxFileBytes: number | null = null;
   /** The ignore list in the settings. */
   ignore = '';
   /** Per vault path, the blob a note last had in common with its live document (the plugin's liveBases). */
@@ -85,7 +87,7 @@ class Device {
     const vault = me.vaults.find((v) => v.id === this.vaultId)!;
     const synced = this.renames.length;
     const contexts = mountContexts(vault, {
-      limits: syncLimits(me.limits),
+      limits: { ...syncLimits(me.limits), ...(this.maxFileBytes ? { maxFileBytes: this.maxFileBytes } : {}) },
       configDir: '.obsidian',
       pluginDir: '.obsidian/plugins/vault-colab',
       username: this.username,
@@ -400,6 +402,35 @@ describe('sync engine against the service', () => {
     await marcel.api.updateRepo(repoIds.marcel!, { ignore: '' });
     await marcel.files.remove('Index.cache');
     await marcel.sync();
+  });
+
+  it('skips files above its own limit both ways, and leaves them to the other devices', async () => {
+    const big = 'x'.repeat(4000);
+    marcel.files.set('Video.bin', big);
+    await marcel.sync();
+    phone.maxFileBytes = 1000;
+    try {
+      const [first] = await phone.sync();
+      expect(first!.skipped).toEqual(['Video.bin']);
+      expect(phone.files.text('Video.bin')).toBeUndefined();
+      // One of its own: kept here, never sent.
+      phone.files.set('Clip.bin', big);
+      const [second] = await phone.sync();
+      expect(second!.skipped.sort()).toEqual(['Clip.bin', 'Video.bin']);
+      expect(await remoteFile('marcel', 'Clip.bin')).toBeNull();
+      // The laptop's edit of the big file does not reach the phone, nor does the phone delete it.
+      marcel.files.set('Video.bin', `${big}y`);
+      await marcel.sync();
+      await phone.sync();
+      expect(await remoteFile('marcel', 'Video.bin')).toBe(`${big}y`);
+    } finally {
+      phone.maxFileBytes = null;
+    }
+    await phone.files.remove('Clip.bin');
+    await marcel.files.remove('Video.bin');
+    await marcel.sync();
+    await phone.sync();
+    expect(phone.files.text('Video.bin')).toBeUndefined();
   });
 
   it("pauses a share whose folder is gone from the owner's repo, leaving the copy alone", async () => {

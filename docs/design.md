@@ -416,7 +416,7 @@ Each rule picks the simpler option, so there are fewer states to get right.
 | Text that is not UTF-8 | Synced as bytes like any file, but never merged. A text file that isn't valid UTF-8, such as an old UTF-16 CSV, ends in a conflict copy when two sides change it. |
 | Symlinks and submodules in a repo | Left out of the service's tree listing, so they never reach a device. What the plugin does with a symlink inside a vault is untested. |
 | Executable bit | A new file is committed without it (`100644`). An existing file keeps its mode through updates and renames, so a script made executable with another Git client stays executable. |
-| Large files | Files over the service's maximum file size (25 MiB by default, a server setting) are skipped, with a notice that names the limit. Git LFS may follow later, opt in per repo. |
+| Large files | Files over the service's maximum file size (25 MiB by default, a server setting) are skipped, with a notice that names the limit. Git LFS may follow later, opt in per repo. A device can set a lower limit of its own (**Largest file this device syncs**, ruled on 2026-12-09), for a phone that skips videos and big PDFs: it then neither pulls nor sends larger files, leaves them where they are, and names them after a sync. |
 | Repo grows large | Every owner gets a warning in the plugin each time the repo's packed size passes another step: 1 GB by default, set per repo. Nothing is blocked. |
 | Owner pushes from another Git client | Allowed. The next fetch picks it up, and every plugin sees it as a remote change. |
 | History rewritten (force push) | After every fetch, for tree reads and commits alike: if the stored head is no longer an ancestor of the fetched one, the service logs it, notes it in the repo's `state_detail` for its owners, and takes the new head. Plugins see the difference as remote changes, and local edits merge as usual, so every device deletes the files the new history dropped. The note names them, the first five by name, and the old commit that still has them; each owner's plugin shows it once per device, in a notice that stays until clicked. Ruled on 2026-12-09: no pause until an owner accepts, as a verify asks for a moved repo. |
@@ -479,7 +479,7 @@ A force push, or a repo moved to another host, goes through the same steps again
 **The plugin.**
 
 - **Automatic sync** is a setting, on by default. The plugin syncs every mount of the vault:
-    - 2 seconds after the last change that the vault's events report for a file outside live notes;
+    - 2 seconds after the last change that the vault's events report for a file outside live notes, or as long as the device's setting **Delay before sending changes** says (1 to 600 seconds);
     - a second after an event says the working copy moved (Events). While the events socket is down, the plugin checks every 30 seconds instead, with `GET /vaults/{id}/heads`, which answers each mount's working-copy head and unsaved count, and a mount this device has never synced counts as moved. A desktop window covered by another app keeps syncing, though macOS reports it as hidden; on a phone, the app syncs only in the foreground;
     - every 5 minutes in any case, for `.obsidian/`, whose changes the vault's events don't report;
     - at startup, when a vault is chosen or a repo connected, and when the app or the network comes back.

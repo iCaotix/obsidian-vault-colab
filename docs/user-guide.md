@@ -23,6 +23,11 @@ nobody saved is saved by the service every night, at 3:00 in the service's time 
 repo's owners can change that in **Manage this vault's repo**, to after some hours without
 changes, or to never.
 
+In the plugin's settings, **Delay before sending changes** makes automatic sync wait longer
+after your last change, for attachments added in bursts or a metered connection, and
+**Largest file this device syncs** keeps big files off a phone: they stay on the other
+devices.
+
 **Pause automatic sync**, for an hour or until you resume it, when a phone is on a bad
 connection or you move many files around: a command, or a click on the status bar. Sync
 now and Save still sync while it is paused.

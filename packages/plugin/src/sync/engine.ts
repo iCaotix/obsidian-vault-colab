@@ -150,6 +150,11 @@ export class SyncEngine {
         const base = st.files[path] ?? null;
         const loc = local.get(path) ?? null;
         const rem = remote.get(path) ?? null;
+        // Larger than this device takes (a limit of its own, below the service's): not pulled, and left alone.
+        if (rem && rem.size > m.limits.maxFileBytes) {
+          if (!result.skipped.includes(m.folder + path)) result.skipped.push(m.folder + path);
+          continue;
+        }
         // Live right now: the service writes it, and a later sync records the base once file and Git agree.
         // But a note that is new here and missing remotely goes out like any new file, live or not:
         // the live document writes only text that differs from the service's, and an empty new

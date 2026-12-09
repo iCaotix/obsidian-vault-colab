@@ -44,8 +44,7 @@ or the selfhosted repo.
    [live editing on mobile](#live-co-editing); Android works.
 4. [The service's memory](#live-co-editing) under its limit on fiddler.
 
-Then [Features](#features), which need nobody and can go on in between: the two settings
-left, and canvas merges.
+Then [Features](#features), which need nobody and can go on in between: canvas merges.
 
 ---
 
@@ -148,27 +147,16 @@ the README walks through it with two services on this Mac.
 
 ## Features
 
-New work, decided on 2026-12-09 and not yet in the design doc: settings, and canvas merges
-by card. What the next Save commits is built (design doc: Reviewing before a save).
+New work, decided on 2026-12-09: canvas merges by card. What the next Save commits and the
+settings are built (design doc: Reviewing before a save, Working copy and Save).
 
 ### Settings
 
-Decided on 2026-12-09, out of those suggested on 2026-12-08. Built since: pausing
-automatic sync, a message for Save, when a repo's unsaved changes save by themselves, and a
-repo's ignore list (design doc: Working copy and Save, Rules for edge cases).
-
-**In the plugin, per device** (`data.json`, the settings tab)
-
-- [ ] `S` **Delay before sending local changes**: 2 seconds now; longer for someone who
-      writes attachments in bursts, or on a metered phone.
-- [ ] `S` **Largest file this device syncs**, below the service's maximum: a phone that skips
-      videos and big PDFs, which sync between desktops only. Skipped files are named, as files
-      over the service's limit are today.
-
-Dropped on 2026-12-09: reloading after settings or plugins changed elsewhere, notices,
-others' names at their cursors, one folder for conflict copies, who may save, a commit
-message template, a share's end date, live editing per share, session and invite
-lifetimes, and a storage quota.
+All built, in the plugin and in **Manage this vault's repo** (design doc: Working copy and
+Save, Rules for edge cases). Dropped on 2026-12-09: reloading after settings or plugins
+changed elsewhere, notices, others' names at their cursors, one folder for conflict copies,
+who may save, a commit message template, a share's end date, live editing per share, session
+and invite lifetimes, and a storage quota.
 
 ### Canvas merges by card
 

@@ -72,6 +72,10 @@ interface Settings {
   autoSyncPause: { until: number | null } | null;
   /** Save asks for a commit message first. */
   askSaveMessage: boolean;
+  /** Automatic sync sends local changes once they paused this long. */
+  sendDelaySeconds: number;
+  /** Largest file this device syncs, in MiB, below the service's maximum; null for the service's. */
+  maxFileMib: number | null;
   /**
    * Per vault path, the blob sha of the text a note last had in common with
    * its live document, kept in the base store: the base for edits made after
@@ -103,6 +107,8 @@ const DEFAULTS: Settings = {
   autoSync: true,
   autoSyncPause: null,
   askSaveMessage: false,
+  sendDelaySeconds: 2,
+  maxFileMib: null,
   liveBases: {},
   ignore: null,
   remoteSessions: {},
@@ -242,6 +248,7 @@ export default class VaultColabPlugin extends Plugin {
       sync: () => this.sync(true),
       moved: () => this.moved(),
     });
+    this.auto.setChangeDelay(this.settings.sendDelaySeconds * 1000);
     this.resumeLater();
     this.register(() => {
       if (this.resumeTimer !== null) window.clearTimeout(this.resumeTimer);
@@ -471,6 +478,10 @@ export default class VaultColabPlugin extends Plugin {
     const pause = this.settings.autoSyncPause;
     if (pause?.until != null && pause.until <= Date.now()) return null;
     return pause;
+  }
+
+  setSendDelay(seconds: number): void {
+    this.auto.setChangeDelay(seconds * 1000);
   }
 
   async pauseSync(ms: number | null): Promise<void> {
@@ -1134,7 +1145,7 @@ export default class VaultColabPlugin extends Plugin {
         pluginDir: this.pluginDir,
         username: me.user.username,
         renames: [...this.settings.pendingRenames],
-        limits: syncLimits(me.limits),
+        limits: this.limits(me),
         live: (path) => this.live.find(path) !== null,
         ignored: (p) => this.ignored(p),
         liveBase: (p) => this.settings.liveBases[p] ?? null,
@@ -1174,7 +1185,7 @@ export default class VaultColabPlugin extends Plugin {
       }
       await this.saveSettings();
       await this.collectBases(contexts.map((c) => c.id));
-      this.report(results, errors, syncLimits(me.limits).maxFileBytes, quiet);
+      this.report(results, errors, this.limits(me).maxFileBytes, quiet);
       await this.sizeAlerts(me);
       await this.historyAlerts(me);
       const broken = ((await this.refreshMe())?.shares_owned ?? []).filter((s) => s.state === 'broken');
@@ -1412,6 +1423,13 @@ export default class VaultColabPlugin extends Plugin {
     return `${label}: ${mount?.shared_by ?? 'the owner'}'s repo no longer accepts changes. ${held} They have to fix its access.`;
   }
 
+  /** The service's limits, with this device's own file size limit when it is lower. */
+  private limits(me: MeResponse) {
+    const service = syncLimits(me.limits);
+    const own = this.settings.maxFileMib === null ? Infinity : this.settings.maxFileMib * 1024 ** 2;
+    return { ...service, maxFileBytes: Math.min(service.maxFileBytes, own) };
+  }
+
   private report(results: MountResult[], errors: string[], maxFileBytes: number, quiet: boolean): void {
     const sum = (k: 'pulled' | 'pushed' | 'merged' | 'deletedLocally' | 'readOnlyChanges') =>
       results.reduce((n, r) => n + r[k], 0);
@@ -1424,7 +1442,9 @@ export default class VaultColabPlugin extends Plugin {
     if (conflicts.length) this.notify(quiet, `Conflicts, both versions kept:\n${conflicts.join('\n')}`, 15_000);
     if (skipped.length) {
       const mib = Math.round((maxFileBytes / 1024 ** 2) * 10) / 10;
-      this.notify(quiet, `Skipped, larger than the service's limit of ${mib} MiB:\n${skipped.join('\n')}`, 15_000);
+      const whose =
+        this.me && maxFileBytes < syncLimits(this.me.limits).maxFileBytes ? "this device's" : "the service's";
+      this.notify(quiet, `Skipped, larger than ${whose} limit of ${mib} MiB:\n${skipped.join('\n')}`, 15_000);
     }
     const collisions = results.flatMap((r) => r.caseCollisions);
     if (collisions.length) {
@@ -1548,6 +1568,41 @@ class VaultColabSettingTab extends PluginSettingTab {
           await this.plugin.saveSettings();
         }),
       );
+
+    new Setting(containerEl)
+      .setName('Delay before sending changes')
+      .setDesc(
+        'Seconds automatic sync waits after your last change before it sends your changes. Longer for attachments added in bursts, or a metered connection.',
+      )
+      .addText((t) => {
+        t.inputEl.type = 'number';
+        t.inputEl.min = '1';
+        t.inputEl.max = '600';
+        t.setValue(String(s.sendDelaySeconds)).onChange(async (v) => {
+          const seconds = Number(v);
+          if (!Number.isFinite(seconds) || seconds < 1 || seconds > 600) return;
+          s.sendDelaySeconds = seconds;
+          this.plugin.setSendDelay(seconds);
+          await this.plugin.saveSettings();
+        });
+      });
+
+    new Setting(containerEl)
+      .setName('Largest file this device syncs')
+      .setDesc(
+        "In MiB; larger files stay where they are and are named after a sync. Empty: the service's limit. For a phone that skips videos and big PDFs.",
+      )
+      .addText((t) => {
+        t.inputEl.type = 'number';
+        t.inputEl.min = '1';
+        t.setPlaceholder("the service's");
+        t.setValue(s.maxFileMib === null ? '' : String(s.maxFileMib)).onChange(async (v) => {
+          const mib = v.trim() === '' ? null : Number(v);
+          if (mib !== null && (!Number.isFinite(mib) || mib <= 0)) return;
+          s.maxFileMib = mib;
+          await this.plugin.saveSettings();
+        });
+      });
 
     new Setting(containerEl)
       .setName('Ask for a message on Save')

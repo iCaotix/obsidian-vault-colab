@@ -47,7 +47,12 @@ export class AutoSync {
 
   constructor(host: AutoSyncHost, times: AutoSyncTimes = AUTO_SYNC_TIMES) {
     this.host = host;
-    this.times = times;
+    this.times = { ...times };
+  }
+
+  /** The pause after the last local change, from the setting "Delay before sending changes". */
+  setChangeDelay(ms: number): void {
+    this.times.afterChangeMs = ms;
   }
 
   start(): void {
