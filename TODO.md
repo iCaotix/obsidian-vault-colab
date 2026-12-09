@@ -67,11 +67,6 @@ branch, and the working copy's backup ref reached the repo's host.
 
 ## P2 — Hardening and polish
 
-- [ ] `S` **The plugin accepts `http://` service URLs without a word.** Password and token
-      then travel in clear. Ruled on 2026-12-09: the **Log in** dialog warns for an
-      `http://` URL other than `localhost` and `127.0.0.1`, and never refuses it. fiddler is
-      reached over plain HTTP on the LAN by choice (the role's README, Access).
-
 - [ ] `M` **A repo URL makes the service connect anywhere.** An owner can point
       `ssh-keyscan` and `git` at any host and port the service reaches, including internal
       ones, and reads up to 500 characters of the error back in `state_detail`. Accounts are

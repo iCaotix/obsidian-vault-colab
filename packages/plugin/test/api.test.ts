@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApiClient, ApiError, type HttpResponse, toBase64 } from '../src/api.ts';
+import { ApiClient, ApiError, type HttpResponse, plainHttpWarning, toBase64 } from '../src/api.ts';
 
 const json = (status: number, body: unknown): HttpResponse => ({
   status,
@@ -45,5 +45,23 @@ describe('toBase64', () => {
   it('encodes a view into a larger buffer by its own bytes only', () => {
     const whole = new Uint8Array([1, 2, 3, 4, 5, 6]);
     expect(toBase64(whole.subarray(2, 5))).toBe(Buffer.from([3, 4, 5]).toString('base64'));
+  });
+});
+
+describe('plainHttpWarning', () => {
+  it('warns for plain HTTP to another machine, LAN included, and for nothing else', () => {
+    for (const url of ['http://fiddler.lan:8080', 'http://192.168.1.20', 'HTTP://colab.example.org/']) {
+      expect(plainHttpWarning(url)).toMatch(/^Plain HTTP/);
+    }
+    for (const url of [
+      'https://colab.example.org',
+      'http://localhost:8787',
+      'http://127.0.0.1:8787',
+      'http://[::1]/',
+      '',
+      'colab',
+    ]) {
+      expect(plainHttpWarning(url)).toBeNull();
+    }
   });
 });

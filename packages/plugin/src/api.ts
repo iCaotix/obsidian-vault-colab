@@ -291,6 +291,23 @@ export class ApiClient implements SyncApi {
   }
 }
 
+/**
+ * A warning for a service URL that sends the password and session token in
+ * clear: plain HTTP to anything but this device. Never a refusal, since a
+ * service on one's own LAN is reached that way by choice.
+ */
+export function plainHttpWarning(url: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url.trim());
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'http:') return null;
+  if (['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)) return null;
+  return 'Plain HTTP: your password and session token travel unencrypted, readable by anyone on the network between this device and the service. Use https:// unless the network is your own.';
+}
+
 /** Native in Obsidian 1.15's Chrome 150, Safari 18.2 and Android WebView 140. */
 type NativeBase64 = Uint8Array & { toBase64?: () => string };
 

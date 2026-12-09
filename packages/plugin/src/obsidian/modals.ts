@@ -8,6 +8,7 @@ import type {
   VaultInfo,
 } from '@vault-colab/shared';
 import { type App, Modal, Setting } from 'obsidian';
+import { plainHttpWarning } from '../api.ts';
 
 /** A small form: one Setting per field, a submit button, and a promise for the values. */
 abstract class FormModal<T> extends Modal {
@@ -55,14 +56,22 @@ export class LoginModal extends FormModal<LoginInput> {
     this.titleEl.setText('Log in to Vault Colab');
     const newAccount = this.contentEl.createDiv();
     newAccount.hide();
-    new Setting(this.contentEl).setName('Service URL').addText((t) =>
+    const url = new Setting(this.contentEl).setName('Service URL');
+    const warn = () => {
+      url.descEl.empty();
+      const warning = plainHttpWarning(this.values.serviceUrl);
+      if (warning) url.descEl.createSpan({ cls: 'mod-warning', text: warning });
+    };
+    url.addText((t) =>
       t
         .setPlaceholder('https://colab.example.org')
         .setValue(this.values.serviceUrl)
         .onChange((v) => {
           this.values.serviceUrl = v.trim();
+          warn();
         }),
     );
+    warn();
     new Setting(this.contentEl).setName('Username').addText((t) =>
       t.setValue(this.values.username).onChange((v) => {
         this.values.username = v.trim();
