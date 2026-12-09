@@ -37,8 +37,8 @@ selfhosted repo.
 
 1. [The role's README](#p1--working-copy-and-save), and `VAULT_COLAB_PRIVATE_GIT_HOSTS`
    if fiddler's Gitea is on a private address.
-2. [Release the plugin and try in Obsidian](#p3--deployment) what was built on 2026-12-09
-   without it.
+2. [Release the plugin and try on a phone](#p3--deployment) what was built on
+   2026-12-09; desktop is tried.
 3. [Test against GitHub](#p3--deployment): a throwaway repo, a deploy key and a
    fine-grained token.
 4. [Test on Obsidian mobile](#p3--deployment) on iOS, together with
@@ -77,17 +77,23 @@ repo.
       in `docker ps`, and the uptime monitor probes public HTTPS sites, while the service
       is reached on the LAN only.
 
-- [ ] `M` **Release the plugin, and try in Obsidian what was built without it**
-      (2026-12-09). Tested against the service and with a stubbed Obsidian only; deploy the
-      service with it, since the plugin needs its new endpoints. To try, desktop and phone:
-      the warning for an `http://` URL in **Log in**; **Show unsaved changes** with a diff
-      of a note, an image, a PDF and a renamed note, **Save ticked** with a message,
-      **Revert ticked…** with its confirmation, also as a recipient of a share and of a
-      read-only one; the status bar's menu, and pausing automatic sync for an hour; **Ask
-      for a message on Save**; **Delay before sending changes**; **Largest file this device
-      syncs** on the phone; in **Manage this vault's repo**, **Saved by themselves** and
-      **Ignored in the whole repo**; the notice of a force push; the **Guide** button; two
-      cards added to one canvas on two devices at once.
+- [ ] `M` **Release the plugin, and try on a phone what was built on 2026-12-09.** Tried on
+      desktop on 2026-12-09 with the evaluation vaults, Alice and Bob, against the dev
+      server, in a second Obsidian 1.15.1 driven through its debugging port: the `http://`
+      warning in **Log in**; **Show unsaved changes** with a note's diff, **Save ticked**
+      with a message (one commit of the two ticked files), and **Revert ticked…** of Bob's
+      edit from Alice's vault, which reached Bob's, its confirmation naming the file and
+      Bob; a rename as one entry, reverted whole; pausing and resuming automatic sync; two
+      cards added to one canvas with automatic sync off, merged with no conflict copy;
+      **Saved by themselves** and **Ignored in the whole repo** in **Manage this vault's
+      repo**, `.cache` files kept off the service and Bob's vault; **Largest file this
+      device syncs** at 1 MiB on Bob's, a new 2 MiB file skipped and named; **Ask for a
+      message on Save**; the notice of a force push, naming the dropped note; the
+      **Guide** button. Not seen: the status bar's menu, since no Obsidian menu opens in a
+      window behind other apps; its items are commands, and those work. Left: deploy the
+      service with the release, and the same on a phone. Found: the plugin's own `main.js`
+      is 1.9 MB, so a device limit below 2 MiB also keeps plugin updates off that device;
+      open whether `.obsidian/plugins/` should be exempt, or the setting say so.
 
 - [ ] `M` **Test against GitHub.** SSH deploy keys are proven against Gitea only, in the
       tests. HTTPS tokens are proven against git's own smart HTTP server with basic auth,
