@@ -711,6 +711,24 @@ describe('sessions', () => {
     expect((await ok<SessionInfo[]>('anna', 'GET', '/sessions')).map((s) => s.device_name)).toEqual(['test']);
   });
 
+  it('ends every other session of the account when the password changes', async () => {
+    const lost = await ok<{ token: string }>(null, 'POST', '/login', {
+      username: 'anna',
+      password: 'anna-password-1',
+      device_name: 'Anna’s lost phone',
+    });
+    tokens.annaLost = lost.token;
+    const change = (current: string, next: string) =>
+      call('anna', 'PATCH', '/me', { password: { current, new: next } });
+    expect((await change('wrong-password', 'anna-password-2')).status).toBe(403);
+    expect((await call('annaLost', 'GET', '/me')).status).toBe(200);
+
+    expect((await change('anna-password-1', 'anna-password-2')).status).toBe(200);
+    expect((await call('annaLost', 'GET', '/me')).status).toBe(401);
+    expect((await ok<SessionInfo[]>('anna', 'GET', '/sessions')).map((s) => s.device_name)).toEqual(['test']);
+    expect((await change('anna-password-2', 'anna-password-1')).status).toBe(200);
+  });
+
   it('gives existing sessions an id when the schema moves to version 2', async () => {
     const file = join(root, 'v1.sqlite');
     const v1 = new DatabaseSync(file);

@@ -37,7 +37,7 @@ import { Directory } from './federation/directory.ts';
 import { serviceIdentity } from './federation/identity.ts';
 import { createPeerInvite, endPeeringWith, type Federation, peerInfo, redeemPeerInvite } from './federation/peering.ts';
 import { federationRoutes } from './federation/routes.ts';
-import { makeAssertion, tellPeersDisabled } from './federation/sessions.ts';
+import { endSessionsAtPeers, makeAssertion } from './federation/sessions.ts';
 import {
   acceptOffer,
   endIdleRemoteSessions,
@@ -627,7 +627,14 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     const b = await body(c, PatchMeBody);
     if (b.password) {
       if (!(await verifyPassword(b.password.current, user.password_hash))) throw forbidden('wrong current password');
-      db.run('UPDATE users SET password_hash = ? WHERE id = ?', await hashPassword(b.password.new), user.id);
+      const hash = await hashPassword(b.password.new);
+      // A new password is how a lost device is shut out: every other session
+      // ends, here and at peers, and their sockets close (accessChanged).
+      db.tx(() => {
+        db.run('UPDATE users SET password_hash = ? WHERE id = ?', hash, user.id);
+        db.run('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?', user.id, c.get('sessionHash'));
+      });
+      if (user.peer_id === null) await endSessionsAtPeers(federation, user.username);
     }
     if (b.author_name) db.run('UPDATE users SET author_name = ? WHERE id = ?', b.author_name, user.id);
     if (b.author_email) db.run('UPDATE users SET author_email = ? WHERE id = ?', b.author_email, user.id);
@@ -674,7 +681,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     });
     // Their sessions at peers, for folders shared with them there, end too.
     const disabled = db.get<UserRow>('SELECT * FROM users WHERE id = ?', userId);
-    if (disabled && disabled.peer_id === null) await tellPeersDisabled(federation, disabled.username);
+    if (disabled && disabled.peer_id === null) await endSessionsAtPeers(federation, disabled.username);
     return c.body(null, 204);
   });
 

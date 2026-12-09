@@ -332,6 +332,26 @@ describe('sessions for remote users', () => {
     expect((await marcels.call(token, 'GET', '/me')).status).toBe(200);
   });
 
+  it('end when she changes her password at home, and come back for a device still logged in', async () => {
+    const lost = (
+      await jennys.ok<{ token: string }>(null, 'POST', '/login', {
+        username: 'jenny',
+        password: 'jenny-password',
+        device_name: 'lost phone',
+      })
+    ).token;
+    const change = (current: string, next: string) =>
+      jennys.ok(jenny, 'PATCH', '/me', { password: { current, new: next } });
+    await change('jenny-password', 'jenny-password-2');
+    expect((await jennys.call(lost, 'GET', '/me')).status).toBe(401);
+    expect((await jennys.call(jenny, 'GET', '/me')).status).toBe(200);
+    expect((await marcels.call(token, 'GET', '/me')).status).toBe(401);
+    // The device that changed it gets a new session there, as the plugin does after a 401.
+    token = ((await (await session(await assertion())).json()) as FederationSession).token;
+    expect((await marcels.call(token, 'GET', '/me')).status).toBe(200);
+    await change('jenny-password-2', 'jenny-password');
+  });
+
   it('end with the last share to her', async () => {
     const trip = marcels.db.get<{ id: number }>(
       "SELECT id FROM shares WHERE path = 'Projects/Trip/' AND state = 'active'",

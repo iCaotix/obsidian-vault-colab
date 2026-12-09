@@ -236,7 +236,7 @@ The plugin uses a JSON API of about twenty-five endpoints. Everything except reg
 | `POST /login`, `POST /logout` | any user | Create or end a device session | none |
 | `GET /me` | any user | Profile, vaults with their mounts, repos owned, offered shares | none |
 | `GET /sessions`, `DELETE /sessions/{id}` | any user | List my logged-in devices; end one, e.g. of a lost device | none |
-| `PATCH /me` | any user | Change author name, email or password | none |
+| `PATCH /me` | any user | Change author name, email or password. A new password ends every other session of the account, here and at peers | none |
 | `POST /vaults`, `PATCH /vaults/{id}`, `DELETE /vaults/{id}` | vault's user | Create, rename or delete a vault. Deleting removes its mounts, never a repo. | none |
 | `POST /repos` | any user | Connect `{url, branch, auth_kind}`; the caller becomes owner. For SSH it returns the public key. | none |
 | `POST /repos/{id}/verify` | repo owner | Clone, pin the host key, probe push | `git clone --bare`, `git push` and delete of `refs/vault-colab/probe` |

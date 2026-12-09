@@ -67,10 +67,6 @@ branch, and the working copy's backup ref reached the repo's host.
 
 ## P2 — Hardening and polish
 
-- [ ] `S` **A password change leaves the other sessions valid.** `PATCH /me` with a new
-      password should end every other session of the account, as changing a password after a
-      lost device is meant to.
-
 - [ ] `S` **The plugin accepts `http://` service URLs without a word.** Password and token
       then travel in clear. Ruled on 2026-12-09: the **Log in** dialog warns for an
       `http://` URL other than `localhost` and `127.0.0.1`, and never refuses it. fiddler is

@@ -170,7 +170,8 @@ before `verifyPassword`.
 - Sessions end with the last share to the user (`endIdleRemoteSessions`, on stop and on
   leave), with the peering, and when the home service disables the account: the admin's
   disable sends `POST /federation/v1/users/{name}/disabled` to every active peer
-  (`tellPeersDisabled`), which deletes that user's sessions and closes their sockets.
+  (`endSessionsAtPeers`, also after a password change), which deletes that user's
+  sessions and closes their sockets.
 
 **9. The plugin with several services** (`L`, done: `src/services.ts`, `src/live/managers.ts`, `test/federation.test.ts`; walked through in Obsidian on 2026-12-09)
 

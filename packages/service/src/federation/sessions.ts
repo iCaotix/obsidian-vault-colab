@@ -130,13 +130,18 @@ export function remoteUserDisabled(f: Federation, peer: PeerRow, username: strin
   f.accessChanged();
 }
 
-/** At home: tell every active peer that a user was disabled. Best effort, at once and in parallel. */
-export async function tellPeersDisabled(f: Federation, username: string): Promise<void> {
+/**
+ * At home: tell every active peer to end a user's sessions there, when the
+ * user was disabled or changed their password. Best effort, at once and in
+ * parallel. A device still logged in at home gets a new session at its next
+ * request; one whose home session ended can't.
+ */
+export async function endSessionsAtPeers(f: Federation, username: string): Promise<void> {
   const peers = f.db.all<PeerRow>("SELECT * FROM peers WHERE state = 'active'");
   await Promise.allSettled(
     peers.map((p) =>
       fetchPeer(f.identity, p, 'POST', `/federation/v1/users/${encodeURIComponent(username)}/disabled`).catch(
-        (e: unknown) => console.error(`${p.name} was not told that ${username} was disabled:`, e),
+        (e: unknown) => console.error(`${p.name} was not told to end the sessions of ${username}:`, e),
       ),
     ),
   );
