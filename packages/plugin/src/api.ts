@@ -2,6 +2,7 @@ import type {
   CommitRequest,
   CommitResponse,
   ErrorResponse,
+  FederationSession,
   HeadsResponse,
   InviteResponse,
   LiveRequest,
@@ -10,6 +11,7 @@ import type {
   MeResponse,
   MountInfo,
   OwnedShareInfo,
+  PeerAssertion,
   PeerUsersResponse,
   RegisterRequest,
   RepoInfo,
@@ -61,6 +63,12 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 export class ApiClient implements SyncApi {
   baseUrl: string;
   token: string | null;
+  /**
+   * Federation: a new session when there is none or the service ended it, for
+   * a peer service where the user never logs in. Answers its token; the
+   * request is sent once more with it.
+   */
+  renew: (() => Promise<string>) | null = null;
   private readonly transport: Transport;
   private readonly wait: (ms: number) => Promise<void>;
 
@@ -72,6 +80,7 @@ export class ApiClient implements SyncApi {
   }
 
   private async request(method: string, path: string, body?: unknown): Promise<HttpResponse> {
+    if (!this.token && this.renew) this.token = await this.renew();
     const headers: Record<string, string> = {};
     if (this.token) headers.authorization = `Bearer ${this.token}`;
     const req: HttpRequest = { method, url: `${this.baseUrl}${path}`, headers };
@@ -79,9 +88,16 @@ export class ApiClient implements SyncApi {
       headers['content-type'] = 'application/json';
       req.body = JSON.stringify(body);
     }
+    let renewed = false;
     for (let attempt = 0; ; attempt++) {
       const res = await this.transport(req);
       if (res.status < 400) return res;
+      if (res.status === 401 && this.renew && !renewed) {
+        renewed = true;
+        this.token = await this.renew();
+        headers.authorization = `Bearer ${this.token}`;
+        continue;
+      }
       let parsed: ErrorResponse | null = null;
       try {
         parsed = JSON.parse(decoder.decode(res.bytes)) as ErrorResponse;
@@ -210,6 +226,28 @@ export class ApiClient implements SyncApi {
 
   mountShare(shareId: number, vaultId: number, name: string): Promise<MountInfo> {
     return this.json('POST', `/shares/${shareId}/mounts`, { vault_id: vaultId, name });
+  }
+
+  /** Add a share from a user of a peer service to a vault (federation). */
+  mountOffer(offerId: number, vaultId: number, name: string): Promise<MountInfo> {
+    return this.json('POST', `/offers/${offerId}/mounts`, { vault_id: vaultId, name });
+  }
+
+  /** Leave a share from a user of a peer service. */
+  leaveOffer(offerId: number): Promise<{ owner_told: boolean }> {
+    return this.json('DELETE', `/offers/${offerId}`);
+  }
+
+  // --- federation ---
+
+  /** At home: proof of who this user is, for one peer service, good for a minute. */
+  assertion(peerId: number): Promise<PeerAssertion> {
+    return this.json('POST', `/peers/${peerId}/assertion`);
+  }
+
+  /** At a peer service: a session there for an assertion from home. */
+  federationSession(assertion: string, deviceName: string): Promise<FederationSession> {
+    return this.json('POST', '/federation/v1/session', { assertion, device_name: deviceName });
   }
 
   renameMount(mountId: number, name: string): Promise<void> {

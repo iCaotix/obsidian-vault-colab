@@ -171,19 +171,29 @@ before `verifyPassword`.
   disable sends `POST /federation/v1/users/{name}/disabled` to every active peer
   (`tellPeersDisabled`), which deletes that user's sessions and closes their sockets.
 
-**9. The plugin with several services** (`L`)
+**9. The plugin with several services** (`L`, done on the `federation` branch: `src/services.ts`, `src/live/managers.ts`, `test/federation.test.ts`; not yet tried in Obsidian)
 
-- Settings: `serviceTokens: Record<serverName, string>`, beside `token`.
-- `main.ts`: an `ApiClient` per service (home plus one per `service` in the vault's mounts),
-  each with a transport that, on `401`, gets a new assertion from home, a new session, and
-  retries once.
-- `mountContexts`: remote mounts become share-like contexts with `id = remote_mount_id` and
-  the service they belong to; `syncNow` runs each context through a `SyncEngine` built on
-  that service's `ApiClient`. `SyncEngine` itself needs no change.
-- `LiveManager` and `EventsClient`: one per service. `mountOf` answers the service too, so
-  `acquireLive` opens the note on the right one; `remoteChanged` and `moved` look at each
-  service's heads.
-- Status bar and notices name the folder, never the owning service's URL.
+- Settings: `remoteSessions: Record<serverName, {url, token, vaultId, username}>`, beside
+  `token`; cleared on logout (each one logged out at its service first), on a new login and
+  when the home session ends.
+- `ApiClient.renew`: with none or on a `401`, a new session, and the request once more.
+  `Services` gives each peer service a client whose `renew` gets an assertion from home
+  (`POST /peers/{id}/assertion`) and trades it there (`POST /federation/v1/session`); one
+  renewal per service at a time.
+- Every mount keeps its id at home on the device, sync state included. `Services` is the
+  `SyncApi` of the one `SyncEngine`: it routes a remote mount's tree, blob and changes, and
+  save and live, to its service with `remote_mount_id`, and answers `410` for a remote
+  mount whose offer or peering ended, so the folder leaves the device as a gone share's
+  does. `mountContexts` treats remote mounts as share mounts. `SyncEngine` is unchanged.
+- `Services.heads` merges home's heads with each peer's for its remote mounts, mapped to
+  home ids; automatic sync, the unsaved count and Save use it.
+- `LiveManagers`: one `LiveManager`, so one WebSocket, per service ('' for home). The
+  cursor of a remote user reads `jenny@jennys-server`, in her home colour.
+- An `EventsClient` per peer service with remote mounts, started once there is a session
+  and restarted on each renewal; its mount ids are mapped to home ids. Automatic sync
+  relies on events only while every events socket is up.
+- **Add a folder shared with you** and **Manage shares** list remote offers too, and add
+  or leave them through `/offers`. Notices name the folder and its owner, never a URL.
 
 **10. Tests and dev setup** (`M`)
 

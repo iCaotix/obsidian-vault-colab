@@ -227,10 +227,15 @@ export class ShareModal extends FormModal<{ recipient: string; mode: ShareMode }
   }
 }
 
-export class AcceptSharesModal extends FormModal<{ shareId: number; name: string }> {
-  private readonly offered: OfferedShareInfo[];
+/** A share offered to this user; `remote` for one from a user of a peer service, whose id is the offer's. */
+export type OfferedItem = Pick<OfferedShareInfo, 'id' | 'shared_by' | 'folder_name' | 'mode' | 'state'> & {
+  remote?: boolean;
+};
 
-  constructor(app: App, offered: OfferedShareInfo[]) {
+export class AcceptSharesModal extends FormModal<{ shareId: number; name: string; remote: boolean }> {
+  private readonly offered: OfferedItem[];
+
+  constructor(app: App, offered: OfferedItem[]) {
     super(app);
     this.offered = offered;
   }
@@ -251,7 +256,7 @@ export class AcceptSharesModal extends FormModal<{ shareId: number; name: string
           b
             .setButtonText('Add to this vault')
             .setCta()
-            .onClick(() => this.finish({ shareId: s.id, name })),
+            .onClick(() => this.finish({ shareId: s.id, name, remote: s.remote === true })),
         );
     }
   }
@@ -260,14 +265,14 @@ export class AcceptSharesModal extends FormModal<{ shareId: number; name: string
 export type ShareAction =
   | { kind: 'stop'; shareId: number }
   | { kind: 'mode'; shareId: number; mode: ShareMode }
-  | { kind: 'leave'; shareId: number };
+  | { kind: 'leave'; shareId: number; remote?: boolean };
 
 /** Folders this user shares, and folders shared with them. */
 export class ManageSharesModal extends FormModal<ShareAction> {
   private readonly owned: OwnedShareInfo[];
-  private readonly offered: OfferedShareInfo[];
+  private readonly offered: OfferedItem[];
 
-  constructor(app: App, owned: OwnedShareInfo[], offered: OfferedShareInfo[]) {
+  constructor(app: App, owned: OwnedShareInfo[], offered: OfferedItem[]) {
     super(app);
     this.owned = owned;
     this.offered = offered;
@@ -304,7 +309,7 @@ export class ManageSharesModal extends FormModal<ShareAction> {
           b
             .setButtonText('Leave')
             .setWarning()
-            .onClick(() => this.finish({ kind: 'leave', shareId: s.id })),
+            .onClick(() => this.finish({ kind: 'leave', shareId: s.id, remote: s.remote === true })),
         );
     }
   }

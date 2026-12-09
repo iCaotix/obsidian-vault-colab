@@ -18,6 +18,7 @@ import {
 import { ApiClient, ApiError } from './api.ts';
 import { liveEditor } from './live/editor.ts';
 import { type EndReason, LiveManager, type LiveNote } from './live/manager.ts';
+import { LiveManagers } from './live/managers.ts';
 import { AdapterFiles, AdapterState, obsidianTransport } from './obsidian/adapters.ts';
 import {
   AcceptSharesModal,
@@ -32,6 +33,7 @@ import {
   ShareModal,
   VaultPickerModal,
 } from './obsidian/modals.ts';
+import { type RemoteSession, Services } from './services.ts';
 import { AutoSync } from './sync/auto.ts';
 import { mountContexts, recordRename, renamesToKeep } from './sync/contexts.ts';
 import { SyncEngine } from './sync/engine.ts';
@@ -66,6 +68,11 @@ interface Settings {
    * of sync. Null until set, which means the default list.
    */
   ignore: string | null;
+  /**
+   * Sessions at peer services, by service name (federation): for folders
+   * shared by their users. Made from the home session, never by logging in.
+   */
+  remoteSessions: Record<string, RemoteSession>;
 }
 
 const DEFAULTS: Settings = {
@@ -80,6 +87,7 @@ const DEFAULTS: Settings = {
   autoSync: true,
   liveBases: {},
   ignore: null,
+  remoteSessions: {},
 };
 
 const CONFLICT = / \(conflict \d{4}-\d{2}-\d{2} [^)]+\)/;
@@ -92,7 +100,13 @@ export default class VaultColabPlugin extends Plugin {
   private state!: AdapterState;
   private statusEl!: HTMLElement;
   private liveEl!: HTMLElement;
-  private live!: LiveManager;
+  private live!: LiveManagers;
+  /** Routes each mount's requests to its service: home, or a peer's for a remote mount. */
+  services!: Services;
+  /** Events from peer services, for remote mounts, by service name. */
+  private readonly remoteEvents = new Map<string, EventsClient>();
+  /** Which events sockets are up, '' for home: automatic sync relies on events only when all are. */
+  private readonly eventsUp = new Map<string, boolean>();
   private lastSync: Date | null = null;
   /** Files synced but not saved, in every mount of the vault, as of the last check. */
   private unsaved = 0;
@@ -126,19 +140,36 @@ export default class VaultColabPlugin extends Plugin {
     this.files = new AdapterFiles(adapter);
     this.state = new AdapterState(adapter, this.pluginDir);
     this.api = new ApiClient(this.settings.serviceUrl, this.settings.token, obsidianTransport);
-    this.engine = new SyncEngine(this.files, this.api, this.state, parseYaml);
+    this.services = new Services({
+      home: this.api,
+      transport: obsidianTransport,
+      deviceName: () => this.settings.deviceName,
+      sessions: () => this.settings.remoteSessions,
+      save: () => this.saveSettings(),
+      renewed: (service) => this.remoteRenewed(service),
+    });
+    this.engine = new SyncEngine(this.files, this.services, this.state, parseYaml);
 
     this.statusEl = this.addStatusBarItem();
     this.renderStatus();
 
-    this.live = new LiveManager({
-      serviceUrl: () => this.api.baseUrl,
-      token: () => this.settings.token,
-      user: () => liveUser(this.settings.username),
-      live: (mountId, path) => this.api.live(mountId, path),
-      ended: (note, reason) => this.liveEnded(note, reason),
-      changed: () => this.renderLive(),
-    });
+    // One live manager per service: home under '', a peer's under its name.
+    this.live = new LiveManagers(
+      (service) =>
+        new LiveManager({
+          serviceUrl: () => (service ? (this.settings.remoteSessions[service]?.url ?? '') : this.api.baseUrl),
+          token: () => (service ? (this.settings.remoteSessions[service]?.token ?? null) : this.settings.token),
+          // At a peer, others see jenny@jennys-server, in the colour she has at home.
+          user: () =>
+            liveUser(
+              (service && this.settings.remoteSessions[service]?.username) || this.settings.username,
+              this.settings.username,
+            ),
+          live: (mountId, path) => this.services.live(mountId, path),
+          ended: (note, reason) => this.liveEnded(note, reason),
+          changed: () => this.renderLive(),
+        }),
+    );
     this.liveEl = this.addStatusBarItem();
     this.registerEditorExtension(
       liveEditor({
@@ -167,13 +198,13 @@ export default class VaultColabPlugin extends Plugin {
       else {
         const long = hiddenAt > 0 && Date.now() - hiddenAt > WAKE_RECONNECT_MS;
         this.live.wake(long);
-        this.events.wake(long);
+        this.wakeEvents(long);
         this.auto.now();
       }
     });
     this.registerDomEvent(window, 'online', () => {
       this.live.wake(true);
-      this.events.wake(true);
+      this.wakeEvents(true);
       this.auto.now();
     });
 
@@ -207,7 +238,7 @@ export default class VaultColabPlugin extends Plugin {
       serviceUrl: () => this.api.baseUrl,
       token: () => this.settings.token,
       changed: (mounts) => void this.remoteChanged(mounts),
-      connected: (up) => this.auto.eventsConnected(up),
+      connected: (up) => this.eventsConnected('', up),
     });
     this.app.workspace.onLayoutReady(() => {
       this.auto.start();
@@ -262,6 +293,7 @@ export default class VaultColabPlugin extends Plugin {
   override onunload(): void {
     this.auto.stop();
     this.events.stop();
+    this.stopRemoteEvents();
     this.live.closeAll();
     this.liveAction?.el.remove();
   }
@@ -278,8 +310,11 @@ export default class VaultColabPlugin extends Plugin {
     if (!this.currentVault()) await this.refreshMe();
     const mount = this.mountOf(path);
     if (!mount) return null;
+    const remote = this.services.remoteOf(mount.id)?.service;
     try {
-      const note = await this.live.open(mount.id, mount.mountPath, path);
+      // A folder from a peer service: live there, with a session there.
+      if (remote) await this.services.ensureSession(remote);
+      const note = await this.live.get(remote?.name ?? '').open(mount.id, mount.mountPath, path);
       this.renderLive();
       return note;
     } catch (e) {
@@ -393,6 +428,8 @@ export default class VaultColabPlugin extends Plugin {
       if (e instanceof ApiError && e.status === 401) await this.forgetSession();
       return null;
     }
+    this.services.setVault(this.currentVault());
+    this.updateRemoteEvents();
     return this.me;
   }
 
@@ -403,11 +440,73 @@ export default class VaultColabPlugin extends Plugin {
   private async forgetSession(): Promise<void> {
     this.live.closeAll();
     this.events.stop();
+    this.stopRemoteEvents();
+    this.services.forget();
     this.settings.token = null;
     this.api.token = null;
     this.me = null;
     await this.saveSettings();
     this.renderStatus();
+  }
+
+  // --- peer services (federation) -----------------------------------------------
+
+  /** Every events socket's state, '' for home: automatic sync waits for events only when all are up. */
+  private eventsConnected(service: string, up: boolean): void {
+    this.eventsUp.set(service, up);
+    this.auto.eventsConnected([...this.eventsUp.values()].every(Boolean));
+  }
+
+  private wakeEvents(fresh: boolean): void {
+    this.events.wake(fresh);
+    for (const e of this.remoteEvents.values()) e.wake(fresh);
+  }
+
+  /** An events socket per peer service the vault has remote mounts at, once there is a session there. */
+  private updateRemoteEvents(): void {
+    const wanted = new Set(this.settings.token ? this.services.services().map((s) => s.name) : []);
+    for (const [name, client] of this.remoteEvents) {
+      if (wanted.has(name)) continue;
+      client.stop();
+      this.remoteEvents.delete(name);
+      this.eventsUp.delete(name);
+    }
+    for (const name of wanted) {
+      if (this.remoteEvents.has(name) || !this.settings.remoteSessions[name]?.token) continue;
+      const client = new EventsClient({
+        serviceUrl: () => this.settings.remoteSessions[name]?.url ?? '',
+        token: () => this.settings.remoteSessions[name]?.token ?? null,
+        // Its mount ids are the peer's: the device knows them by their ids at home.
+        changed: (mounts) =>
+          void this.remoteChanged(
+            mounts.flatMap((m) => {
+              const id = this.services.homeId(name, m.id);
+              return id === undefined ? [] : [{ id, head: m.head }];
+            }),
+          ),
+        connected: (up) => this.eventsConnected(name, up),
+      });
+      this.remoteEvents.set(name, client);
+      this.eventsConnected(name, false);
+      client.start();
+    }
+  }
+
+  /** A new session at a peer service: its events socket starts again with it. */
+  private remoteRenewed(service: string): void {
+    const client = this.remoteEvents.get(service);
+    if (client) {
+      client.stop();
+      client.start();
+    } else this.updateRemoteEvents();
+  }
+
+  private stopRemoteEvents(): void {
+    for (const [name, client] of this.remoteEvents) {
+      client.stop();
+      this.eventsUp.delete(name);
+    }
+    this.remoteEvents.clear();
   }
 
   // --- account -----------------------------------------------------------
@@ -428,6 +527,9 @@ export default class VaultColabPlugin extends Plugin {
       }
       const { token, user } = await this.api.login(input.username, input.password, this.settings.deviceName);
       this.api.token = token;
+      // Sessions at peer services were the last login's.
+      this.stopRemoteEvents();
+      this.services.forget();
       Object.assign(this.settings, { serviceUrl: this.api.baseUrl, username: user.username, token });
       await this.saveSettings();
       this.events.stop();
@@ -479,6 +581,8 @@ export default class VaultColabPlugin extends Plugin {
 
   async logOut(): Promise<void> {
     try {
+      // Sessions at peer services first: they came from this one.
+      await this.services.logout();
       if (this.settings.token) await this.api.logout();
     } catch {
       // the session is forgotten locally either way
@@ -688,7 +792,7 @@ export default class VaultColabPlugin extends Plugin {
     const vault = (await this.refreshMe()) && this.currentVault();
     const root = vault?.mounts.find((m) => m.kind === 'root');
     const top = path.split('/')[0];
-    if (!root || vault?.mounts.some((m) => m.kind === 'share' && m.name === top)) {
+    if (!root || vault?.mounts.some((m) => (m.kind === 'share' || m.kind === 'remote') && m.name === top)) {
       new Notice('Only folders in your own repo can be shared.');
       return;
     }
@@ -714,14 +818,18 @@ export default class VaultColabPlugin extends Plugin {
     if (!this.requireVault()) return;
     const me = await this.refreshMe();
     if (!me) return;
-    const mounted = new Set(this.currentVault()?.mounts.map((m) => m.share_id) ?? []);
-    const choice = await new AcceptSharesModal(
-      this.app,
-      me.shares_offered.filter((s) => s.state !== 'revoked' && !mounted.has(s.id)),
-    ).ask();
+    const mounts = this.currentVault()?.mounts ?? [];
+    const mounted = new Set(mounts.map((m) => m.share_id));
+    const mountedOffers = new Set(mounts.map((m) => m.offer_id));
+    const choice = await new AcceptSharesModal(this.app, [
+      ...me.shares_offered.filter((s) => s.state !== 'revoked' && !mounted.has(s.id)),
+      // From users of peer services; their ids are the offers', not shares'.
+      ...(me.remote_offers ?? []).filter((o) => !mountedOffers.has(o.id)).map((o) => ({ ...o, remote: true })),
+    ]).ask();
     if (!choice) return;
     try {
-      await this.api.mountShare(choice.shareId, this.settings.vaultId!, choice.name);
+      if (choice.remote) await this.api.mountOffer(choice.shareId, this.settings.vaultId!, choice.name);
+      else await this.api.mountShare(choice.shareId, this.settings.vaultId!, choice.name);
       await this.refreshMe();
       await this.syncNow();
     } catch (e) {
@@ -738,13 +846,19 @@ export default class VaultColabPlugin extends Plugin {
     const action = await new ManageSharesModal(
       this.app,
       me.shares_owned.filter((s) => s.state !== 'revoked'),
-      me.shares_offered.filter((s) => s.state !== 'revoked'),
+      [
+        ...me.shares_offered.filter((s) => s.state !== 'revoked'),
+        ...(me.remote_offers ?? []).map((o) => ({ ...o, remote: true })),
+      ],
     ).ask();
     if (!action) return;
     try {
       if (action.kind === 'mode') {
         await this.api.setShareMode(action.shareId, action.mode);
         new Notice(action.mode === 'ro' ? 'The share is read only now.' : 'The recipient can edit again.');
+      } else if (action.kind === 'leave' && action.remote) {
+        await this.api.leaveOffer(action.shareId);
+        new Notice('Left the share. Sync to remove the folder from this vault.');
       } else {
         await this.api.deleteShare(action.shareId);
         new Notice(
@@ -772,7 +886,7 @@ export default class VaultColabPlugin extends Plugin {
   /** Design doc: Rules for edge cases, the three rename rows. */
   private async onRename(file: TAbstractFile, oldPath: string): Promise<void> {
     const vault = this.currentVault();
-    const shareMounts = vault?.mounts.filter((m) => m.kind === 'share') ?? [];
+    const shareMounts = vault?.mounts.filter((m) => m.kind === 'share' || m.kind === 'remote') ?? [];
     const oldTop = oldPath.split('/')[0]!;
     const mount = shareMounts.find((m) => m.name === oldTop);
 
@@ -963,7 +1077,7 @@ export default class VaultColabPlugin extends Plugin {
   private async refreshUnsaved(): Promise<boolean> {
     if (!this.settings.token || this.settings.vaultId === null) return false;
     try {
-      const { mounts } = await this.api.heads(this.settings.vaultId);
+      const mounts = await this.services.heads(this.settings.vaultId);
       this.unsaved = mounts.reduce((n, m) => n + m.unsaved, 0);
       this.renderStatus();
       return true;
@@ -991,7 +1105,7 @@ export default class VaultColabPlugin extends Plugin {
   /** Automatic sync's check: has another device's change moved a mount's working copy? */
   private async moved(): Promise<boolean> {
     if (!this.settings.token || this.settings.vaultId === null) return false;
-    const { mounts } = await this.api.heads(this.settings.vaultId);
+    const mounts = await this.services.heads(this.settings.vaultId);
     this.unsaved = mounts.reduce((n, m) => n + m.unsaved, 0);
     this.renderStatus();
     for (const m of mounts) {
@@ -1017,12 +1131,12 @@ export default class VaultColabPlugin extends Plugin {
     let saved = 0;
     const errors: string[] = [];
     try {
-      for (const m of (await this.api.heads(vault.id)).mounts) {
+      for (const m of await this.services.heads(vault.id)) {
         const mount = vault.mounts.find((x) => x.id === m.id);
         if (m.unsaved === 0 || !mount || mount.mode === 'ro') continue;
         const label = mount.kind === 'root' ? 'vault' : mount.name!;
         try {
-          saved += (await this.api.save(m.id)).saved;
+          saved += (await this.services.save(m.id)).saved;
         } catch (e) {
           errors.push(`${label}: ${message(e)}`);
         }
@@ -1298,7 +1412,7 @@ class VaultColabSettingTab extends PluginSettingTab {
       .setName('Folders shared with you')
       .setDesc(
         vault?.mounts
-          .filter((m) => m.kind === 'share')
+          .filter((m) => m.kind === 'share' || m.kind === 'remote')
           .map((m) => `${m.name} from ${m.shared_by}${m.mode === 'ro' ? ' (read only)' : ''}`)
           .join(', ') || 'None',
       )
@@ -1331,9 +1445,9 @@ const REFUSALS = new Set([
  * same on every device. Hex, since y-codemirror.next appends an alpha to it
  * for the selection.
  */
-function liveUser(name: string): { name: string; color: string; colorLight: string } {
+function liveUser(name: string, colorKey = name): { name: string; color: string; colorLight: string } {
   let hash = 0;
-  for (const c of name) hash = (hash * 31 + c.charCodeAt(0)) | 0;
+  for (const c of colorKey) hash = (hash * 31 + c.charCodeAt(0)) | 0;
   const color = hslToHex(Math.abs(hash) % 360, 0.7, 0.45);
   return { name, color, colorLight: `${color}33` };
 }

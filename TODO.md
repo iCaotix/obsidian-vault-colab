@@ -144,16 +144,15 @@ known by a name its admin sets, not a domain (ruled on 2026-12-08). The mechanis
 [docs/design.md](docs/design.md#federation-between-services-proposal), and the steps to
 build it, against the code, in [docs/federation-plan.md](docs/federation-plan.md). Service
 names, signed requests, peering and the directory are built on the `federation` branch,
-and shares and sessions across services on the service (steps 1 to 8).
+and shares across services on the service and in the plugin (steps 1 to 9).
 
-- [ ] `!L` **Shares and mounts across services.** Built on the service (steps 6 to 8):
-      remote users, offers, mounts of kind `remote`, stopping, leaving and read-only carried
-      across, and sessions for remote users from assertions. What is left is the plugin. **Check:** a folder
-      Marcel stops sharing is gone on every device of Jenny's at their next request, as for a
-      local recipient.
-
-- [ ] `L` **The plugin with several services.** A session per service, and sync, live
-      editing and events per service for remote mounts.
+- [ ] `!M` **Federation in Obsidian.** The service side and the plugin are built and tested
+      with two services in one process (steps 6 to 9): shares to `name@server`, offers,
+      remote mounts, sessions from assertions, and sync, Save, live editing and events per
+      service. What is left is to try it in Obsidian with the dev setup. **Check:** Bob, on
+      the second service, logs in there only, edits Alice's shared folder live and syncs
+      an image; Alice's Save commits it with Bob as author; a folder Alice stops sharing is
+      gone on every device of Bob's at their next sync.
 
 - [ ] `M` **Tests and a dev setup with two services.** Two services in one test process;
       `npm run dev:server` on two ports, with a vault on each; then two containers, or two

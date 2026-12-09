@@ -33,8 +33,9 @@ const hasGitSegment = (p: string) =>
  * their sync can notice and clean up.
  */
 export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountContext[] {
+  // Shares from users of peer services (federation) are folders like any share's.
   const shares = vault.mounts
-    .filter((m) => m.kind === 'share' && m.name)
+    .filter((m) => (m.kind === 'share' || m.kind === 'remote') && m.name)
     .sort((a, b) => a.name!.localeCompare(b.name!));
   const shareFolders = shares.map((m) => m.name!);
   const inShare = (p: string) => shareFolders.some((f) => isInFolder(f, p));
