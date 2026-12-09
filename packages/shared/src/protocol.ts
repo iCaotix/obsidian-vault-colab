@@ -230,6 +230,14 @@ export interface FederationAbout {
   version: 1;
 }
 
+/** GET /federation/v1/ping, signed: that a peering works, seen from both sides. */
+export interface FederationPing {
+  /** The answering service's name. */
+  name: string;
+  /** The asking service's name, as the answering one knows it. */
+  peer: string;
+}
+
 // --- events ---------------------------------------------------------------
 
 /**

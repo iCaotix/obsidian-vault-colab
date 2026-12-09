@@ -53,18 +53,28 @@ before `verifyPassword`.
 - `assertion_uses` (on the owning service): `jti`, `expires_at`, against replays.
 - A test in the migration style of `api.test.ts` ("keeps every row when the schema moves").
 
-**3. Signed requests** (`M`, new `src/federation/sign.ts`)
+**3. Signed requests** (`M`, done on the `federation` branch: `src/federation/sign.ts` and `routes.ts`)
 
 - The sender adds `Vault-Colab-Peer: <its name>`, `Vault-Colab-Created: <unix seconds>`
-  and `Vault-Colab-Signature: <base64 Ed25519>` over
+  and `Vault-Colab-Signature: <base64url Ed25519>` over
   `method \n path-and-query \n created \n sha256(body) hex`: a small scheme of our own
-  rather than full RFC 9421, as the design doc says.
-- A Hono middleware on `/federation/v1/*` (except `about` and the peering handshake):
-  look up the peer by name, verify with its key, refuse more than 300 s of skew. It
-  sets `c.get('peer')`.
-- `fetchPeer(peer, method, path, body)`: the client side, which signs and sends.
-- Tests: a valid request passes; a changed body, another key, an unknown peer, an old
-  `created` and an ended peer are refused.
+  rather than full RFC 9421, as the design doc says. A peer's URL is an origin: no path
+  prefix.
+- `requirePeer`, a Hono middleware in the sub-app `federationRoutes`, mounted at
+  `/federation/v1` before the session check: routes registered before it (`about`, and
+  later the peering handshake and `session`) stay unsigned. It looks up the active peer by
+  name, verifies with its key, refuses more than 300 s of skew, and sets `c.get('peer')`.
+  Refusals are `401` with `unsigned`, `unknown_peer` (also for an ended peering),
+  `stale_request` or `bad_signature`. A signed request to a path nothing answers is `404`,
+  never the session check's `401`.
+- `GET /federation/v1/ping`, signed: `{name, peer}`, for step 4 to check a new peering.
+- `peerUser(db, peer, 'jenny')`: the row `jenny@<peer>` of that peer only, so a peer acts
+  only for its own users.
+- `fetchPeer(identity, peer, method, path, json?)`: the client side, which signs, sends
+  and answers the JSON; an unreachable peer is `502 peer_unreachable`, a refusal `502
+  peer_error` with `peer_status` and `peer_error`.
+- Within the 300 s a captured request can be replayed over plain HTTP, so what peers send
+  each other must be idempotent.
 
 **4. Peering** (`M`)
 

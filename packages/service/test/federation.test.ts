@@ -1,15 +1,19 @@
 import { mkdtemp, rm } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { FederationAbout } from '@vault-colab/shared';
+import { serve } from '@hono/node-server';
+import type { FederationAbout, FederationPing } from '@vault-colab/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
 import { type Config, loadConfig } from '../src/config.ts';
 import { Db, MIGRATIONS } from '../src/db.ts';
 import { serviceIdentity, signBytes, verifyBytes } from '../src/federation/identity.ts';
+import { fetchPeer, type PeerRow, peerUser, signRequest } from '../src/federation/sign.ts';
 import { hashPassword } from '../src/security.ts';
 
-// Federation, step 1 (docs/federation-plan.md): the service's name and key.
+// Federation (docs/federation-plan.md): the service's name and key, the
+// tables, and signed requests between services.
 
 let root: string;
 let config: Config;
@@ -186,5 +190,180 @@ describe('schema version 8', () => {
     expect(me.vaults[0]!.mounts).toEqual([]);
     expect((await app.request(`/mounts/${mount}/tree`, { headers: auth })).status).toBe(404);
     db.close();
+  });
+});
+
+describe('signed requests', () => {
+  const at = '2026-12-09T00:00:00.000Z';
+  const encode = (text: string) => new TextEncoder().encode(text);
+  let db: Db;
+  let app: ReturnType<typeof createApp>['app'];
+  let marcels: ReturnType<typeof serviceIdentity>;
+  let stranger: ReturnType<typeof serviceIdentity>;
+  let peer: PeerRow;
+
+  beforeAll(() => {
+    db = new Db(join(root, 'signed.sqlite'));
+    ({ app } = createApp(db, config));
+    const marcelsConfig = { ...config, serverName: 'marcels-server' };
+    marcels = serviceIdentity(new Db(join(root, 'marcels.sqlite')), marcelsConfig);
+    stranger = serviceIdentity(new Db(join(root, 'stranger.sqlite')), marcelsConfig);
+    db.run(
+      "INSERT INTO peers (name, url, public_key, created_at) VALUES ('marcels-server', 'http://m', ?, ?)",
+      marcels.publicKey,
+      at,
+    );
+    peer = db.get<PeerRow>("SELECT * FROM peers WHERE name = 'marcels-server'")!;
+  });
+
+  afterAll(() => db.close());
+
+  const send = (path: string, init: { method?: string; body?: string; headers?: Record<string, string> }) =>
+    app.request(path, {
+      method: init.method ?? 'GET',
+      headers: { ...(init.body === undefined ? {} : { 'content-type': 'application/json' }), ...init.headers },
+      body: init.body,
+    });
+  const signed = (method: string, path: string, body = '', created?: number) =>
+    signRequest(marcels, method, path, encode(body), created);
+  const error = async (res: Response) => ((await res.json()) as { error: string }).error;
+
+  it('pass with the peer’s key, and tell each side the other’s name', async () => {
+    const res = await send('/federation/v1/ping', { headers: signed('GET', '/federation/v1/ping') });
+    expect(res.status).toBe(200);
+    expect((await res.json()) as FederationPing).toEqual({ name: 'jennys-server', peer: 'marcels-server' });
+    // With a body, and to a path nothing answers: past the check, so 404.
+    const body = JSON.stringify({ hello: 'jenny' });
+    const posted = await send('/federation/v1/nothing?x=1', {
+      method: 'POST',
+      body,
+      headers: signed('POST', '/federation/v1/nothing?x=1', body),
+    });
+    expect(posted.status).toBe(404);
+  });
+
+  it('are refused unsigned', async () => {
+    const res = await send('/federation/v1/ping', {});
+    expect(res.status).toBe(401);
+    expect(await error(res)).toBe('unsigned');
+  });
+
+  it('are refused when the body, method, path or query changed', async () => {
+    const body = JSON.stringify({ state: 'revoked' });
+    const headers = signed('POST', '/federation/v1/nothing?x=1', body);
+    for (const [method, path, sent] of [
+      ['POST', '/federation/v1/nothing?x=1', JSON.stringify({ state: 'active' })],
+      ['PUT', '/federation/v1/nothing?x=1', body],
+      ['POST', '/federation/v1/other?x=1', body],
+      ['POST', '/federation/v1/nothing?x=2', body],
+    ] as const) {
+      const res = await send(path, { method, body: sent, headers });
+      expect(res.status, `${method} ${path} ${sent}`).toBe(401);
+      expect(await error(res)).toBe('bad_signature');
+    }
+  });
+
+  it('are refused when signed with another key under the peer’s name', async () => {
+    const headers = signRequest(stranger, 'GET', '/federation/v1/ping', encode(''));
+    const res = await send('/federation/v1/ping', { headers });
+    expect(res.status).toBe(401);
+    expect(await error(res)).toBe('bad_signature');
+  });
+
+  it('are refused from a name with no peering', async () => {
+    const headers = { ...signed('GET', '/federation/v1/ping'), 'vault-colab-peer': 'someone-else' };
+    const res = await send('/federation/v1/ping', { headers });
+    expect(res.status).toBe(401);
+    expect(await error(res)).toBe('unknown_peer');
+  });
+
+  it('are refused more than five minutes away from this service’s clock', async () => {
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    for (const created of [nowSeconds - 310, nowSeconds + 310]) {
+      const res = await send('/federation/v1/ping', { headers: signed('GET', '/federation/v1/ping', '', created) });
+      expect(res.status).toBe(401);
+      expect(await error(res)).toBe('stale_request');
+    }
+    const close = await send('/federation/v1/ping', {
+      headers: signed('GET', '/federation/v1/ping', '', nowSeconds - 200),
+    });
+    expect(close.status).toBe(200);
+  });
+
+  it('are refused once the peering ended', async () => {
+    const other = serviceIdentity(new Db(join(root, 'ended.sqlite')), { ...config, serverName: 'ended-server' });
+    db.run(
+      "INSERT INTO peers (name, url, public_key, state, created_at, ended_at) VALUES ('ended-server', 'http://e', ?, 'ended', ?, ?)",
+      other.publicKey,
+      at,
+      at,
+    );
+    const res = await send('/federation/v1/ping', {
+      headers: signRequest(other, 'GET', '/federation/v1/ping', encode('')),
+    });
+    expect(res.status).toBe(401);
+    expect(await error(res)).toBe('unknown_peer');
+  });
+
+  it('act only for the peer’s own users', () => {
+    db.run("INSERT INTO peers (name, url, public_key, created_at) VALUES ('third-server', 'http://t', 'k', ?)", at);
+    const third = db.get<{ id: number }>("SELECT id FROM peers WHERE name = 'third-server'")!.id;
+    db.run(
+      `INSERT INTO users (username, password_hash, author_name, author_email, peer_id, created_at) VALUES
+       ('jenny', 'x', 'Jenny here', 'j@here', NULL, ?),
+       ('jenny@third-server', '!', 'Jenny there', 'j@there', ?, ?),
+       ('jenny@marcels-server', '!', 'Jenny', 'j@m', ?, ?)`,
+      at,
+      third,
+      at,
+      peer.id,
+      at,
+    );
+    expect(peerUser(db, peer, 'jenny')?.username).toBe('jenny@marcels-server');
+    for (const name of ['jenny@marcels-server', 'jenny@third-server', 'bob', '', 'jenny@']) {
+      expect(peerUser(db, peer, name), name).toBeUndefined();
+    }
+  });
+});
+
+describe('fetchPeer', () => {
+  it('signs and sends to a peer, and answers its JSON or its refusal', async () => {
+    const db = new Db(join(root, 'fetch.sqlite'));
+    const { app } = createApp(db, config);
+    const server = await new Promise<ReturnType<typeof serve>>((resolve) => {
+      const s = serve({ fetch: app.fetch, port: 0, hostname: '127.0.0.1' }, () => resolve(s));
+    });
+    const marcels = serviceIdentity(new Db(join(root, 'fetch-marcels.sqlite')), {
+      ...config,
+      serverName: 'marcels-server',
+    });
+    try {
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      const jennys = { name: 'jennys-server', url };
+      // Before the peering, the peer refuses.
+      await expect(fetchPeer(marcels, jennys, 'GET', '/federation/v1/ping')).rejects.toMatchObject({
+        status: 502,
+        code: 'peer_error',
+        extra: { peer_status: 401, peer_error: 'unknown_peer' },
+      });
+      db.run(
+        "INSERT INTO peers (name, url, public_key, created_at) VALUES ('marcels-server', 'http://m', ?, ?)",
+        marcels.publicKey,
+        new Date().toISOString(),
+      );
+      expect(await fetchPeer<FederationPing>(marcels, jennys, 'GET', '/federation/v1/ping')).toEqual({
+        name: 'jennys-server',
+        peer: 'marcels-server',
+      });
+      await expect(fetchPeer(marcels, jennys, 'POST', '/federation/v1/nothing', { a: 1 })).rejects.toMatchObject({
+        extra: { peer_status: 404 },
+      });
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+      db.close();
+    }
+    await expect(
+      fetchPeer(marcels, { name: 'gone', url: 'http://127.0.0.1:9' }, 'GET', '/federation/v1/ping'),
+    ).rejects.toMatchObject({ status: 502, code: 'peer_unreachable' });
   });
 });
