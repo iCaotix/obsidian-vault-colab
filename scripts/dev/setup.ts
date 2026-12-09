@@ -63,13 +63,15 @@ const PEOPLE: Person[] = [
     vault: 'Bob',
     service: federation ? BOBS.url : SERVICE,
     notes: {
-      'Welcome.md': "# Bob's vault\n\nAdd the folder Alice shares with the command\n*Vault Colab: Add a folder shared with you*.\n",
+      'Welcome.md':
+        "# Bob's vault\n\nAdd the folder Alice shares with the command\n*Vault Colab: Add a folder shared with you*.\n",
     },
   },
 ];
 
 // In containers, the Git hosts are bare repos inside them, which containers.sh makes.
-const remote = (p: Person) => (containers ? `/data/remotes/${p.username}.git` : join(DEV, 'remotes', `${p.username}.git`));
+const remote = (p: Person) =>
+  containers ? `/data/remotes/${p.username}.git` : join(DEV, 'remotes', `${p.username}.git`);
 const vaultDir = (p: Person) => join(DEV, 'vaults', p.vault);
 const pluginDir = (p: Person) => join(vaultDir(p), '.obsidian/plugins/vault-colab');
 
@@ -106,16 +108,14 @@ function createRemote(p: Person): void {
   execFileSync('git', ['init', '--quiet', '--bare', '--initial-branch=main', remote(p)]);
 }
 
-async function api<T>(
-  service: string,
-  token: string | null,
-  method: string,
-  path: string,
-  body?: unknown,
-): Promise<T> {
+async function api<T>(service: string, token: string | null, method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (token) headers.authorization = `Bearer ${token}`;
-  const res = await fetch(`${service}${path}`, { method, headers, body: body === undefined ? null : JSON.stringify(body) });
+  const res = await fetch(`${service}${path}`, {
+    method,
+    headers,
+    body: body === undefined ? null : JSON.stringify(body),
+  });
   const text = await res.text();
   if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${text}`);
   return (text ? JSON.parse(text) : null) as T;
