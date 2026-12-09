@@ -7,7 +7,7 @@ import { loadConfig } from './config.ts';
 import { Db } from './db.ts';
 import { EventServer } from './events.ts';
 import { LiveServer } from './live.ts';
-import { routeUpgrades } from './upgrades.ts';
+import { routeUpgrades, UPGRADE_LIMIT_PER_ADDRESS } from './upgrades.ts';
 
 const config = loadConfig();
 mkdirSync(config.dataDir, { recursive: true });
@@ -54,7 +54,11 @@ const live = new LiveServer(db, liveBackend);
 await live.recover();
 // Events that tell devices to sync now, on the same port (design doc: Events).
 const events = new EventServer(db, repos, liveBackend.onAccessChange);
-routeUpgrades(server, { [LIVE_PATH]: live.upgrade, [EVENTS_PATH]: events.upgrade });
+routeUpgrades(
+  server,
+  { [LIVE_PATH]: live.upgrade, [EVENTS_PATH]: events.upgrade },
+  { perAddress: UPGRADE_LIMIT_PER_ADDRESS, trustProxy: config.trustProxy === true },
+);
 
 // `docker stop` sends SIGTERM: finish the requests in flight, then close the
 // database so its WAL is checkpointed. A request that hangs gets 10 seconds.

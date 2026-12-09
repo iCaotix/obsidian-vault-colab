@@ -70,13 +70,6 @@ branch, and the working copy's backup ref reached the repo's host.
 
 ## P2 — Hardening and polish
 
-- [ ] `S` **WebSockets that never log in cost nothing to open.** `/live` and `/events` close a
-      socket that has not sent its token after 10 seconds, but anyone may open as many as
-      they like until then: the per-user socket limits apply only after login. Fix (ruled on
-      2026-12-09): a limit in the service per client address on sockets not yet logged in,
-      worked out as `clientAddress` in `app.ts` does, so `VAULT_COLAB_TRUST_PROXY` counts;
-      no proxy in front of it.
-
 - [ ] `!S` **A force push deletes, on every device, what it dropped.** When the branch's new
       history no longer contains the head the service last saw (rebase, amend,
       `reset --hard`), the service takes it as it is and only notes it in the repo's

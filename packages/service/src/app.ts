@@ -58,6 +58,7 @@ import { DEFAULT_RATE_LIMITS, RateLimiter } from './ratelimit.ts';
 import { RepoManager, type RepoRow } from './repos.ts';
 import { encryptSecret, hashPassword, liveDocumentId, randomToken, tokenHash, verifyPassword } from './security.ts';
 import { createSession, sessionUser, type UserRow } from './session.ts';
+import { clientAddressOf } from './upgrades.ts';
 
 interface VaultRow {
   id: number;
@@ -278,16 +279,13 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   };
 
   const clientAddress = (c: Context): string => {
-    if (config.trustProxy) {
-      // Caddy replaces the header from untrusted clients, so its last entry is the client.
-      const last = c.req.header('x-forwarded-for')?.split(',').pop()?.trim();
-      if (last) return last;
-    }
+    let remote: string | undefined;
     try {
-      return getConnInfo(c).remote.address ?? 'unknown';
+      remote = getConnInfo(c).remote.address;
     } catch {
-      return 'unknown'; // no socket, as in tests
+      // no socket, as in tests
     }
+    return clientAddressOf(c.req.header('x-forwarded-for'), remote, config.trustProxy === true);
   };
 
   app.onError((err, c) => {
