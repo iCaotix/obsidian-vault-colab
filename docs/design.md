@@ -439,7 +439,7 @@ The service is one small container on the owner's server, deployed by its own An
 - **DNS:** one new record for the service's public name.
 - **Secrets**, vaulted in the host's Ansible vars: `vault_colab_master_key` (encrypts repo credentials; the vault is its backup, since a database restored without it holds only unreadable credentials) and `vault_colab_admin_password` (the first admin).
 - **Limits:** `mem_limit` 256m to start, since the server has no swap. Fetches of large repos may need more, and so does a maximum file size above the default.
-- **Monitoring:** an uptime probe of `/healthz` in the existing uptime monitoring.
+- **Monitoring:** the image's own `HEALTHCHECK` of `/healthz`, shown in `docker ps`. No uptime probe (dropped on 2026-12-09): devices report a service they can't reach.
 - **Logs:** the container log has one line per answered request, `--> POST /mounts/3/commit 200 41ms`: method, path, status and time, never bodies or headers (Hono's `logger`). Health checks are left out.
 - **Plugin releases:** GitHub releases of this repo's push mirror. A tag `plugin-<version>` runs `.github/workflows/release.yml`, which builds with `npm run release:plugin` (no source map) and creates a draft release with `main.js` and `manifest.json`; publishing it makes it visible to BRAT, which devices install and update from. The community catalogue may follow.
 
@@ -658,7 +658,7 @@ Milestones 1 to 5 are the proof of concept, about 5 to 6 weekends of work. Confl
 4. **Plugin sync, root mount** (1 to 2 weekends): login, choosing the vault, adapter scan with a hash cache (`.obsidian/` included), the classification table, pull, push, retry, base storage, **Sync now**, and the status bar.
 5. **Shares** (1 weekend): the share endpoints, **Share folder…** in the file menu, mounting into a chosen vault, and excluding mounts from the root sync.
 6. **Conflicts and edge cases** (1 to 2 weekends): diff3 merge, conflict copies, workspace files, renames, revoke cleanup, letter case and Unicode, lost push access, and the size alert.
-7. **Deployment:** the `vault_colab` role, the Caddy site, the DNS record, backup paths and the uptime probe.
+7. **Deployment:** the `vault_colab` role, the Caddy site, the DNS record and backup paths.
 
 Once milestone 5 is done, two people with repos on different hosts can test one shared folder.
 

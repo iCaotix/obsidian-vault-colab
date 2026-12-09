@@ -37,8 +37,8 @@ selfhosted repo.
 
 1. [The role's README](#p1--working-copy-and-save), and `VAULT_COLAB_PRIVATE_GIT_HOSTS`
    if fiddler's Gitea is on a private address.
-2. [Release the plugin and try on a phone](#p3--deployment) what was built on
-   2026-12-09; desktop is tried.
+2. [Publish plugin 0.4.0, deploy the service with it](#p3--deployment), and try on a phone
+   what was built on 2026-12-09; desktop is tried.
 3. [Test against GitHub](#p3--deployment): a throwaway repo, a deploy key and a
    fine-grained token.
 4. [Test on Obsidian mobile](#p3--deployment) on iOS, together with
@@ -70,31 +70,28 @@ branch, and the working copy's backup ref reached the repo's host.
 ## P3 — Deployment
 
 Milestone 7 of the design doc. The deploy itself is run by the owner from the selfhosted
-repo.
+repo, which holds the deployment and nothing else.
 
-- [ ] `S` **An uptime probe of `/healthz` on fiddler** (selfhosted repo, owner). The role is
-      deployed, but nothing watches the service: the image's own `HEALTHCHECK` shows only
-      in `docker ps`, and the uptime monitor probes public HTTPS sites, while the service
-      is reached on the LAN only.
-
-- [ ] `M` **Release the plugin, and try on a phone what was built on 2026-12-09.** Tried on
-      desktop on 2026-12-09 with the evaluation vaults, Alice and Bob, against the dev
-      server, in a second Obsidian 1.15.1 driven through its debugging port: the `http://`
-      warning in **Log in**; **Show unsaved changes** with a note's diff, **Save ticked**
-      with a message (one commit of the two ticked files), and **Revert ticked…** of Bob's
-      edit from Alice's vault, which reached Bob's, its confirmation naming the file and
-      Bob; a rename as one entry, reverted whole; pausing and resuming automatic sync; two
-      cards added to one canvas with automatic sync off, merged with no conflict copy;
-      **Saved by themselves** and **Ignored in the whole repo** in **Manage this vault's
-      repo**, `.cache` files kept off the service and Bob's vault; **Largest file this
-      device syncs** at 1 MiB on Bob's, a new 2 MiB file skipped and named; **Ask for a
+- [ ] `M` **Publish plugin 0.4.0, deploy the service with it, and try on a phone what was
+      built on 2026-12-09.** Tagged `plugin-0.4.0` on 2026-12-09, which makes a draft
+      release on GitHub; publish it for BRAT, and deploy the service from the same commit,
+      since the plugin needs its new endpoints and the service migrates to schema version
+      11. Tried on desktop on 2026-12-09 with the evaluation vaults, Alice and Bob, against
+      the dev server, in a second Obsidian 1.15.1 driven through its debugging port: the
+      `http://` warning in **Log in**; **Show unsaved changes** with a note's diff, **Save
+      ticked** with a message (one commit of the two ticked files), and **Revert ticked…**
+      of Bob's edit from Alice's vault, which reached Bob's, its confirmation naming the
+      file and Bob; a rename as one entry, reverted whole; pausing and resuming automatic
+      sync; two cards added to one canvas with automatic sync off, merged with no conflict
+      copy; **Saved by themselves** and **Ignored in the whole repo** in **Manage this
+      vault's repo**, `.cache` files kept off the service and Bob's vault; **Largest file
+      this device syncs** at 1 MiB on Bob's, a new 2 MiB file skipped and named; **Ask for a
       message on Save**; the notice of a force push, naming the dropped note; the **Guide**
       button. The status bar's menu too, in a second run with native menus off, which
-      Obsidian on macOS draws outside the page: all five items, and each works. Left: deploy
-      the service with the release, and the same on a phone. Found and fixed: the plugin's
-      own `main.js`, 1.9 MB, was skipped by a device limit of 1 MiB; the config folder is
-      now spared from a device's limit, and the second run showed `main.js` reaching Bob's
-      repo under it.
+      Obsidian on macOS draws outside the page: all five items, and each works. Left: the
+      same on a phone. Found and fixed: the plugin's own `main.js`, 1.9 MB, was skipped by a
+      device limit of 1 MiB; the config folder is now spared from a device's limit, and the
+      second run showed `main.js` reaching Bob's repo under it.
 
 - [ ] `M` **Test against GitHub.** SSH deploy keys are proven against Gitea only, in the
       tests. HTTPS tokens are proven against git's own smart HTTP server with basic auth,
@@ -166,11 +163,11 @@ the README walks through it with two services on this Mac.
 ## Parked
 
 The design doc's [open questions](docs/design.md#open-questions), and work that may come
-later. Dropped on 2026-12-09: live editing of canvases and bases, login through an identity
-provider (OIDC), and these suggested settings: reloading after settings or plugins changed
-elsewhere, notices, others' names at their cursors, one folder for conflict copies, who may
-save, a commit message template, a share's end date, live editing per share, session and
-invite lifetimes, and a storage quota.
+later. Dropped on 2026-12-09: an uptime probe of `/healthz`, live editing of canvases and
+bases, login through an identity provider (OIDC), and these suggested settings: reloading
+after settings or plugins changed elsewhere, notices, others' names at their cursors, one
+folder for conflict copies, who may save, a commit message template, a share's end date,
+live editing per share, session and invite lifetimes, and a storage quota.
 
 - **Git LFS, later, opt in per repo** (ruled on 2026-11-21 and 2026-12-09). An owner turns
   it on for a repo whose vault needs big files; other repos keep the size limit. Open:
