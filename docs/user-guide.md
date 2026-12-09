@@ -19,7 +19,9 @@ in Git yet: it is **unsaved**, and the status bar counts it, for example `3 unsa
 **Save** (a command, and the ribbon button) commits every unsaved change of the vault to
 the repo's branch, as one commit with whoever changed most as its author and everyone
 else as co-authors. You can put it on Mod-S in Obsidian's hotkey settings. Whatever
-nobody saved is saved by the service every night, at 3:00 in the service's time zone.
+nobody saved is saved by the service every night, at 3:00 in the service's time zone; a
+repo's owners can change that in **Manage this vault's repo**, to after some hours without
+changes, or to never.
 
 **Pause automatic sync**, for an hour or until you resume it, when a phone is on a bad
 connection or you move many files around: a command, or a click on the status bar. Sync

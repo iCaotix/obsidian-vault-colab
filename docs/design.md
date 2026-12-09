@@ -493,7 +493,13 @@ A force push, or a repo moved to another host, goes through the same steps again
 
 **Off the service's disk.** Unsaved changes are on the service's disk only, and the host it runs on may not be backed up (fiddler isn't). So the service pushes the working copy to the repo's host as `refs/vault-colab/work`: at most every 5 minutes after it changed (`VAULT_COLAB_WORK_BACKUP_MS`), at shutdown, and at startup for one that changed after its last backup. Each fetch brings the host's copy along as `refs/vault-colab-host/work`, which tells whether a backup is due. That one ref is pushed with force, because each working copy replaces the last one; the branch never is. When a clone is lost, the service fetches it again together with this ref and takes it as the working copy, so losing the disk loses at most the last 5 minutes of unsaved changes. Verifying a repo again, which clones it afresh, carries the old clone's working copy over. A new URL or branch leaves the clone as it is, the repo unverified and the unsaved changes in it, until that verify; so does a verify that fails, which puts the old clone back. A ref outside `refs/heads/` is already pushed by the probe push, and Git hosts' web pages don't list such refs. If a host refuses it, the working copy has no copy on the host, and `state_detail` tells the owners so.
 
-**Saved automatically.** Changes nobody saved are saved by the service every night at 3:00 service time (the container's time zone, UTC unless `TZ` is set), for each repo, with author and co-authors as above, and the message `Anna: saved 4 files automatically via Vault Colab`. `VAULT_COLAB_AUTOSAVE_HOUR` sets the hour, and `off` turns it off.
+**Saved automatically.** Changes nobody saved are saved by the service, with author and co-authors as above, and the message `Anna: 4 files saved automatically via Vault Colab`. When is set per repo by its owners, in **Manage this vault's repo** (`autosave` in `PATCH /repos/{id}`):
+
+- `night`, the default: every night at 3:00 service time (the container's time zone, UTC unless `TZ` is set). `VAULT_COLAB_AUTOSAVE_HOUR` sets the hour for the whole service, and `off` turns the nightly save off.
+- `idle`: once nobody changed anything for `autosave_idle_minutes` (10 minutes to a week, 2 hours by default), going by the newest `changed_at` in `work_changes`. A save that fails is tried again after 15 minutes.
+- `off`: never; the changes wait for someone's save.
+
+The service checks every minute. Schema version 10 adds both columns to `repos`.
 
 **Workspace files** are on the ignore list by default (Rules for edge cases): with automatic sync, devices would overwrite each other's copy all the time, and both files would never stop being unsaved.
 
@@ -533,7 +539,7 @@ Ruled on 2026-12-08 and built: devices sync when something changed, not on a tim
 
 - The working copy lives on the service, not on the devices. Devices need no Git, recipients never get the repo, and every device sees the others' changes at once.
 - Save covers the saving vault's mounts: the whole repo for an owner, the shared folder for a recipient.
-- Changes nobody saved are saved automatically every night.
+- Changes nobody saved are saved automatically every night; since 2026-12-09, or after a quiet time, or never, as each repo's owners set it.
 
 ## Live co-editing
 

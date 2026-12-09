@@ -412,3 +412,49 @@ describe('a message for a save', () => {
     expect(await message()).toBe('marcel: saved 1 file via Vault Colab\n');
   });
 });
+
+describe('saving by itself', () => {
+  it('happens at night, after a quiet time, or never, as each repo is set', async () => {
+    const night = await vault('At night');
+    const idle = await vault('When quiet');
+    const off = await vault('Never by itself');
+    const patch = async (repoId: number, body: unknown) =>
+      app.request(`/repos/${repoId}`, {
+        method: 'PATCH',
+        headers: { authorization: `Bearer ${tokens.marcel}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    expect((await patch(idle.repoId, { autosave: 'idle', autosave_idle_minutes: 30 })).status).toBe(200);
+    expect((await patch(off.repoId, { autosave: 'off' })).status).toBe(200);
+    expect((await patch(off.repoId, { autosave_idle_minutes: 5 })).status).toBe(400);
+    expect(repos.info(repos.row(idle.repoId)!)).toMatchObject({ autosave: 'idle', autosave_idle_minutes: 30 });
+    for (const v of [night, idle, off]) {
+      await ok('marcel', 'POST', `/mounts/${v.mount}/changes`, {
+        changes: [{ op: 'create', path: 'a.md', content: b64('a\n') }],
+      });
+    }
+
+    // At night: the repos set to it, once that night.
+    const three = new Date(2099, 0, 1, 3, 5);
+    const atNight = await repos.dueAutosaves(three, 3);
+    expect(atNight).toContain(night.repoId);
+    expect(atNight).not.toContain(off.repoId);
+    expect(await repos.dueAutosaves(new Date(2099, 0, 1, 3, 6), 3)).not.toContain(night.repoId);
+
+    // When quiet: not at night by itself, nor while changes are fresh, then after the repo's time.
+    expect(await repos.dueAutosaves(new Date(Date.now() + 60_000), new Date().getHours())).not.toContain(idle.repoId);
+    const soon = new Date(Date.now() + 20 * 60_000);
+    const later = new Date(Date.now() + 31 * 60_000);
+    expect(await repos.dueAutosaves(soon, null)).not.toContain(idle.repoId);
+    expect(await repos.dueAutosaves(later, null)).toContain(idle.repoId);
+    // A failed try waits 15 minutes.
+    repos.autosaveFailed(idle.repoId, later);
+    expect(await repos.dueAutosaves(new Date(later.getTime() + 60_000), null)).not.toContain(idle.repoId);
+    expect(await repos.dueAutosaves(new Date(later.getTime() + 16 * 60_000), null)).toContain(idle.repoId);
+    // Saved: nothing left to do.
+    await repos.save(repos.row(idle.repoId)!, () => true, null);
+    expect(await repos.dueAutosaves(new Date(later.getTime() + 20 * 60_000), null)).not.toContain(idle.repoId);
+    // Never: neither at night nor when quiet.
+    expect(await repos.dueAutosaves(new Date(2099, 0, 2, 3, 5), 3)).not.toContain(off.repoId);
+  });
+});

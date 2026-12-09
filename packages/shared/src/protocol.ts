@@ -157,8 +157,17 @@ export interface RepoInfo {
   size_bytes: number | null;
   /** The plugin warns owners each time size_bytes passes another multiple of this. */
   size_alert_step: number;
+  /**
+   * When unsaved changes are saved by themselves: every night at the
+   * service's hour, once nobody changed anything for `autosave_idle_minutes`,
+   * or never. Missing from services older than the setting.
+   */
+  autosave?: AutosaveMode;
+  autosave_idle_minutes?: number;
   owners: string[];
 }
+
+export type AutosaveMode = 'night' | 'idle' | 'off';
 
 /** A share as its repo's owners see it. */
 export interface OwnedShareInfo {

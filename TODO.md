@@ -167,9 +167,6 @@ has its environment variables. Marked ★: the most useful for the least work.
 
 **On the service, per repo** (owners, in **Manage this vault's repo**)
 
-- [ ] `S` ★ **When unsaved changes are saved by themselves**: at night (today), after a time
-      without changes such as two hours, or never. Service-wide today
-      (`VAULT_COLAB_AUTOSAVE_HOUR`).
 - [ ] `M` ★ **An ignore list for the whole repo**, beside each device's: paths the service
       never takes into the working copy from anyone, such as `.obsidian/workspace*.json`
       or `.trash/`, so every device and every recipient leaves them out.

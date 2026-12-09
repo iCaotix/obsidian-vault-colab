@@ -378,6 +378,14 @@ CREATE UNIQUE INDEX mounts_name ON mounts (vault_id, name COLLATE NOCASE) WHERE 
  */
 const SCHEMA_V9 = `ALTER TABLE service_key ADD COLUMN name TEXT;`;
 
+/**
+ * When a repo's unsaved changes are saved by themselves (TODO: Settings): at
+ * night, as before, after a time without changes, or never.
+ */
+const SCHEMA_V10 = `
+ALTER TABLE repos ADD COLUMN autosave TEXT NOT NULL DEFAULT 'night' CHECK (autosave IN ('night', 'idle', 'off'));
+ALTER TABLE repos ADD COLUMN autosave_idle_minutes INTEGER NOT NULL DEFAULT 120;`;
+
 interface Migration {
   sql: string;
   /** Rebuilds tables that others reference: run with foreign keys off, then check them. */
@@ -395,6 +403,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { sql: SCHEMA_V7 },
   { sql: SCHEMA_V8, rebuildsTables: true },
   { sql: SCHEMA_V9 },
+  { sql: SCHEMA_V10 },
 ];
 
 export type Row = Record<string, SQLInputValue>;

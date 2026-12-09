@@ -1,4 +1,5 @@
 import type {
+  AutosaveMode,
   OfferedShareInfo,
   OwnedShareInfo,
   PeerUsersResponse,
@@ -463,6 +464,7 @@ export type RepoAction =
   | { kind: 'rotate-key' }
   | { kind: 'token'; username: string; token: string }
   | { kind: 'size-step'; gib: number }
+  | { kind: 'autosave'; mode: AutosaveMode; hours: number }
   | { kind: 'add-owner'; username: string }
   | { kind: 'remove-owner'; username: string }
   | { kind: 'disconnect' };
@@ -530,6 +532,42 @@ export class ManageRepoModal extends FormModal<RepoAction> {
         .addButton((b) =>
           b.setButtonText('Replace').onClick(() => {
             if (username && token) this.finish({ kind: 'token', username, token });
+          }),
+        );
+    }
+
+    // TODO: Settings, "When unsaved changes are saved by themselves". Older services lack it.
+    if (r.autosave) {
+      let mode: AutosaveMode = r.autosave;
+      let hours = (r.autosave_idle_minutes ?? 120) / 60;
+      const auto = new Setting(this.contentEl)
+        .setName('Saved by themselves')
+        .setDesc(
+          'When changes nobody saved are committed by the service: every night, once nobody changed anything for some hours, or never.',
+        );
+      let hoursField: { inputEl: HTMLInputElement } | null = null;
+      auto
+        .addDropdown((d) =>
+          d
+            .addOptions({ night: 'Every night', idle: 'After a quiet time', off: 'Never' })
+            .setValue(mode)
+            .onChange((v) => {
+              mode = v as AutosaveMode;
+              hoursField?.inputEl.toggle(mode === 'idle');
+            }),
+        )
+        .addText((t) => {
+          hoursField = t;
+          t.inputEl.type = 'number';
+          t.inputEl.step = '0.5';
+          t.inputEl.min = '0.5';
+          t.inputEl.title = 'Hours without changes';
+          t.inputEl.toggle(mode === 'idle');
+          t.setValue(String(hours)).onChange((v) => (hours = Number(v)));
+        })
+        .addButton((b) =>
+          b.setButtonText('Save').onClick(() => {
+            if (mode !== 'idle' || hours > 0) this.finish({ kind: 'autosave', mode, hours });
           }),
         );
     }

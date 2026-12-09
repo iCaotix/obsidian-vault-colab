@@ -27,21 +27,21 @@ if (config.backupIntervalMs > 0) {
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`vault-colab service listening on :${info.port}`);
 });
-// Design doc: Saved automatically. Every repo's unsaved changes are saved once
-// a night, in the hour config.autosaveHour, service time.
-let savedOn = '';
+// Design doc: Saved automatically. A repo's unsaved changes are saved once a
+// night, in the hour config.autosaveHour, service time; or once nobody changed
+// anything for the repo's time; or never, as each repo's owners set it.
 const autosave = async () => {
   const now = new Date();
-  const today = now.toDateString();
-  if (config.autosaveHour === null || now.getHours() !== config.autosaveHour || savedOn === today) return;
-  savedOn = today;
-  for (const id of await repos.withUnsaved()) {
+  for (const id of await repos.dueAutosaves(now, config.autosaveHour)) {
     const row = repos.row(id);
     if (!row) continue;
     await repos
       .save(row, () => true, null)
       .then((r) => console.log(`repo ${id}: saved ${r.saved} files automatically`))
-      .catch((e: unknown) => console.error(`repo ${id}: automatic save failed:`, e));
+      .catch((e: unknown) => {
+        repos.autosaveFailed(id, now);
+        console.error(`repo ${id}: automatic save failed:`, e);
+      });
   }
 };
 setInterval(() => void autosave(), 60_000).unref();

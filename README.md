@@ -89,7 +89,7 @@ belongs in a separate safe place: a restored database without it is useless.
 | `VAULT_COLAB_PUBLIC_URL` | `https://` and the public host; `http://localhost:<PORT>` for `localhost` | Where peers reach this service: scheme, host and port, no path (federation) |
 | `VAULT_COLAB_FETCH_INTERVAL_MS` | `60000` | Minimum time between fetches of one repo for reads; a save always fetches |
 | `VAULT_COLAB_WORK_BACKUP_MS` | `300000` | Longest time after a change before the working copy goes to the repo's host as its backup; `0` turns it off |
-| `VAULT_COLAB_AUTOSAVE_HOUR` | `3` | Hour, service time, of the nightly save of every repo's unsaved changes; `off` turns it off |
+| `VAULT_COLAB_AUTOSAVE_HOUR` | `3` | Hour, service time, of the nightly save of unsaved changes, for repos whose owners left it at night (the default); `off` turns it off |
 | `VAULT_COLAB_BACKUP_INTERVAL_MS` | `3600000` | Time between database snapshots for backups; `0` turns them off |
 | `VAULT_COLAB_MAX_FILE_MB` | `25` | Largest file the service accepts, in MiB (1 to 2048); the plugin skips larger ones with a notice. Allow the container about four times this in memory |
 | `VAULT_COLAB_TRUST_PROXY` | unset | `1` behind a reverse proxy such as Caddy: the login limit per client address then uses the last `X-Forwarded-For` entry |

@@ -831,6 +831,22 @@ export default class VaultColabPlugin extends Plugin {
           new Notice(`Owners are warned at every ${action.gib} GiB.`);
           break;
         }
+        case 'autosave': {
+          const minutes = Math.min(7 * 24 * 60, Math.max(10, Math.round(action.hours * 60)));
+          await this.api.updateRepo(repo.id, {
+            autosave: action.mode,
+            ...(action.mode === 'idle' ? { autosave_idle_minutes: minutes } : {}),
+          });
+          const hours = minutes / 60;
+          new Notice(
+            action.mode === 'night'
+              ? 'Changes nobody saved are saved every night.'
+              : action.mode === 'idle'
+                ? `Changes nobody saved are saved once nobody changed anything for ${hours} ${hours === 1 ? 'hour' : 'hours'}.`
+                : 'Changes nobody saved stay unsaved until someone saves.',
+          );
+          break;
+        }
         case 'add-owner': {
           // Design doc: Co-owners. Full rights include the plugins this vault runs.
           const ok = await new ConfirmModal(

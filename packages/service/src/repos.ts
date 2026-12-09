@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { mkdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { RepoInfo, RepoState, UnsavedChanger } from '@vault-colab/shared';
+import type { AutosaveMode, RepoInfo, RepoState, UnsavedChanger } from '@vault-colab/shared';
 import type { Config } from './config.ts';
 import { type Db, now } from './db.ts';
 import { HttpError } from './errors.ts';
@@ -27,6 +27,8 @@ export interface RepoRow {
   size_alert_step: number;
   state: RepoState;
   state_detail: string | null;
+  autosave: AutosaveMode;
+  autosave_idle_minutes: number;
 }
 
 export const PROBE_REF = 'refs/vault-colab/probe';
@@ -75,6 +77,8 @@ export class RepoManager {
       state_detail: row.state_detail,
       size_bytes: row.size_bytes,
       size_alert_step: row.size_alert_step,
+      autosave: row.autosave,
+      autosave_idle_minutes: row.autosave_idle_minutes,
       owners,
     };
   }
@@ -521,10 +525,52 @@ export class RepoManager {
     }
   }
 
+  /** The night whose save already ran, as a date string; failed idle saves, by repo, to wait before the next try. */
+  private nightSavedOn = '';
+  private readonly idleFailedAt = new Map<number, number>();
+
+  /**
+   * Repos whose unsaved changes are due to be saved by themselves now
+   * (design doc: Saved automatically): at `nightHour` once a night for those
+   * set to `night`, and for those set to `idle` once nobody changed anything
+   * for their time. The caller saves them, and reports a failed idle save
+   * with `autosaveFailed`, which waits 15 minutes before the next try.
+   */
+  async dueAutosaves(now: Date, nightHour: number | null): Promise<number[]> {
+    const due: number[] = [];
+    const today = now.toDateString();
+    if (nightHour !== null && now.getHours() === nightHour && this.nightSavedOn !== today) {
+      this.nightSavedOn = today;
+      const night = this.db.all<{ id: number }>(
+        "SELECT id FROM repos WHERE autosave = 'night' AND state != 'unverified' ORDER BY id",
+      );
+      due.push(...(await this.withUnsaved(night.map((r) => r.id))));
+    }
+    const idle = this.db.all<{ id: number; minutes: number; last: string }>(
+      `SELECT r.id, r.autosave_idle_minutes AS minutes, MAX(w.changed_at) AS last
+       FROM repos r JOIN work_changes w ON w.repo_id = r.id
+       WHERE r.autosave = 'idle' AND r.state != 'unverified' GROUP BY r.id ORDER BY r.id`,
+    );
+    const quiet = idle
+      .filter((r) => Date.parse(r.last) <= now.getTime() - r.minutes * 60_000)
+      .filter((r) => (this.idleFailedAt.get(r.id) ?? 0) <= now.getTime() - 15 * 60_000)
+      .map((r) => r.id);
+    for (const id of await this.withUnsaved(quiet)) if (!due.includes(id)) due.push(id);
+    return due;
+  }
+
+  autosaveFailed(id: number, now: Date): void {
+    this.idleFailedAt.set(id, now.getTime());
+  }
+
   /** Repo ids whose working copy has unsaved changes, for the nightly save. */
-  async withUnsaved(): Promise<number[]> {
+  async withUnsaved(
+    among: readonly number[] = this.db
+      .all<{ id: number }>("SELECT id FROM repos WHERE state != 'unverified'")
+      .map((r) => r.id),
+  ): Promise<number[]> {
     const ids: number[] = [];
-    for (const { id } of this.db.all<{ id: number }>("SELECT id FROM repos WHERE state != 'unverified'")) {
+    for (const id of among) {
       const row = this.row(id)!;
       try {
         if ((await this.fresh(row)).unsaved.length > 0) ids.push(id);

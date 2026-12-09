@@ -1,4 +1,5 @@
 import type {
+  AutosaveMode,
   CommitRequest,
   CommitResponse,
   ErrorResponse,
@@ -190,6 +191,8 @@ export class ApiClient implements SyncApi {
       username?: string;
       token?: string;
       size_alert_step?: number;
+      autosave?: AutosaveMode;
+      autosave_idle_minutes?: number;
     },
   ): Promise<RepoInfo> {
     return this.json('PATCH', `/repos/${repoId}`, change);

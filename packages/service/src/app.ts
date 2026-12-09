@@ -150,6 +150,13 @@ const PatchRepoBody = z.object({
     .min(1024 * 1024)
     .optional(),
   rotate_key: z.boolean().optional(),
+  autosave: z.enum(['night', 'idle', 'off']).optional(),
+  autosave_idle_minutes: z
+    .number()
+    .int()
+    .min(10)
+    .max(7 * 24 * 60)
+    .optional(),
   username: z.string().optional(),
   token: z.string().optional(),
 });
@@ -892,6 +899,10 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     const row = ownedRepo(param(c, 'id'), c.get('user').id);
     const b = await body(c, PatchRepoBody);
     if (b.size_alert_step) db.run('UPDATE repos SET size_alert_step = ? WHERE id = ?', b.size_alert_step, row.id);
+    if (b.autosave) db.run('UPDATE repos SET autosave = ? WHERE id = ?', b.autosave, row.id);
+    if (b.autosave_idle_minutes) {
+      db.run('UPDATE repos SET autosave_idle_minutes = ? WHERE id = ?', b.autosave_idle_minutes, row.id);
+    }
     const url = b.url ?? row.url;
     const moved = b.url !== undefined || b.branch !== undefined;
     if (b.url !== undefined && row.auth_kind === 'ssh' && !parseSshTarget(url)) {
