@@ -179,6 +179,7 @@ describe('repos, vaults and root mounts', () => {
       head: null,
       files: [],
       unsaved: [],
+      ignore: '',
     });
     const { head } = await ok<{ head: string }>('marcel', 'POST', `/mounts/${marcelRoot}/changes`, {
       changes: [
