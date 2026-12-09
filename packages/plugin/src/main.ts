@@ -1353,18 +1353,21 @@ export default class VaultColabPlugin extends Plugin {
     const files = `${count} ${count === 1 ? 'file' : 'files'}`;
     if (action.kind === 'revert') {
       const others = new Set<string>();
+      const names: string[] = [];
       for (const g of groups) {
         const ticked = new Set(action.paths.get(g.mountId) ?? []);
         for (const f of g.files) {
           if (!ticked.has(f.path)) continue;
+          names.push(g.folder + f.path);
           for (const c of f.changed_by) if (c.username !== this.settings.username) others.add(c.username);
         }
       }
+      const listed = names.slice(0, 10).join(', ') + (names.length > 10 ? ` and ${names.length - 10} more` : '');
       const theirs = others.size > 0 ? ` That includes changes by ${[...others].sort().join(', ')}.` : '';
       const ok = await new ConfirmModal(
         this.app,
-        `Revert ${files} to the version in Git? Their unsaved changes are thrown away on every device.${theirs} ` +
-          'This cannot be undone.',
+        `Revert ${files} to the version in Git: ${listed}? Their unsaved changes are thrown away on every device.` +
+          `${theirs} This cannot be undone.`,
         'Revert',
       ).ask();
       if (!ok) return;

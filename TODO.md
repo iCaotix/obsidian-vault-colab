@@ -77,17 +77,17 @@ repo.
       in `docker ps`, and the uptime monitor probes public HTTPS sites, while the service
       is reached on the LAN only.
 
-- [ ] `M` **Release the plugin, and try in Obsidian what was built without it** (2026-12-09).
-      Tested against the service and with a stubbed Obsidian only; deploy the service with
-      it, since the plugin needs its new endpoints. To try, desktop and phone: the warning
-      for an `http://` URL in **Log in**; **Show unsaved changes** with a diff of a note, an
-      image, a PDF and a renamed note, **Save ticked** with a message, **Revert ticked…** with its
-      confirmation, also as a recipient of a share and of a read-only one; the status bar's
-      menu, and pausing automatic sync for an hour; **Ask for a message on Save**; **Delay
-      before sending changes**; **Largest file this device syncs** on the phone; in **Manage
-      this vault's repo**, **Saved by themselves** and **Ignored in the whole repo**; the
-      notice of a force push; the **Guide** button; two cards added to one canvas on two
-      devices at once.
+- [ ] `M` **Release the plugin, and try in Obsidian what was built without it**
+      (2026-12-09). Tested against the service and with a stubbed Obsidian only; deploy the
+      service with it, since the plugin needs its new endpoints. To try, desktop and phone:
+      the warning for an `http://` URL in **Log in**; **Show unsaved changes** with a diff
+      of a note, an image, a PDF and a renamed note, **Save ticked** with a message,
+      **Revert ticked…** with its confirmation, also as a recipient of a share and of a
+      read-only one; the status bar's menu, and pausing automatic sync for an hour; **Ask
+      for a message on Save**; **Delay before sending changes**; **Largest file this device
+      syncs** on the phone; in **Manage this vault's repo**, **Saved by themselves** and
+      **Ignored in the whole repo**; the notice of a force push; the **Guide** button; two
+      cards added to one canvas on two devices at once.
 
 - [ ] `M` **Test against GitHub.** SSH deploy keys are proven against Gitea only, in the
       tests. HTTPS tokens are proven against git's own smart HTTP server with basic auth,
