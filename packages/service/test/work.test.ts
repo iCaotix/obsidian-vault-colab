@@ -393,3 +393,22 @@ describe('what the next save commits', () => {
     );
   });
 });
+
+describe('a message for a save', () => {
+  it('becomes the commit message, and one with nothing in it does not', async () => {
+    const { remote, mount } = await vault('Messages');
+    const message = async () => (await git(['log', '-1', '--format=%B', 'main'], { cwd: remote })).stdout.toString();
+    await ok('marcel', 'POST', `/mounts/${mount}/changes`, {
+      changes: [{ op: 'create', path: 'a.md', content: b64('a\n') }],
+    });
+    await ok('marcel', 'POST', `/mounts/${mount}/save`, {
+      message: '  Packing list for the trip\r\n\r\nWith the tent.\n',
+    });
+    expect(await message()).toBe('Packing list for the trip\n\nWith the tent.\n');
+    await ok('marcel', 'POST', `/mounts/${mount}/changes`, {
+      changes: [{ op: 'update', path: 'a.md', sha: await sha('marcel', mount, 'a.md'), content: b64('b\n') }],
+    });
+    await ok('marcel', 'POST', `/mounts/${mount}/save`, { message: ' \n ' });
+    expect(await message()).toBe('marcel: saved 1 file via Vault Colab\n');
+  });
+});

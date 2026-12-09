@@ -604,6 +604,39 @@ export interface UnsavedGroup {
 export interface UnsavedAction {
   kind: 'save' | 'revert';
   paths: Map<number, string[]>;
+  /** For a save: the commit message, or '' for the one the service makes up. */
+  message: string;
+}
+
+/** A field for a save's commit message, given in the box below the files. */
+function messageField(el: HTMLElement, onChange: (message: string) => void): void {
+  new Setting(el)
+    .setName('Message')
+    .setDesc('The commit message. Left empty, it says who saved how many files.')
+    .addTextArea((t) => {
+      t.setPlaceholder('What changed, and why');
+      t.inputEl.rows = 3;
+      t.onChange(onChange);
+    });
+}
+
+/** Asks for a save's commit message, when the setting says to (TODO: Settings, "A message for Save"). */
+export class SaveMessageModal extends FormModal<{ message: string }> {
+  override onOpen(): void {
+    this.titleEl.setText('Save');
+    let message = '';
+    messageField(this.contentEl, (v) => {
+      message = v;
+    });
+    new Setting(this.contentEl)
+      .addButton((b) => b.setButtonText('Not now').onClick(() => this.finish(null)))
+      .addButton((b) =>
+        b
+          .setButtonText('Save')
+          .setCta()
+          .onClick(() => this.finish({ message })),
+      );
+  }
 }
 
 const sizeText = (n: number) =>
@@ -619,6 +652,7 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
   private readonly show: (group: UnsavedGroup, file: UnsavedFile) => Promise<Preview>;
   private readonly ticked = new Map<number, Set<string>>();
   private readonly urls: string[] = [];
+  private message = '';
 
   constructor(app: App, groups: UnsavedGroup[], show: (group: UnsavedGroup, file: UnsavedFile) => Promise<Preview>) {
     super(app);
@@ -639,6 +673,11 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
         'Tick files to save or revert only those; Save on its own saves them all.',
     });
     for (const group of this.groups) this.renderGroup(group);
+    if (this.groups.some((g) => !g.readOnly && g.files.length > 0)) {
+      messageField(this.contentEl, (v) => {
+        this.message = v;
+      });
+    }
     new Setting(this.contentEl)
       .addButton((b) =>
         b
@@ -666,7 +705,7 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
       new Notice('Tick the files first.');
       return;
     }
-    this.finish({ kind, paths });
+    this.finish({ kind, paths, message: this.message });
   }
 
   private renderGroup(group: UnsavedGroup): void {

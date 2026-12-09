@@ -159,11 +159,6 @@ has its environment variables. Marked ★: the most useful for the least work.
 
 **In the plugin, per device** (`data.json`, the settings tab)
 
-- [ ] `S` ★ **A message for Save**: becomes the commit's subject instead of `<name>: saved
-      N files via Vault Colab`. The modal of unsaved changes (**Show unsaved changes**) has
-      the field by its Save button; the one-click Save asks for one only when this setting
-      is on. Service: an
-      optional `message` on `POST /mounts/{id}/save`.
 - [ ] `S` **Delay before sending local changes**: 2 seconds now; longer for someone who
       writes attachments in bursts, or on a metered phone.
 - [ ] `S` **Largest file this device syncs**, below the service's maximum: a phone that skips

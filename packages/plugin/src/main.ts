@@ -30,6 +30,7 @@ import {
   LoginModal,
   ManageRepoModal,
   ManageSharesModal,
+  SaveMessageModal,
   SessionsModal,
   ShareModal,
   type UnsavedAction,
@@ -69,6 +70,8 @@ interface Settings {
    * `until: null` until turned on again. Sync now and Save still sync.
    */
   autoSyncPause: { until: number | null } | null;
+  /** Save asks for a commit message first. */
+  askSaveMessage: boolean;
   /**
    * Per vault path, the blob sha of the text a note last had in common with
    * its live document, kept in the base store: the base for edits made after
@@ -99,6 +102,7 @@ const DEFAULTS: Settings = {
   live: true,
   autoSync: true,
   autoSyncPause: null,
+  askSaveMessage: false,
   liveBases: {},
   ignore: null,
   remoteSessions: {},
@@ -1235,6 +1239,12 @@ export default class VaultColabPlugin extends Plugin {
    */
   async saveNow(): Promise<void> {
     if (!this.requireVault()) return;
+    let commitMessage: string | undefined;
+    if (this.settings.askSaveMessage) {
+      const asked = await new SaveMessageModal(this.app).ask();
+      if (!asked) return;
+      commitMessage = asked.message;
+    }
     if ((await this.sync(true)) === null) {
       new Notice('Not saved: the sync before it failed. Try Sync now to see why.', 10_000);
       return;
@@ -1249,7 +1259,7 @@ export default class VaultColabPlugin extends Plugin {
         if (m.unsaved === 0 || !mount || mount.mode === 'ro') continue;
         const label = mount.kind === 'root' ? 'vault' : mount.name!;
         try {
-          saved += (await this.services.save(m.id)).saved;
+          saved += (await this.services.save(m.id, commitMessage ? { message: commitMessage } : undefined)).saved;
         } catch (e) {
           errors.push(`${label}: ${message(e)}`);
         }
@@ -1333,7 +1343,8 @@ export default class VaultColabPlugin extends Plugin {
       try {
         done +=
           action.kind === 'save'
-            ? (await this.services.save(mountId, { paths })).saved
+            ? (await this.services.save(mountId, { paths, ...(action.message ? { message: action.message } : {}) }))
+                .saved
             : (await this.services.revert(mountId, { paths })).reverted;
       } catch (e) {
         errors.push(`${label}: ${message(e)}`);
@@ -1512,6 +1523,18 @@ class VaultColabSettingTab extends PluginSettingTab {
       .addToggle((t) =>
         t.setValue(s.autoSync).onChange(async (v) => {
           s.autoSync = v;
+          await this.plugin.saveSettings();
+        }),
+      );
+
+    new Setting(containerEl)
+      .setName('Ask for a message on Save')
+      .setDesc(
+        'Save asks for a commit message first. Off: the message says who saved how many files. Show unsaved changes always has the field.',
+      )
+      .addToggle((t) =>
+        t.setValue(s.askSaveMessage).onChange(async (v) => {
+          s.askSaveMessage = v;
           await this.plugin.saveSettings();
         }),
       );

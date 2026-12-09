@@ -260,6 +260,8 @@ export interface UnsavedResponse {
 export interface SaveRequest {
   /** Mount paths to save; the others stay unsaved. */
   paths?: string[];
+  /** The commit message, instead of `<name>: saved N files via Vault Colab`; co-authors are added below it. */
+  message?: string;
 }
 
 /** POST /mounts/{id}/revert: put these files back as they are on the branch, for every device. */

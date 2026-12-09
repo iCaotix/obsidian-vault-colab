@@ -376,12 +376,14 @@ export class RepoManager {
    * Commit the unsaved changes whose paths `select` takes to the branch, as
    * one commit (design doc: Save). `saver` is who asked; null for the nightly
    * save. The author is whoever changed the most bytes of those paths, and
-   * the others who changed one are co-authors.
+   * the others who changed one are co-authors. `message`, when it has any
+   * text, is the commit's message instead of the one made up here.
    */
   async save(
     row: RepoRow,
     select: (path: string) => boolean,
     saver: { username: string; author_name: string; author_email: string } | null,
+    message?: string,
   ): Promise<{ head: string | null; saved: number; commit: string | null }> {
     return this.mutex.run(String(row.id), async () => {
       const repo = await this.openOrFail(row);
@@ -403,8 +405,10 @@ export class RepoManager {
             : this.ident;
         const n = changes.length;
         const files = `${n} ${n === 1 ? 'file' : 'files'}`;
-        const subject =
-          head === null
+        const own = message?.replace(/\r\n?/g, '\n').trim();
+        const subject = own
+          ? own
+          : head === null
             ? 'Initial import'
             : saver
               ? `${saver.username}: saved ${files} via Vault Colab`

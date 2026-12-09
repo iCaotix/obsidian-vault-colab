@@ -156,7 +156,7 @@ const PatchRepoBody = z.object({
 /** accept_history: take a repo whose history does not contain the head the service last saw. */
 const VerifyBody = z.object({ accept_history: z.boolean().optional() });
 const mountPaths = z.array(z.string().min(1).max(4096)).max(10_000);
-const SaveBody = z.object({ paths: mountPaths.optional() });
+const SaveBody = z.object({ paths: mountPaths.optional(), message: z.string().max(10_000).optional() });
 const RevertBody = z.object({ paths: mountPaths.min(1) });
 const OwnerBody = z.object({ username });
 /** A recipient is a username here, or `name@server` for a user of a peer service (federation). */
@@ -1329,7 +1329,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       throw conflict('share_broken', "the shared folder is missing from the owner's repo; the share is paused");
     }
     const b = await optionalBody(c, SaveBody);
-    const result = await repos.save(r.repo, inMount(r, b.paths), user);
+    const result = await repos.save(r.repo, inMount(r, b.paths), user, b.message);
     await refreshShares(r.repo);
     return c.json(result satisfies SaveResponse);
   });
