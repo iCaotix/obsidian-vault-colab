@@ -22,14 +22,14 @@ Three pieces do this: the Vault Colab service with invite-only accounts, the Vau
 - Devices sync by themselves, and a commit happens when someone saves ([Working copy and Save](#working-copy-and-save)).
 - Owners are warned when a repo grows past a size threshold.
 
-**Non-goals for v1**
+**Non-goals**
 
 - History access for recipients.
 - Re-sharing, nested shares, or sharing single files.
 - Sync while Obsidian is closed.
-- Login through an external identity provider such as OIDC. This is planned for later.
+- Login through an external identity provider such as OIDC (dropped on 2026-12-09).
 - Commit signing.
-- Host-specific features: no host APIs, webhooks or pull requests. Git LFS may follow after v1.
+- Host-specific features: no host APIs, webhooks or pull requests. Git LFS may follow later, opt in per repo.
 - End-to-end encryption: whoever runs the service can read every connected vault.
 
 ## Concepts
@@ -382,7 +382,7 @@ The service enforces every access rule itself and holds the only credentials. Re
 **Trust boundaries**
 
 - TLS ends at Caddy. Connections to Git hosts use SSH or HTTPS.
-- The service operator can read every connected vault. This is accepted for v1 (Non-goals).
+- The service operator can read every connected vault. This is accepted (Non-goals).
 - Revoking a share takes effect on the recipient's next request, since every call checks the share state.
 - Rate limits, as token buckets that allow a burst up to the limit and refill over a minute: 60 commit requests and 600 other requests per user and minute; `/login` and `/register` 10 attempts per minute per client address, and `/login` 10 per username. Over a limit the answer is `429 rate_limited` with `Retry-After`. The plugin waits and retries, so a large first sync slows down instead of failing. Behind Caddy the client address is the last `X-Forwarded-For` entry (`VAULT_COLAB_TRUST_PROXY=1`). The buckets live in memory.
 - Maximum file size: 25 MiB by default, set with `VAULT_COLAB_MAX_FILE_MB` (1 to 2048). The service holds a file in memory a few times over while it commits it, so a larger maximum needs a larger container memory limit.
@@ -390,7 +390,7 @@ The service enforces every access rule itself and holds the only credentials. Re
 
 ## Rules for edge cases
 
-Each rule picks the simpler option, so v1 has fewer states to get right.
+Each rule picks the simpler option, so there are fewer states to get right.
 
 | Situation | Rule |
 | --- | --- |
@@ -412,7 +412,7 @@ Each rule picks the simpler option, so v1 has fewer states to get right.
 | Text that is not UTF-8 | Synced as bytes like any file, but never merged. A text file that isn't valid UTF-8, such as an old UTF-16 CSV, ends in a conflict copy when two sides change it. |
 | Symlinks and submodules in a repo | Left out of the service's tree listing, so they never reach a device. What the plugin does with a symlink inside a vault is untested. |
 | Executable bit | A new file is committed without it (`100644`). An existing file keeps its mode through updates and renames, so a script made executable with another Git client stays executable. |
-| Large files | Files over the service's maximum file size (25 MiB by default, a server setting) are skipped, with a notice that names the limit. Git LFS support follows after v1. |
+| Large files | Files over the service's maximum file size (25 MiB by default, a server setting) are skipped, with a notice that names the limit. Git LFS may follow later, opt in per repo. |
 | Repo grows large | Every owner gets a warning in the plugin each time the repo's packed size passes another step: 1 GB by default, set per repo. Nothing is blocked. |
 | Owner pushes from another Git client | Allowed. The next fetch picks it up, and every plugin sees it as a remote change. |
 | History rewritten (force push) | After every fetch, for tree reads and commits alike: if the stored head is no longer an ancestor of the fetched one, the service logs it, notes it in the repo's `state_detail` for its owners, and takes the new head. Plugins see the difference as remote changes, and local edits merge as usual. |
@@ -428,7 +428,7 @@ Each rule picks the simpler option, so v1 has fewer states to get right.
 The service is one small container on the owner's server, deployed by its own Ansible role like the other services. No Git host needs any setup beyond each repo's deploy key. The server's disk holds a full clone of every connected repo, all history and blobs included.
 
 - **Role** `vault_colab`, with every variable prefixed `vault_colab_`. The stack lives in `/srv/vault_colab`: the SQLite database, its snapshot in `backup/` and `clones/`. A plain copy of the live database, which runs in WAL mode, can be unusable if it is taken while the service writes. So the service writes a consistent snapshot to `backup/vault-colab.sqlite` itself, using SQLite's online backup: at startup and then every hour. Each snapshot is checked and renamed into place, so a reader sees either the previous copy or the new one. `node src/backup.ts` writes one on demand. The snapshot goes into restic's backup paths, never the live file. The clones stay out, since they are caches and the repos themselves live on their hosts.
-- **Image:** built from the repo's `Dockerfile`: Node.js 24.22.3 on Debian trixie (slim), pinned by tag and digest, with `git`, `openssh-client` and `tini`. It runs as an unprivileged user, keeps the database and `clones/` in the volume `/data`, and checks `/healthz` itself. On SIGTERM it finishes requests in flight and closes the database. Where it's built and stored is decided after the proof of concept.
+- **Image:** built from the repo's `Dockerfile`: Node.js 24.22.3 on Debian trixie (slim), pinned by tag and digest, with `git`, `openssh-client` and `tini`. It runs as an unprivileged user, keeps the database and `clones/` in the volume `/data`, and checks `/healthz` itself. On SIGTERM it finishes requests in flight and closes the database. The role builds it on the server at each deploy, and no registry holds it (ruled on 2026-12-09).
 - **Node built-ins:** the service needs no native modules, because it uses `node:sqlite` and `crypto.argon2`. In the pinned Node 24.22.3, `node:sqlite` is at stability 1.2 (release candidate, since 24.15.0) and `crypto.argon2` (added in 24.7.0) falls under the stable `crypto` module; neither prints an experimental warning. `engines` asks for 24.15.0 or newer, `.node-version` pins 24.22.3 for development, and a test fails if either API starts warning after a Node update.
 - **Network:** joins the reverse proxy's network, and Caddy serves the public name. Outbound traffic goes to each Git host over SSH (port 22, or a custom port such as Gitea's 2222) or HTTPS. A repo on a Gitea on the same server is reached by its public name, like any other host.
 - **DNS:** one new record for the service's public name.
@@ -503,7 +503,7 @@ A force push, or a repo moved to another host, goes through the same steps again
 - Disconnecting a repo with unsaved changes is refused with `409 unsaved_changes`, since its clone, which a disconnect deletes, is where they are; an owner saves first.
 - Push access lost, or a host that can't be reached: syncing goes on, and saves fail with `no_push` or `unreachable` until an owner fixes it.
 
-**Not part of it:** discarding unsaved changes, and seeing who changed what before saving beyond the list of unsaved paths.
+**Not part of it:** discarding unsaved changes, and seeing who changed what before saving beyond the list of unsaved paths. Both were decided on 2026-12-09, together with saving a choice of files, and are not built yet: [TODO.md](../TODO.md#what-the-next-save-commits).
 
 ### Events
 
@@ -520,7 +520,7 @@ Ruled on 2026-12-08 and built: devices sync when something changed, not on a tim
 - Save covers the saving vault's mounts: the whole repo for an owner, the shared folder for a recipient.
 - Changes nobody saved are saved automatically every night.
 
-## Live co-editing (after v1)
+## Live co-editing
 
 Built, and checked in Obsidian 1.15.1 on macOS; not yet on iOS and Android, and live editing ships only together with them. The decisions are at the end of this section. Live co-editing lets several people type in one note at once and see each other's cursors, on top of the sync above, without changing what is stored where. Git stays the source of truth: the live state of a note is a cache that the service commits like any other change.
 
@@ -641,5 +641,4 @@ Once milestone 5 is done, two people with repos on different hosts can test one 
 
 ## Open questions
 
-- [ ] Where is the image built and stored? To decide after the proof of concept.
-- [ ] Git LFS, which follows after v1: does the service fetch and push LFS objects through its clones, and which hosts must it support?
+- [ ] Git LFS, which may follow later, opt in per repo: does the service fetch and push LFS objects through its clones, and which hosts must it support?
