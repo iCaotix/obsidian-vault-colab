@@ -105,13 +105,17 @@ before `verifyPassword`.
   `jenny@jennys-server`, still hold their usernames, so step 6 moves such a row to the new
   peer and enables it rather than inserting one.
 
-**5. Directory** (`S`)
+**5. Directory** (`S`, done on the `federation` branch: `src/federation/directory.ts`)
 
-- `GET /federation/v1/users`: `[{username, author_name, author_email}]` of every active local
-  user.
-- `GET /peers/users`, for any logged-in user: the merged lists of all active peers, as
-  `name@server`, fetched at most once a minute per peer. The plugin's `ShareModal` takes it
-  for suggestions.
+- `GET /federation/v1/users`, signed: `[{username, author_name, author_email}]` of every
+  active local user (`localDirectory`), never a remote or disabled one.
+- `GET /peers/users`, for any logged-in local user (`403` for a remote user):
+  `{users: [{address: 'name@server', author_name}], unreachable: [server names]}`, merged
+  from all active peers by `Directory`, fetched at most once a minute per peer; a failed
+  fetch is not cached. A peer's list is checked entry by entry and cut at 10,000.
+- The plugin's `ShareModal` takes `users` as a `<datalist>` on the recipient field; the
+  dialog opens without them when the service has no such endpoint or no peers. Sharing
+  with `name@server` is refused (`user_not_found`) until step 6.
 
 **6. Offering a share to a remote user** (`M`)
 

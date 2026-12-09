@@ -268,6 +268,21 @@ export interface PeerInviteInfo {
   expires_at: string;
 }
 
+/** GET /federation/v1/users, signed: one of the answering service's own active users. */
+export interface FederationUser {
+  username: string;
+  author_name: string;
+  author_email: string;
+}
+
+/** GET /peers/users: the users of every peer, for the share dialog's suggestions. */
+export interface PeerUsersResponse {
+  /** `address` is `username@server`, what POST /shares takes as the recipient. */
+  users: { address: string; author_name: string }[];
+  /** Peers that did not answer; their users are missing. */
+  unreachable: string[];
+}
+
 /** GET /federation/v1/ping, signed: that a peering works, seen from both sides. */
 export interface FederationPing {
   /** The answering service's name. */

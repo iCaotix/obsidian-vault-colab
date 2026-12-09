@@ -143,10 +143,12 @@ stay with the service that owns the repo. Every user is listed to peers, and a s
 known by a name its admin sets, not a domain (ruled on 2026-12-08). The mechanism is in
 [docs/design.md](docs/design.md#federation-between-services-proposal), and the steps to
 build it, against the code, in [docs/federation-plan.md](docs/federation-plan.md). Service
-names, signed requests and peering are built on the `federation` branch (steps 1 to 4).
+names, signed requests, peering and the directory are built on the `federation` branch
+(steps 1 to 5).
 
-- [ ] `M` **Directory and remote users.** `GET /federation/v1/users`, `remote_users`, and
-      `name@host` in the share dialog.
+- [ ] `M` **Remote users.** The directory and the share dialog's suggestions are built;
+      what is left is the remote `users` row that `name@server` becomes on the owning
+      service, made with the first share to her (step 6 of the plan).
 
 - [ ] `!L` **Shares and mounts across services.** A remote recipient on a share, offers sent
       to her service, mounts of kind `remote`, and stopping, leaving and read-only carried

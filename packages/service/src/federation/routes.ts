@@ -1,6 +1,7 @@
 import type { FederationAbout, FederationPing } from '@vault-colab/shared';
 import { Hono } from 'hono';
 import { badRequest, notFound } from '../errors.ts';
+import { localDirectory } from './directory.ts';
 import { acceptPeering, endPeering, type Federation, PeerRequestBody } from './peering.ts';
 import { type PeerRow, requirePeer, signedRequest } from './sign.ts';
 
@@ -41,6 +42,9 @@ export function federationRoutes(f: Federation) {
 
   // That the peering works both ways: each side knows the other's name and key.
   fed.get('/ping', (c) => c.json({ name: identity.name, peer: c.get('peer').name } satisfies FederationPing));
+
+  // The directory: every active user here, so the peer's users can share with them.
+  fed.get('/users', (c) => c.json(localDirectory(db)));
 
   // The peer ended the peering.
   fed.delete('/peer', (c) => {

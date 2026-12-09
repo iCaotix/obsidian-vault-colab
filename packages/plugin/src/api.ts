@@ -10,6 +10,7 @@ import type {
   MeResponse,
   MountInfo,
   OwnedShareInfo,
+  PeerUsersResponse,
   RegisterRequest,
   RepoInfo,
   SaveResponse,
@@ -188,6 +189,11 @@ export class ApiClient implements SyncApi {
   }
 
   // --- shares and mounts ---
+
+  /** Users of peer services, as `name@server`, for the share dialog. */
+  peerUsers(): Promise<PeerUsersResponse> {
+    return this.json('GET', '/peers/users');
+  }
 
   createShare(repoId: number, path: string, recipient: string, mode: ShareMode): Promise<OwnedShareInfo> {
     return this.json('POST', '/shares', { repo_id: repoId, path, recipient, mode });

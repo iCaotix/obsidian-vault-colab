@@ -692,7 +692,12 @@ export default class VaultColabPlugin extends Plugin {
       new Notice('Only folders in your own repo can be shared.');
       return;
     }
-    const input = await new ShareModal(this.app, path).ask();
+    // Users of peer services, if any; the dialog works without them.
+    const peerUsers = await this.api.peerUsers().then(
+      (r) => r.users,
+      () => [],
+    );
+    const input = await new ShareModal(this.app, path, peerUsers).ask();
     if (!input?.recipient) return;
     try {
       await this.api.createShare(root.repo_id!, path, input.recipient, input.mode);

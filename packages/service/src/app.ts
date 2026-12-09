@@ -33,6 +33,7 @@ import { z } from 'zod';
 import { type Config, ownUrl } from './config.ts';
 import { type Db, inDays, now } from './db.ts';
 import { badRequest, conflict, forbidden, HttpError, notFound } from './errors.ts';
+import { Directory } from './federation/directory.ts';
 import { serviceIdentity } from './federation/identity.ts';
 import { createPeerInvite, endPeeringWith, type Federation, peerInfo, redeemPeerInvite } from './federation/peering.ts';
 import { federationRoutes } from './federation/routes.ts';
@@ -680,6 +681,13 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   app.delete('/admin/peers/:id', async (c) => {
     requireAdmin(c);
     return c.json(await endPeeringWith(federation, param(c, 'id')));
+  });
+
+  /** The users of every peer, for the share dialog. Not for a remote user: they share from home. */
+  const directory = new Directory(federation);
+  app.get('/peers/users', async (c) => {
+    if (c.get('user').peer_id !== null) throw forbidden('users of peers share from their own service');
+    return c.json(await directory.all());
   });
 
   /** Vaults, repos and shares, for the admin page. Never note content, never credentials. */

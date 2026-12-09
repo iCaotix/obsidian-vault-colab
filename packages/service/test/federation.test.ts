@@ -3,14 +3,15 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
-import type { FederationAbout, FederationPing, PeerInfo, PeerInviteInfo } from '@vault-colab/shared';
+import type { FederationAbout, FederationPing, FederationUser, PeerInfo, PeerInviteInfo } from '@vault-colab/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bootstrapAdmin, createApp } from '../src/app.ts';
 import { type Config, loadConfig } from '../src/config.ts';
 import { Db, MIGRATIONS } from '../src/db.ts';
+import { Directory } from '../src/federation/directory.ts';
 import { serviceIdentity, signBytes, verifyBytes } from '../src/federation/identity.ts';
 import { fetchPeer, type PeerRow, peerUser, signRequest } from '../src/federation/sign.ts';
-import { hashPassword } from '../src/security.ts';
+import { hashPassword, tokenHash } from '../src/security.ts';
 
 // Federation (docs/federation-plan.md): the service's name and key, the
 // tables, and signed requests between services.
@@ -534,6 +535,64 @@ describe('peering', () => {
     );
   });
 
+  it('lists each side’s own active users to the other, and to its users as name@server', async () => {
+    const at = new Date().toISOString();
+    const jennysPeer = marcels.db.get<{ id: number }>("SELECT id FROM peers WHERE name = 'jennys-server'")!.id;
+    marcels.db.run(
+      `INSERT INTO users (username, password_hash, author_name, author_email, state, peer_id, created_at) VALUES
+       ('bob@jennys-server', '!', 'Bob', 'b@x', 'active', ?, ?),
+       ('gone', 'x', 'Gone', 'g@x', 'disabled', NULL, ?)`,
+      jennysPeer,
+      at,
+      at,
+    );
+    const asJennys = { ...config, serverName: 'jennys-server' };
+    const listed = await fetchPeer<FederationUser[]>(
+      serviceIdentity(jennys.db, asJennys),
+      { name: 'marcels-server', url: marcels.url },
+      'GET',
+      '/federation/v1/users',
+    );
+    expect(listed).toEqual([
+      { username: 'admin', author_name: 'Admin', author_email: 'admin@users.noreply.localhost' },
+      { username: 'marcel', author_name: 'Marcel', author_email: 'm@x' },
+    ]);
+
+    const res = await jennys.call('GET', '/peers/users');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      users: [
+        { address: 'admin@marcels-server', author_name: 'Admin' },
+        { address: 'marcel@marcels-server', author_name: 'Marcel' },
+      ],
+      unreachable: [],
+    });
+
+    // Fetched once a minute per peer.
+    const f = { db: jennys.db, identity: serviceIdentity(jennys.db, asJennys), url: jennys.url, accessChanged() {} };
+    const cached = new Directory(f);
+    const addresses = async (d: Directory) => (await d.all()).users.map((u) => u.address);
+    expect(await addresses(cached)).not.toContain('nina@marcels-server');
+    marcels.db.run(
+      "INSERT INTO users (username, password_hash, author_name, author_email, created_at) VALUES ('nina', 'x', 'Nina', 'n@x', ?)",
+      at,
+    );
+    expect(await addresses(cached)).not.toContain('nina@marcels-server');
+    expect(await addresses(new Directory(f, 0))).toContain('nina@marcels-server');
+
+    // A remote user's session does not reach the directory of the owning service's peers.
+    marcels.db.run(
+      `INSERT INTO sessions (token_hash, user_id, device_name, created_at, last_used_at, expires_at)
+       SELECT ?, id, 'phone', ?, ?, '2999-01-01T00:00:00.000Z' FROM users WHERE username = 'bob@jennys-server'`,
+      tokenHash('bob-token'),
+      at,
+      at,
+    );
+    const { app } = createApp(marcels.db, { ...config, serverName: 'marcels-server' });
+    const bob = await app.request('/peers/users', { headers: { authorization: 'Bearer bob-token' } });
+    expect(bob.status).toBe(403);
+  });
+
   it('ends on either side, for both, with every share, session and offer across it', async () => {
     const at = new Date().toISOString();
     const jennysPeer = marcels.db.get<{ id: number }>(
@@ -599,6 +658,10 @@ describe('peering', () => {
     expect((await redeem(lonely, await invite(gone))).status).toBe(201);
     await gone.close();
     services.splice(services.indexOf(gone), 1);
+    expect(await (await lonely.call('GET', '/peers/users')).json()).toEqual({
+      users: [],
+      unreachable: ['gone-server'],
+    });
     const [peer] = await peers(lonely);
     const res = await lonely.call('DELETE', `/admin/peers/${peer!.id}`);
     expect(await res.json()).toEqual({ peer_told: false });

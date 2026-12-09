@@ -1,6 +1,7 @@
 import type {
   OfferedShareInfo,
   OwnedShareInfo,
+  PeerUsersResponse,
   RepoInfo,
   SessionInfo,
   ShareMode,
@@ -176,10 +177,13 @@ export class VaultPickerModal extends FormModal<{ id: number } | { create: strin
 
 export class ShareModal extends FormModal<{ recipient: string; mode: ShareMode }> {
   private readonly folder: string;
+  private readonly suggestions: PeerUsersResponse['users'];
 
-  constructor(app: App, folder: string) {
+  /** `suggestions`: users of peer services, offered as the recipient is typed. */
+  constructor(app: App, folder: string, suggestions: PeerUsersResponse['users'] = []) {
     super(app);
     this.folder = folder;
+    this.suggestions = suggestions;
   }
 
   override onOpen(): void {
@@ -188,12 +192,23 @@ export class ShareModal extends FormModal<{ recipient: string; mode: ShareMode }
     let mode: ShareMode = 'rw';
     new Setting(this.contentEl)
       .setName('Recipient')
-      .setDesc('Their Vault Colab username')
-      .addText((t) =>
+      .setDesc(
+        this.suggestions.length > 0
+          ? 'Their Vault Colab username, or name@service for someone on another service'
+          : 'Their Vault Colab username',
+      )
+      .addText((t) => {
         t.onChange((v) => {
           recipient = v.trim();
-        }),
-      );
+        });
+        if (this.suggestions.length > 0) {
+          const id = 'vault-colab-share-recipients';
+          const list = this.contentEl.createEl('datalist', { attr: { id } });
+          for (const u of this.suggestions)
+            list.createEl('option', { attr: { value: u.address, label: u.author_name } });
+          t.inputEl.setAttr('list', id);
+        }
+      });
     new Setting(this.contentEl).setName('Access').addDropdown((d) =>
       d
         .addOption('rw', 'Can edit')
