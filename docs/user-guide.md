@@ -21,6 +21,10 @@ the repo's branch, as one commit with whoever changed most as its author and eve
 else as co-authors. You can put it on Mod-S in Obsidian's hotkey settings. Whatever
 nobody saved is saved by the service every night, at 3:00 in the service's time zone.
 
+**Pause automatic sync**, for an hour or until you resume it, when a phone is on a bad
+connection or you move many files around: a command, or a click on the status bar. Sync
+now and Save still sync while it is paused.
+
 **Show unsaved changes** (a command, or a click on the status bar) lists what the next Save
 commits: every unsaved file, who changed it, and when. Click a file to see what changed
 against Git. Tick files to save only those (**Save ticked**), or to throw their unsaved

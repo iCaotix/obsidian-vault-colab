@@ -5,6 +5,7 @@ import {
   editorInfoField,
   type MarkdownFileInfo,
   MarkdownView,
+  Menu,
   Notice,
   Platform,
   Plugin,
@@ -64,6 +65,11 @@ interface Settings {
   /** Sync by itself; Save commits (design doc: Working copy and Save). */
   autoSync: boolean;
   /**
+   * Automatic sync paused on this device: until this time (ms), or with
+   * `until: null` until turned on again. Sync now and Save still sync.
+   */
+  autoSyncPause: { until: number | null } | null;
+  /**
    * Per vault path, the blob sha of the text a note last had in common with
    * its live document, kept in the base store: the base for edits made after
    * it left live. Cleared by Sync now, whose base is newer.
@@ -92,6 +98,7 @@ const DEFAULTS: Settings = {
   historyWarned: {},
   live: true,
   autoSync: true,
+  autoSyncPause: null,
   liveBases: {},
   ignore: null,
   remoteSessions: {},
@@ -160,8 +167,8 @@ export default class VaultColabPlugin extends Plugin {
     this.statusEl = this.addStatusBarItem();
     // A click shows what the next Save commits.
     this.statusEl.addClass('mod-clickable');
-    this.statusEl.setAttr('aria-label', 'Show unsaved changes');
-    this.registerDomEvent(this.statusEl, 'click', () => void this.showUnsaved());
+    this.statusEl.setAttr('aria-label', 'Vault Colab');
+    this.registerDomEvent(this.statusEl, 'click', (e) => this.statusMenu(e));
     this.renderStatus();
 
     // One live manager per service: home under '', a peer's under its name.
@@ -223,12 +230,17 @@ export default class VaultColabPlugin extends Plugin {
     this.auto = new AutoSync({
       enabled: () =>
         this.settings.autoSync &&
+        !this.syncPaused() &&
         this.settings.token !== null &&
         this.settings.vaultId !== null &&
         // A desktop window behind another app reads as hidden, and keeps syncing; a phone's app in the background does not.
         (!Platform.isMobile || document.visibilityState === 'visible'),
       sync: () => this.sync(true),
       moved: () => this.moved(),
+    });
+    this.resumeLater();
+    this.register(() => {
+      if (this.resumeTimer !== null) window.clearTimeout(this.resumeTimer);
     });
     const changed = (path: string) => {
       // A live note reaches the others through the service; the plugin's own files never sync.
@@ -261,6 +273,17 @@ export default class VaultColabPlugin extends Plugin {
     this.addCommand({ id: 'save', name: 'Save', callback: () => void this.saveNow() });
     this.addCommand({ id: 'sync-now', name: 'Sync now', callback: () => void this.syncNow() });
     this.addCommand({ id: 'show-unsaved', name: 'Show unsaved changes', callback: () => void this.showUnsaved() });
+    this.addCommand({
+      id: 'pause-auto-sync-hour',
+      name: 'Pause automatic sync for an hour',
+      callback: () => void this.pauseSync(60 * 60_000),
+    });
+    this.addCommand({
+      id: 'pause-auto-sync',
+      name: 'Pause automatic sync until turned on again',
+      callback: () => void this.pauseSync(null),
+    });
+    this.addCommand({ id: 'resume-auto-sync', name: 'Resume automatic sync', callback: () => void this.resumeSync() });
     this.addCommand({ id: 'log-in', name: 'Log in', callback: () => void this.logIn() });
     this.addCommand({ id: 'log-out', name: 'Log out', callback: () => void this.logOut() });
     this.addCommand({
@@ -426,11 +449,88 @@ export default class VaultColabPlugin extends Plugin {
       this.statusEl.setText(`Vault Colab: ${text}`);
       return;
     }
+    const pause = this.syncPaused();
+    const paused = !pause
+      ? ''
+      : pause.until === null
+        ? ' · paused'
+        : ` · paused until ${new Date(pause.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
     if (!this.settings.token) this.statusEl.setText('Vault Colab: logged out');
     else if (this.lastSync) {
       const unsaved = this.unsaved > 0 ? ` · ${this.unsaved} unsaved` : '';
-      this.statusEl.setText(`Vault Colab: synced ${this.lastSync.toLocaleTimeString()}${unsaved}`);
-    } else this.statusEl.setText('Vault Colab: not synced yet');
+      this.statusEl.setText(`Vault Colab: synced ${this.lastSync.toLocaleTimeString()}${unsaved}${paused}`);
+    } else this.statusEl.setText(`Vault Colab: not synced yet${paused}`);
+  }
+
+  /** The pause of automatic sync, while it lasts (TODO: Settings, "Pause automatic sync"). */
+  private syncPaused(): { until: number | null } | null {
+    const pause = this.settings.autoSyncPause;
+    if (pause?.until != null && pause.until <= Date.now()) return null;
+    return pause;
+  }
+
+  async pauseSync(ms: number | null): Promise<void> {
+    this.settings.autoSyncPause = { until: ms === null ? null : Date.now() + ms };
+    await this.saveSettings();
+    this.resumeLater();
+    this.renderStatus();
+    new Notice(
+      ms === null
+        ? 'Vault Colab: automatic sync is paused until you resume it. Sync now and Save still sync.'
+        : 'Vault Colab: automatic sync is paused for an hour. Sync now and Save still sync.',
+    );
+  }
+
+  async resumeSync(): Promise<void> {
+    const was = this.syncPaused();
+    this.settings.autoSyncPause = null;
+    await this.saveSettings();
+    this.resumeLater();
+    this.renderStatus();
+    if (was) new Notice('Vault Colab: automatic sync is on again.');
+    this.auto.now();
+  }
+
+  private resumeTimer: number | null = null;
+
+  /** When a pause for a time ends, sync at once rather than at the next timer. */
+  private resumeLater(): void {
+    if (this.resumeTimer !== null) window.clearTimeout(this.resumeTimer);
+    this.resumeTimer = null;
+    const until = this.settings.autoSyncPause?.until;
+    if (until == null) return;
+    this.resumeTimer = window.setTimeout(
+      () => {
+        this.resumeTimer = null;
+        this.settings.autoSyncPause = null;
+        void this.saveSettings();
+        this.renderStatus();
+        this.auto.now();
+      },
+      Math.max(0, until - Date.now()),
+    );
+  }
+
+  /** The status bar's menu: the unsaved changes, syncing and saving, and the pause. */
+  private statusMenu(e: MouseEvent): void {
+    const menu = new Menu();
+    menu.addItem((i) => i.setTitle('Show unsaved changes').onClick(() => void this.showUnsaved()));
+    menu.addItem((i) => i.setTitle('Sync now').onClick(() => void this.syncNow()));
+    menu.addItem((i) => i.setTitle('Save').onClick(() => void this.saveNow()));
+    if (this.settings.autoSync) {
+      menu.addSeparator();
+      if (this.syncPaused())
+        menu.addItem((i) => i.setTitle('Resume automatic sync').onClick(() => void this.resumeSync()));
+      else {
+        menu.addItem((i) =>
+          i.setTitle('Pause automatic sync for an hour').onClick(() => void this.pauseSync(60 * 60_000)),
+        );
+        menu.addItem((i) =>
+          i.setTitle('Pause automatic sync until turned on again').onClick(() => void this.pauseSync(null)),
+        );
+      }
+    }
+    menu.showAtMouseEvent(e);
   }
 
   private async refreshMe(): Promise<MeResponse | null> {

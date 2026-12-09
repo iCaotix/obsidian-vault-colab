@@ -159,8 +159,6 @@ has its environment variables. Marked ★: the most useful for the least work.
 
 **In the plugin, per device** (`data.json`, the settings tab)
 
-- [ ] `S` ★ **Pause automatic sync**: a command and a status-bar click, for an hour or until
-      turned on again; for a phone on a bad connection or a big reorganisation of files.
 - [ ] `S` ★ **A message for Save**: becomes the commit's subject instead of `<name>: saved
       N files via Vault Colab`. The modal of unsaved changes (**Show unsaved changes**) has
       the field by its Save button; the one-click Save asks for one only when this setting
