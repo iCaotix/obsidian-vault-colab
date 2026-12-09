@@ -17,8 +17,10 @@
     "build:plugin": "npm run build -w @vault-colab/plugin",
     "release:plugin": "npm run release -w @vault-colab/plugin",
     "dev:server": "scripts/dev/server.sh",
+    "dev:federation": "scripts/dev/federation.sh",
     "dev:setup": "node scripts/dev/setup.ts",
     "dev:setup:manual": "node scripts/dev/setup.ts --manual",
+    "dev:setup:federation": "node scripts/dev/setup.ts --federation",
     "dev:plugin": "node scripts/dev/setup.ts --plugin",
     "dev:reset": "rm -rf dev",
     "docker:smoke": "scripts/docker/smoke.sh"

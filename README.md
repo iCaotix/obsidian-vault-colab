@@ -200,6 +200,32 @@ After changing the plugin, `npm run dev:plugin` rebuilds it and copies it into
 both vaults; reload Obsidian (Cmd+R) in each. `npm run dev:reset` deletes
 `dev/` after you stop the server.
 
+### Federation: two services
+
+Not released yet; on the `federation` branch. Alice logs in at `alices-server`,
+Bob at `bobs-server`, and the two services are peers. Everything lives in
+`dev/federation/`.
+
+```sh
+npm run dev:federation        # terminal 1: alices-server on :8788 and bobs-server on :8789
+npm run dev:setup:federation  # terminal 2: build the plugin, accounts, repos, vaults; peer the services
+```
+
+Open `dev/federation/vaults/Alice` and `dev/federation/vaults/Bob` in Obsidian,
+each logged in at its own service.
+
+| Step | In | Do | Expect |
+| --- | --- | --- | --- |
+| F1 | Alice | **Log in**, wait for the first sync, then **Share folder…** on `Projects/Trip` to `bob@bobs-server` (suggested as you type) | Notice: shared |
+| F2 | Bob | **Add a folder shared with you** | *Trip from alice@alices-server*; adding it brings `Trip/` with its notes. Bob never logs in at alices-server |
+| F3 | both | Open `Trip/Packing.md` (Bob) and `Projects/Trip/Packing.md` (Alice), type | Live both ways; Alice sees `bob@bobs-server` at his cursor |
+| F4 | Bob | Add an image to `Trip/`, wait | It reaches Alice by itself; her **Save** commits it with Bob as author |
+| F5 | Alice | **Manage shares**, *Make read only*, then *Stop sharing* | Bob's editor turns read only; at his next sync `Trip/` leaves his vault |
+| F6 | admin | In either admin page, **End** the peering | Every share across it stops; Bob's folders from Alice leave his vault |
+
+`node scripts/dev/setup.ts --federation --plugin` copies a rebuilt plugin into
+these two vaults.
+
 ## License
 
 [AGPL-3.0](LICENSE). Anyone who runs a modified service for others has to offer

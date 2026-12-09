@@ -569,7 +569,7 @@ Built, and checked in Obsidian 1.15.1 on macOS; not yet on iOS and Android, and 
 
 ## Federation between services (proposal)
 
-Proposed and its open questions ruled on 2026-12-08 (Decisions, below); not built. Today everyone in a share has an account on the same service. Federation lets each person run their own service and still share folders across them: Marcel's repo is connected to his service, Jenny's to hers, and either of them can share a folder with the other.
+Proposed and its open questions ruled on 2026-12-08 (Decisions, below); built on the `federation` branch, as [docs/federation-plan.md](federation-plan.md) describes, and not released. Today everyone in a share has an account on the same service. Federation lets each person run their own service and still share folders across them: Marcel's repo is connected to his service, Jenny's to hers, and either of them can share a folder with the other.
 
 **The model: identity at home, content at the owner's service.** Each service stays the only one that touches its repos, checks access to them and holds their credentials. A user's home service vouches for who they are; the service that owns a repo decides what they may reach in it. Jenny logs in at her own service only, and never anywhere else. For a folder Marcel shares with her, her devices get a session on Marcel's service through hers, without her seeing it, and sync, edit live and hear events there directly. Neither service ever holds the other's credentials, and Jenny still never learns where Marcel's repo is hosted.
 

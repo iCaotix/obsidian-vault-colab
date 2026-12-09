@@ -195,15 +195,20 @@ before `verifyPassword`.
 - **Add a folder shared with you** and **Manage shares** list remote offers too, and add
   or leave them through `/offers`. Notices name the folder and its owner, never a URL.
 
-**10. Tests and dev setup** (`M`)
+**10. Tests and dev setup** (`M`, done on the `federation` branch)
 
-- A test file with two `createApp`s in one process, each on its own port, as
-  `plugin/test/events.test.ts` does: peering, a clash, directory, offer, mount, a sync both
-  ways with two `Device`s from `sync.test.ts`, live editing across, revocation, and ending
-  the peering.
-- `scripts/dev/server.sh` takes `PORT`, `VAULT_COLAB_DATA_DIR` and `VAULT_COLAB_SERVER_NAME`
-  from the environment; a `dev:federation` setup that starts two, peers them and gives
-  Alice and Bob a vault each, Alice on one, Bob on the other.
+- `packages/service/test/two-services.ts` starts whole services, live and events
+  included, each on its own port in one process, and peers them. With it,
+  `test/federation-shares.test.ts` covers offers, mounts, stopping, leaving, sessions
+  and their ends, and `packages/plugin/test/federation.test.ts` two devices: a sync both
+  ways, Save with the recipient as author, a renewed session, events, live editing across,
+  and revocation. Peering and ending it are in `test/federation.test.ts`.
+- `scripts/dev/server.sh` takes `PORT`, `VAULT_COLAB_DATA_DIR` and
+  `VAULT_COLAB_SERVER_NAME` from the environment. `npm run dev:federation`
+  (`scripts/dev/federation.sh`) starts `alices-server` on 8788 and `bobs-server` on 8789
+  with their data in `dev/federation/`; `npm run dev:setup:federation` gives Alice a vault
+  on one and Bob on the other, and peers the two. The walkthrough is in the README.
+- Not done: two containers, or two machines such as fiddler and this Mac.
 
 ## Order and checks
 

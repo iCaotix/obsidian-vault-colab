@@ -142,9 +142,9 @@ folders with each other: a user logs in at her own service only, and content and
 stay with the service that owns the repo. Every user is listed to peers, and a service is
 known by a name its admin sets, not a domain (ruled on 2026-12-08). The mechanism is in
 [docs/design.md](docs/design.md#federation-between-services-proposal), and the steps to
-build it, against the code, in [docs/federation-plan.md](docs/federation-plan.md). Service
-names, signed requests, peering and the directory are built on the `federation` branch,
-and shares across services on the service and in the plugin (steps 1 to 9).
+build it, against the code, in [docs/federation-plan.md](docs/federation-plan.md). All ten
+steps are built on the `federation` branch and tested with two services in one process;
+the README walks through it with two services on this Mac.
 
 - [ ] `!M` **Federation in Obsidian.** The service side and the plugin are built and tested
       with two services in one process (steps 6 to 9): shares to `name@server`, offers,
@@ -154,9 +154,9 @@ and shares across services on the service and in the plugin (steps 1 to 9).
       an image; Alice's Save commits it with Bob as author; a folder Alice stops sharing is
       gone on every device of Bob's at their next sync.
 
-- [ ] `M` **Tests and a dev setup with two services.** Two services in one test process;
-      `npm run dev:server` on two ports, with a vault on each; then two containers, or two
-      machines such as fiddler and this Mac.
+- [ ] `M` **Federation between machines.** The tests run two services in one process, and
+      `npm run dev:federation` two on this Mac. Left: two containers, then two machines such
+      as fiddler and this Mac, over the LAN and over HTTPS.
 
 ## Parked
 
