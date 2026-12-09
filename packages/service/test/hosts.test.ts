@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { allowedHosts, isPrivateAddress, privateHostProblem, repoHost } from '../src/git/hosts.ts';
+
+// Repo hosts on private addresses are refused unless the admin lists them
+// (VAULT_COLAB_PRIVATE_GIT_HOSTS).
+
+const none = allowedHosts();
+const dns = (answers: Record<string, string[]>) => async (host: string) => answers[host] ?? [];
+
+describe('isPrivateAddress', () => {
+  it.each([
+    ['127.0.0.1', true],
+    ['10.1.2.3', true],
+    ['172.20.0.1', true],
+    ['192.168.178.1', true],
+    ['169.254.169.254', true],
+    ['100.100.1.1', true],
+    ['0.0.0.0', true],
+    ['::1', true],
+    ['::', true],
+    ['fd12:3456::1', true],
+    ['fe80::1', true],
+    ['::ffff:10.0.0.1', true],
+    ['::ffff:140.82.121.3', false],
+    ['140.82.121.3', false],
+    ['2606:50c0:8000::153', false],
+    ['172.32.0.1', false],
+    ['not an address', false],
+  ])('%s', (address, expected) => {
+    expect(isPrivateAddress(address)).toBe(expected);
+  });
+});
+
+describe('repoHost', () => {
+  it.each([
+    ['git@github.com:anna/vault.git', 'ssh', 'github.com'],
+    ['ssh://git@[fd00::5]:2222/x.git', 'ssh', 'fd00::5'],
+    ['https://192.168.1.20:3000/anna/vault.git', 'https', '192.168.1.20'],
+    ['https://[::1]/x.git', 'https', '::1'],
+    ['/srv/test.git', 'none', null],
+  ] as const)('%s', (url, kind, expected) => {
+    expect(repoHost(url, kind)).toBe(expected);
+  });
+});
+
+describe('privateHostProblem', () => {
+  it('refuses private addresses, from the URL or from DNS, and lets public ones pass', async () => {
+    expect(await privateHostProblem('192.168.1.20', none, null)).toMatch(/private address/);
+    expect(await privateHostProblem('localhost', none, null)).toMatch(/private address/);
+    expect(await privateHostProblem('git.lan', none, null)).toBeNull();
+    const resolve = dns({
+      'git.lan': ['192.168.1.20'],
+      'github.com': ['140.82.121.3'],
+      'both.example': ['140.82.121.3', '10.0.0.1'],
+    });
+    expect(await privateHostProblem('git.lan', none, resolve)).toBe(
+      'git.lan (192.168.1.20) is a private address; the admin can allow it in VAULT_COLAB_PRIVATE_GIT_HOSTS',
+    );
+    expect(await privateHostProblem('both.example', none, resolve)).toMatch(/10\.0\.0\.1/);
+    expect(await privateHostProblem('github.com', none, resolve)).toBeNull();
+    // A name that does not resolve: git fails to reach it anyway.
+    expect(
+      await privateHostProblem('gone.example', none, async () => Promise.reject(new Error('ENOTFOUND'))),
+    ).toBeNull();
+  });
+
+  it('lets through what the admin lists: a name, an address or a subnet', async () => {
+    const resolve = dns({ 'git.lan': ['192.168.1.20'], 'nas.lan': ['192.168.1.30'], 'other.lan': ['10.0.0.9'] });
+    const allowed = allowedHosts(['GIT.lan', '10.0.0.0/24, fd00::/8']);
+    expect(await privateHostProblem('git.lan', allowed, resolve)).toBeNull();
+    expect(await privateHostProblem('other.lan', allowed, resolve)).toBeNull();
+    expect(await privateHostProblem('fd00::5', allowed, null)).toBeNull();
+    expect(await privateHostProblem('nas.lan', allowed, resolve)).toMatch(/private address/);
+    expect(await privateHostProblem('192.168.1.20', allowedHosts(['192.168.1.20']), null)).toBeNull();
+    expect(await privateHostProblem('::ffff:192.168.1.20', allowedHosts(['192.168.1.20']), null)).toBeNull();
+  });
+
+  it('refuses a setting it cannot read', () => {
+    expect(() => allowedHosts(['git.lan', 'http://git.lan'])).toThrow(/http:\/\/git\.lan/);
+    expect(() => allowedHosts(['10.0.0.0/x'])).toThrow();
+  });
+});

@@ -382,6 +382,7 @@ The service enforces every access rule itself and holds the only credentials. Re
 **Trust boundaries**
 
 - TLS ends at Caddy. Connections to Git hosts use SSH or HTTPS.
+- A repo's host may not be a private address (loopback, private ranges, link-local, unique local), unless the admin lists it in `VAULT_COLAB_PRIVATE_GIT_HOSTS`: an owner could otherwise make the service connect to what only it reaches, and read the error back. Adding a repo or changing its URL checks what the URL says; a verify also checks every address the name resolves to. Git follows no HTTPS redirects. Not covered: a name that resolves differently after the verify.
 - The service operator can read every connected vault. This is accepted (Non-goals).
 - Revoking a share takes effect on the recipient's next request, since every call checks the share state.
 - Rate limits, as token buckets that allow a burst up to the limit and refill over a minute: 60 commit requests and 600 other requests per user and minute; `/login` and `/register` 10 attempts per minute per client address, and `/login` 10 per username. Over a limit the answer is `429 rate_limited` with `Retry-After`. The plugin waits and retries, so a large first sync slows down instead of failing. Behind Caddy the client address is the last `X-Forwarded-For` entry (`VAULT_COLAB_TRUST_PROXY=1`). The buckets live in memory.

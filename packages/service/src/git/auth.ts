@@ -25,10 +25,14 @@ export async function withAuth<T>(auth: RepoAuth, fn: (env: Record<string, strin
 
   if (auth.kind === 'https') {
     const basic = Buffer.from(`${auth.username}:${auth.token}`).toString('base64');
+    // No redirects: one could lead past the check of private hosts, and git
+    // would send the token's header along to wherever it points.
     return fn({
-      GIT_CONFIG_COUNT: '1',
+      GIT_CONFIG_COUNT: '2',
       GIT_CONFIG_KEY_0: 'http.extraHeader',
       GIT_CONFIG_VALUE_0: `Authorization: Basic ${basic}`,
+      GIT_CONFIG_KEY_1: 'http.followRedirects',
+      GIT_CONFIG_VALUE_1: 'false',
     });
   }
 

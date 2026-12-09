@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { isIP } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -49,9 +50,19 @@ export function parseSshTarget(url: string): SshTarget | null {
     if (host === '' || host.startsWith('-') || decodeURIComponent(u.username).startsWith('-')) return null;
     return { host, port: u.port ? Number(u.port) : 22 };
   }
-  const scp = /^(?:([^@/]+)@)?([^:/]+):(?!\/)/.exec(url);
-  if (!scp?.[2] || scp[2].startsWith('-') || scp[1]?.startsWith('-')) return null;
-  return { host: scp[2], port: 22 };
+  // scp-like, the host in brackets when it has colons: `[::1]:path`, `[host:2222]:path`.
+  const scp = /^(?:([^@/[\]]+)@)?(?:\[([^\]]+)\]|([^:/[\]]+)):(?!\/)/.exec(url);
+  if (!scp || scp[1]?.startsWith('-')) return null;
+  let host = scp[3] ?? '';
+  let port = 22;
+  if (scp[2] !== undefined) {
+    const hostPort = /^([^:]+):(\d+)$/.exec(scp[2]);
+    if (isIP(scp[2]) === 6) host = scp[2];
+    else if (hostPort?.[1]) [host, port] = [hostPort[1], Number(hostPort[2])];
+    else return null;
+  }
+  if (host === '' || host.startsWith('-')) return null;
+  return { host, port };
 }
 
 /**

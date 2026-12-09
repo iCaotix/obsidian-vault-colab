@@ -1,5 +1,6 @@
 import { join, resolve } from 'node:path';
 import { SERVER_NAME } from './federation/identity.ts';
+import { allowedHosts } from './git/hosts.ts';
 import type { RateLimits } from './ratelimit.ts';
 
 export interface Config {
@@ -26,6 +27,11 @@ export interface Config {
   adminPassword: string | null;
   /** Accept local paths as repo URLs, with no credential. Tests only. */
   allowLocalRemotes: boolean;
+  /**
+   * Git hosts on private addresses that repos may use (VAULT_COLAB_PRIVATE_GIT_HOSTS):
+   * host names, addresses or subnets. Any other private address is refused.
+   */
+  privateGitHosts?: string[];
   /** Minimum time between two fetches of one repo for reads; a save always fetches. */
   fetchIntervalMs: number;
   /** At most this long after the working copy changed, it is pushed to the host as its backup; 0 turns that off. */
@@ -66,6 +72,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     publicUrl: env.VAULT_COLAB_PUBLIC_URL ? publicUrl(env.VAULT_COLAB_PUBLIC_URL) : undefined,
     adminPassword: env.VAULT_COLAB_ADMIN_PASSWORD ?? null,
     allowLocalRemotes: env.VAULT_COLAB_ALLOW_LOCAL_REMOTES === '1',
+    privateGitHosts: privateGitHosts(env.VAULT_COLAB_PRIVATE_GIT_HOSTS),
     fetchIntervalMs: Number(env.VAULT_COLAB_FETCH_INTERVAL_MS ?? 60_000),
     workBackupMs: Number(env.VAULT_COLAB_WORK_BACKUP_MS ?? 300_000),
     autosaveHour: autosaveHour(env.VAULT_COLAB_AUTOSAVE_HOUR),
@@ -75,6 +82,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     maxFileBytes: maxFileMb(env.VAULT_COLAB_MAX_FILE_MB) * 1024 * 1024,
     accessLog: true,
   };
+}
+
+/** VAULT_COLAB_PRIVATE_GIT_HOSTS, checked at startup so a typo stops the service, not a verify. */
+function privateGitHosts(raw: string | undefined): string[] {
+  const entries = (raw ?? '').split(/[\s,]+/).filter(Boolean);
+  allowedHosts(entries);
+  return entries;
 }
 
 /** VAULT_COLAB_SERVER_NAME, or the public host: lower-case letters, digits, dots and dashes. */

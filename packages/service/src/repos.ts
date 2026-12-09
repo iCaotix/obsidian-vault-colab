@@ -8,6 +8,7 @@ import { HttpError } from './errors.ts';
 import type { RepoAuth } from './git/auth.ts';
 import { type CheckedChange, KeyedMutex, PushRetriesExhaustedError } from './git/commit.ts';
 import { GitError, git } from './git/exec.ts';
+import { allowedHosts, privateHostProblem, repoHost } from './git/hosts.ts';
 import { BareRepo, HOST_WORK_REF, type Identity, PushRejectedError, type TreeChange, WORK_REF } from './git/repo.ts';
 import { parseSshTarget, scanHostKeys } from './git/ssh.ts';
 import { currentWork, followBranch, save, stage, unsavedChanges, type WorkCopy } from './git/work.ts';
@@ -208,6 +209,12 @@ export class RepoManager {
    */
   async verify(row: RepoRow, acceptHistory = false): Promise<RepoRow> {
     return this.mutex.run(String(row.id), async () => {
+      const host = repoHost(row.url, row.auth_kind);
+      const problem = host && (await privateHostProblem(host, allowedHosts(this.config.privateGitHosts)));
+      if (problem) {
+        this.setState(row.id, 'unverified', problem);
+        throw new HttpError(400, 'private_host', problem);
+      }
       if (row.auth_kind === 'ssh') {
         const target = parseSshTarget(row.url);
         if (!target) throw new HttpError(400, 'bad_request', 'not an SSH URL');

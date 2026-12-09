@@ -92,6 +92,7 @@ belongs in a separate safe place: a restored database without it is useless.
 | `VAULT_COLAB_BACKUP_INTERVAL_MS` | `3600000` | Time between database snapshots for backups; `0` turns them off |
 | `VAULT_COLAB_MAX_FILE_MB` | `25` | Largest file the service accepts, in MiB (1 to 2048); the plugin skips larger ones with a notice. Allow the container about four times this in memory |
 | `VAULT_COLAB_TRUST_PROXY` | unset | `1` behind a reverse proxy such as Caddy: the login limit per client address then uses the last `X-Forwarded-For` entry |
+| `VAULT_COLAB_PRIVATE_GIT_HOSTS` | unset | Git hosts on private addresses that repos may use, such as a Gitea on the LAN: host names, addresses or subnets, separated by commas (`git.lan,192.168.1.0/24`). Any other private address is refused as a repo's host |
 | `PORT` | `8080` | HTTP port |
 
 The admin page is at `/admin` (for the dev server, `http://localhost:8787/admin`): invites, accounts, sessions, and an overview of vaults, repos and shares.

@@ -63,21 +63,12 @@ branch, and the working copy's backup ref reached the repo's host.
       cache that needs no copy: it now holds unsaved changes, whose backup is
       `refs/vault-colab/work` on each repo's host, pushed within 5 minutes. The nightly
       save runs at 3:00 in the container's time zone. The role sets no `TZ`, so on fiddler
-      that is 3:00 UTC, 4:00 in Berlin in winter.
+      that is 3:00 UTC, 4:00 in Berlin in winter. And if the service reaches the Gitea on
+      fiddler at a private address, the role sets `VAULT_COLAB_PRIVATE_GIT_HOSTS` to it:
+      without it, the next verify of a repo there is refused (`private_host`), while
+      fetches and saves go on.
 
 ## P2 — Hardening and polish
-
-- [ ] `M` **A repo URL makes the service connect anywhere.** An owner can point
-      `ssh-keyscan` and `git` at any host and port the service reaches, including internal
-      ones, and reads up to 500 characters of the error back in `state_detail`. Accounts are
-      invite-only, so this is low. Ruled on 2026-12-09: refuse a host that is, or resolves
-      to, a private address (loopback, private ranges, link-local, unique local) unless it
-      is on an allowlist the admin sets, an environment variable such as
-      `VAULT_COLAB_LOCAL_REMOTE_HOSTS=git.lan,192.168.1.20`; the role lists fiddler's Gitea
-      there if the service reaches it on the LAN. Checked when a repo is added, when its URL
-      changes, and at each `verify`. HTTPS redirects, which git follows, need
-      `http.followRedirects=false`, or a redirect leads past the check. The error text an
-      owner sees stays as it is.
 
 - [ ] `S` **`PATCH /repos/:id` takes any URL for a repo without credentials.** The URL checks
       cover `ssh` and `https` only, so a repo of `auth_kind: 'none'` can be pointed at any

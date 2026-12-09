@@ -51,6 +51,7 @@ import {
 } from './federation/shares.ts';
 import type { PeerRow } from './federation/sign.ts';
 import { type CheckedChange, ConflictError } from './git/commit.ts';
+import { allowedHosts, privateHostProblem, repoHost } from './git/hosts.ts';
 import { generateDeployKey, parseSshTarget } from './git/ssh.ts';
 import type { LiveBackend, LiveGrant } from './live.ts';
 import { DEFAULT_RATE_LIMITS, RateLimiter } from './ratelimit.ts';
@@ -827,6 +828,16 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
 
   // --- repos -----------------------------------------------------------------
 
+  /**
+   * Refuse a repo URL whose host is a private address, as far as the URL
+   * itself says; verify checks what the name resolves to as well.
+   */
+  async function checkHost(authKind: 'ssh' | 'https' | 'none', url: string) {
+    const host = repoHost(url, authKind);
+    const problem = host && (await privateHostProblem(host, allowedHosts(config.privateGitHosts), null));
+    if (problem) throw new HttpError(400, 'private_host', problem);
+  }
+
   async function credential(authKind: 'ssh' | 'https' | 'none', url: string, b: { username?: string; token?: string }) {
     if (authKind === 'none') {
       if (!config.allowLocalRemotes) throw badRequest('auth_kind none is only for local test remotes');
@@ -848,6 +859,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   app.post('/repos', async (c) => {
     const user = c.get('user');
     const b = await body(c, RepoBody);
+    await checkHost(b.auth_kind, b.url);
     const cred = await credential(b.auth_kind, b.url, b);
     const repoId = db.tx(() => {
       const { id: newId } = db.run(
@@ -888,6 +900,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     if (b.url !== undefined && row.auth_kind === 'https' && origin(url) !== origin(row.url) && b.token === undefined) {
       throw badRequest('a repo on another host needs its username and token again');
     }
+    if (b.url !== undefined) await checkHost(row.auth_kind, url);
     // A moved SSH repo keeps its deploy key: the owner adds the same key on the new host.
     const newCred =
       row.auth_kind !== 'none' && (b.rotate_key === true || b.username !== undefined || b.token !== undefined);
