@@ -16,6 +16,12 @@ export interface Config {
    * (design doc: Federation). Not a domain. `publicHost` when left out.
    */
   serverName?: string;
+  /**
+   * Where peers and remote users' devices reach this service: scheme, host and
+   * port (VAULT_COLAB_PUBLIC_URL). `https://<publicHost>` when left out, or
+   * `http://localhost:<port>` for the public host `localhost`.
+   */
+  publicUrl?: string;
   /** Password for the first admin, created when the database has no users. */
   adminPassword: string | null;
   /** Accept local paths as repo URLs, with no credential. Tests only. */
@@ -57,6 +63,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     masterKey,
     publicHost: env.VAULT_COLAB_PUBLIC_HOST ?? 'localhost',
     serverName: serverName(env.VAULT_COLAB_SERVER_NAME ?? env.VAULT_COLAB_PUBLIC_HOST ?? 'localhost'),
+    publicUrl: env.VAULT_COLAB_PUBLIC_URL ? publicUrl(env.VAULT_COLAB_PUBLIC_URL) : undefined,
     adminPassword: env.VAULT_COLAB_ADMIN_PASSWORD ?? null,
     allowLocalRemotes: env.VAULT_COLAB_ALLOW_LOCAL_REMOTES === '1',
     fetchIntervalMs: Number(env.VAULT_COLAB_FETCH_INTERVAL_MS ?? 60_000),
@@ -79,6 +86,34 @@ function serverName(raw: string): string {
     );
   }
   return name;
+}
+
+/** This service's URL for peers: VAULT_COLAB_PUBLIC_URL, or one made from the public host. */
+export function ownUrl(config: Pick<Config, 'publicUrl' | 'publicHost' | 'port'>): string {
+  if (config.publicUrl) return config.publicUrl;
+  return config.publicHost === 'localhost' ? `http://localhost:${config.port}` : `https://${config.publicHost}`;
+}
+
+/** VAULT_COLAB_PUBLIC_URL: an http or https origin, with no path. */
+function publicUrl(raw: string): string {
+  const url = originOnly(raw);
+  if (!url) throw new Error('VAULT_COLAB_PUBLIC_URL must be http:// or https:// with a host and no path');
+  return url;
+}
+
+/** A URL's scheme, host and port when it is http or https with nothing else; undefined otherwise. */
+export function originOnly(raw: string): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return undefined;
+  if (url.username || url.password || url.search || url.hash || (url.pathname !== '/' && url.pathname !== '')) {
+    return undefined;
+  }
+  return url.origin;
 }
 
 /** VAULT_COLAB_AUTOSAVE_HOUR: 0 to 23, 3 by default, or `off`. */

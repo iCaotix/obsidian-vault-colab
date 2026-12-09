@@ -3,9 +3,9 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
-import type { FederationAbout, FederationPing } from '@vault-colab/shared';
+import type { FederationAbout, FederationPing, PeerInfo, PeerInviteInfo } from '@vault-colab/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createApp } from '../src/app.ts';
+import { bootstrapAdmin, createApp } from '../src/app.ts';
 import { type Config, loadConfig } from '../src/config.ts';
 import { Db, MIGRATIONS } from '../src/db.ts';
 import { serviceIdentity, signBytes, verifyBytes } from '../src/federation/identity.ts';
@@ -365,5 +365,243 @@ describe('fetchPeer', () => {
     await expect(
       fetchPeer(marcels, { name: 'gone', url: 'http://127.0.0.1:9' }, 'GET', '/federation/v1/ping'),
     ).rejects.toMatchObject({ status: 502, code: 'peer_unreachable' });
+  });
+});
+
+describe('peering', () => {
+  interface Service {
+    name: string;
+    db: Db;
+    url: string;
+    call: (method: string, path: string, body?: unknown) => Promise<Response>;
+    close: () => Promise<void>;
+  }
+  const services: Service[] = [];
+
+  /** A service on a real port, with its admin logged in: peering calls the other side back. */
+  async function service(name: string, file = name): Promise<Service> {
+    const db = new Db(join(root, `peering-${file}.sqlite`));
+    let app: ReturnType<typeof createApp>['app'] | undefined;
+    const server = await new Promise<ReturnType<typeof serve>>((resolve) => {
+      const s = serve({ fetch: (req) => app!.fetch(req), port: 0, hostname: '127.0.0.1' }, () => resolve(s));
+    });
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const own = { ...config, serverName: name, publicUrl: url, adminPassword: 'admin-password' };
+    await bootstrapAdmin(db, own);
+    app = createApp(db, own).app;
+    const login = await app.request('/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: 'admin-password', device_name: 'test' }),
+    });
+    const { token } = (await login.json()) as { token: string };
+    const s: Service = {
+      name,
+      db,
+      url,
+      call: async (method, path, body) =>
+        app!.request(path, {
+          method,
+          headers: {
+            authorization: `Bearer ${token}`,
+            ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+          },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        }),
+      close: async () => {
+        await new Promise((resolve) => server.close(resolve));
+        db.close();
+      },
+    };
+    services.push(s);
+    return s;
+  }
+
+  afterAll(async () => {
+    for (const s of services) await s.close();
+  });
+
+  const invite = async (s: Service) => {
+    const res = await s.call('POST', '/admin/peers/invites');
+    expect(res.status).toBe(201);
+    return (await res.json()) as PeerInviteInfo;
+  };
+  const redeem = (s: Service, i: PeerInviteInfo) => s.call('POST', '/admin/peers', { url: i.url, code: i.code });
+  const peers = async (s: Service) => (await (await s.call('GET', '/admin/peers')).json()) as PeerInfo[];
+  const error = async (res: Response) => (await res.json()) as { error: string; message: string; name?: string };
+
+  let marcels: Service;
+  let jennys: Service;
+
+  beforeAll(async () => {
+    marcels = await service('marcels-server');
+    jennys = await service('jennys-server');
+  });
+
+  it('pairs two services from an invite, each keeping the other’s name, URL and key', async () => {
+    const i = await invite(marcels);
+    expect(i).toMatchObject({ url: marcels.url, name: 'marcels-server' });
+    const res = await redeem(jennys, i);
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({
+      name: 'marcels-server',
+      url: marcels.url,
+      state: 'active',
+      plain_http: true,
+    });
+    expect(await peers(marcels)).toMatchObject([{ name: 'jennys-server', url: jennys.url, created_by: 'admin' }]);
+    expect(await peers(jennys)).toMatchObject([{ name: 'marcels-server', url: marcels.url }]);
+    // Each side's signed requests now pass at the other.
+    const ids = (s: Service) => serviceIdentity(s.db, { ...config, serverName: s.name });
+    const peerOf = (s: Service, name: string) =>
+      s.db.get<PeerRow>("SELECT * FROM peers WHERE name = ? AND state = 'active'", name)!;
+    expect(await fetchPeer(ids(jennys), peerOf(jennys, 'marcels-server'), 'GET', '/federation/v1/ping')).toEqual({
+      name: 'marcels-server',
+      peer: 'jennys-server',
+    });
+    expect(await fetchPeer(ids(marcels), peerOf(marcels, 'jennys-server'), 'GET', '/federation/v1/ping')).toEqual({
+      name: 'jennys-server',
+      peer: 'marcels-server',
+    });
+  });
+
+  it('uses an invite once, and only before it expires', async () => {
+    const i = await invite(marcels);
+    const third = await service('third-server');
+    expect((await redeem(third, i)).status).toBe(201);
+    const fourth = await service('fourth-server');
+    const again = await redeem(fourth, i);
+    expect(again.status).toBe(403);
+    expect((await error(again)).error).toBe('invalid_invite');
+    const old = await invite(marcels);
+    marcels.db.run("UPDATE peer_invites SET expires_at = '2000-01-01T00:00:00.000Z' WHERE id = ?", old.id);
+    expect((await redeem(fourth, old)).status).toBe(403);
+    const wrong = await redeem(fourth, { ...(await invite(marcels)), code: 'not-the-code' });
+    expect(wrong.status).toBe(403);
+  });
+
+  it('refuses a name that clashes, on either side, saying which', async () => {
+    // A second service also named jennys-server: marcels-server has a peer of that name.
+    const twin = await service('jennys-server', 'twin');
+    const res = await redeem(twin, await invite(marcels));
+    expect(res.status).toBe(409);
+    expect(await error(res)).toMatchObject({ error: 'name_clash', name: 'jennys-server' });
+    // A service redeeming an invite from one with its own name.
+    const own = await redeem(twin, await invite(jennys));
+    expect(own.status).toBe(409);
+    expect(await error(own)).toMatchObject({ error: 'name_clash', name: 'jennys-server' });
+    // A service redeeming a second invite from a peer it has already.
+    const twice = await redeem(jennys, await invite(marcels));
+    expect(twice.status).toBe(409);
+    expect(await error(twice)).toMatchObject({ error: 'name_clash', name: 'marcels-server' });
+    expect((await peers(twin)).length).toBe(0);
+  });
+
+  it('refuses a peer URL with a path, or that is not http', async () => {
+    for (const url of ['ftp://x', `${marcels.url}/sub`, 'not a url', `${marcels.url}/?a=1`]) {
+      const res = await jennys.call('POST', '/admin/peers', { url, code: 'x' });
+      expect(res.status, url).toBe(400);
+    }
+  });
+
+  it('is for admins only', async () => {
+    marcels.db.run(
+      `INSERT INTO users (username, password_hash, author_name, author_email, created_at)
+       VALUES ('marcel', ?, 'Marcel', 'm@x', ?)`,
+      await hashPassword('marcel-password'),
+      new Date().toISOString(),
+    );
+    const { app } = createApp(marcels.db, { ...config, serverName: 'marcels-server' });
+    const login = await app.request('/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ username: 'marcel', password: 'marcel-password', device_name: 'test' }),
+    });
+    const { token } = (await login.json()) as { token: string };
+    for (const [method, path] of [
+      ['GET', '/admin/peers'],
+      ['POST', '/admin/peers/invites'],
+      ['DELETE', '/admin/peers/1'],
+    ]) {
+      const res = await app.request(path!, { method, headers: { authorization: `Bearer ${token}` } });
+      expect(res.status, `${method} ${path}`).toBe(403);
+    }
+  });
+
+  it('keeps the service name while there are peers', () => {
+    expect(() => serviceIdentity(marcels.db, { ...config, serverName: 'renamed-server' })).toThrow(
+      /VAULT_COLAB_SERVER_NAME.*know this service as marcels-server/,
+    );
+  });
+
+  it('ends on either side, for both, with every share, session and offer across it', async () => {
+    const at = new Date().toISOString();
+    const jennysPeer = marcels.db.get<{ id: number }>(
+      "SELECT id FROM peers WHERE name = 'jennys-server' AND state = 'active'",
+    )!.id;
+    // On marcels-server: jenny, a remote user, with a share and a session.
+    marcels.db.run(
+      `INSERT INTO users (username, password_hash, author_name, author_email, peer_id, created_at)
+       VALUES ('jenny@jennys-server', '!', 'Jenny', 'j@x', ?, ?)`,
+      jennysPeer,
+      at,
+    );
+    const jenny = marcels.db.get<{ id: number }>("SELECT id FROM users WHERE username = 'jenny@jennys-server'")!.id;
+    const marcel = marcels.db.get<{ id: number }>("SELECT id FROM users WHERE username = 'marcel'")!.id;
+    marcels.db.run("INSERT INTO repos (url, branch, auth_kind, created_at) VALUES ('/r.git', 'main', 'none', ?)", at);
+    marcels.db.run(
+      `INSERT INTO shares (repo_id, path, created_by, recipient_id, mode, state, created_at)
+       SELECT id, 'Trip/', ?, ?, 'rw', 'active', ? FROM repos`,
+      marcel,
+      jenny,
+      at,
+    );
+    marcels.db.run(
+      `INSERT INTO sessions (token_hash, user_id, device_name, created_at, last_used_at, expires_at)
+       VALUES ('h', ?, 'phone', ?, ?, '2999-01-01T00:00:00.000Z')`,
+      jenny,
+      at,
+      at,
+    );
+    // On jennys-server: the offer of that share.
+    const marcelsPeer = jennys.db.get<{ id: number }>(
+      "SELECT id FROM peers WHERE name = 'marcels-server' AND state = 'active'",
+    )!.id;
+    jennys.db.run(
+      `INSERT INTO remote_offers (peer_id, remote_share_id, recipient_id, shared_by, folder_name, mode, state, created_at)
+       SELECT ?, 1, id, 'marcel@marcels-server', 'Trip', 'rw', 'active', ? FROM users WHERE username = 'admin'`,
+      marcelsPeer,
+      at,
+    );
+
+    const res = await jennys.call('DELETE', `/admin/peers/${marcelsPeer}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ peer_told: true });
+
+    expect((await peers(jennys)).find((p) => p.name === 'marcels-server')).toMatchObject({ state: 'ended' });
+    expect((await peers(marcels)).find((p) => p.name === 'jennys-server')).toMatchObject({ state: 'ended' });
+    expect(marcels.db.get('SELECT state FROM shares')).toEqual({ state: 'revoked' });
+    expect(marcels.db.get('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?', jenny)).toEqual({ n: 0 });
+    expect(marcels.db.get('SELECT state FROM users WHERE id = ?', jenny)).toEqual({ state: 'disabled' });
+    expect(jennys.db.get('SELECT state FROM remote_offers')).toEqual({ state: 'revoked' });
+
+    // Their requests no longer pass, and the name may change once no peer knows it.
+    const id = serviceIdentity(jennys.db, { ...config, serverName: 'jennys-server' });
+    await expect(
+      fetchPeer(id, { name: 'marcels-server', url: marcels.url }, 'GET', '/federation/v1/ping'),
+    ).rejects.toMatchObject({ extra: { peer_error: 'unknown_peer' } });
+    expect(() => serviceIdentity(jennys.db, { ...config, serverName: 'jenny-renamed' })).not.toThrow();
+  });
+
+  it('ends here even when the peer cannot be told', async () => {
+    const lonely = await service('lonely-server');
+    const gone = await service('gone-server');
+    expect((await redeem(lonely, await invite(gone))).status).toBe(201);
+    await gone.close();
+    services.splice(services.indexOf(gone), 1);
+    const [peer] = await peers(lonely);
+    const res = await lonely.call('DELETE', `/admin/peers/${peer!.id}`);
+    expect(await res.json()).toEqual({ peer_told: false });
+    expect((await peers(lonely))[0]).toMatchObject({ state: 'ended' });
   });
 });

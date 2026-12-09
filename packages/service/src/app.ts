@@ -30,11 +30,13 @@ import { bodyLimit } from 'hono/body-limit';
 import { logger } from 'hono/logger';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
-import type { Config } from './config.ts';
+import { type Config, ownUrl } from './config.ts';
 import { type Db, inDays, now } from './db.ts';
 import { badRequest, conflict, forbidden, HttpError, notFound } from './errors.ts';
 import { serviceIdentity } from './federation/identity.ts';
+import { createPeerInvite, endPeeringWith, type Federation, peerInfo, redeemPeerInvite } from './federation/peering.ts';
 import { federationRoutes } from './federation/routes.ts';
+import type { PeerRow } from './federation/sign.ts';
 import { type CheckedChange, ConflictError } from './git/commit.ts';
 import { generateDeployKey, parseSshTarget } from './git/ssh.ts';
 import type { LiveBackend, LiveGrant } from './live.ts';
@@ -90,6 +92,7 @@ const PatchMeBody = z.object({
   author_email: email.optional(),
   password: z.object({ current: z.string(), new: password }).optional(),
 });
+const RedeemPeerBody = z.object({ url: z.string().min(1).max(2000), code: z.string().min(1).max(200) });
 const NameBody = z.object({ name: z.string().min(1).max(200) });
 const RootBody = z.object({ repo_id: id.nullable() });
 const RepoBody = z.object({
@@ -328,9 +331,21 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
 
   app.get('/healthz', (c) => c.json({ ok: true }));
 
+  // Live connections outlive the request that opened them: after any change
+  // that may take access away, the live server checks them again.
+  const accessListeners = new Set<() => void>();
+  const accessChanged = () => {
+    for (const listener of accessListeners) listener();
+  };
+
   // Federation: requests from peers, signed instead of carrying a session.
-  const identity = serviceIdentity(db, config);
-  app.route('/federation/v1', federationRoutes(db, identity));
+  const federation: Federation = {
+    db,
+    identity: serviceIdentity(db, config),
+    url: ownUrl(config),
+    accessChanged,
+  };
+  app.route('/federation/v1', federationRoutes(federation));
 
   // The admin page (design doc: Accounts): static files, served without a
   // session; the page logs in through /login and only an admin gets further.
@@ -428,14 +443,12 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     await next();
   });
 
-  // Live connections outlive the request that opened them: after any change
-  // that may take access away, the live server checks them again. Commits and
-  // live ids take nothing away.
-  const accessListeners = new Set<() => void>();
+  // Any request that may have taken access away rechecks the live and event
+  // connections. Commits and live ids take nothing away.
   app.use('*', async (c, next) => {
     await next();
     if (c.req.method === 'GET' || c.res.status >= 400 || /\/(commit|live)$/.test(c.req.path)) return;
-    for (const listener of accessListeners) listener();
+    accessChanged();
   });
 
   const requireAdmin = (c: Context<Env>) => {
@@ -644,6 +657,29 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     requireAdmin(c);
     if (db.run('DELETE FROM sessions WHERE id = ?', param(c, 'id')).changes === 0) throw notFound();
     return c.body(null, 204);
+  });
+
+  // --- peers (federation) ------------------------------------------------------
+
+  app.get('/admin/peers', (c) => {
+    requireAdmin(c);
+    return c.json(db.all<PeerRow>("SELECT * FROM peers ORDER BY state = 'ended', name").map((p) => peerInfo(db, p)));
+  });
+
+  app.post('/admin/peers/invites', (c) => {
+    requireAdmin(c);
+    return c.json(createPeerInvite(federation, c.get('user').id), 201);
+  });
+
+  app.post('/admin/peers', async (c) => {
+    requireAdmin(c);
+    const b = await body(c, RedeemPeerBody);
+    return c.json(await redeemPeerInvite(federation, c.get('user').id, b.url, b.code), 201);
+  });
+
+  app.delete('/admin/peers/:id', async (c) => {
+    requireAdmin(c);
+    return c.json(await endPeeringWith(federation, param(c, 'id')));
   });
 
   /** Vaults, repos and shares, for the admin page. Never note content, never credentials. */

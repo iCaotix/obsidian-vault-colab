@@ -372,6 +372,12 @@ DROP TABLE mounts_seq;
 CREATE UNIQUE INDEX mounts_root ON mounts (vault_id) WHERE kind = 'root';
 CREATE UNIQUE INDEX mounts_name ON mounts (vault_id, name COLLATE NOCASE) WHERE kind IN ('share', 'remote');`;
 
+/**
+ * Federation, step 4: the name this service had when it last started, so a
+ * change of VAULT_COLAB_SERVER_NAME is refused while peers know the old one.
+ */
+const SCHEMA_V9 = `ALTER TABLE service_key ADD COLUMN name TEXT;`;
+
 interface Migration {
   sql: string;
   /** Rebuilds tables that others reference: run with foreign keys off, then check them. */
@@ -388,6 +394,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { sql: SCHEMA_V6 },
   { sql: SCHEMA_V7 },
   { sql: SCHEMA_V8, rebuildsTables: true },
+  { sql: SCHEMA_V9 },
 ];
 
 export type Row = Record<string, SQLInputValue>;

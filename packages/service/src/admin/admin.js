@@ -129,13 +129,19 @@ function table(target, headers, rows, empty) {
   box.append(el('div', { class: 'table-wrap' }, el('table', {}, el('thead', {}, head), el('tbody', {}, ...body))));
 }
 
+/** A message for the next refresh to show, which otherwise clears the error line. */
+let afterRefresh = '';
+
 async function refresh() {
-  $('error').textContent = '';
-  const [invites, users, sessions, overview] = await Promise.all([
+  $('error').textContent = afterRefresh;
+  afterRefresh = '';
+  const [invites, users, sessions, overview, peers, about] = await Promise.all([
     api('GET', '/admin/invites'),
     api('GET', '/admin/users'),
     api('GET', '/admin/sessions'),
     api('GET', '/admin/overview'),
+    api('GET', '/admin/peers'),
+    api('GET', '/federation/v1/about'),
   ]);
   const now = new Date().toISOString();
 
@@ -221,6 +227,30 @@ async function refresh() {
     ]),
     'Nothing is shared.',
   );
+
+  $('own-name').textContent = about.name;
+  table(
+    'peers',
+    ['Service', 'URL', 'State', 'Since', ''],
+    peers.map((p) => [
+      p.name,
+      { wrap: p.plain_http ? `${p.url}\nplain http: unencrypted` : p.url },
+      state(p.state),
+      when(p.created_at),
+      p.state === 'active'
+        ? button(
+            'End',
+            async () => {
+              const { peer_told } = await api('DELETE', `/admin/peers/${p.id}`);
+              if (!peer_told) afterRefresh = `${p.name} could not be told; the peering ended here only.`;
+            },
+            'danger',
+            true,
+          )
+        : '',
+    ]),
+    'No peers.',
+  );
 }
 
 function showLogin(message = '') {
@@ -283,6 +313,34 @@ $('new-invite').addEventListener('click', async () => {
 });
 
 $('copy-invite').addEventListener('click', () => navigator.clipboard.writeText($('invite-token').textContent));
+
+$('new-peer-invite').addEventListener('click', async () => {
+  try {
+    const invite = await api('POST', '/admin/peers/invites');
+    $('peer-invite-url').textContent = invite.url;
+    $('peer-invite-code').textContent = invite.code;
+    $('peer-invite-expires').textContent = when(invite.expires_at);
+    $('peer-invite-plain').hidden = !invite.url.startsWith('http:');
+    $('new-peer-invite-result').hidden = false;
+  } catch (err) {
+    if (err.message !== 'logged out') $('error').textContent = err.message;
+  }
+});
+
+$('copy-peer-invite').addEventListener('click', () => navigator.clipboard.writeText($('peer-invite-code').textContent));
+
+$('redeem-peer').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = new FormData(e.target);
+  $('error').textContent = '';
+  try {
+    await api('POST', '/admin/peers', { url: form.get('url'), code: form.get('code') });
+    e.target.reset();
+    await refresh();
+  } catch (err) {
+    if (err.message !== 'logged out') $('error').textContent = err.message;
+  }
+});
 
 if (token) showApp().catch(() => showLogin());
 else showLogin();

@@ -76,19 +76,34 @@ before `verifyPassword`.
 - Within the 300 s a captured request can be replayed over plain HTTP, so what peers send
   each other must be idempotent.
 
-**4. Peering** (`M`)
+**4. Peering** (`M`, done on the `federation` branch: `src/federation/peering.ts`, schema version 9, the admin page's Peers section)
 
-- Admin API: `POST /admin/peers/invites` answers a code (single use, 7 days, stored hashed
-  like invites); `POST /admin/peers` with `{url, code}` redeems one: the redeeming service
-  fetches `about`, then calls `POST /federation/v1/peer` on the inviting one with
-  `{code, name, url, public_key}`, signed with its new key. Both store a `peers` row.
-- Refuse a name equal to the service's own or an active peer's, on both sides, with
-  `409 name_clash` naming it. Refuse a change of `serverName` at startup while there are
-  active peers.
-- `DELETE /admin/peers/{id}`: tell the peer (`DELETE /federation/v1/peer`), revoke every
-  share with its users, end their sessions (the `onAccessChange` listeners close live and
-  event sockets), and end its remote offers and mounts at home.
-- Admin page: a Peers table with the URL, a warning on plain `http://`, and the two buttons.
+- `VAULT_COLAB_PUBLIC_URL` (`ownUrl(config)`): where peers reach this service, an origin;
+  `https://<publicHost>` by default, `http://localhost:<port>` for `localhost`. A peer's URL
+  is an origin too (`peerUrl`).
+- Admin API: `POST /admin/peers/invites` answers `{id, code, url, name, expires_at}` (single
+  use, 7 days, stored hashed like invites); `POST /admin/peers` with `{url, code}` redeems
+  one: the redeeming service fetches `about`, then calls `POST /federation/v1/peer` on the
+  inviting one with `{code, name, url, public_key}`, signed with that key
+  (`checkSignature` against the key in the body). The inviting service checks the code,
+  fetches `about` back at the URL it was given and requires the same name and key, then
+  both store a `peers` row. `GET /admin/peers` lists them with `plain_http`.
+- A name equal to the service's own or an active peer's is refused on both sides with
+  `409 name_clash` and `name`. Schema version 9 adds `service_key.name`: `serviceIdentity`
+  refuses to start with another `serverName` while there are active peers.
+- `DELETE /admin/peers/{id}` tells the peer (`DELETE /federation/v1/peer`, signed), and
+  ends it here even when the peer cannot be told, answering `{peer_told}`. `endPeering`,
+  on both sides: shares to the peer's users revoked, their sessions deleted and the users
+  disabled (they stay as authors), the peer's `remote_offers` revoked, and the access
+  listeners told, so live and event sockets close. The federation routes call
+  `Federation.accessChanged` themselves: they sit before the middleware that does it for
+  session requests.
+- Admin page: a Peers section with **Invite a service** (URL and code, a warning on plain
+  `http://`), a form to redeem one, and **End** per peer.
+- Not done: a list of open peer invites and revoking one; they expire after 7 days.
+- Re-peering after an ending makes a new `peers` row; the old peer's remote users, such as
+  `jenny@jennys-server`, still hold their usernames, so step 6 moves such a row to the new
+  peer and enables it rather than inserting one.
 
 **5. Directory** (`S`)
 

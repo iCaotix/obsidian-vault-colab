@@ -230,6 +230,44 @@ export interface FederationAbout {
   version: 1;
 }
 
+/** POST /federation/v1/peer: a service redeeming a peer invite, signed with the key it gives. */
+export interface FederationPeerRequest {
+  code: string;
+  name: string;
+  /** Where the inviting service reaches it: scheme, host and port. */
+  url: string;
+  public_key: string;
+}
+
+/** The answer to FederationPeerRequest: the inviting service, as its `about` gave it. */
+export interface FederationPeerAnswer {
+  name: string;
+  public_key: string;
+}
+
+/** A peer, in GET /admin/peers. */
+export interface PeerInfo {
+  id: number;
+  name: string;
+  url: string;
+  state: 'active' | 'ended';
+  /** Content and session tokens cross the network unencrypted. */
+  plain_http: boolean;
+  created_by: string | null;
+  created_at: string;
+  ended_at: string | null;
+}
+
+/** POST /admin/peers/invites: what the other admin enters. The code is shown only here. */
+export interface PeerInviteInfo {
+  id: number;
+  code: string;
+  /** This service's URL, for the other admin. */
+  url: string;
+  name: string;
+  expires_at: string;
+}
+
 /** GET /federation/v1/ping, signed: that a peering works, seen from both sides. */
 export interface FederationPing {
   /** The answering service's name. */

@@ -66,6 +66,35 @@
           <h2>Shares</h2>
           <div id="shares"></div>
         </section>
+
+        <section>
+          <div class="section-head">
+            <h2>Peers</h2>
+            <button type="button" id="new-peer-invite">Invite a service</button>
+          </div>
+          <p class="muted">
+            Other Vault Colab services whose users can share folders with this one's. This service is
+            <strong id="own-name"></strong>.
+          </p>
+          <div id="new-peer-invite-result" class="notice" hidden>
+            <p>
+              Give the other service's admin this URL and code. The code is shown only now, works once, and expires on
+              <span id="peer-invite-expires"></span>.
+            </p>
+            <p><code id="peer-invite-url"></code></p>
+            <p><code id="peer-invite-code"></code> <button type="button" id="copy-peer-invite">Copy code</button></p>
+            <p class="warning" id="peer-invite-plain" hidden>
+              This service's URL is plain http://: notes and session tokens between the two services cross the network
+              unencrypted. Use it only on a network you trust.
+            </p>
+          </div>
+          <form id="redeem-peer" class="inline-form">
+            <label>Other service's URL <input name="url" type="url" placeholder="https://notes.example.org" required /></label>
+            <label>Code <input name="code" autocomplete="off" required /></label>
+            <button type="submit">Peer</button>
+          </form>
+          <div id="peers"></div>
+        </section>
       </div>
     </main>
   </body>
