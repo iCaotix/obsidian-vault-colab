@@ -1143,15 +1143,26 @@ $('older-audit').addEventListener('click', async () => {
   }
 });
 
-$('new-account').addEventListener('click', () => {
-  $('create-account').hidden = false;
-  $('create-account').elements.username.focus();
-});
+/**
+ * A form that its list's button opens: while it is open, that button is
+ * hidden, since the form's own button does the same.
+ */
+function openForm(form, opener) {
+  $(form).hidden = false;
+  $(opener).hidden = true;
+  $(form).querySelector('input:not([type="hidden"])')?.focus();
+}
 
-$('cancel-account').addEventListener('click', () => {
-  $('create-account').reset();
-  $('create-account').hidden = true;
-});
+function closeForm(form, opener) {
+  $(form).reset();
+  // A reset fires no change: the rows a choice shows go back with it.
+  $(form).elements.auth_kind?.dispatchEvent(new Event('change'));
+  $(form).hidden = true;
+  $(opener).hidden = false;
+}
+
+$('new-account').addEventListener('click', () => openForm('create-account', 'new-account'));
+$('cancel-account').addEventListener('click', () => closeForm('create-account', 'new-account'));
 
 $('create-account').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -1164,8 +1175,7 @@ $('create-account').addEventListener('submit', async (e) => {
   if (form.get('is_admin')) body.is_admin = true;
   try {
     showSetup(await api('POST', '/admin/users', body));
-    e.target.reset();
-    e.target.hidden = true;
+    closeForm('create-account', 'new-account');
     await refresh();
   } catch (err) {
     showError(err);
@@ -1200,14 +1210,8 @@ $('close-invite').addEventListener('click', () => {
   $('invite-token').textContent = '';
 });
 
-$('new-vault').addEventListener('click', () => {
-  $('create-vault').hidden = false;
-});
-
-$('cancel-vault').addEventListener('click', () => {
-  $('create-vault').reset();
-  $('create-vault').hidden = true;
-});
+$('new-vault').addEventListener('click', () => openForm('create-vault', 'new-vault'));
+$('cancel-vault').addEventListener('click', () => closeForm('create-vault', 'new-vault'));
 
 $('create-vault').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -1216,8 +1220,7 @@ $('create-vault').addEventListener('submit', async (e) => {
     const vault = await api('POST', `/admin/users/${form.get('user')}/vaults`, {
       name: String(form.get('name')).trim(),
     });
-    e.target.reset();
-    e.target.hidden = true;
+    closeForm('create-vault', 'new-vault');
     openVault = vault.id;
     await refresh();
   } catch (err) {
@@ -1225,14 +1228,8 @@ $('create-vault').addEventListener('submit', async (e) => {
   }
 });
 
-$('new-repo').addEventListener('click', () => {
-  $('connect-repo').hidden = false;
-});
-
-$('cancel-repo').addEventListener('click', () => {
-  $('connect-repo').reset();
-  $('connect-repo').hidden = true;
-});
+$('new-repo').addEventListener('click', () => openForm('connect-repo', 'new-repo'));
+$('cancel-repo').addEventListener('click', () => closeForm('connect-repo', 'new-repo'));
 
 $('connect-repo').elements.auth_kind.addEventListener('change', (e) => {
   for (const item of document.querySelectorAll('#connect-repo .https-only')) item.hidden = e.target.value !== 'https';
@@ -1249,8 +1246,7 @@ $('connect-repo').addEventListener('submit', async (e) => {
   if (body.auth_kind === 'https') Object.assign(body, { username: form.get('username'), token: form.get('token') });
   try {
     const repo = await api('POST', '/repos', body);
-    e.target.reset();
-    e.target.hidden = true;
+    closeForm('connect-repo', 'new-repo');
     openRepo = repo.id;
     // An SSH repo needs its deploy key on the host first; the panel shows it.
     if (repo.auth_kind !== 'ssh') {
