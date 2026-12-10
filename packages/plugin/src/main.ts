@@ -294,6 +294,7 @@ export default class VaultColabPlugin extends Plugin {
     this.addCommand({ id: 'save', name: t('command.save'), callback: () => void this.saveNow() });
     this.addCommand({ id: 'sync-now', name: t('command.syncNow'), callback: () => void this.syncNow() });
     this.addCommand({ id: 'show-unsaved', name: t('command.showUnsaved'), callback: () => void this.showUnsaved() });
+    this.addCommand({ id: 'revert-all', name: t('command.revertAll'), callback: () => void this.revertAll() });
     this.addCommand({
       id: 'pause-auto-sync-hour',
       name: t('command.pauseHour'),
@@ -1357,6 +1358,46 @@ export default class VaultColabPlugin extends Plugin {
     await this.sync(true);
     const vault = this.currentVault();
     if (!vault) return;
+    const groups = await this.unsavedGroups(vault);
+    if (!groups) return;
+    const action = await new UnsavedModal(this.app, groups, (group, file) =>
+      preview(file, (sha) => this.services.blob(group.mountId, sha)),
+    ).ask();
+    if (action) await this.actOnUnsaved(action, groups);
+  }
+
+  /**
+   * Put every unsaved file of this vault back to the version last saved, in
+   * the folders this user may change, after one confirmation that names them.
+   * For a mistake such as a folder emptied on one device, whose deletions
+   * synced to everyone: as long as nobody saved, Git still has every file.
+   */
+  async revertAll(): Promise<void> {
+    if (!this.requireVault()) return;
+    await this.sync(true);
+    const vault = this.currentVault();
+    if (!vault) return;
+    const groups = await this.unsavedGroups(vault);
+    if (!groups) return;
+    const paths = new Map<number, string[]>();
+    for (const g of groups) {
+      if (!g.readOnly && !g.error && g.files.length > 0)
+        paths.set(
+          g.mountId,
+          g.files.map((f) => f.path),
+        );
+    }
+    const failed = groups.filter((g) => g.error).map((g) => t('sync.mountError', { label: g.label, error: g.error! }));
+    if (failed.length > 0) new Notice(failed.join('\n'), 15_000);
+    if (paths.size === 0) {
+      if (failed.length === 0) new Notice(t('unsaved.nothing'));
+      return;
+    }
+    await this.actOnUnsaved({ kind: 'revert', paths, message: '' }, groups);
+  }
+
+  /** The vault's mounts with unsaved files, and those files; null when the service could not list them. */
+  private async unsavedGroups(vault: VaultInfo): Promise<UnsavedGroup[] | null> {
     const groups: UnsavedGroup[] = [];
     try {
       for (const m of await this.services.heads(vault.id)) {
@@ -1379,12 +1420,9 @@ export default class VaultColabPlugin extends Plugin {
       }
     } catch (e) {
       new Notice(t('review.listFailed', { error: message(e) }), 10_000);
-      return;
+      return null;
     }
-    const action = await new UnsavedModal(this.app, groups, (group, file) =>
-      preview(file, (sha) => this.services.blob(group.mountId, sha)),
-    ).ask();
-    if (action) await this.actOnUnsaved(action, groups);
+    return groups;
   }
 
   private async actOnUnsaved(action: UnsavedAction, groups: UnsavedGroup[]): Promise<void> {

@@ -41,6 +41,14 @@ against Git. Tick files to save only those (**Save ticked**), or to throw their 
 changes away and go back to the version in Git (**Revert ticked…**). A revert does that for
 everyone, also for changes other people made, and it can't be undone. In a folder shared
 with you, you see and act on that folder only, and in a read-only share you can only look.
+**Tick all** ticks every file at once.
+
+**Revert all unsaved changes…** puts the whole vault back to the last save, after one
+confirmation that names the files: every unsaved file, in every folder you may change. It
+is for a mistake that reached everyone, such as a folder emptied by accident on a phone,
+whose deletions synced to all devices. It only helps while those deletions are unsaved:
+once someone saves, or the repo saves by itself, they are in Git, and the files come back
+from Git's history instead (below).
 
 ## Commits from other Git clients
 

@@ -750,6 +750,8 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
   private readonly groups: UnsavedGroup[];
   private readonly show: (group: UnsavedGroup, file: UnsavedFile) => Promise<Preview>;
   private readonly ticked = new Map<number, Set<string>>();
+  /** Every checkbox, for Tick all. */
+  private readonly boxes: { box: HTMLInputElement; set: Set<string>; path: string }[] = [];
   private readonly urls: string[] = [];
   private message = '';
 
@@ -767,7 +769,21 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
       return;
     }
     this.contentEl.createEl('p', { text: t('unsaved.intro') });
+    const tickAll = new Setting(this.contentEl);
     for (const group of this.groups) this.renderGroup(group);
+    if (this.boxes.length > 1) {
+      tickAll.addButton((b) => {
+        b.setButtonText(t('unsaved.tickAll')).onClick(() => {
+          const all = this.boxes.every((x) => x.box.checked);
+          for (const x of this.boxes) {
+            x.box.checked = !all;
+            if (x.box.checked) x.set.add(x.path);
+            else x.set.delete(x.path);
+          }
+          b.setButtonText(t(all ? 'unsaved.tickAll' : 'unsaved.untickAll'));
+        });
+      });
+    } else tickAll.settingEl.remove();
     if (this.groups.some((g) => !g.readOnly && g.files.length > 0)) {
       messageField(this.contentEl, (v) => {
         this.message = v;
@@ -824,6 +840,7 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
       line.style.alignItems = 'baseline';
       if (!group.readOnly) {
         const box = line.createEl('input', { type: 'checkbox' });
+        this.boxes.push({ box, set: ticked, path: file.path });
         box.addEventListener('change', () => {
           if (box.checked) ticked.add(file.path);
           else ticked.delete(file.path);
