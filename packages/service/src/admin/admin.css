@@ -267,6 +267,27 @@ label.check {
   display: block;
   border-radius: 4px;
 }
+dl.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+dl.tiles dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin-bottom: 0.25rem;
+}
+dl.tiles dd {
+  margin: 0;
+  font-size: 0.875rem;
+}
+dl.tiles > div {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  padding: 0.6rem 0.75rem;
+}
 #sheet {
   display: none;
 }

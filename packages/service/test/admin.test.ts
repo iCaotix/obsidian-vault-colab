@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SetupLinkInfo, SetupResponse } from '@vault-colab/shared';
@@ -6,8 +6,10 @@ import jsqr from 'jsqr';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bootstrapAdmin, createApp } from '../src/app.ts';
 import type { Config } from '../src/config.ts';
-import { Db } from '../src/db.ts';
+import { Db, MIGRATIONS } from '../src/db.ts';
+import { git } from '../src/git/exec.ts';
 import { qrCode } from '../src/setup.ts';
+import { cgroupMemory } from '../src/status.ts';
 
 // jsqr is CommonJS, with the decoder on module.exports and as its `default`.
 const jsQR = jsqr.default;
@@ -234,5 +236,63 @@ describe('QR codes', () => {
     for (const text of ['obsidian://vault-colab-setup?service=x&code=y', long]) {
       expect(decodeQr(qrCode(text))).toBe(text);
     }
+  });
+});
+
+describe('status', () => {
+  it('keeps the plugin version each device reports, and nothing that is not a version', async () => {
+    const r = await login('admin', 'admin-password-123');
+    const report = (version: string) =>
+      app.request('/me', { headers: { authorization: `Bearer ${r.json.token}`, 'x-vault-colab-version': version } });
+    await report('0.5.0');
+    await report('<b>not a version</b>');
+    const sessions = await ok<{ client_version: string | null; current: boolean }[]>('admin', 'GET', '/admin/sessions');
+    expect(sessions.map((s) => s.client_version)).toContain('0.5.0');
+    expect(JSON.stringify(sessions)).not.toContain('not a version');
+  });
+
+  it('shows how the service and each repo are doing, to the admin only', async () => {
+    const remote = join(root, 'status.git');
+    await git(['init', '--quiet', '--bare', '--initial-branch=main', remote]);
+    const repo = await ok<{ id: number }>('admin', 'POST', '/repos', { url: remote, branch: 'main', auth_kind: 'none' });
+    await ok('admin', 'POST', `/repos/${repo.id}/verify`);
+
+    expect((await call('anna', 'GET', '/admin/status')).status).toBe(403);
+    const status = await ok<{
+      service: Record<string, unknown> & { memory: { rss: number; container: unknown } };
+      repos: Record<string, unknown>[];
+    }>('admin', 'GET', '/admin/status');
+    expect(status.service).toMatchObject({
+      url: 'https://colab.example',
+      schema_version: MIGRATIONS.length,
+      node: process.version,
+      connections: null,
+      snapshot: null,
+    });
+    expect(status.service.memory.rss).toBeGreaterThan(0);
+    expect(status.repos.find((r) => r.id === repo.id)).toMatchObject({
+      state: 'ok',
+      unsaved: 0,
+      last_fetch_at: expect.any(String),
+      autosave_failed_at: null,
+    });
+    expect(JSON.stringify(status)).not.toMatch(/secret|public_key|token/);
+  });
+
+  it('reads the container memory from cgroup v2 or v1, and no limit as none', async () => {
+    const v2 = join(root, 'cgroup2');
+    await mkdir(v2);
+    await writeFile(join(v2, 'memory.max'), '268435456\n');
+    await writeFile(join(v2, 'memory.current'), '73400320\n');
+    expect(await cgroupMemory(v2)).toEqual({ limit: 268435456, current: 73400320 });
+    await writeFile(join(v2, 'memory.max'), 'max\n');
+    expect((await cgroupMemory(v2)).limit).toBeNull();
+
+    const v1 = join(root, 'cgroup1');
+    await mkdir(join(v1, 'memory'), { recursive: true });
+    await writeFile(join(v1, 'memory', 'memory.limit_in_bytes'), '9223372036854771712\n');
+    await writeFile(join(v1, 'memory', 'memory.usage_in_bytes'), '1000\n');
+    expect(await cgroupMemory(v1)).toEqual({ limit: null, current: 1000 });
+    expect(await cgroupMemory(join(root, 'nowhere'))).toEqual({ limit: null, current: null });
   });
 });

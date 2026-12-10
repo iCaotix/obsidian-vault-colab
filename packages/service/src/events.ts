@@ -182,6 +182,11 @@ export class EventServer {
     }
   }
 
+  /** For the admin page's status: open event sockets. */
+  stats(): { sockets: number } {
+    return { sockets: this.sockets.size };
+  }
+
   close(): void {
     this.closed = true;
     for (const held of this.heldLive.values()) clearTimeout(held.timer);

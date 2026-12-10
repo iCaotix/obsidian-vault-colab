@@ -64,8 +64,9 @@ import type { LiveBackend, LiveGrant } from './live.ts';
 import { DEFAULT_RATE_LIMITS, RateLimiter } from './ratelimit.ts';
 import { RepoManager, type RepoRow } from './repos.ts';
 import { encryptSecret, hashPassword, liveDocumentId, randomToken, tokenHash, verifyPassword } from './security.ts';
-import { createSession, sessionUser, type UserRow } from './session.ts';
+import { CLIENT_VERSION_HEADER, createSession, noteClientVersion, sessionUser, type UserRow } from './session.ts';
 import { createSetupLink, takeSetupCode } from './setup.ts';
+import { type Connections, cgroupMemory, snapshotInfo } from './status.ts';
 import { clientAddressOf } from './upgrades.ts';
 
 interface VaultRow {
@@ -387,6 +388,9 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   app.use('*', (c, next) => (isUpload(c) ? next() : smallBody(c, next)));
   const commitBody = limitBody(maxCommitBodyBytes(config.maxFileBytes));
 
+  /** What only main.ts knows: the live and event servers, which start after the app. */
+  const runtime: { connections: (() => Connections) | null } = { connections: null };
+
   // --- public ----------------------------------------------------------------
 
   app.get('/healthz', (c) => c.json({ ok: true }));
@@ -509,6 +513,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     if (!session) throw new HttpError(401, 'unauthenticated');
     c.set('user', session.user);
     c.set('sessionHash', session.sessionHash);
+    noteClientVersion(db, session.sessionHash, session.clientVersion, c.req.header(CLIENT_VERSION_HEADER));
     limit(isCommit(c) ? commitLimit : readLimit, String(session.user.id));
     // A user of a peer (federation) reaches the mounts shared with them, and nothing else here.
     if (
@@ -837,7 +842,8 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     return c.json(
       db
         .all<{ id: number; token_hash: string }>(
-          `SELECT s.id, s.token_hash, u.username, s.device_name, s.created_at, s.last_used_at, s.expires_at
+          `SELECT s.id, s.token_hash, u.username, s.device_name, s.client_version, s.created_at, s.last_used_at,
+             s.expires_at
            FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.expires_at >= ? ORDER BY s.last_used_at DESC`,
           now(),
         )
@@ -849,6 +855,50 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     requireAdmin(c);
     if (db.run('DELETE FROM sessions WHERE id = ?', param(c, 'id')).changes === 0) throw notFound();
     return c.body(null, 204);
+  });
+
+  /**
+   * How the service runs, for the admin page's Status: process and container
+   * memory, connections, the last database snapshot, and each repo's health.
+   */
+  app.get('/admin/status', async (c) => {
+    requireAdmin(c);
+    const memory = process.memoryUsage();
+    const repoRows = db.all<RepoRow>('SELECT * FROM repos ORDER BY id');
+    return c.json({
+      service: {
+        name: federation.identity.name,
+        url: federation.url,
+        schema_version: db.get<{ user_version: number }>('PRAGMA user_version')!.user_version,
+        node: process.version,
+        started_at: new Date(Date.now() - process.uptime() * 1000).toISOString(),
+        memory: {
+          rss: memory.rss,
+          heap_used: memory.heapUsed,
+          heap_total: memory.heapTotal,
+          container: await cgroupMemory(),
+        },
+        connections: runtime.connections?.() ?? null,
+        snapshot: await snapshotInfo(config),
+        autosave_hour: config.autosaveHour,
+      },
+      repos: await Promise.all(
+        repoRows.map(async (r) => ({
+          id: r.id,
+          url: r.url,
+          branch: r.branch,
+          state: r.state,
+          state_detail: r.state_detail,
+          size_bytes: r.size_bytes,
+          size_alert_step: r.size_alert_step,
+          autosave: r.autosave,
+          autosave_idle_minutes: r.autosave_idle_minutes,
+          last_fetch_at: repos.lastFetchAt(r.id),
+          autosave_failed_at: repos.autosaveFailedAt(r.id),
+          unsaved: await repos.unsavedCount(r).catch(() => null),
+        })),
+      ),
+    });
   });
 
   // --- peers (federation) ------------------------------------------------------
@@ -1767,7 +1817,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     },
   };
 
-  return { app, repos, live };
+  return { app, repos, live, runtime };
 }
 
 /** Scheme, host and port of a URL; the URL itself when it does not parse. */

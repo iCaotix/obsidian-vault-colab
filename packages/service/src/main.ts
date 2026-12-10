@@ -13,7 +13,7 @@ const config = loadConfig();
 mkdirSync(config.dataDir, { recursive: true });
 const db = new Db(config.dbFile);
 await bootstrapAdmin(db, config);
-const { app, repos, live: liveBackend } = createApp(db, config);
+const { app, repos, live: liveBackend, runtime } = createApp(db, config);
 
 // A consistent copy of the database for the host's backup, at startup and then
 // every backupIntervalMs (design doc: Deployment, backups).
@@ -54,6 +54,7 @@ const live = new LiveServer(db, liveBackend);
 await live.recover();
 // Events that tell devices to sync now, on the same port (design doc: Events).
 const events = new EventServer(db, repos, liveBackend.onAccessChange);
+runtime.connections = () => ({ live: live.stats(), events: events.stats() });
 routeUpgrades(
   server,
   { [LIVE_PATH]: live.upgrade, [EVENTS_PATH]: events.upgrade },

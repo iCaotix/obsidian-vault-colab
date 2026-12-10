@@ -68,6 +68,11 @@ const RATE_LIMIT_RETRIES = 5;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export class ApiClient implements SyncApi {
+  /**
+   * The plugin's version, sent with every request, so the admin page shows
+   * which device runs which (design doc: Status). Set once at load.
+   */
+  static version: string | null = null;
   baseUrl: string;
   token: string | null;
   /**
@@ -90,6 +95,7 @@ export class ApiClient implements SyncApi {
     if (!this.token && this.renew) this.token = await this.renew();
     const headers: Record<string, string> = {};
     if (this.token) headers.authorization = `Bearer ${this.token}`;
+    if (ApiClient.version) headers['x-vault-colab-version'] = ApiClient.version;
     const req: HttpRequest = { method, url: `${this.baseUrl}${path}`, headers };
     if (body !== undefined) {
       headers['content-type'] = 'application/json';

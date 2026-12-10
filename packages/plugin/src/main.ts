@@ -172,6 +172,7 @@ export default class VaultColabPlugin extends Plugin {
     const adapter = this.app.vault.adapter;
     this.files = new AdapterFiles(adapter);
     this.state = new AdapterState(adapter, this.pluginDir);
+    ApiClient.version = this.manifest.version;
     this.api = new ApiClient(this.settings.serviceUrl, this.settings.token, obsidianTransport);
     this.services = new Services({
       home: this.api,

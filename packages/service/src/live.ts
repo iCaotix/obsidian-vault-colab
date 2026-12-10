@@ -151,6 +151,11 @@ export class LiveServer {
   /** Open WebSockets: their user and the documents they have open, for the limits. */
   private readonly sockets = new Map<string, { userId: number; documents: Set<string> }>();
 
+  /** For the admin page's status: documents loaded, and WebSockets with a document open. */
+  stats(): { documents: number; sockets: number } {
+    return { documents: this.hocuspocus.getDocumentsCount(), sockets: this.sockets.size };
+  }
+
   constructor(db: Db, backend: LiveBackend, options: LiveOptions = {}) {
     this.backend = backend;
     this.store = new LiveStore(db);

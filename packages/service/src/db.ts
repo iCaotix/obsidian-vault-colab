@@ -408,6 +408,9 @@ CREATE TABLE setup_codes (
 );
 CREATE INDEX setup_codes_user ON setup_codes (user_id);`;
 
+/** Each session's plugin version, as its device last reported it, for the admin page's status. */
+const SCHEMA_V13 = `ALTER TABLE sessions ADD COLUMN client_version TEXT;`;
+
 interface Migration {
   sql: string;
   /** Rebuilds tables that others reference: run with foreign keys off, then check them. */
@@ -428,6 +431,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { sql: SCHEMA_V10 },
   { sql: SCHEMA_V11 },
   { sql: SCHEMA_V12 },
+  { sql: SCHEMA_V13 },
 ];
 
 export type Row = Record<string, SQLInputValue>;

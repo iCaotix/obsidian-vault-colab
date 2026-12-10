@@ -38,6 +38,23 @@ describe('ApiClient', () => {
     expect(sent[0]!.headers).not.toHaveProperty('authorization');
   });
 
+  it('sends the plugin version, once it is known', async () => {
+    const headers: Record<string, string>[] = [];
+    const client = new ApiClient('http://x', 't', async (req) => {
+      headers.push(req.headers);
+      return json(200, []);
+    });
+    await client.sessions();
+    ApiClient.version = '0.5.0';
+    try {
+      await client.sessions();
+    } finally {
+      ApiClient.version = null;
+    }
+    expect(headers[0]).not.toHaveProperty('x-vault-colab-version');
+    expect(headers[1]!['x-vault-colab-version']).toBe('0.5.0');
+  });
+
   it('gives up after a few attempts', async () => {
     const client = new ApiClient(
       'http://x',

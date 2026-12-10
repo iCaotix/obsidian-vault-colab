@@ -59,15 +59,6 @@ shares (ruled on 2026-12-10). Each item is one commit, with its tests, the desig
 the README brought up to date. Each schema change is a migration of its own, after version
 11; the next release migrates through all of them.
 
-- [ ] `M` **Health and status.** `GET /admin/status` and a **Status** section: schema
-      version, Node, start time, memory (RSS and heap against the container's cgroup
-      limit, when there is one), open live documents and sockets, event sockets, and the
-      age and size of the last database snapshot. Per repo: state and its detail, last
-      fetch, unsaved files, size against its alert step, how it saves by itself. The
-      plugin sends its version in a header (`x-vault-colab-version`); each session keeps
-      the last one seen (`sessions.client_version`), and the sessions table shows it, so
-      a device on an old plugin is visible before a deploy that needs a new one.
-
 - [ ] `M` **Audit log.** A table `audit_log` (time, actor, action, target, detail), kept for
       365 days, and an **Activity** section with older entries on request (`GET
       /admin/audit?before=`). Logged: logins and failed logins, setup links used,

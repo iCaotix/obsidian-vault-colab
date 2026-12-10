@@ -654,6 +654,18 @@ export class RepoManager {
   }
 
   /** The next read fetches, as after a new URL or branch. */
+  /** When the service last fetched from or pushed to the repo's host, since it started; null before. */
+  lastFetchAt(id: number): string | null {
+    const at = this.lastFetch.get(id);
+    return at === undefined ? null : new Date(at).toISOString();
+  }
+
+  /** When the repo's last automatic save after a quiet time failed, if it did since the service started. */
+  autosaveFailedAt(id: number): string | null {
+    const at = this.idleFailedAt.get(id);
+    return at === undefined ? null : new Date(at).toISOString();
+  }
+
   forgetFetch(id: number): void {
     this.lastFetch.delete(id);
   }

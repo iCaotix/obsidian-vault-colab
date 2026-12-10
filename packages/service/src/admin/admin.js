@@ -60,6 +60,17 @@ const size = (bytes) => {
   return bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(2)} GiB` : `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
 };
 const state = (s) => el('span', { class: `state-${s}` }, s);
+const mib = (bytes) => (bytes == null ? '' : `${(bytes / 1024 ** 2).toFixed(0)} MiB`);
+/** How long ago, roughly: "3 min ago", "5 h ago", "2 days ago". */
+const ago = (iso) => {
+  if (!iso) return '';
+  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+  if (s < 90) return 'just now';
+  if (s < 90 * 60) return `${Math.round(s / 60)} min ago`;
+  if (s < 36 * 3600) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} days ago`;
+};
+const AUTOSAVE = { night: 'at night', idle: 'when quiet', off: 'never' };
 const showError = (err) => {
   if (err.message !== 'logged out') $('error').textContent = err.message;
 };
@@ -208,7 +219,8 @@ let me = null;
 async function refresh() {
   $('error').textContent = afterRefresh;
   afterRefresh = '';
-  const [invites, setupLinks, users, sessions, overview, peers, about] = await Promise.all([
+  const [status, invites, setupLinks, users, sessions, overview, peers, about] = await Promise.all([
+    api('GET', '/admin/status'),
     api('GET', '/admin/invites'),
     api('GET', '/admin/setup-links'),
     api('GET', '/admin/users'),
@@ -234,6 +246,8 @@ async function refresh() {
     }),
     'No invites yet.',
   );
+
+  statusTiles(status.service);
 
   table(
     'setup-links',
@@ -287,10 +301,11 @@ async function refresh() {
 
   table(
     'sessions',
-    ['User', 'Device', 'Last used', 'Logged in', ''],
+    ['User', 'Device', 'Plugin', 'Last used', 'Logged in', ''],
     sessions.map((s) => [
       s.username,
       s.current ? `${s.device_name} (this page)` : s.device_name,
+      s.client_version ?? '',
       when(s.last_used_at),
       when(s.created_at),
       s.current ? '' : button('End', () => api('DELETE', `/admin/sessions/${s.id}`), 'danger', true),
@@ -307,15 +322,23 @@ async function refresh() {
 
   table(
     'repos',
-    ['Repo', 'Branch', 'Access', 'State', 'Size', 'Owners'],
-    overview.repos.map((r) => [
-      { wrap: r.state_detail ? `${r.url}\n${r.state_detail}` : r.url },
-      r.branch,
-      r.auth_kind,
-      state(r.state),
-      size(r.size_bytes),
-      { wrap: r.owners.join(', ') },
-    ]),
+    ['Repo', 'Branch', 'Access', 'State', 'Size', 'Unsaved', 'Last fetch', 'Saves by itself', 'Owners'],
+    overview.repos.map((r) => {
+      const health = status.repos.find((h) => h.id === r.id) ?? {};
+      const step = r.size_alert_step;
+      const saves = r.autosave === 'idle' ? `after ${r.autosave_idle_minutes} min quiet` : (AUTOSAVE[r.autosave] ?? '');
+      return [
+        { wrap: r.state_detail ? `${r.url}\n${r.state_detail}` : r.url },
+        r.branch,
+        r.auth_kind,
+        state(r.state),
+        r.size_bytes != null && step ? `${size(r.size_bytes)} (alert every ${size(step)})` : size(r.size_bytes),
+        health.unsaved == null ? '' : String(health.unsaved),
+        health.last_fetch_at ? ago(health.last_fetch_at) : 'not since start',
+        { wrap: health.autosave_failed_at ? `${saves}\nfailed ${ago(health.autosave_failed_at)}` : saves },
+        { wrap: r.owners.join(', ') },
+      ];
+    }),
     'No repos.',
   );
 
@@ -356,6 +379,48 @@ async function refresh() {
         : '',
     ]),
     'No peers.',
+  );
+}
+
+/** The Status tiles: the service, its memory, connections and database snapshot. */
+function statusTiles(s) {
+  const tile = (title, ...lines) =>
+    el('div', {}, el('dt', {}, title), el('dd', {}, ...lines.map((l) => el('div', {}, l))));
+  const m = s.memory;
+  const box = m.container;
+  const containerLine =
+    box.limit != null
+      ? `container ${mib(box.current)} of ${mib(box.limit)} (${Math.round((box.current / box.limit) * 100)} %)`
+      : box.current != null
+        ? `container ${mib(box.current)}, no limit`
+        : 'no container limit seen';
+  const snap = s.snapshot;
+  const late = snap?.at && Date.now() - Date.parse(snap.at) > 2 * snap.every_ms;
+  const c = s.connections;
+  $('status').replaceChildren(
+    tile('Service', s.name, s.url, `schema ${s.schema_version}, Node ${s.node}`),
+    tile('Running', `since ${when(s.started_at)}`, ago(s.started_at).replace(' ago', '')),
+    tile(
+      'Memory',
+      `process ${mib(m.rss)}`,
+      `heap ${mib(m.heap_used)} of ${mib(m.heap_total)}`,
+      el('span', { class: box.limit && box.current / box.limit > 0.85 ? 'warning' : '' }, containerLine),
+    ),
+    tile(
+      'Connections',
+      ...(c
+        ? [`${c.live.documents} live notes open`, `${c.live.sockets} live sockets`, `${c.events.sockets} event sockets`]
+        : ['not counted here']),
+    ),
+    tile(
+      'Database snapshot',
+      ...(snap
+        ? snap.at
+          ? [el('span', { class: late ? 'warning' : '' }, `${ago(snap.at)}, ${when(snap.at)}`), size(snap.bytes)]
+          : [el('span', { class: 'warning' }, 'none yet')]
+        : ['off']),
+    ),
+    tile('Saves at night', s.autosave_hour == null ? 'off' : `at ${s.autosave_hour}:00, service time`),
   );
 }
 
@@ -478,6 +543,8 @@ $('new-invite').addEventListener('click', async () => {
     showError(err);
   }
 });
+
+$('refresh').addEventListener('click', () => refresh().catch(showError));
 
 $('new-account').addEventListener('click', () => {
   $('create-account').hidden = false;
