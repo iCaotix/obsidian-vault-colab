@@ -136,6 +136,12 @@ const CreateUserBody = z.object({
   vault: z.string().min(1).max(200).optional(),
 });
 const SetupLinkBody = z.object({ vault_id: id.nullable().optional(), reset: z.boolean().optional() });
+const PatchUserBody = z.object({
+  author_name: authorName.optional(),
+  author_email: email.optional(),
+  is_admin: z.boolean().optional(),
+});
+const InviteBody = z.object({ label: z.string().trim().max(200).optional() });
 const PatchMeBody = z.object({
   author_name: z.string().min(1).max(200).optional(),
   author_email: email.optional(),
@@ -450,11 +456,12 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     const hash = tokenHash(b.invite);
     const pwHash = await hashPassword(b.password);
     const user = db.tx(() => {
-      const invite = db.get<{ id: number; created_by: number; expires_at: string; used_by: number | null }>(
+      const invite = db.get<{ id: number; created_by: number; expires_at: string; used_at: string | null }>(
         'SELECT * FROM invites WHERE token_hash = ?',
         hash,
       );
-      if (!invite || invite.used_by !== null || invite.expires_at < now()) {
+      // used_at, not used_by: an account deleted later leaves its invite used, by no one.
+      if (!invite || invite.used_at !== null || invite.expires_at < now()) {
         throw new HttpError(403, 'invalid_invite', 'the invite is unknown, used or expired');
       }
       if (db.get('SELECT 1 AS x FROM users WHERE username = ?', b.username)) throw conflict('username_taken');
@@ -702,7 +709,10 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     const user = c.get('user');
     const b = await body(c, PatchMeBody);
     if (b.password) {
-      if (!(await verifyPassword(b.password.current, user.password_hash))) throw forbidden('wrong current password');
+      // An account without a password (setup links only) sets its first one without it.
+      if (user.password_hash !== '' && !(await verifyPassword(b.password.current, user.password_hash))) {
+        throw forbidden('wrong current password');
+      }
       const hash = await hashPassword(b.password.new);
       // A new password is how a lost device is shut out: every other session
       // ends, here and at peers, and their sockets close (accessChanged).
@@ -723,24 +733,26 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
 
   // --- admin -----------------------------------------------------------------
 
-  app.post('/invites', (c) => {
+  app.post('/invites', async (c) => {
     requireAdmin(c);
+    const { label } = await optionalBody(c, InviteBody);
     const token = randomToken(24);
     const expires = inDays(INVITE_DAYS);
     const { id: inviteId } = db.run(
-      'INSERT INTO invites (token_hash, created_by, created_at, expires_at) VALUES (?, ?, ?, ?)',
+      'INSERT INTO invites (token_hash, created_by, created_at, expires_at, label) VALUES (?, ?, ?, ?, ?)',
       tokenHash(token),
       c.get('user').id,
       now(),
       expires,
+      label || null,
     );
-    audit.record(c.get('user').username, 'invite.created', null, `#${inviteId}`);
+    audit.record(c.get('user').username, 'invite.created', label || null, `#${inviteId}`);
     return c.json({ id: String(inviteId), token, expires_at: expires }, 201);
   });
 
   app.delete('/invites/:id', (c) => {
     requireAdmin(c);
-    const r = db.run('DELETE FROM invites WHERE id = ? AND used_by IS NULL', param(c, 'id'));
+    const r = db.run('DELETE FROM invites WHERE id = ? AND used_at IS NULL', param(c, 'id'));
     if (r.changes === 0) throw notFound();
     audit.record(c.get('user').username, 'invite.revoked', null, `#${param(c, 'id')}`);
     return c.body(null, 204);
@@ -783,6 +795,90 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     const made = [b.is_admin ? 'an admin' : null, b.vault ? `first vault ${b.vault}` : null].filter(Boolean);
     audit.record(admin.username, 'account.created', b.username, made.join(', ') || null);
     return c.json(link, 201);
+  });
+
+  /** Change an account: author name and email, admin or not. Never the username, by which peers know it. */
+  app.patch('/admin/users/:id', async (c) => {
+    requireAdmin(c);
+    const admin = c.get('user');
+    const target = db.get<UserRow>('SELECT * FROM users WHERE id = ?', param(c, 'id'));
+    if (!target || target.peer_id !== null) throw notFound();
+    const b = await body(c, PatchUserBody);
+    // The admin making the change stays one, so the service always keeps an admin.
+    if (b.is_admin === false && target.id === admin.id) {
+      throw conflict('cannot_demote_self', 'another admin can take your role');
+    }
+    const changed: string[] = [];
+    if (b.author_name !== undefined && b.author_name !== target.author_name) {
+      db.run('UPDATE users SET author_name = ? WHERE id = ?', b.author_name, target.id);
+      changed.push(`name ${b.author_name}`);
+    }
+    if (b.author_email !== undefined && b.author_email !== target.author_email) {
+      db.run('UPDATE users SET author_email = ? WHERE id = ?', b.author_email, target.id);
+      changed.push(`email ${b.author_email}`);
+    }
+    if (b.is_admin !== undefined && (b.is_admin ? 1 : 0) !== target.is_admin) {
+      db.run('UPDATE users SET is_admin = ? WHERE id = ?', b.is_admin ? 1 : 0, target.id);
+      changed.push(b.is_admin ? 'made admin' : 'no longer admin');
+    }
+    if (changed.length > 0) audit.record(admin.username, 'account.changed', target.username, changed.join(', '));
+    return c.json(userInfo(db.get<UserRow>('SELECT * FROM users WHERE id = ?', target.id)!));
+  });
+
+  /**
+   * Delete an account: a disabled one of this service, never the admin's own.
+   * Refused while anything would be left without it: a repo it alone owns,
+   * shares it offered that are still open, folders from users of peers. It
+   * takes the account's vaults, ownerships and the shares to it; the audit
+   * log keeps its name.
+   */
+  app.delete('/admin/users/:id', (c) => {
+    requireAdmin(c);
+    const admin = c.get('user');
+    const target = db.get<UserRow>('SELECT * FROM users WHERE id = ?', param(c, 'id'));
+    if (!target || target.peer_id !== null) throw notFound();
+    if (target.id === admin.id) throw conflict('cannot_delete_self');
+    if (target.state !== 'disabled') throw conflict('account_active', 'disable the account first');
+    const alone = db.get<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM repo_owners o WHERE o.user_id = ?
+       AND NOT EXISTS (SELECT 1 FROM repo_owners p WHERE p.repo_id = o.repo_id AND p.user_id != o.user_id)`,
+      target.id,
+    )!.n;
+    if (alone > 0) {
+      throw conflict(
+        'only_owner',
+        `the account is the only owner of ${alone} repo(s): add an owner or disconnect them`,
+      );
+    }
+    const offered = db.get<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM shares WHERE created_by = ? AND state IN ('offered', 'active', 'broken')",
+      target.id,
+    )!.n;
+    if (offered > 0) {
+      throw conflict('open_shares', `the account shared ${offered} folder(s) still open: another owner stops them`);
+    }
+    const remote = db.get<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM remote_offers WHERE recipient_id = ? AND state IN ('offered', 'active')",
+      target.id,
+    )!.n;
+    if (remote > 0) {
+      throw conflict('remote_shares', `users of peers share ${remote} folder(s) with the account: they stop them`);
+    }
+    db.tx(() => {
+      // Everything that names the account goes, or forgets who it was.
+      db.run('DELETE FROM shares WHERE recipient_id = ? OR created_by = ?', target.id, target.id);
+      db.run('DELETE FROM vaults WHERE user_id = ?', target.id);
+      db.run('DELETE FROM repo_owners WHERE user_id = ?', target.id);
+      db.run('UPDATE repo_owners SET added_by = NULL WHERE added_by = ?', target.id);
+      db.run('DELETE FROM invites WHERE created_by = ?', target.id);
+      db.run('UPDATE invites SET used_by = NULL WHERE used_by = ?', target.id);
+      db.run('UPDATE users SET invited_by = NULL WHERE invited_by = ?', target.id);
+      db.run('UPDATE peers SET created_by = NULL WHERE created_by = ?', target.id);
+      db.run('DELETE FROM peer_invites WHERE created_by = ?', target.id);
+      db.run('DELETE FROM users WHERE id = ?', target.id);
+    });
+    audit.record(admin.username, 'account.deleted', target.username);
+    return c.body(null, 204);
   });
 
   /**
@@ -873,7 +969,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     requireAdmin(c);
     return c.json(
       db.all(
-        `SELECT i.id, c.username AS created_by, i.created_at, i.expires_at, u.username AS used_by, i.used_at
+        `SELECT i.id, i.label, c.username AS created_by, i.created_at, i.expires_at, u.username AS used_by, i.used_at
          FROM invites i JOIN users c ON c.id = i.created_by LEFT JOIN users u ON u.id = i.used_by
          ORDER BY i.id DESC`,
       ),

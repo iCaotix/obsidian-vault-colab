@@ -301,14 +301,19 @@ async function refresh() {
 
   table(
     'invites',
-    ['Created', 'By', 'Expires', 'State', ''],
+    ['For', 'Created', 'By', 'Expires', 'State', ''],
     invites.map((i) => {
-      const open = !i.used_by && i.expires_at >= now;
+      const open = !i.used_at && i.expires_at >= now;
       return [
+        i.label ?? '',
         when(i.created_at),
         i.created_by,
         when(i.expires_at),
-        i.used_by ? `used by ${i.used_by}, ${when(i.used_at)}` : open ? state('open') : state('expired'),
+        i.used_at
+          ? `used by ${i.used_by ?? 'a deleted account'}, ${when(i.used_at)}`
+          : open
+            ? state('open')
+            : state('expired'),
         open ? button('Revoke', () => api('DELETE', `/invites/${i.id}`), 'danger', true) : '',
       ];
     }),
@@ -316,6 +321,7 @@ async function refresh() {
   );
 
   statusTiles(status.service);
+  passwordForm(Boolean(users.find((u) => u.username === me)?.has_password));
   auditEntries = audit;
   auditTable();
 
@@ -518,8 +524,52 @@ function userPanel(user, vaults) {
     return;
   }
   panel.append(el('h3', {}, `${user.username}: ${user.author_name}`));
+
+  // The author of the account's commits, and whether it is an admin.
+  const name = el('input', { value: user.author_name, 'aria-label': 'Name', autocomplete: 'off' });
+  const email = el('input', { value: user.author_email, type: 'email', 'aria-label': 'Email', autocomplete: 'off' });
+  const isAdmin = el('input', { type: 'checkbox' });
+  isAdmin.checked = Boolean(user.is_admin);
+  if (user.username === me) isAdmin.disabled = true;
+  panel.append(
+    el('p', { class: 'muted' }, 'Name and email go into the commits this account makes from now on.'),
+    el(
+      'div',
+      { class: 'actions' },
+      name,
+      email,
+      el('label', { class: 'check inline' }, isAdmin, ' Admin'),
+      button('Save', () =>
+        api('PATCH', `/admin/users/${user.id}`, {
+          author_name: name.value.trim(),
+          author_email: email.value.trim(),
+          is_admin: isAdmin.checked,
+        }),
+      ),
+    ),
+  );
+
   if (user.state !== 'active') {
-    panel.append(el('p', { class: 'muted' }, 'The account is disabled. Enable it to make setup links for it.'));
+    panel.append(
+      el(
+        'p',
+        { class: 'muted' },
+        'The account is disabled. Enable it to make setup links for it, or delete it: its vaults, its ownerships and the folders shared with it go, and Activity keeps its name. Refused while it alone owns a repo, has shared folders still open, or has folders from users of peers.',
+      ),
+      el(
+        'div',
+        { class: 'actions' },
+        button(
+          'Delete account',
+          async () => {
+            await api('DELETE', `/admin/users/${user.id}`);
+            openUser = null;
+          },
+          'danger',
+          true,
+        ),
+      ),
+    );
     return;
   }
 
@@ -562,6 +612,13 @@ function userPanel(user, vaults) {
 
 /** A row's Manage button, which opens its panel below the table, or Close when it is open. */
 const toggle = (open, flip) => button(open ? 'Close' : 'Manage', flip);
+
+/** The admin's own password form: without a current password for an account made with a setup link. */
+function passwordForm(hasPassword) {
+  const form = $('password-form');
+  form.elements.current.closest('label').hidden = !hasPassword;
+  form.elements.current.required = hasPassword;
+}
 
 /** The local, active accounts as options, keeping the one chosen. */
 function userOptions(select, users) {
@@ -863,7 +920,9 @@ $('logout').addEventListener('click', async () => {
 
 $('new-invite').addEventListener('click', async () => {
   try {
-    const invite = await api('POST', '/invites');
+    const label = $('invite-label').value.trim();
+    const invite = await api('POST', '/invites', label ? { label } : {});
+    $('invite-label').value = '';
     $('invite-token').textContent = invite.token;
     $('invite-expires').textContent = when(invite.expires_at);
     $('new-invite-result').hidden = false;
@@ -874,6 +933,30 @@ $('new-invite').addEventListener('click', async () => {
 });
 
 $('refresh').addEventListener('click', () => refresh().catch(showError));
+
+$('change-password').addEventListener('click', () => {
+  $('password-form').hidden = !$('password-form').hidden;
+  $('password-result').textContent = '';
+});
+
+$('password-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = new FormData(e.target);
+  $('password-result').textContent = '';
+  if (form.get('new') !== form.get('repeat')) {
+    $('password-result').textContent = 'The two new passwords differ.';
+    return;
+  }
+  try {
+    await api('PATCH', '/me', { password: { current: form.get('current') ?? '', new: form.get('new') } });
+    e.target.reset();
+    e.target.hidden = true;
+    afterRefresh = 'Password changed. Every other session of your account ended.';
+    await refresh();
+  } catch (err) {
+    $('password-result').textContent = err.message;
+  }
+});
 
 $('older-audit').addEventListener('click', async () => {
   const last = auditEntries.at(-1);

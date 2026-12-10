@@ -423,6 +423,9 @@ CREATE TABLE audit_log (
 );
 CREATE INDEX audit_log_at ON audit_log (at);`;
 
+/** A label on an invite, such as "for Anna", so the admin page's list says whom it was for. */
+const SCHEMA_V15 = `ALTER TABLE invites ADD COLUMN label TEXT;`;
+
 interface Migration {
   sql: string;
   /** Rebuilds tables that others reference: run with foreign keys off, then check them. */
@@ -445,6 +448,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { sql: SCHEMA_V12 },
   { sql: SCHEMA_V13 },
   { sql: SCHEMA_V14 },
+  { sql: SCHEMA_V15 },
 ];
 
 export type Row = Record<string, SQLInputValue>;

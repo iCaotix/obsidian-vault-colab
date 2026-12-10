@@ -8,7 +8,6 @@ README.
 **Contents**
 
 - [Order of work](#order-of-work)
-- [Features — Admin page](#features--admin-page)
 - [P3 — Deployment](#p3--deployment)
 - [Live co-editing](#live-co-editing)
 - [Federation](#federation)
@@ -19,8 +18,8 @@ that is wrong today, P2 what the design doc describes but the code does not have
 milestone 7, Features new work that is decided, and Housekeeping the repo itself.
 [Parked](#parked) holds the design's open questions and what may come later. There is no v1
 milestone (dropped on 2026-12-09): live editing and federation are built and released, and
-the backlog is one list in order of priority. P0, P1, P2 and Housekeeping are empty, and
-their headings come back with their next item.
+the backlog is one list in order of priority. P0, P1, P2, Features and Housekeeping are
+empty, and their headings come back with their next item.
 
 **Sizing.** `S` is hours, `M` is about a day, and `L` spans several sessions. A leading `!`
 marks work whose mistake loses or overwrites notes, or leaks a credential, in a way that
@@ -43,31 +42,12 @@ repo.
    [live editing on mobile](#live-co-editing); Android works.
 4. [The service's memory](#live-co-editing) under its limit on fiddler.
 
-Alongside, on the branch `admin-page-setup`: the [admin page](#features--admin-page), so
-the admin sets people up without doing it for them in Obsidian (decided 2026-12-10), in
-the order of its items.
-
----
-
-## Features — Admin page
-
-Today the admin page shows things and does little: invites, disabling accounts, ending
-sessions, peers. Everything else a new person needs happens in their own Obsidian. These
-items let the admin create the account, its vault and its repo, and hand over one link.
-Sharing folders stays with the repo's owners in the plugin: the admin page creates no
-shares (ruled on 2026-12-10). Each item is one commit, with its tests, the design doc and
-the README brought up to date. Each schema change is a migration of its own, after version
-11; the next release migrates through all of them.
-
-- [ ] `M` `!` **Accounts, the smaller work.** Edit an account: author name and email, admin
-      or not, never the username (peers know users by it); the last active admin keeps
-      the role. Delete an account: only a disabled, local one, never one's own, refused
-      while it is the only owner of a repo, has shares it offered still open, or has
-      folders from users of peers; it takes the account's vaults, ownerships and shares to
-      it, and the audit log keeps its name. Invites get a label ("for Anna"); their
-      lifetime stays 7 days, as session and invite lifetimes were dropped on 2026-12-09.
-      The admin sets or changes their own password in the page; an account without a
-      password sets one without the current one.
+The admin page that sets people up (decided 2026-12-10) is built on the branch
+`admin-page-setup`: accounts with setup links, status, the activity log, vaults and repos,
+and editing and deleting accounts. Merged, it goes out with the next plugin release, since
+setup links need the plugin's `obsidian://` handler, and the service migrates to schema
+version 15. Left: opening a setup link, and scanning its QR code, on a real desktop and
+phone.
 
 ---
 

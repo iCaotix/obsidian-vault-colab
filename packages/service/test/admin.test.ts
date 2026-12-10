@@ -414,3 +414,97 @@ describe('vaults and repos from the admin page', () => {
     expect(after.mounts).toEqual([]);
   });
 });
+
+describe('accounts, the smaller work', () => {
+  const userId = async (name: string) =>
+    (await ok<{ id: number; username: string }[]>('admin', 'GET', '/admin/users')).find((u) => u.username === name)!.id;
+
+  it('changes author name, email and the admin role, never the admin’s own', async () => {
+    const anna = await userId('anna');
+    const changed = await ok<{ author_name: string; author_email: string; is_admin: boolean }>(
+      'admin',
+      'PATCH',
+      `/admin/users/${anna}`,
+      { author_name: 'Anna B. Example', author_email: 'anna@example.org', is_admin: true },
+    );
+    expect(changed).toMatchObject({ author_name: 'Anna B. Example', author_email: 'anna@example.org', is_admin: true });
+    expect((await call('anna', 'GET', '/admin/users')).status).toBe(200);
+    await ok('admin', 'PATCH', `/admin/users/${anna}`, { is_admin: false });
+    expect((await call('anna', 'GET', '/admin/users')).status).toBe(403);
+
+    const self = await userId('admin');
+    expect((await call('admin', 'PATCH', `/admin/users/${self}`, { is_admin: false })).status).toBe(409);
+    expect((await call('anna', 'PATCH', `/admin/users/${anna}`, { is_admin: true })).status).toBe(403);
+    const entries = await ok<{ action: string; target: string; detail: string }[]>('admin', 'GET', '/admin/audit');
+    expect(entries).toContainEqual(
+      expect.objectContaining({ action: 'account.changed', target: 'anna', detail: 'no longer admin' }),
+    );
+  });
+
+  it('lets an account without a password set its first one, and then asks for it', async () => {
+    const first = { password: { current: '', new: 'anna-first-password' } };
+    await ok('anna', 'PATCH', '/me', first);
+    expect((await login('anna', 'anna-first-password')).status).toBe(200);
+    expect((await call('anna', 'PATCH', '/me', { password: { current: '', new: 'another-password' } })).status).toBe(
+      403,
+    );
+  });
+
+  it('labels invites; the plugin’s, without a body, still works', async () => {
+    await ok('admin', 'POST', '/invites', { label: 'for Erin' });
+    await ok('admin', 'POST', '/invites');
+    const invites = await ok<{ label: string | null }[]>('admin', 'GET', '/admin/invites');
+    expect(invites.slice(0, 2).map((i) => i.label)).toEqual([null, 'for Erin']);
+  });
+
+  it('deletes only a disabled account that leaves nothing behind, and takes its vaults and ownerships', async () => {
+    const remote = join(root, 'dora.git');
+    await git(['init', '--quiet', '--bare', '--initial-branch=main', remote]);
+    const repo = await ok<{ id: number }>('admin', 'POST', '/repos', { url: remote, auth_kind: 'none' });
+    await ok('admin', 'POST', `/repos/${repo.id}/verify`);
+    await ok<SetupLinkInfo>('admin', 'POST', '/admin/users', { username: 'dora', author_name: 'Dora', vault: 'Notes' });
+    const dora = await userId('dora');
+    const overview = await ok<{ vaults: { id: number; username: string }[] }>('admin', 'GET', '/admin/overview');
+    const vault = overview.vaults.find((v) => v.username === 'dora')!;
+    await ok('admin', 'PUT', `/admin/vaults/${vault.id}/root`, { repo_id: repo.id });
+
+    expect((await call('admin', 'DELETE', `/admin/users/${dora}`)).status).toBe(409);
+    await ok('admin', 'POST', `/admin/users/${dora}/disable`);
+    expect((await call('anna', 'DELETE', `/admin/users/${dora}`)).status).toBe(403);
+    await ok('admin', 'DELETE', `/admin/users/${dora}`);
+    expect(await call('admin', 'GET', '/admin/users').then((r) => JSON.stringify(r.json))).not.toContain('"dora"');
+    expect(db.get('SELECT 1 AS x FROM vaults WHERE id = ?', vault.id)).toBeUndefined();
+    const owners = await ok<{ repos: { id: number; owners: string[] }[] }>('admin', 'GET', '/me');
+    expect(owners.repos.find((r) => r.id === repo.id)?.owners).toEqual(['admin']);
+    // The name is free again.
+    await ok('admin', 'POST', '/admin/users', { username: 'dora', author_name: 'Another Dora' });
+  });
+
+  it('refuses the admin’s own account, an active one, and the only owner of a repo', async () => {
+    expect((await call('admin', 'DELETE', `/admin/users/${await userId('admin')}`)).status).toBe(409);
+    // Anna alone owns a repo she connected.
+    const anna = await userId('anna');
+    await ok('admin', 'POST', `/admin/users/${anna}/disable`);
+    const r = await call<{ error: string }>('admin', 'DELETE', `/admin/users/${anna}`);
+    expect([r.status, r.json.error]).toEqual([409, 'only_owner']);
+    await ok('admin', 'POST', `/admin/users/${anna}/enable`);
+  });
+
+  it('never lets an invite work again once its account is deleted', async () => {
+    const invite = await ok<{ token: string }>('admin', 'POST', '/invites', { label: 'for Erin' });
+    const register = () =>
+      call(null, 'POST', '/register', {
+        invite: invite.token,
+        username: 'erin',
+        password: 'erin-password',
+        author_name: 'E',
+      });
+    expect((await register()).status).toBe(201);
+    const erin = await userId('erin');
+    await ok('admin', 'POST', `/admin/users/${erin}/disable`);
+    await ok('admin', 'DELETE', `/admin/users/${erin}`);
+    expect((await register()).status).toBe(403);
+    const listed = await ok<{ label: string; used_at: string | null }[]>('admin', 'GET', '/admin/invites');
+    expect(listed.find((i) => i.label === 'for Erin' && i.used_at)).toBeDefined();
+  });
+});

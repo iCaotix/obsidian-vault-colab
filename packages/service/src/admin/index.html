@@ -13,6 +13,7 @@
       <h1>Vault Colab admin</h1>
       <div id="who" hidden>
         <span id="who-name"></span>
+        <button type="button" id="change-password">Password</button>
         <button type="button" id="logout">Log out</button>
       </div>
     </header>
@@ -31,6 +32,21 @@
       </form>
 
       <div id="app" hidden>
+        <form id="password-form" class="panel" hidden>
+          <h3>Your password</h3>
+          <p class="muted">At least 10 characters. Every other session of your account ends.</p>
+          <div class="fields">
+            <label
+              >Current password <input name="current" type="password" autocomplete="current-password"
+            /></label>
+            <label>New password <input name="new" type="password" autocomplete="new-password" required minlength="10" /></label>
+            <label
+              >New password again <input name="repeat" type="password" autocomplete="new-password" required minlength="10"
+            /></label>
+          </div>
+          <div class="actions"><button type="submit" class="primary">Change password</button></div>
+          <p class="error" id="password-result" role="alert"></p>
+        </form>
         <p class="error" id="error" role="alert"></p>
 
         <section>
@@ -96,7 +112,10 @@
         <section>
           <div class="section-head">
             <h2>Invites and setup links</h2>
-            <button type="button" id="new-invite">Create invite</button>
+            <div class="actions head-actions">
+              <input id="invite-label" aria-label="Invite for" placeholder="For whom (optional)" autocomplete="off" />
+              <button type="button" id="new-invite">Create invite</button>
+            </div>
           </div>
           <div id="new-invite-result" class="notice" hidden>
             <p>New invite code. It is shown only now, works once, and expires on <span id="invite-expires"></span>.</p>
