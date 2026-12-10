@@ -675,6 +675,8 @@ The proof of concept is tested at three levels, all on one machine and without a
 
 **Owner tools in the walkthrough.** **Manage shares** lists the folders a user shares and the folders shared with them. An owner makes a share read-only or editable again, or stops sharing it; a recipient leaves one. The walkthrough uses it for the read-only and revocation steps.
 
+**Upgrades** (ruled on 2026-12-10). A service, and a plugin, upgrade in place from any lower version, as long as the step crosses at most one major version: 0.2 to 0.3 or to 0.6.2, 1.1 to 2.0, 1.4 to 2.3.1 all work; 1.1 to 3.2 need not. That covers the database migrations and the plugin's own state (`data.json` and its state folder): a migration may be dropped once it is two majors old. Plugin and service ship together, and in 0.x nothing keeps an older plugin working with a newer service or the reverse, so the protocol carries no compatibility fields for them.
+
 ## Milestones and effort
 
 Milestones 1 to 5 are the proof of concept, about 5 to 6 weekends of work. Conflict handling and the edge-case rules add 1 to 2 more. The estimates assume someone comfortable with TypeScript and Obsidian's plugin API.

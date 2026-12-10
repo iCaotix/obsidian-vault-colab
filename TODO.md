@@ -9,6 +9,7 @@ README.
 
 - [Order of work](#order-of-work)
 - [P3 — Deployment](#p3--deployment)
+- [Housekeeping — Layers and splits](#housekeeping--layers-and-splits)
 - [Live co-editing](#live-co-editing)
 - [Federation](#federation)
 - [Parked](#parked)
@@ -18,8 +19,8 @@ that is wrong today, P2 what the design doc describes but the code does not have
 milestone 7, Features new work that is decided, and Housekeeping the repo itself.
 [Parked](#parked) holds the design's open questions and what may come later. There is no v1
 milestone (dropped on 2026-12-09): live editing and federation are built and released, and
-the backlog is one list in order of priority. P0, P1, P2, Features and Housekeeping are
-empty, and their headings come back with their next item.
+the backlog is one list in order of priority. P0, P1, P2 and Features are empty, and their
+headings come back with their next item.
 
 **Sizing.** `S` is hours, `M` is about a day, and `L` spans several sessions. A leading `!`
 marks work whose mistake loses or overwrites notes, or leaks a credential, in a way that
@@ -48,6 +49,9 @@ and editing and deleting accounts. Merged, it goes out with the next plugin rele
 setup links need the plugin's `obsidian://` handler, and the service migrates to schema
 version 15. Left: opening a setup link, and scanning its QR code, on a real desktop and
 phone.
+
+Alongside, on the same branch: [layers and splits](#housekeeping--layers-and-splits) for
+the code that grew in two places (decided 2026-12-10), in the order of its items.
 
 ---
 
@@ -94,6 +98,50 @@ repo, which holds the deployment and nothing else.
       plugin holds a file in memory whole while it hashes, encodes and sends it; try files
       at the maximum file size, 25 MiB by default and more where `VAULT_COLAB_MAX_FILE_MB`
       raises it, on an older phone of each kind.
+
+## Housekeeping — Layers and splits
+
+The project is to be maintained for years, and most features landed in two places that
+never got split: the service's `createApp` (one function of about 1,850 lines, every route,
+rule and query inside it) and the plugin's class (about 70 methods on shared state, none of
+it unit tested). The engines around them (`git/`, `sync/engine.ts`, `live/`, `federation/`,
+`shared/`) are well apart already. Each item changes no behaviour, the existing tests guard
+it, and it goes in commits of one area each. [federation/routes.ts](packages/service/src/federation/routes.ts)
+is the pattern for route modules.
+
+- [ ] `M` `!` **The access rules out of `createApp`.** Mount resolution (design doc: Access
+      rules, steps 1 to 3), the mount's tree, blobs and unsaved files, share health, mount
+      names, and the live document's path move to `domain/mounts.ts`, built from the
+      database and the repo manager, with unit tests of their own. The row types they need
+      go to `store/rows.ts`, where item 3 continues.
+- [ ] `L` **Routes in modules.** `http/app.ts` keeps the middleware and error mapping; one
+      module per area (accounts, admin, vaults, repos, shares, mounts, live), built from
+      one `Deps` object and mounted with `app.route`, its handlers parsing, calling and
+      answering. `requireAdmin` becomes middleware on `/admin`. Domain modules for the
+      rules each area holds (applying a device's changes, accounts and setup links, vaults
+      and ownership, shares) take the audit calls, one per action. The `runtime` object
+      `main.ts` fills in after `createApp` gives way to that composition.
+- [ ] `M` **A store.** Every row type in `store/rows.ts` (`ShareRow` is defined twice today,
+      `UserRow`, `RepoRow` and `PeerRow` live in unrelated modules), and one query module
+      per table, so a query such as a user by id (written 11 times) is written once.
+      `RepoManager` (690 lines) hands its automatic saves and its backups to modules of
+      their own.
+- [ ] `L` **The plugin's class split.** `main.ts` registers and wires only; the account,
+      repo and share commands, sync and its reports, review and save, the status bar and
+      the settings tab get modules of their own, and `obsidian/modals.ts` (929 lines) one
+      file per dialog. Text and decisions without Obsidian in them (reports, pause texts,
+      alerts) become functions with tests.
+- [ ] `M` **The admin page in modules.** One ES module per page, `// @ts-check` with JSDoc
+      types from `shared/protocol.ts`, served from the admin folder. Its 1,300-line script
+      had three layout bugs this session that no check could see.
+- [ ] `M` **Tests without order.** `api.test.ts` (1,200 lines) and `admin.test.ts` share one
+      database across their `describe` blocks, and later tests rely on earlier ones' state.
+      Each block gets its own service and people from a shared fixture.
+- [ ] `S` **Compatibility shims out.** Plugin and service always ship together in 0.x, so
+      nothing keeps an older plugin working with a newer service or the reverse (ruled on
+      2026-12-10, design doc: Upgrades): the `/mounts/:id/commit` alias and the protocol's
+      fields marked "missing from services older than…" with the code that allows for them
+      go.
 
 ## Live co-editing
 
