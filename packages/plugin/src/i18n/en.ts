@@ -104,6 +104,7 @@ export const en = {
   'sync.running': 'syncing…',
   'sync.vaultGone': 'The vault chosen for this device no longer exists. Choose another in the settings.',
   'sync.unreachable': 'Could not reach Vault Colab.',
+  'sync.loggedOut': 'This device was logged out of Vault Colab. Log in again, or open a new setup link from the admin.',
   'sync.vaultLabel': 'vault',
   'sync.runningMount': 'syncing {label}…',
   'sync.noLongerShared': '{label} is no longer shared with you.',

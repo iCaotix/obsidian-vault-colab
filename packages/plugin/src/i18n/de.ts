@@ -120,6 +120,8 @@ export const de: Texts = {
   'sync.vaultGone':
     'Der für dieses Gerät gewählte Vault existiert nicht mehr. Wähle in den Einstellungen einen anderen.',
   'sync.unreachable': 'Vault Colab ist nicht erreichbar.',
+  'sync.loggedOut':
+    'Dieses Gerät wurde bei Vault Colab abgemeldet. Melde dich wieder an oder öffne einen neuen Einrichtungslink vom Admin.',
   'sync.vaultLabel': 'Vault',
   'sync.runningMount': 'synchronisiere {label}…',
   'sync.noLongerShared': '{label} ist nicht mehr mit dir geteilt.',

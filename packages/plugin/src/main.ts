@@ -677,10 +677,16 @@ export default class VaultColabPlugin extends Plugin {
 
   /** A session just made at `this.api.baseUrl`: it replaces the last one, and its events start. */
   private async startSession(token: string, username: string): Promise<void> {
+    // The session this one replaces ends at its service, and so do the
+    // sessions at peers that came from it: a token the device forgot must
+    // not stay valid for the rest of its 90 days.
+    const replaced = { url: this.settings.serviceUrl, token: this.settings.token };
     this.api.token = token;
-    // Sessions at peer services were the last login's.
     this.stopRemoteEvents();
-    this.services.forget();
+    await this.services.logout().catch(() => {});
+    if (replaced.token && replaced.token !== token) {
+      await new ApiClient(replaced.url, replaced.token, obsidianTransport).logout().catch(() => {});
+    }
     Object.assign(this.settings, { serviceUrl: this.api.baseUrl, username, token });
     await this.saveSettings();
     this.events.stop();
@@ -1172,7 +1178,9 @@ export default class VaultColabPlugin extends Plugin {
       const me = await this.refreshMe();
       const vault = me && this.currentVault();
       if (!me || !vault) {
-        this.notify(quiet, me ? t('sync.vaultGone') : t('sync.unreachable'));
+        // No answer at all, or one that ended this device's session (refreshMe forgot it).
+        const why = me ? 'sync.vaultGone' : this.settings.token ? 'sync.unreachable' : 'sync.loggedOut';
+        this.notify(quiet, t(why));
         return null;
       }
       // Renames that arrive while this runs are appended after these.
