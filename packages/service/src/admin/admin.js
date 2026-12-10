@@ -1,4 +1,5 @@
-// The admin page (design doc: Accounts, admin page). Plain DOM, no
+// The admin page (design doc: Accounts, admin page), laid out like Obsidian's
+// settings: a sidebar of pages, and groups of setting rows. Plain DOM, no
 // libraries; every value goes in through textContent. The session token is
 // kept in sessionStorage, so it ends with the tab.
 
@@ -7,6 +8,114 @@ const KEY = 'vault-colab-admin-token';
 const PLUGIN_REPO = 'iCaotix/obsidian-vault-colab';
 const SVG = 'http://www.w3.org/2000/svg';
 const $ = (id) => document.getElementById(id);
+
+/**
+ * Lucide icons (ISC license, lucide.dev), as Obsidian bundles them: a list of
+ * shapes, 6 a path, 1 a circle (filled when a fifth value is set), 0 a line,
+ * 5 a rect.
+ */
+const ICONS = {
+  gauge: [
+    [6, 'm12 14 4-4'],
+    [6, 'M3.34 19a10 10 0 1 1 17.32 0'],
+  ],
+  history: [
+    [6, 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8'],
+    [6, 'M3 3v5h5'],
+    [6, 'M12 7v5l4 2'],
+  ],
+  users: [
+    [6, 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'],
+    [6, 'M16 3.128a4 4 0 0 1 0 7.744'],
+    [6, 'M22 21v-2a4 4 0 0 0-3-3.87'],
+    [1, 9, 7, 4],
+  ],
+  'user-plus': [
+    [6, 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'],
+    [1, 9, 7, 4],
+    [0, 19, 8, 19, 14],
+    [0, 22, 11, 16, 11],
+  ],
+  'monitor-smartphone': [
+    [6, 'M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8'],
+    [6, 'M10 19v-3.96 3.15'],
+    [6, 'M7 19h5'],
+    [5, 16, 12, 6, 10, 2],
+  ],
+  vault: [
+    [5, 3, 3, 18, 18, 2],
+    [1, 7.5, 7.5, 0.5, 1],
+    [6, 'm7.9 7.9 2.7 2.7'],
+    [1, 16.5, 7.5, 0.5, 1],
+    [6, 'm13.4 10.6 2.7-2.7'],
+    [1, 7.5, 16.5, 0.5, 1],
+    [6, 'm7.9 16.1 2.7-2.7'],
+    [1, 16.5, 16.5, 0.5, 1],
+    [6, 'm13.4 13.4 2.7 2.7'],
+    [1, 12, 12, 2],
+  ],
+  'git-branch': [
+    [6, 'M15 6a9 9 0 0 0-9 9V3'],
+    [1, 18, 6, 3],
+    [1, 6, 18, 3],
+  ],
+  'folder-symlink': [
+    [
+      6,
+      'M2 9.35V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h7',
+    ],
+    [6, 'm8 16 3-3-3-3'],
+  ],
+  network: [
+    [5, 16, 16, 6, 6, 1],
+    [5, 2, 16, 6, 6, 1],
+    [5, 9, 2, 6, 6, 1],
+    [6, 'M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3'],
+    [6, 'M12 12V8'],
+  ],
+  'key-round': [
+    [
+      6,
+      'M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z',
+    ],
+    [1, 16.5, 7.5, 0.5, 1],
+  ],
+  'log-out': [
+    [6, 'm16 17 5-5-5-5'],
+    [6, 'M21 12H9'],
+    [6, 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'],
+  ],
+  search: [
+    [6, 'm21 21-4.34-4.34'],
+    [1, 11, 11, 8],
+  ],
+  'chevrons-up-down': [
+    [6, 'm7 15 5 5 5-5'],
+    [6, 'm7 9 5-5 5 5'],
+  ],
+};
+
+/** An icon as Obsidian draws it: 24 units, stroked in the current colour. */
+function icon(name) {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', `svg-icon lucide-${name}`);
+  svg.setAttribute('aria-hidden', 'true');
+  for (const [kind, ...v] of ICONS[name] ?? []) {
+    const [tag, attrs] =
+      kind === 6
+        ? ['path', { d: v[0] }]
+        : kind === 1
+          ? ['circle', { cx: v[0], cy: v[1], r: v[2], ...(v[3] ? { fill: 'currentColor' } : {}) }]
+          : kind === 0
+            ? ['line', { x1: v[0], y1: v[1], x2: v[2], y2: v[3] }]
+            : ['rect', { x: v[0], y: v[1], width: v[2], height: v[3], rx: v[4] ?? 0, ry: v[5] ?? v[4] ?? 0 }];
+    const shape = document.createElementNS(SVG, tag);
+    for (const [k, value] of Object.entries(attrs)) shape.setAttribute(k, String(value));
+    svg.append(shape);
+  }
+  return svg;
+}
 
 const store = {
   get() {
@@ -54,7 +163,10 @@ function el(tag, props = {}, ...children) {
     else if (k === 'onclick') node.addEventListener('click', v);
     else node.setAttribute(k, v);
   }
-  for (const c of children) node.append(c instanceof Node ? c : document.createTextNode(c ?? ''));
+  for (const c of children) {
+    if (c === null || c === undefined || c === false) continue;
+    node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
   return node;
 }
 
@@ -63,7 +175,6 @@ const size = (bytes) => {
   if (bytes == null) return '';
   return bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(2)} GiB` : `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
 };
-const state = (s) => el('span', { class: `state-${s}` }, s);
 const mib = (bytes) => (bytes == null ? '' : `${(bytes / 1024 ** 2).toFixed(0)} MiB`);
 /** How long ago, roughly: "3 min ago", "5 h ago", "2 days ago". */
 const ago = (iso) => {
@@ -74,9 +185,18 @@ const ago = (iso) => {
   if (s < 36 * 3600) return `${Math.round(s / 3600)} h ago`;
   return `${Math.round(s / 86400)} days ago`;
 };
-const AUTOSAVE = { night: 'at night', idle: 'when quiet', off: 'never' };
+const AUTOSAVE = {
+  night: 'saves by itself at night',
+  idle: 'saves by itself when quiet',
+  off: 'never saves by itself',
+};
 
-/** The audit log's actions, as the Activity table says them. */
+/** A state, coloured as Obsidian colours success and errors. */
+const GOOD = new Set(['ok', 'active', 'open']);
+const BAD = new Set(['disabled', 'no_push', 'unreachable', 'broken', 'expired', 'ended', 'revoked']);
+const state = (s) => el('span', { class: `state${GOOD.has(s) ? ' mod-good' : BAD.has(s) ? ' mod-bad' : ''}` }, s);
+
+/** The audit log's actions, as the Activity page says them. */
 const ACTIONS = {
   login: 'logged in on',
   'login.failed': 'failed to log in as',
@@ -114,90 +234,82 @@ const ACTIONS = {
   'peer.ended': 'ended the peering with',
 };
 
-/** Activity entries shown so far, newest first; Show older adds to them. */
-let auditEntries = [];
+// --- notices, as Obsidian's ---------------------------------------------------
 
-function auditTable() {
-  table(
-    'audit',
-    ['When', 'Who', 'Did', 'What', 'Detail'],
-    auditEntries.map((e) => [
-      when(e.at),
-      e.actor ?? '',
-      ACTIONS[e.action] ?? e.action,
-      { wrap: e.target ?? '' },
-      { wrap: e.detail ?? '' },
-    ]),
-    'Nothing yet.',
-  );
-  // A full page means there may be more.
-  $('older-audit').hidden = auditEntries.length === 0 || auditEntries.length % 100 !== 0;
+/** A notice at the top right that goes by itself, or on a click. */
+function notice(text, isError = false) {
+  const node = el('div', { class: isError ? 'notice mod-error' : 'notice' }, text);
+  node.addEventListener('click', () => node.remove());
+  $('notices').append(node);
+  setTimeout(() => node.remove(), isError ? 10_000 : 5_000);
 }
+
 const showError = (err) => {
-  if (err.message !== 'logged out') $('error').textContent = err.message;
+  if (err.message !== 'logged out') notice(err.message, true);
 };
 
-/** A setup link's QR code as SVG: its modules, a quiet zone of four, dark on white in any colour scheme. */
-function qrSvg(qr, px) {
-  const side = qr.size + 8;
-  const svg = document.createElementNS(SVG, 'svg');
-  for (const [k, v] of Object.entries({
-    viewBox: `-4 -4 ${side} ${side}`,
-    width: px,
-    height: px,
-    'shape-rendering': 'crispEdges',
-    role: 'img',
-    'aria-label': 'QR code of the setup link',
-  })) {
-    svg.setAttribute(k, String(v));
-  }
-  const bg = document.createElementNS(SVG, 'rect');
-  for (const [k, v] of Object.entries({ x: -4, y: -4, width: side, height: side, fill: '#fff' })) {
-    bg.setAttribute(k, String(v));
-  }
-  const dark = document.createElementNS(SVG, 'path');
-  dark.setAttribute('d', qr.path);
-  dark.setAttribute('fill', '#000');
-  svg.append(bg, dark);
-  return svg;
+// --- setting rows ---------------------------------------------------------------
+
+/**
+ * One setting row: a name, a description (a string, a node, or a list of
+ * lines), and its controls on the right.
+ */
+function row(name, desc, ...controls) {
+  const lines = (Array.isArray(desc) ? desc : [desc]).filter((d) => d !== null && d !== undefined && d !== '');
+  return el(
+    'div',
+    { class: 'setting-item' },
+    el(
+      'div',
+      { class: 'setting-item-info' },
+      el('div', { class: 'setting-item-name' }, name),
+      ...lines.map((line) =>
+        line instanceof Node && line.classList?.contains('setting-item-description')
+          ? line
+          : el('div', { class: 'setting-item-description' }, line),
+      ),
+    ),
+    el('div', { class: 'setting-item-control' }, ...controls),
+  );
 }
 
-/** Show a new setup link once: its QR code, the link, and the welcome sheet to print. */
-function showSetup(link) {
-  $('setup-user').textContent = link.username;
-  $('setup-vault').textContent = link.vault ? `, for the vault ${link.vault}` : '';
-  $('setup-expires').textContent = when(link.expires_at);
-  $('setup-link').textContent = link.link;
-  $('setup-qr').replaceChildren(qrSvg(link.qr, 180));
-  $('setup-result').hidden = false;
+/** A description line in the colour of an error. */
+const warningLine = (text) => el('div', { class: 'setting-item-description mod-warning' }, text);
 
-  $('sheet-name').textContent = link.author_name;
-  $('sheet-service').textContent = link.service_url;
-  $('sheet-user').textContent = link.username;
-  $('sheet-vault').textContent = link.vault ? `, named ${link.vault}` : '';
-  $('sheet-repo').textContent = PLUGIN_REPO;
-  $('sheet-qr').replaceChildren(qrSvg(link.qr, 220));
-  $('sheet-link').textContent = link.link;
-  $('sheet-expires').textContent = when(link.expires_at);
-  $('setup-result').scrollIntoView({ block: 'nearest' });
+/** Rows into one group of setting items, or a quiet line when there are none. */
+function list(target, rows, empty) {
+  const items = el('div', { class: 'setting-items' });
+  if (rows.length === 0) {
+    items.append(
+      el('div', { class: 'setting-item mod-empty' }, el('div', { class: 'setting-item-description' }, empty)),
+    );
+  } else items.append(...rows);
+  $(target).replaceChildren(items);
+  applyFilter();
 }
 
-function hideSetup() {
-  $('setup-result').hidden = true;
-  for (const id of ['setup-link', 'sheet-link']) $(id).textContent = '';
-  for (const id of ['setup-qr', 'sheet-qr']) $(id).replaceChildren();
+/** A group's heading row: its title, and controls on the right. */
+const heading = (title, ...controls) =>
+  el(
+    'div',
+    { class: 'setting-item setting-item-heading' },
+    el('div', { class: 'setting-item-name' }, title),
+    el('div', { class: 'setting-item-control' }, ...controls),
+  );
+
+/** A select in Obsidian's dropdown look: plain text, and its chevrons on a round button. */
+function dropdown(select) {
+  const icon_ = el('span', { class: 'dropdown-icon' });
+  icon_.append(icon('chevrons-up-down'));
+  return el('span', { class: 'dropdown' }, select, icon_);
 }
 
-/** The code of a pasted setup link, or the text itself when it is the code alone. */
-function setupCode(text) {
-  const trimmed = text.trim();
-  try {
-    const url = new URL(trimmed);
-    if (url.protocol === 'obsidian:') return url.searchParams.get('code') ?? '';
-  } catch {
-    // not a link: the code alone
-  }
-  return trimmed;
+/** A toggle, as Obsidian's: a checkbox in a sliding track. */
+function toggleSwitch(label, checked, disabled = false) {
+  const input = el('input', { type: 'checkbox' });
+  input.checked = checked;
+  input.disabled = disabled;
+  return { node: el('label', { class: 'checkbox-container', 'aria-label': label }, input), input };
 }
 
 /**
@@ -250,28 +362,104 @@ function button(label, action, cls = '', confirm = false) {
   return node;
 }
 
-/** A table, or a quiet line when there are no rows. Cells are strings or nodes; {wrap} marks long text. */
-function table(target, headers, rows, empty) {
-  const box = $(target);
-  box.replaceChildren();
-  if (rows.length === 0) {
-    box.append(el('p', { class: 'empty' }, empty));
-    return;
+/** A row's Manage button, which opens its panel below the list, or Close when it is open. */
+const manage = (open, flip) => button(open ? 'Close' : 'Manage', flip);
+
+// --- pages, as the settings window's tabs ---------------------------------------
+
+const TABS = [...document.querySelectorAll('main > section')].map((s) => s.dataset.tab);
+
+function showTab() {
+  const wanted = location.hash.slice(1);
+  const tab = TABS.includes(wanted) ? wanted : 'status';
+  for (const section of document.querySelectorAll('main > section')) section.hidden = section.dataset.tab !== tab;
+  for (const item of document.querySelectorAll('.vertical-tab-nav-item[data-tab]')) {
+    item.classList.toggle('is-active', item.dataset.tab === tab);
   }
-  const head = el('tr', {}, ...headers.map((h) => el('th', {}, h)));
-  const body = rows.map((cells) =>
-    el(
-      'tr',
-      {},
-      ...cells.map((c) =>
-        c && typeof c === 'object' && 'wrap' in c ? el('td', { class: 'wrap' }, c.wrap) : el('td', {}, c),
-      ),
-    ),
-  );
-  box.append(el('div', { class: 'table-wrap' }, el('table', {}, el('thead', {}, head), el('tbody', {}, ...body))));
+  $('filter').value = '';
+  applyFilter();
+  document.querySelector('.vertical-tab-content').scrollTop = 0;
 }
 
-/** A message for the next refresh to show, which otherwise clears the error line. */
+/** The sidebar's search: hides the rows of this page that do not contain it. */
+function applyFilter() {
+  const words = $('filter').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  for (const item of document.querySelectorAll('main > section:not([hidden]) .setting-items > .setting-item')) {
+    if (item.classList.contains('mod-empty') || item.closest('form')) continue;
+    const text = item.textContent.toLowerCase();
+    item.hidden = !words.every((w) => text.includes(w));
+  }
+}
+
+// --- setup links and the welcome sheet ------------------------------------------
+
+/** A setup link's QR code as SVG: its modules, a quiet zone of four, dark on white in any colour scheme. */
+function qrSvg(qr, px) {
+  const side = qr.size + 8;
+  const svg = document.createElementNS(SVG, 'svg');
+  for (const [k, v] of Object.entries({
+    viewBox: `-4 -4 ${side} ${side}`,
+    width: px,
+    height: px,
+    'shape-rendering': 'crispEdges',
+    role: 'img',
+    'aria-label': 'QR code of the setup link',
+  })) {
+    svg.setAttribute(k, String(v));
+  }
+  const bg = document.createElementNS(SVG, 'rect');
+  for (const [k, v] of Object.entries({ x: -4, y: -4, width: side, height: side, fill: '#fff' })) {
+    bg.setAttribute(k, String(v));
+  }
+  const dark = document.createElementNS(SVG, 'path');
+  dark.setAttribute('d', qr.path);
+  dark.setAttribute('fill', '#000');
+  svg.append(bg, dark);
+  return svg;
+}
+
+/** Show a new setup link once: its QR code, the link, and the welcome sheet to print. */
+function showSetup(link) {
+  $('setup-user').textContent = link.username;
+  $('setup-vault').textContent = link.vault ? `, for the vault ${link.vault}` : '';
+  $('setup-expires').textContent = when(link.expires_at);
+  $('setup-link').textContent = link.link;
+  $('setup-qr').replaceChildren(qrSvg(link.qr, 168));
+  $('setup-result').hidden = false;
+
+  $('sheet-name').textContent = link.author_name;
+  $('sheet-service').textContent = link.service_url;
+  $('sheet-user').textContent = link.username;
+  $('sheet-vault').textContent = link.vault ? `, named ${link.vault}` : '';
+  $('sheet-repo').textContent = PLUGIN_REPO;
+  $('sheet-qr').replaceChildren(qrSvg(link.qr, 220));
+  $('sheet-link').textContent = link.link;
+  $('sheet-expires').textContent = when(link.expires_at);
+  if (location.hash !== '#accounts') location.hash = '#accounts';
+  $('setup-result').scrollIntoView({ block: 'start' });
+}
+
+function hideSetup() {
+  $('setup-result').hidden = true;
+  for (const id of ['setup-link', 'sheet-link']) $(id).textContent = '';
+  for (const id of ['setup-qr', 'sheet-qr']) $(id).replaceChildren();
+}
+
+/** The code of a pasted setup link, or the text itself when it is the code alone. */
+function setupCode(text) {
+  const trimmed = text.trim();
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol === 'obsidian:') return url.searchParams.get('code') ?? '';
+  } catch {
+    // not a link: the code alone
+  }
+  return trimmed;
+}
+
+// --- the pages' contents --------------------------------------------------------
+
+/** A message for the next refresh to show. */
 let afterRefresh = '';
 /** The account, vault and repo whose panels are open, by id. */
 let openUser = null;
@@ -281,9 +469,11 @@ let openRepo = null;
 let historyMismatch = null;
 /** The admin's own username. */
 let me = null;
+/** Activity entries shown so far, newest first; Show older adds to them. */
+let auditEntries = [];
 
 async function refresh() {
-  $('error').textContent = afterRefresh;
+  if (afterRefresh) notice(afterRefresh);
   afterRefresh = '';
   const [mine, status, invites, setupLinks, users, sessions, overview, peers, about, audit] = await Promise.all([
     api('GET', '/me'),
@@ -299,71 +489,39 @@ async function refresh() {
   ]);
   const now = new Date().toISOString();
 
-  table(
-    'invites',
-    ['For', 'Created', 'By', 'Expires', 'State', ''],
-    invites.map((i) => {
-      const open = !i.used_at && i.expires_at >= now;
-      return [
-        i.label ?? '',
-        when(i.created_at),
-        i.created_by,
-        when(i.expires_at),
-        i.used_at
-          ? `used by ${i.used_by ?? 'a deleted account'}, ${when(i.used_at)}`
-          : open
-            ? state('open')
-            : state('expired'),
-        open ? button('Revoke', () => api('DELETE', `/invites/${i.id}`), 'danger', true) : '',
-      ];
-    }),
-    'No invites yet.',
-  );
-
-  statusTiles(status.service);
+  statusRows(status.service);
   passwordForm(Boolean(users.find((u) => u.username === me)?.has_password));
   auditEntries = audit;
-  auditTable();
+  auditList();
 
-  table(
-    'setup-links',
-    ['For', 'Vault', 'Created', 'By', 'Expires', 'State', ''],
-    setupLinks.map((l) => {
-      const open = !l.used_at && l.expires_at >= now;
-      return [
-        l.username,
-        l.vault ?? '',
-        when(l.created_at),
-        l.created_by ?? '',
-        when(l.expires_at),
-        l.used_at ? `used on ${l.used_device}, ${when(l.used_at)}` : open ? state('open') : state('expired'),
-        open ? button('Revoke', () => api('DELETE', `/admin/setup-links/${l.id}`), 'danger', true) : '',
-      ];
-    }),
-    'No setup links yet.',
-  );
-
-  table(
+  list(
     'users',
-    ['User', 'Author', 'Role', 'Login', 'State', 'Since', ''],
-    users.map((u) => [
-      u.username,
-      { wrap: `${u.author_name} <${u.author_email}>` },
-      u.is_admin ? 'admin' : '',
-      u.remote ? 'at their service' : u.has_password ? 'password' : 'setup links',
-      state(u.state),
-      when(u.created_at),
-      el(
-        'span',
-        { class: 'row-actions' },
-        u.remote ? '' : toggle(openUser === u.id, () => (openUser = openUser === u.id ? null : u.id)),
+    users.map((u) =>
+      row(
+        u.username,
+        [
+          `${u.author_name} <${u.author_email}>`,
+          [
+            u.is_admin ? 'admin' : null,
+            u.remote
+              ? 'logs in at their own service'
+              : u.has_password
+                ? 'logs in with a password'
+                : 'logs in with setup links',
+            `since ${when(u.created_at)}`,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        ],
+        state(u.state),
+        u.remote ? null : manage(openUser === u.id, () => (openUser = openUser === u.id ? null : u.id)),
         u.state === 'active'
           ? u.is_admin
-            ? ''
+            ? null
             : button('Disable', () => api('POST', `/admin/users/${u.id}/disable`), 'danger', true)
           : button('Enable', () => api('POST', `/admin/users/${u.id}/enable`)),
       ),
-    ]),
+    ),
     'No accounts.',
   );
   userPanel(
@@ -371,30 +529,67 @@ async function refresh() {
     overview.vaults,
   );
 
-  table(
+  list(
+    'invites',
+    invites.map((i) => {
+      const open = !i.used_at && i.expires_at >= now;
+      return row(
+        i.label || `Invite ${i.id}`,
+        [
+          `created ${when(i.created_at)} by ${i.created_by} · expires ${when(i.expires_at)}`,
+          i.used_at ? `used by ${i.used_by ?? 'a deleted account'}, ${when(i.used_at)}` : null,
+        ],
+        i.used_at ? state('used') : state(open ? 'open' : 'expired'),
+        open ? button('Revoke', () => api('DELETE', `/invites/${i.id}`), 'danger', true) : null,
+      );
+    }),
+    'No invites yet.',
+  );
+
+  list(
+    'setup-links',
+    setupLinks.map((l) => {
+      const open = !l.used_at && l.expires_at >= now;
+      return row(
+        l.vault ? `${l.username}, for the vault ${l.vault}` : l.username,
+        [
+          `made ${when(l.created_at)}${l.created_by ? ` by ${l.created_by}` : ''} · expires ${when(l.expires_at)}`,
+          l.used_at ? `used on ${l.used_device}, ${when(l.used_at)}` : null,
+        ],
+        l.used_at ? state('used') : state(open ? 'open' : 'expired'),
+        open ? button('Revoke', () => api('DELETE', `/admin/setup-links/${l.id}`), 'danger', true) : null,
+      );
+    }),
+    'No setup links yet.',
+  );
+
+  list(
     'sessions',
-    ['User', 'Device', 'Plugin', 'Last used', 'Logged in', ''],
-    sessions.map((s) => [
-      s.username,
-      s.current ? `${s.device_name} (this page)` : s.device_name,
-      s.client_version ?? '',
-      when(s.last_used_at),
-      when(s.created_at),
-      s.current ? '' : button('End', () => api('DELETE', `/admin/sessions/${s.id}`), 'danger', true),
-    ]),
+    sessions.map((s) =>
+      row(
+        s.current ? `${s.device_name} (this page)` : s.device_name,
+        [
+          [s.username, s.client_version ? `plugin ${s.client_version}` : null].filter(Boolean).join(' · '),
+          `last used ${ago(s.last_used_at)} · logged in ${when(s.created_at)}`,
+        ],
+        s.current ? null : button('End', () => api('DELETE', `/admin/sessions/${s.id}`), 'danger', true),
+      ),
+    ),
     'No sessions.',
   );
 
-  table(
+  list(
     'vaults',
-    ['User', 'Vault', 'Repo', 'Shared folders', ''],
-    overview.vaults.map((v) => [
-      v.username,
-      v.name,
-      { wrap: v.repo ?? '(none)' },
-      String(v.shared_folders),
-      v.remote ? '' : toggle(openVault === v.id, () => (openVault = openVault === v.id ? null : v.id)),
-    ]),
+    overview.vaults.map((v) =>
+      row(
+        v.name,
+        [
+          `of ${v.username}`,
+          `${v.repo ?? 'no repo'} · ${v.shared_folders} shared folder${v.shared_folders === 1 ? '' : 's'}`,
+        ],
+        v.remote ? null : manage(openVault === v.id, () => (openVault = openVault === v.id ? null : v.id)),
+      ),
+    ),
     'No vaults.',
   );
   vaultPanel(
@@ -403,27 +598,38 @@ async function refresh() {
   );
   userOptions($('create-vault').elements.user, users);
 
-  table(
+  list(
     'repos',
-    ['Repo', 'Branch', 'Access', 'State', 'Size', 'Unsaved', 'Last fetch', 'Saves by itself', 'Owners', ''],
     overview.repos.map((r) => {
       const health = status.repos.find((h) => h.id === r.id) ?? {};
-      const step = r.size_alert_step;
-      const saves = r.autosave === 'idle' ? `after ${r.autosave_idle_minutes} min quiet` : (AUTOSAVE[r.autosave] ?? '');
-      return [
-        { wrap: r.state_detail ? `${r.url}\n${r.state_detail}` : r.url },
-        r.branch,
-        r.auth_kind,
+      const saves =
+        r.autosave === 'idle' ? `saves by itself after ${r.autosave_idle_minutes} min quiet` : AUTOSAVE[r.autosave];
+      return row(
+        r.url,
+        [
+          [
+            r.branch,
+            r.auth_kind,
+            r.size_bytes != null ? `${size(r.size_bytes)} (alert every ${size(r.size_alert_step)})` : null,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+          [
+            health.unsaved == null ? null : `${health.unsaved} unsaved`,
+            health.last_fetch_at ? `fetched ${ago(health.last_fetch_at)}` : 'not fetched since the start',
+            saves,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+          `owners: ${r.owners.join(', ')}`,
+          r.state_detail ? warningLine(r.state_detail) : null,
+          health.autosave_failed_at ? warningLine(`saving by itself failed ${ago(health.autosave_failed_at)}`) : null,
+        ],
         state(r.state),
-        r.size_bytes != null && step ? `${size(r.size_bytes)} (alert every ${size(step)})` : size(r.size_bytes),
-        health.unsaved == null ? '' : String(health.unsaved),
-        health.last_fetch_at ? ago(health.last_fetch_at) : 'not since start',
-        { wrap: health.autosave_failed_at ? `${saves}\nfailed ${ago(health.autosave_failed_at)}` : saves },
-        { wrap: r.owners.join(', ') },
         mine.repos.some((m) => m.id === r.id)
-          ? toggle(openRepo === r.id, () => (openRepo = openRepo === r.id ? null : r.id))
-          : '',
-      ];
+          ? manage(openRepo === r.id, () => (openRepo = openRepo === r.id ? null : r.id))
+          : null,
+      );
     }),
     'No repos.',
   );
@@ -432,52 +638,51 @@ async function refresh() {
     users,
   );
 
-  table(
+  list(
     'shares',
-    ['Folder', 'Repo', 'From', 'To', 'Mode', 'State', 'Since'],
-    overview.shares.map((s) => [
-      { wrap: s.path },
-      { wrap: s.repo },
-      s.shared_by,
-      s.recipient,
-      s.mode === 'rw' ? 'can edit' : 'read only',
-      state(s.state),
-      when(s.created_at),
-    ]),
+    overview.shares.map((s) =>
+      row(
+        s.path,
+        [
+          s.repo,
+          `${s.shared_by} → ${s.recipient} · ${s.mode === 'rw' ? 'can edit' : 'read only'} · since ${when(s.created_at)}`,
+        ],
+        state(s.state),
+      ),
+    ),
     'Nothing is shared.',
   );
 
   $('own-name').textContent = about.name;
-  table(
+  list(
     'peers',
-    ['Service', 'URL', 'State', 'Since', ''],
-    peers.map((p) => [
-      p.name,
-      { wrap: p.plain_http ? `${p.url}\nplain http: unencrypted` : p.url },
-      state(p.state),
-      when(p.created_at),
-      p.state === 'active'
-        ? button(
-            'End',
-            async () => {
-              const { peer_told } = await api('DELETE', `/admin/peers/${p.id}`);
-              if (!peer_told) afterRefresh = `${p.name} could not be told; the peering ended here only.`;
-            },
-            'danger',
-            true,
-          )
-        : '',
-    ]),
+    peers.map((p) =>
+      row(
+        p.name,
+        [p.url, `since ${when(p.created_at)}`, p.plain_http ? warningLine('plain http: unencrypted') : null],
+        state(p.state),
+        p.state === 'active'
+          ? button(
+              'End',
+              async () => {
+                const { peer_told } = await api('DELETE', `/admin/peers/${p.id}`);
+                if (!peer_told) afterRefresh = `${p.name} could not be told; the peering ended here only.`;
+              },
+              'danger',
+              true,
+            )
+          : null,
+      ),
+    ),
     'No peers.',
   );
 }
 
-/** The Status tiles: the service, its memory, connections and database snapshot. */
-function statusTiles(s) {
-  const tile = (title, ...lines) =>
-    el('div', {}, el('dt', {}, title), el('dd', {}, ...lines.map((l) => el('div', {}, l))));
+/** The Status page: the service, its memory, connections and database snapshot. */
+function statusRows(s) {
   const m = s.memory;
   const box = m.container;
+  const tight = box.limit && box.current / box.limit > 0.85;
   const containerLine =
     box.limit != null
       ? `container ${mib(box.current)} of ${mib(box.limit)} (${Math.round((box.current / box.limit) * 100)} %)`
@@ -487,78 +692,102 @@ function statusTiles(s) {
   const snap = s.snapshot;
   const late = snap?.at && Date.now() - Date.parse(snap.at) > 2 * snap.every_ms;
   const c = s.connections;
-  $('status').replaceChildren(
-    tile('Service', s.name, s.url, `schema ${s.schema_version}, Node ${s.node}`),
-    tile('Running', `since ${when(s.started_at)}`, ago(s.started_at).replace(' ago', '')),
-    tile(
-      'Memory',
-      `process ${mib(m.rss)}`,
-      `heap ${mib(m.heap_used)} of ${mib(m.heap_total)}`,
-      el('span', { class: box.limit && box.current / box.limit > 0.85 ? 'warning' : '' }, containerLine),
-    ),
-    tile(
-      'Connections',
-      ...(c
-        ? [`${c.live.documents} live notes open`, `${c.live.sockets} live sockets`, `${c.events.sockets} event sockets`]
-        : ['not counted here']),
-    ),
-    tile(
-      'Database snapshot',
-      ...(snap
-        ? snap.at
-          ? [el('span', { class: late ? 'warning' : '' }, `${ago(snap.at)}, ${when(snap.at)}`), size(snap.bytes)]
-          : [el('span', { class: 'warning' }, 'none yet')]
-        : ['off']),
-    ),
-    tile('Saves at night', s.autosave_hour == null ? 'off' : `at ${s.autosave_hour}:00, service time`),
+  list(
+    'status',
+    [
+      row(s.name, [s.url, `schema ${s.schema_version} · Node ${s.node}`]),
+      row('Running', `since ${when(s.started_at)}`, state(ago(s.started_at).replace(' ago', ''))),
+      row(
+        'Memory',
+        [
+          `process ${mib(m.rss)} · heap ${mib(m.heap_used)} of ${mib(m.heap_total)}`,
+          tight ? warningLine(containerLine) : containerLine,
+        ],
+        box.limit ? state(`${Math.round((box.current / box.limit) * 100)} %`) : null,
+      ),
+      row(
+        'Connections',
+        c
+          ? `${c.live.documents} live notes open · ${c.live.sockets} live sockets · ${c.events.sockets} event sockets`
+          : 'not counted here',
+      ),
+      row(
+        'Database snapshot',
+        snap
+          ? snap.at
+            ? [
+                late ? warningLine(`${ago(snap.at)}, ${when(snap.at)}`) : `${ago(snap.at)}, ${when(snap.at)}`,
+                size(snap.bytes),
+              ]
+            : warningLine('none yet')
+          : 'off',
+      ),
+      row('Saves at night', s.autosave_hour == null ? 'off' : `at ${s.autosave_hour}:00, service time`),
+    ],
+    '',
   );
 }
 
-/** The open account's panel: setup links for it, and resetting its login. */
+function auditList() {
+  list(
+    'audit',
+    auditEntries.map((e) =>
+      row([e.actor ?? 'Someone', ACTIONS[e.action] ?? e.action, e.target].filter(Boolean).join(' '), [
+        e.detail,
+        when(e.at),
+      ]),
+    ),
+    'Nothing yet.',
+  );
+  // A full page means there may be more.
+  $('older-audit').hidden = auditEntries.length === 0 || auditEntries.length % 100 !== 0;
+}
+
+/** A panel below a list: a heading with Close, and its rows. */
+function panel(target, title, close, rows) {
+  const box = $(target);
+  box.replaceChildren(
+    heading(
+      title,
+      button('Close', async () => close()),
+    ),
+    el('div', { class: 'setting-items' }, ...rows),
+  );
+  box.hidden = false;
+}
+
+/** The open account's panel: its author, setup links for it, resetting its login, deleting it. */
 function userPanel(user, vaults) {
-  const panel = $('user-panel');
-  panel.replaceChildren();
-  panel.hidden = !user;
   if (!user) {
+    $('user-panel').hidden = true;
     openUser = null;
     return;
   }
-  panel.append(el('h3', {}, `${user.username}: ${user.author_name}`));
-
-  // The author of the account's commits, and whether it is an admin.
   const name = el('input', { value: user.author_name, 'aria-label': 'Name', autocomplete: 'off' });
   const email = el('input', { value: user.author_email, type: 'email', 'aria-label': 'Email', autocomplete: 'off' });
-  const isAdmin = el('input', { type: 'checkbox' });
-  isAdmin.checked = Boolean(user.is_admin);
-  if (user.username === me) isAdmin.disabled = true;
-  panel.append(
-    el('p', { class: 'muted' }, 'Name and email go into the commits this account makes from now on.'),
-    el(
-      'div',
-      { class: 'actions' },
-      name,
-      email,
-      el('label', { class: 'check inline' }, isAdmin, ' Admin'),
+  const admin = toggleSwitch('Admin', Boolean(user.is_admin), user.username === me);
+  const rows = [
+    row('Name', 'The author of the commits this account makes from now on.', name),
+    row('Email for commits', null, email),
+    row('Admin', user.username === me ? 'You cannot take your own role away.' : 'Can use this page.', admin.node),
+    row(
+      '',
+      null,
       button('Save', () =>
         api('PATCH', `/admin/users/${user.id}`, {
           author_name: name.value.trim(),
           author_email: email.value.trim(),
-          is_admin: isAdmin.checked,
+          is_admin: admin.input.checked,
         }),
       ),
     ),
-  );
+  ];
 
   if (user.state !== 'active') {
-    panel.append(
-      el(
-        'p',
-        { class: 'muted' },
-        'The account is disabled. Enable it to make setup links for it, or delete it: its vaults, its ownerships and the folders shared with it go, and Activity keeps its name. Refused while it alone owns a repo, has shared folders still open, or has folders from users of peers.',
-      ),
-      el(
-        'div',
-        { class: 'actions' },
+    rows.push(
+      row(
+        'Delete account',
+        'Its vaults, its ownerships and the folders shared with it go, and Activity keeps its name. Refused while it alone owns a repo, has shared folders still open, or has folders from users of peers. Enable it instead to make setup links for it.',
         button(
           'Delete account',
           async () => {
@@ -570,54 +799,44 @@ function userPanel(user, vaults) {
         ),
       ),
     );
-    return;
-  }
-
-  const select = el('select', { 'aria-label': 'Vault' }, el('option', { value: '' }, 'No vault: the device picks one'));
-  for (const v of vaults.filter((v) => v.username === user.username)) {
-    select.append(el('option', { value: String(v.id) }, v.name));
-  }
-  panel.append(
-    el('p', { class: 'muted' }, 'A setup link logs in one more device of this account, once.'),
-    el(
-      'div',
-      { class: 'actions' },
-      select,
-      button('New setup link', async () => {
-        const vault = select.value ? Number(select.value) : null;
-        showSetup(await api('POST', `/admin/users/${user.id}/setup-links`, { vault_id: vault }));
-      }),
-    ),
-  );
-  if (user.username !== me) {
-    panel.append(
-      el(
-        'p',
-        { class: 'muted' },
-        'Reset login for a lost device or a password someone else knows: every session of the account ends, here and at peers, its password and open setup links stop working, and a new setup link shows.',
-      ),
-      el(
-        'div',
-        { class: 'actions' },
-        button(
-          'Reset login',
-          async () => showSetup(await api('POST', `/admin/users/${user.id}/setup-links`, { reset: true })),
-          'danger',
-          true,
-        ),
+  } else {
+    const select = el('select', { 'aria-label': 'Vault' }, el('option', { value: '' }, 'The device picks a vault'));
+    for (const v of vaults.filter((v) => v.username === user.username)) {
+      select.append(el('option', { value: String(v.id) }, v.name));
+    }
+    rows.push(
+      row(
+        'New setup link',
+        'Logs in one more device of this account, once, and takes it to the vault chosen here.',
+        dropdown(select),
+        button('New setup link', async () => {
+          const vault = select.value ? Number(select.value) : null;
+          showSetup(await api('POST', `/admin/users/${user.id}/setup-links`, { vault_id: vault }));
+        }),
       ),
     );
+    if (user.username !== me) {
+      rows.push(
+        row(
+          'Reset login',
+          'For a lost device or a password someone else knows: every session of the account ends, here and at peers, its password and open setup links stop working, and a new setup link shows.',
+          button(
+            'Reset login',
+            async () => showSetup(await api('POST', `/admin/users/${user.id}/setup-links`, { reset: true })),
+            'danger',
+            true,
+          ),
+        ),
+      );
+    }
   }
+  panel('user-panel', `${user.username}: ${user.author_name}`, () => (openUser = null), rows);
 }
-
-/** A row's Manage button, which opens its panel below the table, or Close when it is open. */
-const toggle = (open, flip) => button(open ? 'Close' : 'Manage', flip);
 
 /** The admin's own password form: without a current password for an account made with a setup link. */
 function passwordForm(hasPassword) {
-  const form = $('password-form');
-  form.elements.current.closest('label').hidden = !hasPassword;
-  form.elements.current.required = hasPassword;
+  $('current-password-item').hidden = !hasPassword;
+  $('password-form').elements.current.required = hasPassword;
 }
 
 /** The local, active accounts as options, keeping the one chosen. */
@@ -633,29 +852,13 @@ function userOptions(select, users) {
 
 /** The open vault's panel: its name, its repo, and deleting it while it is empty. */
 function vaultPanel(vault, ownRepos) {
-  const panel = $('vault-panel');
-  panel.replaceChildren();
-  panel.hidden = !vault;
   if (!vault) {
+    $('vault-panel').hidden = true;
     openVault = null;
     return;
   }
-  panel.append(el('h3', {}, `${vault.username}: ${vault.name}`));
   const name = el('input', { value: vault.name, 'aria-label': 'Vault name', autocomplete: 'off' });
-  panel.append(
-    el(
-      'div',
-      { class: 'actions' },
-      name,
-      button('Rename', () => api('PATCH', `/admin/vaults/${vault.id}`, { name: name.value.trim() })),
-    ),
-  );
-
-  const select = el(
-    'select',
-    { 'aria-label': 'Repo' },
-    el('option', { value: '' }, 'No repo: only folders shared with them sync'),
-  );
+  const select = el('select', { 'aria-label': 'Repo' }, el('option', { value: '' }, 'No repo'));
   for (const r of ownRepos) {
     const option = el('option', { value: String(r.id) }, `${r.url} (${r.branch})`);
     if (r.id === vault.repo_id) option.setAttribute('selected', '');
@@ -666,72 +869,54 @@ function vaultPanel(vault, ownRepos) {
       el('option', { value: String(vault.repo_id), disabled: '', selected: '' }, `${vault.repo} (not yours)`),
     );
   }
-  panel.append(
-    el(
-      'p',
-      { class: 'muted' },
-      `The vault's repo, from those you own. Setting one makes ${vault.username} an owner of it, with every right you have on it: reading and changing every file, sharing its folders, changing its location and credential, and removing other owners, you included. The repo also holds the vault's plugins, so its owners can change the code Obsidian runs on each other's devices.`,
+  const rows = [
+    row(
+      'Name',
+      null,
+      name,
+      button('Rename', () => api('PATCH', `/admin/vaults/${vault.id}`, { name: name.value.trim() })),
     ),
-    el(
-      'div',
-      { class: 'actions' },
-      select,
+    row(
+      'Repo',
+      [
+        "The vault's repo, from those you own; without one, only folders shared with them sync.",
+        `Setting one makes ${vault.username} an owner of it, with every right you have on it: reading and changing every file, sharing its folders, changing its location and credential, and removing other owners, you included. The repo also holds the vault's plugins, so its owners can change the code Obsidian runs on each other's devices.`,
+      ],
+      dropdown(select),
       button(
         'Set repo',
         () => api('PUT', `/admin/vaults/${vault.id}/root`, { repo_id: select.value ? Number(select.value) : null }),
-        '',
+        'mod-cta',
         true,
       ),
     ),
-  );
-  if (vault.mounts === 0) {
-    panel.append(
-      el(
-        'div',
-        { class: 'actions' },
-        button(
+    vault.mounts === 0
+      ? row(
           'Delete vault',
-          async () => {
-            await api('DELETE', `/admin/vaults/${vault.id}`);
-            openVault = null;
-          },
-          'danger',
-          true,
-        ),
-      ),
-    );
-  } else {
-    panel.append(el('p', { class: 'muted' }, 'A vault with a repo or shared folders is deleted by its user.'));
-  }
+          'Only while it has no repo and no shared folders.',
+          button(
+            'Delete vault',
+            async () => {
+              await api('DELETE', `/admin/vaults/${vault.id}`);
+              openVault = null;
+            },
+            'danger',
+            true,
+          ),
+        )
+      : row('Delete vault', 'A vault with a repo or shared folders is deleted by its user.'),
+  ];
+  panel('vault-panel', `${vault.username}: ${vault.name}`, () => (openVault = null), rows);
 }
 
 /** The open repo's panel, for a repo the admin owns: key, verify, move, owners, disconnect. */
 function repoPanel(repo, users) {
-  const panel = $('repo-panel');
-  panel.replaceChildren();
-  panel.hidden = !repo;
   if (!repo) {
+    $('repo-panel').hidden = true;
     openRepo = null;
     return;
   }
-  panel.append(
-    el('h3', {}, repo.url),
-    el('p', {}, 'State: ', state(repo.state), repo.state_detail ? `. ${repo.state_detail}` : ''),
-  );
-
-  if (repo.auth_kind === 'ssh' && repo.public_key) {
-    panel.append(
-      el('p', { class: 'muted' }, 'Deploy key: add it on the Git host as a deploy key with write access, then verify.'),
-      el('p', {}, el('code', {}, repo.public_key)),
-      el(
-        'div',
-        { class: 'actions' },
-        button('Copy key', () => navigator.clipboard.writeText(repo.public_key)),
-        button('Rotate key', () => api('PATCH', `/repos/${repo.id}`, { rotate_key: true }), 'danger', true),
-      ),
-    );
-  }
-
+  const rows = [];
   const verify = [
     button('Verify', async () => {
       try {
@@ -758,11 +943,27 @@ function repoPanel(repo, users) {
       ),
     );
   }
-  panel.append(el('div', { class: 'actions' }, ...verify));
+  rows.push(
+    row(
+      el('span', {}, 'State: ', state(repo.state)),
+      repo.state_detail ? warningLine(repo.state_detail) : 'Verify clones the repo and checks that it can push.',
+      ...verify,
+    ),
+  );
 
-  const url = el('input', { value: repo.url, 'aria-label': 'Clone URL', autocomplete: 'off', class: 'wide' });
+  if (repo.auth_kind === 'ssh' && repo.public_key) {
+    rows.push(
+      row(
+        'Deploy key',
+        ['Add it on the Git host as a deploy key with write access, then verify.', el('code', {}, repo.public_key)],
+        button('Copy key', () => navigator.clipboard.writeText(repo.public_key)),
+        button('Rotate key', () => api('PATCH', `/repos/${repo.id}`, { rotate_key: true }), 'danger', true),
+      ),
+    );
+  }
+
+  const url = el('input', { value: repo.url, 'aria-label': 'Clone URL', autocomplete: 'off', class: 'mod-wide' });
   const branch = el('input', { value: repo.branch, 'aria-label': 'Branch', autocomplete: 'off' });
-  const fields = [url, branch];
   const https = repo.auth_kind === 'https';
   const username = el('input', { placeholder: 'username', 'aria-label': 'Username', autocomplete: 'off' });
   const secret = el('input', {
@@ -771,22 +972,24 @@ function repoPanel(repo, users) {
     'aria-label': 'Token',
     autocomplete: 'off',
   });
-  if (https) fields.push(username, secret);
-  panel.append(
-    el(
-      'p',
-      { class: 'muted' },
+  rows.push(
+    row(
+      'Clone URL',
       {
-        https:
-          'Move the repo, or replace its token. A repo on another host needs its username and token again. It is unverified until verified again.',
-        ssh: 'Move the repo: it keeps its deploy key, to add on the new host. It is unverified until verified again.',
-        none: 'Move the repo. It is unverified until verified again.',
+        https: 'A repo on another host needs its username and token again.',
+        ssh: 'A moved repo keeps its deploy key, to add on the new host.',
+        none: null,
       }[repo.auth_kind],
+      url,
     ),
-    el(
-      'div',
-      { class: 'actions' },
-      ...fields,
+    row('Branch', null, branch),
+  );
+  if (https)
+    rows.push(row('Username and token', 'Replace the token, or give it again for a new host.', username, secret));
+  rows.push(
+    row(
+      '',
+      'It is unverified until verified again.',
       button('Save', async () => {
         const change = {};
         if (url.value.trim() !== repo.url) change.url = url.value.trim();
@@ -797,13 +1000,11 @@ function repoPanel(repo, users) {
     ),
   );
 
-  const owners = el('div', { class: 'actions' });
   for (const o of repo.owners) {
-    owners.append(
-      el(
-        'span',
-        { class: 'owner' },
-        o,
+    rows.push(
+      row(
+        o === me ? `${o} (you)` : o,
+        o === me ? 'Leaving hands the repo to its other owners.' : 'Owner',
         button(
           o === me ? 'Leave' : 'Remove',
           async () => {
@@ -816,14 +1017,6 @@ function repoPanel(repo, users) {
       ),
     );
   }
-  panel.append(
-    el(
-      'p',
-      { class: 'muted' },
-      'Owners each have every right on the repo, its plugins included. The last owner cannot leave; disconnect instead.',
-    ),
-    owners,
-  );
   const candidates = users.filter((u) => !u.remote && u.state === 'active' && !repo.owners.includes(u.username));
   if (candidates.length > 0) {
     const pick = el(
@@ -831,24 +1024,19 @@ function repoPanel(repo, users) {
       { 'aria-label': 'New owner' },
       ...candidates.map((u) => el('option', { value: u.username }, u.username)),
     );
-    panel.append(
-      el(
-        'div',
-        { class: 'actions' },
-        pick,
+    rows.push(
+      row(
+        'Add an owner',
+        'Owners each have every right on the repo, its plugins included.',
+        dropdown(pick),
         button('Add owner', () => api('POST', `/repos/${repo.id}/owners`, { username: pick.value }), '', true),
       ),
     );
   }
-  panel.append(
-    el(
-      'p',
-      { class: 'muted' },
-      'Disconnecting needs every shared folder of the repo stopped and its unsaved files saved; the repo on its host stays.',
-    ),
-    el(
-      'div',
-      { class: 'actions' },
+  rows.push(
+    row(
+      'Disconnect',
+      'Needs every shared folder of the repo stopped and its unsaved files saved; the repo on its host stays.',
       button(
         'Disconnect',
         async () => {
@@ -860,14 +1048,16 @@ function repoPanel(repo, users) {
       ),
     ),
   );
+  panel('repo-panel', repo.url, () => (openRepo = null), rows);
 }
+
+// --- logging in and out ---------------------------------------------------------
 
 function showLogin(message = '') {
   token = null;
   store.set(null);
   $('app').hidden = true;
-  $('who').hidden = true;
-  $('login').hidden = false;
+  $('login-screen').hidden = false;
   $('login-error').textContent = message;
 }
 
@@ -879,10 +1069,12 @@ async function showApp() {
     return;
   }
   me = info.user.username;
-  $('who-name').textContent = me;
-  $('login').hidden = true;
-  $('who').hidden = false;
+  // For password managers: whose password the form changes.
+  $('password-username').value = me;
+  $('who-name').textContent = `${me} · Vault Colab admin`;
+  $('login-screen').hidden = true;
   $('app').hidden = false;
+  showTab();
   await refresh();
 }
 
@@ -918,43 +1110,26 @@ $('logout').addEventListener('click', async () => {
   showLogin();
 });
 
-$('new-invite').addEventListener('click', async () => {
-  try {
-    const label = $('invite-label').value.trim();
-    const invite = await api('POST', '/invites', label ? { label } : {});
-    $('invite-label').value = '';
-    $('invite-token').textContent = invite.token;
-    $('invite-expires').textContent = when(invite.expires_at);
-    $('new-invite-result').hidden = false;
-    await refresh();
-  } catch (err) {
-    showError(err);
-  }
-});
+// --- the pages' own controls ----------------------------------------------------
 
+window.addEventListener('hashchange', showTab);
+$('filter').addEventListener('input', applyFilter);
 $('refresh').addEventListener('click', () => refresh().catch(showError));
-
-$('change-password').addEventListener('click', () => {
-  $('password-form').hidden = !$('password-form').hidden;
-  $('password-result').textContent = '';
-});
 
 $('password-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = new FormData(e.target);
-  $('password-result').textContent = '';
   if (form.get('new') !== form.get('repeat')) {
-    $('password-result').textContent = 'The two new passwords differ.';
+    notice('The two new passwords differ.', true);
     return;
   }
   try {
     await api('PATCH', '/me', { password: { current: form.get('current') ?? '', new: form.get('new') } });
     e.target.reset();
-    e.target.hidden = true;
     afterRefresh = 'Password changed. Every other session of your account ended.';
     await refresh();
   } catch (err) {
-    $('password-result').textContent = err.message;
+    showError(err);
   }
 });
 
@@ -962,7 +1137,7 @@ $('older-audit').addEventListener('click', async () => {
   const last = auditEntries.at(-1);
   try {
     auditEntries = auditEntries.concat(await api('GET', `/admin/audit?before=${last.id}`));
-    auditTable();
+    auditList();
   } catch (err) {
     showError(err);
   }
@@ -981,7 +1156,6 @@ $('cancel-account').addEventListener('click', () => {
 $('create-account').addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = new FormData(e.target);
-  $('error').textContent = '';
   const body = { username: String(form.get('username')).trim(), author_name: String(form.get('author_name')).trim() };
   const email = String(form.get('author_email') ?? '').trim();
   const vault = String(form.get('vault') ?? '').trim();
@@ -998,6 +1172,34 @@ $('create-account').addEventListener('submit', async (e) => {
   }
 });
 
+$('copy-setup').addEventListener('click', () => navigator.clipboard.writeText($('setup-link').textContent));
+$('print-setup').addEventListener('click', () => {
+  // Only the sheet prints, and only while this asks for it: printing the page itself prints the page.
+  document.body.classList.add('printing');
+  window.print();
+});
+window.addEventListener('afterprint', () => document.body.classList.remove('printing'));
+$('close-setup').addEventListener('click', hideSetup);
+
+$('new-invite').addEventListener('click', async () => {
+  try {
+    const label = $('invite-label').value.trim();
+    const invite = await api('POST', '/invites', label ? { label } : {});
+    $('invite-label').value = '';
+    $('invite-token').textContent = invite.token;
+    $('invite-expires').textContent = when(invite.expires_at);
+    $('new-invite-result').hidden = false;
+    await refresh();
+  } catch (err) {
+    showError(err);
+  }
+});
+$('copy-invite').addEventListener('click', () => navigator.clipboard.writeText($('invite-token').textContent));
+$('close-invite').addEventListener('click', () => {
+  $('new-invite-result').hidden = true;
+  $('invite-token').textContent = '';
+});
+
 $('new-vault').addEventListener('click', () => {
   $('create-vault').hidden = false;
 });
@@ -1010,7 +1212,6 @@ $('cancel-vault').addEventListener('click', () => {
 $('create-vault').addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = new FormData(e.target);
-  $('error').textContent = '';
   try {
     const vault = await api('POST', `/admin/users/${form.get('user')}/vaults`, {
       name: String(form.get('name')).trim(),
@@ -1034,13 +1235,12 @@ $('cancel-repo').addEventListener('click', () => {
 });
 
 $('connect-repo').elements.auth_kind.addEventListener('change', (e) => {
-  for (const label of document.querySelectorAll('#connect-repo .https-only')) label.hidden = e.target.value !== 'https';
+  for (const item of document.querySelectorAll('#connect-repo .https-only')) item.hidden = e.target.value !== 'https';
 });
 
 $('connect-repo').addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = new FormData(e.target);
-  $('error').textContent = '';
   const body = {
     url: String(form.get('url')).trim(),
     branch: String(form.get('branch')).trim(),
@@ -1064,17 +1264,6 @@ $('connect-repo').addEventListener('submit', async (e) => {
   }
 });
 
-$('copy-setup').addEventListener('click', () => navigator.clipboard.writeText($('setup-link').textContent));
-$('print-setup').addEventListener('click', () => {
-  // Only the sheet prints, and only while this asks for it: printing the page itself prints the page.
-  document.body.classList.add('printing');
-  window.print();
-});
-window.addEventListener('afterprint', () => document.body.classList.remove('printing'));
-$('close-setup').addEventListener('click', hideSetup);
-
-$('copy-invite').addEventListener('click', () => navigator.clipboard.writeText($('invite-token').textContent));
-
 $('new-peer-invite').addEventListener('click', async () => {
   try {
     const invite = await api('POST', '/admin/peers/invites');
@@ -1087,13 +1276,15 @@ $('new-peer-invite').addEventListener('click', async () => {
     showError(err);
   }
 });
-
 $('copy-peer-invite').addEventListener('click', () => navigator.clipboard.writeText($('peer-invite-code').textContent));
+$('close-peer-invite').addEventListener('click', () => {
+  $('new-peer-invite-result').hidden = true;
+  $('peer-invite-code').textContent = '';
+});
 
 $('redeem-peer').addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = new FormData(e.target);
-  $('error').textContent = '';
   try {
     await api('POST', '/admin/peers', { url: form.get('url'), code: form.get('code') });
     e.target.reset();
@@ -1102,6 +1293,16 @@ $('redeem-peer').addEventListener('submit', async (e) => {
     showError(err);
   }
 });
+
+// --- start ------------------------------------------------------------------------
+
+// Icons into the static page: the sidebar, the search, the dropdowns.
+for (const node of document.querySelectorAll('[data-icon]')) node.append(icon(node.dataset.icon));
+for (const node of document.querySelectorAll('.dropdown')) {
+  const chevrons = el('span', { class: 'dropdown-icon' });
+  chevrons.append(icon('chevrons-up-down'));
+  node.append(chevrons);
+}
 
 if (token) showApp().catch(() => showLogin());
 else showLogin();
