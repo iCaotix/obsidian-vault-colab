@@ -348,3 +348,69 @@ describe('audit log', () => {
     expect(db.get("SELECT 1 AS x FROM audit_log WHERE action = 'old.entry'")).toBeUndefined();
   });
 });
+
+describe('vaults and repos from the admin page', () => {
+  type Me = {
+    vaults: { id: number; name: string; mounts: { id: number; kind: string; repo_id: number | null }[] }[];
+    repos: { id: number; owners: string[] }[];
+  };
+  const userId = async (name: string) =>
+    (await ok<{ id: number; username: string }[]>('admin', 'GET', '/admin/users')).find((u) => u.username === name)!.id;
+
+  it('creates, renames and deletes a user’s vault, only an empty one', async () => {
+    const anna = await userId('anna');
+    expect((await call('anna', 'POST', `/admin/users/${anna}/vaults`, { name: 'Work' })).status).toBe(403);
+    const work = await ok<{ id: number }>('admin', 'POST', `/admin/users/${anna}/vaults`, { name: 'Work' });
+    expect((await call('admin', 'POST', `/admin/users/${anna}/vaults`, { name: 'Work' })).status).toBe(409);
+    expect((await call('admin', 'PATCH', `/admin/vaults/${work.id}`, { name: 'Travel' })).status).toBe(409);
+    await ok('admin', 'PATCH', `/admin/vaults/${work.id}`, { name: 'Job' });
+    const me = await ok<Me>('anna', 'GET', '/me');
+    expect(me.vaults.map((v) => v.name)).toEqual(['Job', 'Travel']);
+    await ok('admin', 'DELETE', `/admin/vaults/${work.id}`);
+    expect((await ok<Me>('anna', 'GET', '/me')).vaults.map((v) => v.name)).toEqual(['Travel']);
+    expect((await call('admin', 'DELETE', '/admin/vaults/999999')).status).toBe(404);
+  });
+
+  it('sets a repo the admin connected as a user’s vault repo, making the user an owner, who keeps it alone', async () => {
+    const remote = join(root, 'anna-travel.git');
+    await git(['init', '--quiet', '--bare', '--initial-branch=main', remote]);
+    const repo = await ok<{ id: number }>('admin', 'POST', '/repos', { url: remote, auth_kind: 'none' });
+    await ok('admin', 'POST', `/repos/${repo.id}/verify`);
+    const travel = (await ok<Me>('anna', 'GET', '/me')).vaults.find((v) => v.name === 'Travel')!;
+
+    await ok('admin', 'PUT', `/admin/vaults/${travel.id}/root`, { repo_id: repo.id });
+    let me = await ok<Me>('anna', 'GET', '/me');
+    expect(me.repos.find((r) => r.id === repo.id)?.owners).toEqual(['admin', 'anna']);
+    const rootMount = me.vaults.find((v) => v.id === travel.id)!.mounts.find((m) => m.kind === 'root')!;
+    expect(rootMount.repo_id).toBe(repo.id);
+
+    // A vault with a repo is the user's to delete.
+    expect((await call('admin', 'DELETE', `/admin/vaults/${travel.id}`)).status).toBe(409);
+
+    // The admin leaves the repo; Anna syncs it alone.
+    await ok('admin', 'DELETE', `/repos/${repo.id}/owners/admin`);
+    me = await ok<Me>('anna', 'GET', '/me');
+    expect(me.repos.find((r) => r.id === repo.id)?.owners).toEqual(['anna']);
+    expect((await call('anna', 'GET', `/mounts/${rootMount.id}/tree`)).status).toBe(200);
+
+    const entries = await ok<{ action: string; target: string; detail: string }[]>('admin', 'GET', '/admin/audit');
+    expect(entries).toContainEqual(
+      expect.objectContaining({ action: 'repo.owner_added', target: remote, detail: 'anna' }),
+    );
+    expect(entries).toContainEqual(
+      expect.objectContaining({ action: 'vault.repo_set', target: 'Travel', detail: `of anna: ${remote}` }),
+    );
+  });
+
+  it('takes only a repo the admin owns, and clears a vault’s repo', async () => {
+    const remote = join(root, 'annas-own.git');
+    await git(['init', '--quiet', '--bare', '--initial-branch=main', remote]);
+    const own = await ok<{ id: number }>('anna', 'POST', '/repos', { url: remote, auth_kind: 'none' });
+    const travel = (await ok<Me>('anna', 'GET', '/me')).vaults.find((v) => v.name === 'Travel')!;
+    expect((await call('admin', 'PUT', `/admin/vaults/${travel.id}/root`, { repo_id: own.id })).status).toBe(404);
+
+    await ok('admin', 'PUT', `/admin/vaults/${travel.id}/root`, { repo_id: null });
+    const after = (await ok<Me>('anna', 'GET', '/me')).vaults.find((v) => v.id === travel.id)!;
+    expect(after.mounts).toEqual([]);
+  });
+});

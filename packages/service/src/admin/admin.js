@@ -39,7 +39,11 @@ async function api(method, path, body) {
     showLogin('The session ended. Log in again.');
     throw new Error('logged out');
   }
-  if (!res.ok) throw new Error(data?.message ?? data?.error ?? `HTTP ${res.status}`);
+  if (!res.ok) {
+    const err = new Error(data?.message ?? data?.error ?? `HTTP ${res.status}`);
+    err.code = data?.error;
+    throw err;
+  }
   return data;
 }
 
@@ -269,15 +273,20 @@ function table(target, headers, rows, empty) {
 
 /** A message for the next refresh to show, which otherwise clears the error line. */
 let afterRefresh = '';
-/** The account whose panel is open, by id. */
+/** The account, vault and repo whose panels are open, by id. */
 let openUser = null;
+let openVault = null;
+let openRepo = null;
+/** A repo whose verify found a history without the head the service last saw. */
+let historyMismatch = null;
 /** The admin's own username. */
 let me = null;
 
 async function refresh() {
   $('error').textContent = afterRefresh;
   afterRefresh = '';
-  const [status, invites, setupLinks, users, sessions, overview, peers, about, audit] = await Promise.all([
+  const [mine, status, invites, setupLinks, users, sessions, overview, peers, about, audit] = await Promise.all([
+    api('GET', '/me'),
     api('GET', '/admin/status'),
     api('GET', '/admin/invites'),
     api('GET', '/admin/setup-links'),
@@ -341,11 +350,7 @@ async function refresh() {
       el(
         'span',
         { class: 'row-actions' },
-        u.remote
-          ? ''
-          : button(openUser === u.id ? 'Close' : 'Manage', () => {
-              openUser = openUser === u.id ? null : u.id;
-            }),
+        u.remote ? '' : toggle(openUser === u.id, () => (openUser = openUser === u.id ? null : u.id)),
         u.state === 'active'
           ? u.is_admin
             ? ''
@@ -376,14 +381,25 @@ async function refresh() {
 
   table(
     'vaults',
-    ['User', 'Vault', 'Repo', 'Shared folders'],
-    overview.vaults.map((v) => [v.username, v.name, { wrap: v.repo ?? '(none)' }, String(v.shared_folders)]),
+    ['User', 'Vault', 'Repo', 'Shared folders', ''],
+    overview.vaults.map((v) => [
+      v.username,
+      v.name,
+      { wrap: v.repo ?? '(none)' },
+      String(v.shared_folders),
+      v.remote ? '' : toggle(openVault === v.id, () => (openVault = openVault === v.id ? null : v.id)),
+    ]),
     'No vaults.',
   );
+  vaultPanel(
+    overview.vaults.find((v) => v.id === openVault),
+    mine.repos,
+  );
+  userOptions($('create-vault').elements.user, users);
 
   table(
     'repos',
-    ['Repo', 'Branch', 'Access', 'State', 'Size', 'Unsaved', 'Last fetch', 'Saves by itself', 'Owners'],
+    ['Repo', 'Branch', 'Access', 'State', 'Size', 'Unsaved', 'Last fetch', 'Saves by itself', 'Owners', ''],
     overview.repos.map((r) => {
       const health = status.repos.find((h) => h.id === r.id) ?? {};
       const step = r.size_alert_step;
@@ -398,9 +414,16 @@ async function refresh() {
         health.last_fetch_at ? ago(health.last_fetch_at) : 'not since start',
         { wrap: health.autosave_failed_at ? `${saves}\nfailed ${ago(health.autosave_failed_at)}` : saves },
         { wrap: r.owners.join(', ') },
+        mine.repos.some((m) => m.id === r.id)
+          ? toggle(openRepo === r.id, () => (openRepo = openRepo === r.id ? null : r.id))
+          : '',
       ];
     }),
     'No repos.',
+  );
+  repoPanel(
+    mine.repos.find((r) => r.id === openRepo),
+    users,
   );
 
   table(
@@ -537,6 +560,251 @@ function userPanel(user, vaults) {
   }
 }
 
+/** A row's Manage button, which opens its panel below the table, or Close when it is open. */
+const toggle = (open, flip) => button(open ? 'Close' : 'Manage', flip);
+
+/** The local, active accounts as options, keeping the one chosen. */
+function userOptions(select, users) {
+  const chosen = select.value;
+  select.replaceChildren(
+    ...users
+      .filter((u) => !u.remote && u.state === 'active')
+      .map((u) => el('option', { value: String(u.id) }, u.username)),
+  );
+  if (chosen) select.value = chosen;
+}
+
+/** The open vault's panel: its name, its repo, and deleting it while it is empty. */
+function vaultPanel(vault, ownRepos) {
+  const panel = $('vault-panel');
+  panel.replaceChildren();
+  panel.hidden = !vault;
+  if (!vault) {
+    openVault = null;
+    return;
+  }
+  panel.append(el('h3', {}, `${vault.username}: ${vault.name}`));
+  const name = el('input', { value: vault.name, 'aria-label': 'Vault name', autocomplete: 'off' });
+  panel.append(
+    el(
+      'div',
+      { class: 'actions' },
+      name,
+      button('Rename', () => api('PATCH', `/admin/vaults/${vault.id}`, { name: name.value.trim() })),
+    ),
+  );
+
+  const select = el(
+    'select',
+    { 'aria-label': 'Repo' },
+    el('option', { value: '' }, 'No repo: only folders shared with them sync'),
+  );
+  for (const r of ownRepos) {
+    const option = el('option', { value: String(r.id) }, `${r.url} (${r.branch})`);
+    if (r.id === vault.repo_id) option.setAttribute('selected', '');
+    select.append(option);
+  }
+  if (vault.repo_id && !ownRepos.some((r) => r.id === vault.repo_id)) {
+    select.append(
+      el('option', { value: String(vault.repo_id), disabled: '', selected: '' }, `${vault.repo} (not yours)`),
+    );
+  }
+  panel.append(
+    el(
+      'p',
+      { class: 'muted' },
+      `The vault's repo, from those you own. Setting one makes ${vault.username} an owner of it, with every right you have on it: reading and changing every file, sharing its folders, changing its location and credential, and removing other owners, you included. The repo also holds the vault's plugins, so its owners can change the code Obsidian runs on each other's devices.`,
+    ),
+    el(
+      'div',
+      { class: 'actions' },
+      select,
+      button(
+        'Set repo',
+        () => api('PUT', `/admin/vaults/${vault.id}/root`, { repo_id: select.value ? Number(select.value) : null }),
+        '',
+        true,
+      ),
+    ),
+  );
+  if (vault.mounts === 0) {
+    panel.append(
+      el(
+        'div',
+        { class: 'actions' },
+        button(
+          'Delete vault',
+          async () => {
+            await api('DELETE', `/admin/vaults/${vault.id}`);
+            openVault = null;
+          },
+          'danger',
+          true,
+        ),
+      ),
+    );
+  } else {
+    panel.append(el('p', { class: 'muted' }, 'A vault with a repo or shared folders is deleted by its user.'));
+  }
+}
+
+/** The open repo's panel, for a repo the admin owns: key, verify, move, owners, disconnect. */
+function repoPanel(repo, users) {
+  const panel = $('repo-panel');
+  panel.replaceChildren();
+  panel.hidden = !repo;
+  if (!repo) {
+    openRepo = null;
+    return;
+  }
+  panel.append(
+    el('h3', {}, repo.url),
+    el('p', {}, 'State: ', state(repo.state), repo.state_detail ? `. ${repo.state_detail}` : ''),
+  );
+
+  if (repo.auth_kind === 'ssh' && repo.public_key) {
+    panel.append(
+      el('p', { class: 'muted' }, 'Deploy key: add it on the Git host as a deploy key with write access, then verify.'),
+      el('p', {}, el('code', {}, repo.public_key)),
+      el(
+        'div',
+        { class: 'actions' },
+        button('Copy key', () => navigator.clipboard.writeText(repo.public_key)),
+        button('Rotate key', () => api('PATCH', `/repos/${repo.id}`, { rotate_key: true }), 'danger', true),
+      ),
+    );
+  }
+
+  const verify = [
+    button('Verify', async () => {
+      try {
+        await api('POST', `/repos/${repo.id}/verify`);
+        historyMismatch = null;
+      } catch (err) {
+        if (err.code !== 'history_mismatch') throw err;
+        // Shown with the button that takes it anyway.
+        historyMismatch = repo.id;
+        afterRefresh = err.message;
+      }
+    }),
+  ];
+  if (historyMismatch === repo.id) {
+    verify.push(
+      button(
+        'Take the different history',
+        async () => {
+          await api('POST', `/repos/${repo.id}/verify`, { accept_history: true });
+          historyMismatch = null;
+        },
+        'danger',
+        true,
+      ),
+    );
+  }
+  panel.append(el('div', { class: 'actions' }, ...verify));
+
+  const url = el('input', { value: repo.url, 'aria-label': 'Clone URL', autocomplete: 'off', class: 'wide' });
+  const branch = el('input', { value: repo.branch, 'aria-label': 'Branch', autocomplete: 'off' });
+  const fields = [url, branch];
+  const https = repo.auth_kind === 'https';
+  const username = el('input', { placeholder: 'username', 'aria-label': 'Username', autocomplete: 'off' });
+  const secret = el('input', {
+    type: 'password',
+    placeholder: 'new token',
+    'aria-label': 'Token',
+    autocomplete: 'off',
+  });
+  if (https) fields.push(username, secret);
+  panel.append(
+    el(
+      'p',
+      { class: 'muted' },
+      {
+        https:
+          'Move the repo, or replace its token. A repo on another host needs its username and token again. It is unverified until verified again.',
+        ssh: 'Move the repo: it keeps its deploy key, to add on the new host. It is unverified until verified again.',
+        none: 'Move the repo. It is unverified until verified again.',
+      }[repo.auth_kind],
+    ),
+    el(
+      'div',
+      { class: 'actions' },
+      ...fields,
+      button('Save', async () => {
+        const change = {};
+        if (url.value.trim() !== repo.url) change.url = url.value.trim();
+        if (branch.value.trim() !== repo.branch) change.branch = branch.value.trim();
+        if (https && secret.value) Object.assign(change, { username: username.value.trim(), token: secret.value });
+        if (Object.keys(change).length > 0) await api('PATCH', `/repos/${repo.id}`, change);
+      }),
+    ),
+  );
+
+  const owners = el('div', { class: 'actions' });
+  for (const o of repo.owners) {
+    owners.append(
+      el(
+        'span',
+        { class: 'owner' },
+        o,
+        button(
+          o === me ? 'Leave' : 'Remove',
+          async () => {
+            await api('DELETE', `/repos/${repo.id}/owners/${encodeURIComponent(o)}`);
+            if (o === me) openRepo = null;
+          },
+          'danger',
+          true,
+        ),
+      ),
+    );
+  }
+  panel.append(
+    el(
+      'p',
+      { class: 'muted' },
+      'Owners each have every right on the repo, its plugins included. The last owner cannot leave; disconnect instead.',
+    ),
+    owners,
+  );
+  const candidates = users.filter((u) => !u.remote && u.state === 'active' && !repo.owners.includes(u.username));
+  if (candidates.length > 0) {
+    const pick = el(
+      'select',
+      { 'aria-label': 'New owner' },
+      ...candidates.map((u) => el('option', { value: u.username }, u.username)),
+    );
+    panel.append(
+      el(
+        'div',
+        { class: 'actions' },
+        pick,
+        button('Add owner', () => api('POST', `/repos/${repo.id}/owners`, { username: pick.value }), '', true),
+      ),
+    );
+  }
+  panel.append(
+    el(
+      'p',
+      { class: 'muted' },
+      'Disconnecting needs every shared folder of the repo stopped and its unsaved files saved; the repo on its host stays.',
+    ),
+    el(
+      'div',
+      { class: 'actions' },
+      button(
+        'Disconnect',
+        async () => {
+          await api('DELETE', `/repos/${repo.id}`);
+          openRepo = null;
+        },
+        'danger',
+        true,
+      ),
+    ),
+  );
+}
+
 function showLogin(message = '') {
   token = null;
   store.set(null);
@@ -641,6 +909,72 @@ $('create-account').addEventListener('submit', async (e) => {
     showSetup(await api('POST', '/admin/users', body));
     e.target.reset();
     e.target.hidden = true;
+    await refresh();
+  } catch (err) {
+    showError(err);
+  }
+});
+
+$('new-vault').addEventListener('click', () => {
+  $('create-vault').hidden = false;
+});
+
+$('cancel-vault').addEventListener('click', () => {
+  $('create-vault').reset();
+  $('create-vault').hidden = true;
+});
+
+$('create-vault').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = new FormData(e.target);
+  $('error').textContent = '';
+  try {
+    const vault = await api('POST', `/admin/users/${form.get('user')}/vaults`, {
+      name: String(form.get('name')).trim(),
+    });
+    e.target.reset();
+    e.target.hidden = true;
+    openVault = vault.id;
+    await refresh();
+  } catch (err) {
+    showError(err);
+  }
+});
+
+$('new-repo').addEventListener('click', () => {
+  $('connect-repo').hidden = false;
+});
+
+$('cancel-repo').addEventListener('click', () => {
+  $('connect-repo').reset();
+  $('connect-repo').hidden = true;
+});
+
+$('connect-repo').elements.auth_kind.addEventListener('change', (e) => {
+  for (const label of document.querySelectorAll('#connect-repo .https-only')) label.hidden = e.target.value !== 'https';
+});
+
+$('connect-repo').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = new FormData(e.target);
+  $('error').textContent = '';
+  const body = {
+    url: String(form.get('url')).trim(),
+    branch: String(form.get('branch')).trim(),
+    auth_kind: form.get('auth_kind'),
+  };
+  if (body.auth_kind === 'https') Object.assign(body, { username: form.get('username'), token: form.get('token') });
+  try {
+    const repo = await api('POST', '/repos', body);
+    e.target.reset();
+    e.target.hidden = true;
+    openRepo = repo.id;
+    // An SSH repo needs its deploy key on the host first; the panel shows it.
+    if (repo.auth_kind !== 'ssh') {
+      await api('POST', `/repos/${repo.id}/verify`).catch((err) => {
+        afterRefresh = err.message;
+      });
+    }
     await refresh();
   } catch (err) {
     showError(err);

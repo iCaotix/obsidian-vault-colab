@@ -1013,7 +1013,9 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   app.get('/admin/overview', (c) => {
     requireAdmin(c);
     const vaults = db.all(
-      `SELECT v.id, u.username, v.name,
+      `SELECT v.id, v.user_id, u.username, u.peer_id IS NOT NULL AS remote, v.name,
+         (SELECT COUNT(*) FROM mounts m WHERE m.vault_id = v.id) AS mounts,
+         (SELECT m.repo_id FROM mounts m WHERE m.vault_id = v.id AND m.kind = 'root') AS repo_id,
          (SELECT COUNT(*) FROM mounts m JOIN shares s ON s.id = m.share_id
            WHERE m.vault_id = v.id AND s.state IN ('active', 'broken')) AS shared_folders,
          (SELECT r.url FROM mounts m JOIN repos r ON r.id = m.repo_id WHERE m.vault_id = v.id AND m.kind = 'root') AS repo
@@ -1030,6 +1032,78 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
        JOIN users u ON u.id = s.recipient_id ORDER BY s.id DESC`,
     );
     return c.json({ vaults, repos: repoRows, shares });
+  });
+
+  // --- vaults and repos of other users, from the admin page ---------------------
+
+  /** A vault of one of this service's own users, for the admin. */
+  const userVault = (vaultId: number) => {
+    const v = db.get<VaultRow & { username: string; peer_id: number | null }>(
+      'SELECT v.*, u.username, u.peer_id FROM vaults v JOIN users u ON u.id = v.user_id WHERE v.id = ?',
+      vaultId,
+    );
+    if (!v || v.peer_id !== null) throw notFound();
+    return v;
+  };
+
+  app.post('/admin/users/:id/vaults', async (c) => {
+    requireAdmin(c);
+    const target = db.get<UserRow>('SELECT * FROM users WHERE id = ?', param(c, 'id'));
+    if (!target || target.peer_id !== null) throw notFound();
+    const { name } = await body(c, NameBody);
+    if (db.get('SELECT 1 AS x FROM vaults WHERE user_id = ? AND name = ?', target.id, name)) {
+      throw conflict('vault_exists');
+    }
+    const { id: vaultId } = db.run('INSERT INTO vaults (user_id, name) VALUES (?, ?)', target.id, name);
+    audit.record(c.get('user').username, 'vault.created', name, `for ${target.username}`);
+    return c.json({ id: vaultId, name, mounts: [] } satisfies VaultInfo, 201);
+  });
+
+  app.patch('/admin/vaults/:id', async (c) => {
+    requireAdmin(c);
+    const vault = userVault(param(c, 'id'));
+    const { name } = await body(c, NameBody);
+    if (db.get('SELECT 1 AS x FROM vaults WHERE user_id = ? AND name = ? AND id != ?', vault.user_id, name, vault.id)) {
+      throw conflict('vault_exists');
+    }
+    db.run('UPDATE vaults SET name = ? WHERE id = ?', name, vault.id);
+    audit.record(c.get('user').username, 'vault.renamed', name, `was ${vault.name}, of ${vault.username}`);
+    return c.body(null, 204);
+  });
+
+  /** Only an empty vault: one with a repo or shared folders is the user's to delete, from a device. */
+  app.delete('/admin/vaults/:id', (c) => {
+    requireAdmin(c);
+    const vault = userVault(param(c, 'id'));
+    if (db.get('SELECT 1 AS x FROM mounts WHERE vault_id = ?', vault.id)) {
+      throw conflict('vault_in_use', 'the vault has a repo or shared folders');
+    }
+    db.run('DELETE FROM vaults WHERE id = ?', vault.id);
+    audit.record(c.get('user').username, 'vault.deleted', vault.name, `of ${vault.username}`);
+    return c.body(null, 204);
+  });
+
+  /**
+   * Set or clear a user's vault repo. The repo must be one the admin owns,
+   * and the vault's user becomes an owner of it, as the root of a vault
+   * needs; the admin may leave the repo afterwards.
+   */
+  app.put('/admin/vaults/:id/root', async (c) => {
+    requireAdmin(c);
+    const admin = c.get('user');
+    const vault = userVault(param(c, 'id'));
+    const { repo_id } = await body(c, RootBody);
+    if (repo_id === null) {
+      db.run("DELETE FROM mounts WHERE vault_id = ? AND kind = 'root'", vault.id);
+      audit.record(admin.username, 'vault.repo_set', vault.name, `of ${vault.username}: no repo`);
+      return c.body(null, 204);
+    }
+    const repo = ownedRepo(repo_id, admin.id);
+    const newOwner = !isOwner(repo.id, vault.user_id);
+    await setRoot(vault, repo, { addedBy: admin.id });
+    if (newOwner) audit.record(admin.username, 'repo.owner_added', repo.url, vault.username);
+    audit.record(admin.username, 'vault.repo_set', vault.name, `of ${vault.username}: ${repo.url}`);
+    return c.body(null, 204);
   });
 
   // --- vaults ----------------------------------------------------------------
@@ -1059,6 +1133,29 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     return c.body(null, 204);
   });
 
+  /**
+   * Make a repo a vault's root mount, and with `owner`, its user an owner of
+   * the repo first. Refused while a share mount of the vault is named like a
+   * top-level folder of the repo.
+   */
+  async function setRoot(vault: VaultRow, repo: RepoRow, owner?: { addedBy: number }): Promise<void> {
+    const folders = await topLevelFolders(repo);
+    const clash = shareMountNames(vault.id).find((n) => folders.has(n.toLowerCase()));
+    if (clash) throw conflict('name_clash', `the repo has a top-level folder named like the mount ${clash}`);
+    db.tx(() => {
+      if (owner) {
+        db.run(
+          'INSERT OR IGNORE INTO repo_owners (repo_id, user_id, added_by) VALUES (?, ?, ?)',
+          repo.id,
+          vault.user_id,
+          owner.addedBy,
+        );
+      }
+      db.run("DELETE FROM mounts WHERE vault_id = ? AND kind = 'root'", vault.id);
+      db.run("INSERT INTO mounts (vault_id, kind, repo_id) VALUES (?, 'root', ?)", vault.id, repo.id);
+    });
+  }
+
   app.put('/vaults/:id/root', async (c) => {
     const user = c.get('user');
     const vault = ownVault(param(c, 'id'), user.id);
@@ -1069,13 +1166,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       return c.json({ id: vault.id, name: vault.name, mounts: mountsOf(vault.id) } satisfies VaultInfo);
     }
     const repo = ownedRepo(repo_id, user.id);
-    const folders = await topLevelFolders(repo);
-    const clash = shareMountNames(vault.id).find((n) => folders.has(n.toLowerCase()));
-    if (clash) throw conflict('name_clash', `the repo has a top-level folder named like the mount ${clash}`);
-    db.tx(() => {
-      db.run("DELETE FROM mounts WHERE vault_id = ? AND kind = 'root'", vault.id);
-      db.run("INSERT INTO mounts (vault_id, kind, repo_id) VALUES (?, 'root', ?)", vault.id, repo.id);
-    });
+    await setRoot(vault, repo);
     audit.record(user.username, 'vault.repo_set', vault.name, repo.url);
     return c.json({ id: vault.id, name: vault.name, mounts: mountsOf(vault.id) } satisfies VaultInfo);
   });

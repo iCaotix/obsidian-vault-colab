@@ -114,13 +114,62 @@
         </section>
 
         <section>
-          <h2>Vaults</h2>
+          <div class="section-head">
+            <h2>Vaults</h2>
+            <button type="button" id="new-vault">Create vault</button>
+          </div>
+          <form id="create-vault" class="panel" hidden>
+            <p class="muted">
+              A vault for someone, before their first device: a setup link for it takes the device straight there.
+            </p>
+            <div class="fields">
+              <label>For <select name="user" required></select></label>
+              <label>Name <input name="name" required autocomplete="off" placeholder="e.g. Notes" /></label>
+            </div>
+            <div class="actions">
+              <button type="submit" class="primary">Create vault</button>
+              <button type="button" id="cancel-vault">Cancel</button>
+            </div>
+          </form>
           <div id="vaults"></div>
+          <div id="vault-panel" class="panel" hidden></div>
         </section>
 
         <section>
-          <h2>Repos</h2>
+          <div class="section-head">
+            <h2>Repos</h2>
+            <button type="button" id="new-repo">Connect a repo</button>
+          </div>
+          <form id="connect-repo" class="panel" hidden>
+            <p class="muted">
+              You become the repo's owner, and can then set it as someone's vault repo and leave it to them. An SSH
+              deploy key, which the service makes, is recommended; an HTTPS token should be limited to this one repo.
+            </p>
+            <div class="fields">
+              <label
+                >Clone URL <input name="url" required autocomplete="off" placeholder="git@git.example.org:anna/notes.git"
+              /></label>
+              <label>Branch <input name="branch" value="main" required autocomplete="off" /></label>
+              <label
+                >Access
+                <select name="auth_kind">
+                  <option value="ssh">SSH deploy key</option>
+                  <option value="https">HTTPS username and token</option>
+                  <option value="none">Local path, no credential (tests only)</option>
+                </select>
+              </label>
+              <label class="https-only" hidden>Username <input name="username" autocomplete="off" /></label>
+              <label class="https-only" hidden
+                >Token <input name="token" type="password" autocomplete="off"
+              /></label>
+            </div>
+            <div class="actions">
+              <button type="submit" class="primary">Connect</button>
+              <button type="button" id="cancel-repo">Cancel</button>
+            </div>
+          </form>
           <div id="repos"></div>
+          <div id="repo-panel" class="panel" hidden></div>
         </section>
 
         <section>

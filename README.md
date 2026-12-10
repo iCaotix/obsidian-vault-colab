@@ -96,7 +96,7 @@ belongs in a separate safe place: a restored database without it is useless.
 | `VAULT_COLAB_PRIVATE_GIT_HOSTS` | unset | Git hosts on private addresses that repos may use, such as a Gitea on the LAN: host names, addresses or subnets, separated by commas (`git.lan,192.168.1.0/24`). Any other private address is refused as a repo's host |
 | `PORT` | `8080` | HTTP port |
 
-The admin page is at `/admin` (for the dev server, `http://localhost:8787/admin`): accounts, which the admin can create there and hand over as a setup link with a QR code and a welcome sheet to print, invites, sessions, and an overview of vaults, repos and shares.
+The admin page is at `/admin` (for the dev server, `http://localhost:8787/admin`): accounts, which the admin can create there and hand over as a setup link with a QR code and a welcome sheet to print; their vaults and repos, set up there too; invites, sessions, the service's status, an overview of shares, and the activity log.
 
 ## Releasing the plugin
 

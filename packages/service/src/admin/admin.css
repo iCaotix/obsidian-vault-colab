@@ -24,6 +24,11 @@
 * {
   box-sizing: border-box;
 }
+[hidden],
+#who[hidden],
+form#login[hidden] {
+  display: none;
+}
 body {
   margin: 0;
   background: var(--bg);
@@ -73,10 +78,6 @@ section {
   align-items: center;
   gap: 0.75rem;
   color: var(--muted);
-}
-#who[hidden],
-form#login[hidden] {
-  display: none;
 }
 form#login {
   max-width: 22rem;
@@ -219,10 +220,6 @@ code {
   padding: 0.75rem 1rem;
   margin: 1rem 0;
 }
-.panel[hidden],
-.notice[hidden] {
-  display: none;
-}
 .panel h3 {
   margin-top: 0;
 }
@@ -319,4 +316,19 @@ dl.tiles > div {
   #sheet .small {
     font-size: 10pt;
   }
+}
+.owner {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.15rem 0.2rem 0.15rem 0.6rem;
+}
+input.wide {
+  flex: 1 1 20rem;
+}
+.panel code {
+  display: block;
+  margin: 0.25rem 0;
 }

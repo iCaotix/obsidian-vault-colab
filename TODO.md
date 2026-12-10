@@ -59,16 +59,6 @@ shares (ruled on 2026-12-10). Each item is one commit, with its tests, the desig
 the README brought up to date. Each schema change is a migration of its own, after version
 11; the next release migrates through all of them.
 
-- [ ] `L` `!` **Vaults and repos from the admin page.** Vaults: create one for any user,
-      rename it, delete it while it has no mounts, and set or clear its repo. Repos: the
-      admin connects a repo like any user (SSH deploy key shown to copy, or HTTPS
-      username and token, never shown again), verifies it, changes URL or branch, rotates
-      the key, adds and removes owners, and disconnects it, through the existing repo
-      endpoints, so the admin is an owner like any other. Setting a user's vault repo
-      makes that user a co-owner, and the page says what a co-owner can do, as the plugin
-      does. A repo the admin does not own stays read-only in the page. The admin can then
-      leave the repo, and the user owns it alone.
-
 - [ ] `M` `!` **Accounts, the smaller work.** Edit an account: author name and email, admin
       or not, never the username (peers know users by it); the last active admin keeps
       the role. Delete an account: only a disabled, local one, never one's own, refused
