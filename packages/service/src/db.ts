@@ -389,6 +389,25 @@ const SCHEMA_V10 = `
 ALTER TABLE repos ADD COLUMN autosave TEXT NOT NULL DEFAULT 'night' CHECK (autosave IN ('night', 'idle', 'off'));
 ALTER TABLE repos ADD COLUMN autosave_idle_minutes INTEGER NOT NULL DEFAULT 120;`;
 
+/**
+ * Setup links (design doc: Accounts): one-time codes, stored as hashes, that
+ * log one device of an account in, made by the admin; the vault they name,
+ * if any, is the one the device takes.
+ */
+const SCHEMA_V12 = `
+CREATE TABLE setup_codes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code_hash TEXT NOT NULL UNIQUE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  vault_id INTEGER REFERENCES vaults(id) ON DELETE SET NULL,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  used_device TEXT
+);
+CREATE INDEX setup_codes_user ON setup_codes (user_id);`;
+
 interface Migration {
   sql: string;
   /** Rebuilds tables that others reference: run with foreign keys off, then check them. */
@@ -408,6 +427,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { sql: SCHEMA_V9 },
   { sql: SCHEMA_V10 },
   { sql: SCHEMA_V11 },
+  { sql: SCHEMA_V12 },
 ];
 
 export type Row = Record<string, SQLInputValue>;

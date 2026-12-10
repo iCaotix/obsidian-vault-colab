@@ -50,6 +50,10 @@ h2 {
   font-size: 1rem;
   margin: 0 0 0.75rem;
 }
+h3 {
+  font-size: 0.95rem;
+  margin: 1.25rem 0 0.5rem;
+}
 main {
   max-width: 72rem;
   margin: 0 auto;
@@ -85,7 +89,8 @@ label {
   color: var(--muted);
   font-size: 0.9rem;
 }
-input {
+input,
+select {
   font: inherit;
   padding: 0.45rem 0.6rem;
   border: 1px solid var(--line);
@@ -206,4 +211,91 @@ code {
 }
 .inline-form label {
   flex: 1 1 14rem;
+}
+.panel {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  padding: 0.75rem 1rem;
+  margin: 1rem 0;
+}
+.panel[hidden],
+.notice[hidden] {
+  display: none;
+}
+.panel h3 {
+  margin-top: 0;
+}
+.panel p {
+  margin: 0 0 0.5rem;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--fg);
+  margin-bottom: 0.75rem;
+}
+.actions,
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.row-actions {
+  margin: 0;
+  flex-wrap: nowrap;
+}
+.setup-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: flex-start;
+}
+.setup-link > div:last-child {
+  flex: 1 1 18rem;
+}
+.qr svg {
+  display: block;
+  border-radius: 4px;
+}
+#sheet {
+  display: none;
+}
+@media print {
+  body.printing {
+    background: #fff;
+    color: #000;
+  }
+  body.printing > :not(#sheet) {
+    display: none;
+  }
+  body.printing #sheet {
+    display: block;
+    color: #000;
+    font-size: 12pt;
+    max-width: 40rem;
+    margin: 0 auto;
+  }
+  #sheet h1 {
+    font-size: 18pt;
+    margin: 0 0 1rem;
+  }
+  #sheet li {
+    margin-bottom: 0.5rem;
+  }
+  #sheet .qr {
+    margin: 1rem 0;
+  }
+  #sheet .small {
+    font-size: 10pt;
+  }
 }

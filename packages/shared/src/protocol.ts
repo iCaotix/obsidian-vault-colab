@@ -90,6 +90,66 @@ export interface InviteResponse {
   expires_at: string;
 }
 
+// --- setup links ------------------------------------------------------------
+
+/**
+ * The Obsidian link action of a setup link (design doc: Accounts, setup
+ * links): `obsidian://vault-colab-setup?service=<url>&code=<code>`. The plugin
+ * registers it; opening the link logs the device in.
+ */
+export const SETUP_ACTION = 'vault-colab-setup';
+
+/** A setup link: where the service is, and the one-time code that logs one device in. */
+export function setupLink(serviceUrl: string, code: string): string {
+  return `obsidian://${SETUP_ACTION}?service=${encodeURIComponent(serviceUrl)}&code=${encodeURIComponent(code)}`;
+}
+
+/**
+ * What a pasted setup link holds: the whole link, or the code alone, whose
+ * service then comes from elsewhere. Null for text that is neither.
+ */
+export function parseSetupLink(text: string): { service: string | null; code: string } | null {
+  const trimmed = text.trim();
+  if (/^[A-Za-z0-9_-]{16,200}$/.test(trimmed)) return { service: null, code: trimmed };
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'obsidian:' || url.hostname !== SETUP_ACTION) return null;
+  const code = url.searchParams.get('code') ?? '';
+  if (!/^[A-Za-z0-9_-]{16,200}$/.test(code)) return null;
+  return { service: url.searchParams.get('service') || null, code };
+}
+
+/** POST /setup: trade a setup code for a session on this device. */
+export interface SetupRequest {
+  code: string;
+  device_name: string;
+}
+
+export interface SetupResponse extends LoginResponse {
+  /** The vault the admin made the link for: the device takes it without asking. */
+  vault_id: number | null;
+}
+
+/** A new setup link, in the admin page. The code is shown only here. */
+export interface SetupLinkInfo {
+  id: number;
+  code: string;
+  link: string;
+  /** The link as a QR code: `size` modules a side, and an SVG path of the dark ones. */
+  qr: { size: number; path: string };
+  username: string;
+  author_name: string;
+  /** The vault the link takes the device to, or null to let the device choose. */
+  vault: string | null;
+  /** Where the device reaches the service. */
+  service_url: string;
+  expires_at: string;
+}
+
 // --- vaults, repos, shares, mounts -----------------------------------------
 
 export interface MountInfo {

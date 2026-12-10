@@ -3,6 +3,9 @@
 // kept in sessionStorage, so it ends with the tab.
 
 const KEY = 'vault-colab-admin-token';
+/** Where BRAT installs the plugin from, for the welcome sheet (README: Plugin releases). */
+const PLUGIN_REPO = 'iCaotix/obsidian-vault-colab';
+const SVG = 'http://www.w3.org/2000/svg';
 const $ = (id) => document.getElementById(id);
 
 const store = {
@@ -32,7 +35,7 @@ async function api(method, path, body) {
   const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await res.text();
   const data = text ? JSON.parse(text) : null;
-  if (res.status === 401 && path !== '/login') {
+  if (res.status === 401 && path !== '/login' && path !== '/setup') {
     showLogin('The session ended. Log in again.');
     throw new Error('logged out');
   }
@@ -57,6 +60,72 @@ const size = (bytes) => {
   return bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(2)} GiB` : `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
 };
 const state = (s) => el('span', { class: `state-${s}` }, s);
+const showError = (err) => {
+  if (err.message !== 'logged out') $('error').textContent = err.message;
+};
+
+/** A setup link's QR code as SVG: its modules, a quiet zone of four, dark on white in any colour scheme. */
+function qrSvg(qr, px) {
+  const side = qr.size + 8;
+  const svg = document.createElementNS(SVG, 'svg');
+  for (const [k, v] of Object.entries({
+    viewBox: `-4 -4 ${side} ${side}`,
+    width: px,
+    height: px,
+    'shape-rendering': 'crispEdges',
+    role: 'img',
+    'aria-label': 'QR code of the setup link',
+  })) {
+    svg.setAttribute(k, String(v));
+  }
+  const bg = document.createElementNS(SVG, 'rect');
+  for (const [k, v] of Object.entries({ x: -4, y: -4, width: side, height: side, fill: '#fff' })) {
+    bg.setAttribute(k, String(v));
+  }
+  const dark = document.createElementNS(SVG, 'path');
+  dark.setAttribute('d', qr.path);
+  dark.setAttribute('fill', '#000');
+  svg.append(bg, dark);
+  return svg;
+}
+
+/** Show a new setup link once: its QR code, the link, and the welcome sheet to print. */
+function showSetup(link) {
+  $('setup-user').textContent = link.username;
+  $('setup-vault').textContent = link.vault ? `, for the vault ${link.vault}` : '';
+  $('setup-expires').textContent = when(link.expires_at);
+  $('setup-link').textContent = link.link;
+  $('setup-qr').replaceChildren(qrSvg(link.qr, 180));
+  $('setup-result').hidden = false;
+
+  $('sheet-name').textContent = link.author_name;
+  $('sheet-service').textContent = link.service_url;
+  $('sheet-user').textContent = link.username;
+  $('sheet-vault').textContent = link.vault ? `, named ${link.vault}` : '';
+  $('sheet-repo').textContent = PLUGIN_REPO;
+  $('sheet-qr').replaceChildren(qrSvg(link.qr, 220));
+  $('sheet-link').textContent = link.link;
+  $('sheet-expires').textContent = when(link.expires_at);
+  $('setup-result').scrollIntoView({ block: 'nearest' });
+}
+
+function hideSetup() {
+  $('setup-result').hidden = true;
+  for (const id of ['setup-link', 'sheet-link']) $(id).textContent = '';
+  for (const id of ['setup-qr', 'sheet-qr']) $(id).replaceChildren();
+}
+
+/** The code of a pasted setup link, or the text itself when it is the code alone. */
+function setupCode(text) {
+  const trimmed = text.trim();
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol === 'obsidian:') return url.searchParams.get('code') ?? '';
+  } catch {
+    // not a link: the code alone
+  }
+  return trimmed;
+}
 
 /**
  * A button that runs `action` and redraws the page. With `confirm`, the first
@@ -97,7 +166,7 @@ function button(label, action, cls = '', confirm = false) {
           await action();
           await refresh();
         } catch (err) {
-          if (err.message !== 'logged out') $('error').textContent = err.message;
+          showError(err);
         } finally {
           node.disabled = false;
         }
@@ -131,12 +200,17 @@ function table(target, headers, rows, empty) {
 
 /** A message for the next refresh to show, which otherwise clears the error line. */
 let afterRefresh = '';
+/** The account whose panel is open, by id. */
+let openUser = null;
+/** The admin's own username. */
+let me = null;
 
 async function refresh() {
   $('error').textContent = afterRefresh;
   afterRefresh = '';
-  const [invites, users, sessions, overview, peers, about] = await Promise.all([
+  const [invites, setupLinks, users, sessions, overview, peers, about] = await Promise.all([
     api('GET', '/admin/invites'),
+    api('GET', '/admin/setup-links'),
     api('GET', '/admin/users'),
     api('GET', '/admin/sessions'),
     api('GET', '/admin/overview'),
@@ -162,21 +236,53 @@ async function refresh() {
   );
 
   table(
+    'setup-links',
+    ['For', 'Vault', 'Created', 'By', 'Expires', 'State', ''],
+    setupLinks.map((l) => {
+      const open = !l.used_at && l.expires_at >= now;
+      return [
+        l.username,
+        l.vault ?? '',
+        when(l.created_at),
+        l.created_by ?? '',
+        when(l.expires_at),
+        l.used_at ? `used on ${l.used_device}, ${when(l.used_at)}` : open ? state('open') : state('expired'),
+        open ? button('Revoke', () => api('DELETE', `/admin/setup-links/${l.id}`), 'danger', true) : '',
+      ];
+    }),
+    'No setup links yet.',
+  );
+
+  table(
     'users',
-    ['User', 'Author', 'Role', 'State', 'Since', ''],
+    ['User', 'Author', 'Role', 'Login', 'State', 'Since', ''],
     users.map((u) => [
       u.username,
       { wrap: `${u.author_name} <${u.author_email}>` },
       u.is_admin ? 'admin' : '',
+      u.remote ? 'at their service' : u.has_password ? 'password' : 'setup links',
       state(u.state),
       when(u.created_at),
-      u.state === 'active'
-        ? u.is_admin
+      el(
+        'span',
+        { class: 'row-actions' },
+        u.remote
           ? ''
-          : button('Disable', () => api('POST', `/admin/users/${u.id}/disable`), 'danger', true)
-        : button('Enable', () => api('POST', `/admin/users/${u.id}/enable`)),
+          : button(openUser === u.id ? 'Close' : 'Manage', () => {
+              openUser = openUser === u.id ? null : u.id;
+            }),
+        u.state === 'active'
+          ? u.is_admin
+            ? ''
+            : button('Disable', () => api('POST', `/admin/users/${u.id}/disable`), 'danger', true)
+          : button('Enable', () => api('POST', `/admin/users/${u.id}/enable`)),
+      ),
     ]),
     'No accounts.',
+  );
+  userPanel(
+    users.find((u) => u.id === openUser),
+    overview.vaults,
   );
 
   table(
@@ -253,6 +359,58 @@ async function refresh() {
   );
 }
 
+/** The open account's panel: setup links for it, and resetting its login. */
+function userPanel(user, vaults) {
+  const panel = $('user-panel');
+  panel.replaceChildren();
+  panel.hidden = !user;
+  if (!user) {
+    openUser = null;
+    return;
+  }
+  panel.append(el('h3', {}, `${user.username}: ${user.author_name}`));
+  if (user.state !== 'active') {
+    panel.append(el('p', { class: 'muted' }, 'The account is disabled. Enable it to make setup links for it.'));
+    return;
+  }
+
+  const select = el('select', { 'aria-label': 'Vault' }, el('option', { value: '' }, 'No vault: the device picks one'));
+  for (const v of vaults.filter((v) => v.username === user.username)) {
+    select.append(el('option', { value: String(v.id) }, v.name));
+  }
+  panel.append(
+    el('p', { class: 'muted' }, 'A setup link logs in one more device of this account, once.'),
+    el(
+      'div',
+      { class: 'actions' },
+      select,
+      button('New setup link', async () => {
+        const vault = select.value ? Number(select.value) : null;
+        showSetup(await api('POST', `/admin/users/${user.id}/setup-links`, { vault_id: vault }));
+      }),
+    ),
+  );
+  if (user.username !== me) {
+    panel.append(
+      el(
+        'p',
+        { class: 'muted' },
+        'Reset login for a lost device or a password someone else knows: every session of the account ends, here and at peers, its password and open setup links stop working, and a new setup link shows.',
+      ),
+      el(
+        'div',
+        { class: 'actions' },
+        button(
+          'Reset login',
+          async () => showSetup(await api('POST', `/admin/users/${user.id}/setup-links`, { reset: true })),
+          'danger',
+          true,
+        ),
+      ),
+    );
+  }
+}
+
 function showLogin(message = '') {
   token = null;
   store.set(null);
@@ -263,13 +421,14 @@ function showLogin(message = '') {
 }
 
 async function showApp() {
-  const me = await api('GET', '/me');
-  if (!me.user.is_admin) {
+  const info = await api('GET', '/me');
+  if (!info.user.is_admin) {
     await api('POST', '/logout').catch(() => {});
     showLogin('This page is for the admin only.');
     return;
   }
-  $('who-name').textContent = me.user.username;
+  me = info.user.username;
+  $('who-name').textContent = me;
   $('login').hidden = true;
   $('who').hidden = false;
   $('app').hidden = false;
@@ -280,12 +439,19 @@ $('login').addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = new FormData(e.target);
   $('login-error').textContent = '';
+  const setup = String(form.get('setup') ?? '').trim();
+  if (!setup && (!form.get('username') || !form.get('password'))) {
+    $('login-error').textContent = 'Enter a username and password, or a setup link.';
+    return;
+  }
   try {
-    const res = await api('POST', '/login', {
-      username: form.get('username'),
-      password: form.get('password'),
-      device_name: 'Admin page',
-    });
+    const res = setup
+      ? await api('POST', '/setup', { code: setupCode(setup), device_name: 'Admin page' })
+      : await api('POST', '/login', {
+          username: form.get('username'),
+          password: form.get('password'),
+          device_name: 'Admin page',
+        });
     token = res.token;
     store.set(token);
     e.target.reset();
@@ -297,6 +463,7 @@ $('login').addEventListener('submit', async (e) => {
 
 $('logout').addEventListener('click', async () => {
   await api('POST', '/logout').catch(() => {});
+  hideSetup();
   showLogin();
 });
 
@@ -308,9 +475,48 @@ $('new-invite').addEventListener('click', async () => {
     $('new-invite-result').hidden = false;
     await refresh();
   } catch (err) {
-    if (err.message !== 'logged out') $('error').textContent = err.message;
+    showError(err);
   }
 });
+
+$('new-account').addEventListener('click', () => {
+  $('create-account').hidden = false;
+  $('create-account').elements.username.focus();
+});
+
+$('cancel-account').addEventListener('click', () => {
+  $('create-account').reset();
+  $('create-account').hidden = true;
+});
+
+$('create-account').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = new FormData(e.target);
+  $('error').textContent = '';
+  const body = { username: String(form.get('username')).trim(), author_name: String(form.get('author_name')).trim() };
+  const email = String(form.get('author_email') ?? '').trim();
+  const vault = String(form.get('vault') ?? '').trim();
+  if (email) body.author_email = email;
+  if (vault) body.vault = vault;
+  if (form.get('is_admin')) body.is_admin = true;
+  try {
+    showSetup(await api('POST', '/admin/users', body));
+    e.target.reset();
+    e.target.hidden = true;
+    await refresh();
+  } catch (err) {
+    showError(err);
+  }
+});
+
+$('copy-setup').addEventListener('click', () => navigator.clipboard.writeText($('setup-link').textContent));
+$('print-setup').addEventListener('click', () => {
+  // Only the sheet prints, and only while this asks for it: printing the page itself prints the page.
+  document.body.classList.add('printing');
+  window.print();
+});
+window.addEventListener('afterprint', () => document.body.classList.remove('printing'));
+$('close-setup').addEventListener('click', hideSetup);
 
 $('copy-invite').addEventListener('click', () => navigator.clipboard.writeText($('invite-token').textContent));
 
@@ -323,7 +529,7 @@ $('new-peer-invite').addEventListener('click', async () => {
     $('peer-invite-plain').hidden = !invite.url.startsWith('http:');
     $('new-peer-invite-result').hidden = false;
   } catch (err) {
-    if (err.message !== 'logged out') $('error').textContent = err.message;
+    showError(err);
   }
 });
 
@@ -338,7 +544,7 @@ $('redeem-peer').addEventListener('submit', async (e) => {
     e.target.reset();
     await refresh();
   } catch (err) {
-    if (err.message !== 'logged out') $('error').textContent = err.message;
+    showError(err);
   }
 });
 

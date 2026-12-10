@@ -59,25 +59,6 @@ shares (ruled on 2026-12-10). Each item is one commit, with its tests, the desig
 the README brought up to date. Each schema change is a migration of its own, after version
 11; the next release migrates through all of them.
 
-- [ ] `M` `!` **Accounts and setup links.** The admin creates an account (username, author
-      name and email, admin or not, optionally a first vault), and gets a **setup link**
-      instead of choosing a password: `obsidian://vault-colab-setup?service=…&code=…`,
-      shown with its QR code. The code is a one-time secret, 7 days like an invite, stored
-      as a hash in a new table `setup_codes` (user, optional vault, creator, times), and
-      traded at `POST /setup {code, device_name}` for a session, rate limited like
-      `/login`. The plugin registers the `vault-colab-setup` link: it logs in and, when
-      the link names a vault, takes that vault without asking. **Log in** gets a third
-      way, *I have a setup link*, for pasting the link where it does not open Obsidian.
-      An account created this way has no password (`password_hash` empty, which never
-      verifies); each further device gets its own setup link. Per account: **Setup link**
-      (another device) and **Reset login**, which ends every session here and at peers,
-      clears the password and revokes open setup links before making a new one. A
-      **welcome sheet** to print: the QR code, the link, BRAT and the plugin's repo, three
-      steps. The QR code is made by the service with `qrcode-generator` (MIT, no
-      dependencies) and drawn as SVG by the page under its content security policy; a test
-      decodes it with `jsqr` (dev only). The admin page's own login takes a setup link
-      too, so an admin made this way can get in and then set a password there.
-
 - [ ] `M` **Health and status.** `GET /admin/status` and a **Status** section: schema
       version, Node, start time, memory (RSS and heap against the container's cgroup
       limit, when there is one), open live documents and sockets, event sockets, and the

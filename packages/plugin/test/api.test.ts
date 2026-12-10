@@ -22,6 +22,22 @@ describe('ApiClient', () => {
     expect(waits).toEqual([2000, 1000]);
   });
 
+  it('trades a setup code for a session, sending no token of its own', async () => {
+    const sent: { url: string; body?: string; headers: Record<string, string> }[] = [];
+    const client = new ApiClient('https://colab.example/', null, async (req) => {
+      sent.push(req);
+      return json(200, { token: 'new', user: { username: 'anna' }, vault_id: 3 });
+    });
+    expect((await client.setup('the-code', 'Phone')).vault_id).toBe(3);
+    expect(sent).toEqual([
+      expect.objectContaining({
+        url: 'https://colab.example/setup',
+        body: JSON.stringify({ code: 'the-code', device_name: 'Phone' }),
+      }),
+    ]);
+    expect(sent[0]!.headers).not.toHaveProperty('authorization');
+  });
+
   it('gives up after a few attempts', async () => {
     const client = new ApiClient(
       'http://x',

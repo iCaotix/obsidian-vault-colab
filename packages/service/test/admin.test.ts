@@ -1,0 +1,238 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { SetupLinkInfo, SetupResponse } from '@vault-colab/shared';
+import jsqr from 'jsqr';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { bootstrapAdmin, createApp } from '../src/app.ts';
+import type { Config } from '../src/config.ts';
+import { Db } from '../src/db.ts';
+import { qrCode } from '../src/setup.ts';
+
+// jsqr is CommonJS, with the decoder on module.exports and as its `default`.
+const jsQR = jsqr.default;
+
+// The admin page's accounts (design doc: Accounts): accounts the admin
+// creates, and the setup links that log their devices in.
+
+let root: string;
+let db: Db;
+let config: Config;
+let app: ReturnType<typeof createApp>['app'];
+const tokens: Record<string, string> = {};
+
+async function call<T = unknown>(who: string | null, method: string, path: string, body?: unknown) {
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (who) headers.authorization = `Bearer ${tokens[who]}`;
+  const res = await app.request(path, { method, headers, body: body === undefined ? null : JSON.stringify(body) });
+  const text = await res.text();
+  return { status: res.status, json: (text ? JSON.parse(text) : null) as T };
+}
+
+async function ok<T = unknown>(who: string | null, method: string, path: string, body?: unknown): Promise<T> {
+  const r = await call<T>(who, method, path, body);
+  if (r.status >= 300) throw new Error(`${method} ${path} -> ${r.status} ${JSON.stringify(r.json)}`);
+  return r.json;
+}
+
+async function login(username: string, password: string) {
+  return call<{ token: string }>(null, 'POST', '/login', { username, password, device_name: 'test' });
+}
+
+async function setup(code: string, device = 'phone') {
+  return call<SetupResponse>(null, 'POST', '/setup', { code, device_name: device });
+}
+
+/** The QR code as pixels, four per module and a quiet zone of four modules, read back by a decoder. */
+function decodeQr(qr: { size: number; path: string }): string | null {
+  const dark = Array.from({ length: qr.size }, () => new Array<boolean>(qr.size).fill(false));
+  for (const m of qr.path.matchAll(/M(\d+) (\d+)h(\d+)v1h-\d+z/g)) {
+    const [col, row, run] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    for (let i = 0; i < run; i++) dark[row]![col + i] = true;
+  }
+  const scale = 4;
+  const side = (qr.size + 8) * scale;
+  const pixels = new Uint8ClampedArray(side * side * 4).fill(255);
+  for (let y = 0; y < side; y++) {
+    for (let x = 0; x < side; x++) {
+      const row = Math.floor(y / scale) - 4;
+      const col = Math.floor(x / scale) - 4;
+      if (dark[row]?.[col]) pixels.fill(0, (y * side + x) * 4, (y * side + x) * 4 + 3);
+    }
+  }
+  return jsQR(pixels, side, side)?.data ?? null;
+}
+
+beforeAll(async () => {
+  root = await mkdtemp(join(tmpdir(), 'vault-colab-admin-'));
+  config = {
+    port: 0,
+    dataDir: root,
+    dbFile: join(root, 'db.sqlite'),
+    clonesDir: join(root, 'clones'),
+    masterKey: Buffer.alloc(32, 9),
+    publicHost: 'colab.example',
+    publicUrl: 'https://colab.example',
+    adminPassword: 'admin-password-123',
+    allowLocalRemotes: true,
+    fetchIntervalMs: 0,
+    workBackupMs: 0,
+    autosaveHour: null,
+    backupDir: join(root, 'backup'),
+    backupIntervalMs: 0,
+    maxFileBytes: 25 * 1024 * 1024,
+    rateLimits: { loginsPerMinute: 1000 },
+  };
+  db = new Db(config.dbFile);
+  await bootstrapAdmin(db, config);
+  app = createApp(db, config).app;
+  tokens.admin = (await login('admin', 'admin-password-123')).json.token;
+});
+
+afterAll(async () => {
+  db.close();
+  await rm(root, { recursive: true, force: true });
+});
+
+describe('accounts the admin creates', () => {
+  let anna: SetupLinkInfo;
+
+  it('have no password, and a setup link that names their first vault', async () => {
+    anna = await ok<SetupLinkInfo>('admin', 'POST', '/admin/users', {
+      username: 'anna',
+      author_name: 'Anna Example',
+      vault: 'Travel',
+    });
+    expect(anna).toMatchObject({ username: 'anna', author_name: 'Anna Example', vault: 'Travel' });
+    expect(anna.service_url).toBe('https://colab.example');
+    expect(anna.link).toBe(`obsidian://vault-colab-setup?service=https%3A%2F%2Fcolab.example&code=${anna.code}`);
+    expect(decodeQr(anna.qr)).toBe(anna.link);
+
+    for (const password of ['', 'anything-at-all']) expect((await login('anna', password)).status).toBe(401);
+    const users = await ok<{ username: string; has_password: number; author_email: string }[]>(
+      'admin',
+      'GET',
+      '/admin/users',
+    );
+    expect(users.find((u) => u.username === 'anna')).toMatchObject({
+      has_password: 0,
+      author_email: 'anna@users.noreply.colab.example',
+    });
+    expect(users.find((u) => u.username === 'admin')?.has_password).toBe(1);
+  });
+
+  it('log one device in per link, which then takes the vault the link names', async () => {
+    const r = await setup(anna.code, 'Anna’s phone');
+    expect(r.status).toBe(200);
+    tokens.anna = r.json.token;
+    expect(r.json.user.username).toBe('anna');
+    const me = await ok<{ vaults: { id: number; name: string }[] }>('anna', 'GET', '/me');
+    expect(me.vaults).toEqual([expect.objectContaining({ id: r.json.vault_id, name: 'Travel' })]);
+
+    expect((await setup(anna.code, 'someone else')).status).toBe(403);
+    const links = await ok<Record<string, unknown>[]>('admin', 'GET', '/admin/setup-links');
+    expect(links[0]).toMatchObject({ username: 'anna', vault: 'Travel', used_device: 'Anna’s phone' });
+    expect(JSON.stringify(links)).not.toContain(anna.code);
+    expect(JSON.stringify(links)).not.toMatch(/hash/);
+  });
+
+  it('are for the admin only, and take a username once, in any letter case', async () => {
+    expect((await call('anna', 'POST', '/admin/users', { username: 'bob', author_name: 'Bob' })).status).toBe(403);
+    expect((await call('anna', 'GET', '/admin/setup-links')).status).toBe(403);
+    expect((await call('admin', 'POST', '/admin/users', { username: 'ANNA', author_name: 'A' })).status).toBe(409);
+    expect((await call('admin', 'POST', '/admin/users', { username: 'x', author_name: 'X' })).status).toBe(400);
+  });
+
+  it('get more setup links, for a vault of their own only, while they are enabled', async () => {
+    const vaultId = (await ok<{ vaults: { id: number }[] }>('anna', 'GET', '/me')).vaults[0]!.id;
+    const bob = await ok<SetupLinkInfo>('admin', 'POST', '/admin/users', { username: 'bob', author_name: 'Bob' });
+    expect(bob.vault).toBeNull();
+    const bobId = (await ok<{ id: number; username: string }[]>('admin', 'GET', '/admin/users')).find(
+      (u) => u.username === 'bob',
+    )!.id;
+
+    expect((await call('admin', 'POST', `/admin/users/${bobId}/setup-links`, { vault_id: vaultId })).status).toBe(404);
+    const second = await ok<SetupLinkInfo>('admin', 'POST', `/admin/users/${bobId}/setup-links`);
+    expect(second.code).not.toBe(bob.code);
+    const desk = await setup(second.code, 'Bob’s desk');
+    expect(desk.json.vault_id).toBeNull();
+
+    await ok('admin', 'POST', `/admin/users/${bobId}/disable`);
+    expect((await call('admin', 'POST', `/admin/users/${bobId}/setup-links`)).status).toBe(409);
+    // A link made before the account was disabled does not work while it is.
+    expect((await setup(bob.code)).status).toBe(403);
+    await ok('admin', 'POST', `/admin/users/${bobId}/enable`);
+    expect((await setup(bob.code)).status).toBe(200);
+  });
+
+  it('refuse a link that expired, and one the admin revoked; a used one stays', async () => {
+    const annaId = (await ok<{ id: number; username: string }[]>('admin', 'GET', '/admin/users')).find(
+      (u) => u.username === 'anna',
+    )!.id;
+    const expired = await ok<SetupLinkInfo>('admin', 'POST', `/admin/users/${annaId}/setup-links`);
+    db.run('UPDATE setup_codes SET expires_at = ? WHERE id = ?', '2000-01-01T00:00:00.000Z', expired.id);
+    expect((await setup(expired.code)).status).toBe(403);
+
+    const revoked = await ok<SetupLinkInfo>('admin', 'POST', `/admin/users/${annaId}/setup-links`);
+    await ok('admin', 'DELETE', `/admin/setup-links/${revoked.id}`);
+    expect((await setup(revoked.code)).status).toBe(403);
+    expect((await call('admin', 'DELETE', `/admin/setup-links/${anna.id}`)).status).toBe(404);
+  });
+});
+
+describe('resetting a login', () => {
+  it('ends every session, clears the password and stops open links, then hands out a new link', async () => {
+    const invite = await ok<{ token: string }>('admin', 'POST', '/invites');
+    await ok(null, 'POST', '/register', {
+      invite: invite.token,
+      username: 'carla',
+      password: 'carla-password',
+      author_name: 'Carla',
+    });
+    tokens.carla = (await login('carla', 'carla-password')).json.token;
+    const carlaId = (await ok<{ id: number; username: string }[]>('admin', 'GET', '/admin/users')).find(
+      (u) => u.username === 'carla',
+    )!.id;
+    const open = await ok<SetupLinkInfo>('admin', 'POST', `/admin/users/${carlaId}/setup-links`);
+
+    const fresh = await ok<SetupLinkInfo>('admin', 'POST', `/admin/users/${carlaId}/setup-links`, { reset: true });
+    expect((await call('carla', 'GET', '/me')).status).toBe(401);
+    expect((await login('carla', 'carla-password')).status).toBe(401);
+    expect((await setup(open.code)).status).toBe(403);
+    expect((await setup(fresh.code)).status).toBe(200);
+  });
+
+  it('is not for the admin’s own account, nor for an unknown one', async () => {
+    const adminId = (await ok<{ id: number; username: string }[]>('admin', 'GET', '/admin/users')).find(
+      (u) => u.username === 'admin',
+    )!.id;
+    expect((await call('admin', 'POST', `/admin/users/${adminId}/setup-links`, { reset: true })).status).toBe(409);
+    expect((await call('admin', 'GET', '/me')).status).toBe(200);
+    expect((await call('admin', 'POST', '/admin/users/999999/setup-links')).status).toBe(404);
+  });
+});
+
+describe('the setup endpoint', () => {
+  it('is rate limited per client address, like logging in', async () => {
+    const limited = createApp(db, { ...config, rateLimits: { loginsPerMinute: 2 } }).app;
+    const statuses: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      const res = await limited.request('/setup', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code: 'not-a-real-code-at-all', device_name: 'x' }),
+      });
+      statuses.push(res.status);
+    }
+    expect(statuses).toEqual([403, 403, 429]);
+  });
+});
+
+describe('QR codes', () => {
+  it('read back as the text they were made from, at the length of a long service URL too', () => {
+    const long = `obsidian://vault-colab-setup?service=${encodeURIComponent(`https://${'notes.'.repeat(30)}example.org:8443`)}&code=${'A'.repeat(32)}`;
+    for (const text of ['obsidian://vault-colab-setup?service=x&code=y', long]) {
+      expect(decodeQr(qrCode(text))).toBe(text);
+    }
+  });
+});

@@ -21,6 +21,7 @@ import type {
   SaveRequest,
   SaveResponse,
   SessionInfo,
+  SetupResponse,
   ShareMode,
   TreeResponse,
   UnsavedResponse,
@@ -134,6 +135,11 @@ export class ApiClient implements SyncApi {
 
   logout(): Promise<void> {
     return this.json('POST', '/logout');
+  }
+
+  /** A setup link's one-time code for a session on this device (design doc: Accounts, setup links). */
+  setup(code: string, deviceName: string): Promise<SetupResponse> {
+    return this.json('POST', '/setup', { code, device_name: deviceName });
   }
 
   register(input: RegisterRequest): Promise<UserInfo> {

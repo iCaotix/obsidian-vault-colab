@@ -1,5 +1,13 @@
 import type { EditorState } from '@codemirror/state';
-import { gitBlobSha, type MeResponse, type RepoInfo, syncLimits, type VaultInfo } from '@vault-colab/shared';
+import {
+  gitBlobSha,
+  type MeResponse,
+  parseSetupLink,
+  type RepoInfo,
+  SETUP_ACTION,
+  syncLimits,
+  type VaultInfo,
+} from '@vault-colab/shared';
 import {
   type App,
   editorInfoField,
@@ -297,6 +305,11 @@ export default class VaultColabPlugin extends Plugin {
     });
     this.addCommand({ id: 'resume-auto-sync', name: t('command.resume'), callback: () => void this.resumeSync() });
     this.addCommand({ id: 'log-in', name: t('command.logIn'), callback: () => void this.logIn() });
+    // A setup link from the admin: obsidian://vault-colab-setup?service=…&code=…
+    this.registerObsidianProtocolHandler(
+      SETUP_ACTION,
+      (params) => void this.setupFromLink(params.service, params.code),
+    );
     this.addCommand({ id: 'log-out', name: t('command.logOut'), callback: () => void this.logOut() });
     this.addCommand({
       id: 'accept-shares',
@@ -635,6 +648,12 @@ export default class VaultColabPlugin extends Plugin {
   async logIn(): Promise<void> {
     const input = await new LoginModal(this.app, this.settings.serviceUrl, this.settings.username).ask();
     if (!input) return;
+    if (input.setup) {
+      const link = parseSetupLink(input.setup);
+      if (!link) new Notice(t('setup.badLink'), 10_000);
+      else await this.useSetupCode(link.service ?? input.serviceUrl, link.code);
+      return;
+    }
     this.api.baseUrl = input.serviceUrl.replace(/\/+$/, '');
     this.api.token = null;
     try {
@@ -647,17 +666,62 @@ export default class VaultColabPlugin extends Plugin {
         });
       }
       const { token, user } = await this.api.login(input.username, input.password, this.settings.deviceName);
-      this.api.token = token;
-      // Sessions at peer services were the last login's.
-      this.stopRemoteEvents();
-      this.services.forget();
-      Object.assign(this.settings, { serviceUrl: this.api.baseUrl, username: user.username, token });
-      await this.saveSettings();
-      this.events.stop();
-      this.events.start();
+      await this.startSession(token, user.username);
       await this.chooseVault();
     } catch (e) {
       new Notice(t(input.invite ? 'login.failedCreate' : 'login.failed', { error: message(e) }), 10_000);
+    }
+    this.renderStatus();
+  }
+
+  /** A session just made at `this.api.baseUrl`: it replaces the last one, and its events start. */
+  private async startSession(token: string, username: string): Promise<void> {
+    this.api.token = token;
+    // Sessions at peer services were the last login's.
+    this.stopRemoteEvents();
+    this.services.forget();
+    Object.assign(this.settings, { serviceUrl: this.api.baseUrl, username, token });
+    await this.saveSettings();
+    this.events.stop();
+    this.events.start();
+  }
+
+  /**
+   * A setup link opened in Obsidian (design doc: Accounts, setup links). It
+   * replaces a login this device has only when the user says so.
+   */
+  async setupFromLink(service: string | undefined, code: string | undefined): Promise<void> {
+    const link = code ? parseSetupLink(code) : null;
+    if (!service || !link) {
+      new Notice(t('setup.badLink'), 10_000);
+      return;
+    }
+    if (this.settings.token) {
+      const text = t('setup.replaceLogin', { user: this.settings.username, url: this.settings.serviceUrl });
+      if (!(await new ConfirmModal(this.app, text, t('setup.logIn')).ask())) return;
+    }
+    await this.useSetupCode(service, link.code);
+  }
+
+  /** Log this device in with a setup code, and take the vault the link names, or ask for one. */
+  private async useSetupCode(serviceUrl: string, code: string): Promise<void> {
+    const before = { url: this.api.baseUrl, token: this.api.token };
+    this.api.baseUrl = serviceUrl.replace(/\/+$/, '');
+    this.api.token = null;
+    try {
+      const { token, user, vault_id } = await this.api.setup(code, this.settings.deviceName);
+      await this.startSession(token, user.username);
+      const vault = vault_id === null ? undefined : (await this.refreshMe())?.vaults.find((v) => v.id === vault_id);
+      if (vault) {
+        this.settings.vaultId = vault.id;
+        await this.saveSettings();
+        new Notice(t('setup.done', { user: user.username, vault: vault.name }));
+        await this.vaultChosen();
+      } else await this.chooseVault();
+    } catch (e) {
+      // The link did not work: the login this device had stays.
+      if (this.settings.token === before.token) Object.assign(this.api, before);
+      new Notice(t('setup.failed', { error: message(e) }), 10_000);
     }
     this.renderStatus();
   }
@@ -718,6 +782,11 @@ export default class VaultColabPlugin extends Plugin {
     if (!choice) return;
     this.settings.vaultId = 'id' in choice ? choice.id : (await this.api.createVault(choice.create)).id;
     await this.saveSettings();
+    await this.vaultChosen();
+  }
+
+  /** After a vault was chosen: offer to connect a repo when it has none, and sync. */
+  private async vaultChosen(): Promise<void> {
     const vault = (await this.refreshMe())?.vaults.find((v) => v.id === this.settings.vaultId);
     if (vault && !vault.mounts.some((m) => m.kind === 'root')) {
       const ok = await new ConfirmModal(this.app, t('vault.noRepo'), t('vault.connectRepo')).ask();

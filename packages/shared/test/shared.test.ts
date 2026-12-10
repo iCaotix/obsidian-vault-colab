@@ -7,7 +7,9 @@ import {
   normalizeFolderPath,
   normalizeRelPath,
   PathError,
+  parseSetupLink,
   rebaseText,
+  setupLink,
   textEdits,
   toHex,
   toMountPath,
@@ -145,5 +147,24 @@ describe('textEdits', () => {
     expect(applyEdits('', textEdits('', 'new\n'))).toBe('new\n');
     expect(applyEdits('old\n', textEdits('old\n', ''))).toBe('');
     expect(textEdits('same\n', 'same\n')).toEqual([]);
+  });
+});
+
+describe('setup links', () => {
+  const code = 'Abc_def-0123456789xyzXYZ';
+
+  it('carry the service and the code, and read back from the whole link or the code alone', () => {
+    const link = setupLink('https://colab.example.org:8443/', code);
+    expect(link).toBe(`obsidian://vault-colab-setup?service=https%3A%2F%2Fcolab.example.org%3A8443%2F&code=${code}`);
+    expect(parseSetupLink(link)).toEqual({ service: 'https://colab.example.org:8443/', code });
+    expect(parseSetupLink(`  ${code}\n`)).toEqual({ service: null, code });
+  });
+
+  it('take nothing else: other links, other actions, short or odd codes', () => {
+    expect(parseSetupLink('https://colab.example.org/?code=Abc_def-0123456789')).toBeNull();
+    expect(parseSetupLink(`obsidian://open?vault=x&code=${code}`)).toBeNull();
+    expect(parseSetupLink('obsidian://vault-colab-setup?service=x&code=short')).toBeNull();
+    expect(parseSetupLink('obsidian://vault-colab-setup?code=has%20a%20space%20in%20it%20yes')).toBeNull();
+    expect(parseSetupLink('a code with spaces in it')).toBeNull();
   });
 });

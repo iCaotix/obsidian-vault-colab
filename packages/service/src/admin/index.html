@@ -20,8 +20,12 @@
     <main>
       <form id="login" hidden>
         <h2>Log in</h2>
-        <label>Username <input name="username" autocomplete="username" required /></label>
-        <label>Password <input name="password" type="password" autocomplete="current-password" required /></label>
+        <label>Username <input name="username" autocomplete="username" /></label>
+        <label>Password <input name="password" type="password" autocomplete="current-password" /></label>
+        <label
+          >Or a setup link, for an account without a password
+          <input name="setup" autocomplete="off" placeholder="obsidian://vault-colab-setup?…"
+        /></label>
         <button type="submit">Log in</button>
         <p class="error" id="login-error" role="alert"></p>
       </form>
@@ -31,7 +35,59 @@
 
         <section>
           <div class="section-head">
-            <h2>Invites</h2>
+            <h2>Accounts</h2>
+            <button type="button" id="new-account">Create account</button>
+          </div>
+          <form id="create-account" class="panel" hidden>
+            <p class="muted">
+              The account gets no password. Its setup link logs in its first device, and each further device gets a
+              link of its own.
+            </p>
+            <div class="fields">
+              <label>Username <input name="username" required autocomplete="off" /></label>
+              <label>Name, as author of commits <input name="author_name" required autocomplete="off" /></label>
+              <label
+                >Email for commits
+                <input name="author_email" type="email" autocomplete="off" placeholder="optional: a noreply address"
+              /></label>
+              <label
+                >First vault <input name="vault" autocomplete="off" placeholder="optional: the device picks one"
+              /></label>
+            </div>
+            <label class="check"><input type="checkbox" name="is_admin" /> Admin of this service</label>
+            <div class="actions">
+              <button type="submit" class="primary">Create account</button>
+              <button type="button" id="cancel-account">Cancel</button>
+            </div>
+          </form>
+          <div id="setup-result" class="notice" hidden>
+            <p>
+              Setup link for <strong id="setup-user"></strong><span id="setup-vault"></span>. It is shown only now, and
+              logs in one device, once, until <span id="setup-expires"></span>.
+            </p>
+            <div class="setup-link">
+              <div id="setup-qr" class="qr"></div>
+              <div>
+                <p><code id="setup-link"></code></p>
+                <p class="actions">
+                  <button type="button" id="copy-setup">Copy link</button>
+                  <button type="button" id="print-setup">Print welcome sheet</button>
+                  <button type="button" id="close-setup">Done</button>
+                </p>
+                <p class="muted">
+                  On a phone or tablet, scan the code with the camera; on a computer, open the link. Obsidian opens and
+                  logs the device in, once the Vault Colab plugin is installed there.
+                </p>
+              </div>
+            </div>
+          </div>
+          <div id="users"></div>
+          <div id="user-panel" class="panel" hidden></div>
+        </section>
+
+        <section>
+          <div class="section-head">
+            <h2>Invites and setup links</h2>
             <button type="button" id="new-invite">Create invite</button>
           </div>
           <div id="new-invite-result" class="notice" hidden>
@@ -40,11 +96,8 @@
             <button type="button" id="copy-invite">Copy</button>
           </div>
           <div id="invites"></div>
-        </section>
-
-        <section>
-          <h2>Accounts</h2>
-          <div id="users"></div>
+          <h3>Setup links</h3>
+          <div id="setup-links"></div>
         </section>
 
         <section>
@@ -97,5 +150,37 @@
         </section>
       </div>
     </main>
+
+    <!-- The welcome sheet: printed alone, filled in for one setup link. -->
+    <article id="sheet" hidden>
+      <h1>Vault Colab for <span id="sheet-name"></span></h1>
+      <p>
+        Your account on <strong id="sheet-service"></strong> is <strong id="sheet-user"></strong>. Your notes sync
+        with the Git repo set up for you, and the people you share folders with see only those folders.
+      </p>
+      <ol>
+        <li>
+          Install Obsidian from obsidian.md, and open the vault to sync, or create an empty one<span
+            id="sheet-vault"
+          ></span
+          >.
+        </li>
+        <li>
+          In Obsidian's settings, under <em>Community plugins</em>, install and enable <strong>BRAT</strong>. In BRAT,
+          choose <em>Add beta plugin</em>, enter <code id="sheet-repo"></code>, and enable <strong>Vault Colab</strong>.
+        </li>
+        <li>
+          On a phone or tablet, scan this code with the camera. On a computer, open the link below. Obsidian opens and
+          logs the device in. If it does not, run <em>Vault Colab: Log in</em>, choose
+          <em>I have a setup link</em>, and paste the link.
+        </li>
+      </ol>
+      <div id="sheet-qr" class="qr"></div>
+      <p><code id="sheet-link"></code></p>
+      <p class="small">
+        The link works once, on one device, until <span id="sheet-expires"></span>. Each further device needs a link
+        of its own: ask your admin. Keep this sheet to yourself until the link is used, since it logs in as you.
+      </p>
+    </article>
   </body>
 </html>

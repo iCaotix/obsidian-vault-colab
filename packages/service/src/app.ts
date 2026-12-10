@@ -20,6 +20,7 @@ import {
   type RevertResponse,
   type SaveResponse,
   type SessionInfo,
+  type SetupResponse,
   type ShareMode,
   type ShareState,
   type TreeResponse,
@@ -64,6 +65,7 @@ import { DEFAULT_RATE_LIMITS, RateLimiter } from './ratelimit.ts';
 import { RepoManager, type RepoRow } from './repos.ts';
 import { encryptSecret, hashPassword, liveDocumentId, randomToken, tokenHash, verifyPassword } from './security.ts';
 import { createSession, sessionUser, type UserRow } from './session.ts';
+import { createSetupLink, takeSetupCode } from './setup.ts';
 import { clientAddressOf } from './upgrades.ts';
 
 interface VaultRow {
@@ -121,6 +123,17 @@ const RegisterBody = z.object({
   author_email: email.optional(),
 });
 const LoginBody = z.object({ username: z.string(), password: z.string(), device_name: z.string().min(1).max(200) });
+const SetupBody = z.object({ code: z.string().min(1).max(200), device_name: z.string().min(1).max(200) });
+const authorName = z.string().min(1).max(200);
+const CreateUserBody = z.object({
+  username,
+  author_name: authorName,
+  author_email: email.optional(),
+  is_admin: z.boolean().optional(),
+  /** A first vault for the account, which its setup link then names. */
+  vault: z.string().min(1).max(200).optional(),
+});
+const SetupLinkBody = z.object({ vault_id: id.nullable().optional(), reset: z.boolean().optional() });
 const PatchMeBody = z.object({
   author_name: z.string().min(1).max(200).optional(),
   author_email: email.optional(),
@@ -467,6 +480,26 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     return c.json({ token, user: userInfo(user) });
   });
 
+  /**
+   * A setup link, opened on a device: its one-time code for a session there,
+   * and the vault the admin made it for (design doc: Accounts, setup links).
+   */
+  app.post('/setup', async (c) => {
+    limit(loginByAddress, clientAddress(c));
+    const b = await body(c, SetupBody);
+    const taken = db.tx(() => {
+      const row = takeSetupCode(db, b.code, b.device_name);
+      return row ? { row, token: createSession(db, row.user_id, b.device_name) } : null;
+    });
+    if (!taken) throw new HttpError(403, 'invalid_setup_code', 'the setup link is unknown, used or expired');
+    const user = db.get<UserRow>('SELECT * FROM users WHERE id = ?', taken.row.user_id)!;
+    const vault =
+      taken.row.vault_id === null
+        ? undefined
+        : db.get<{ id: number }>('SELECT id FROM vaults WHERE id = ? AND user_id = ?', taken.row.vault_id, user.id);
+    return c.json({ token: taken.token, user: userInfo(user), vault_id: vault?.id ?? null } satisfies SetupResponse);
+  });
+
   // --- session ---------------------------------------------------------------
 
   app.use('*', async (c, next) => {
@@ -684,8 +717,87 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   app.get('/admin/users', (c) => {
     requireAdmin(c);
     return c.json(
-      db.all('SELECT id, username, author_name, author_email, is_admin, state, created_at FROM users ORDER BY id'),
+      db.all(
+        `SELECT id, username, author_name, author_email, is_admin, state, created_at,
+           password_hash != '' AS has_password, peer_id IS NOT NULL AS remote
+         FROM users ORDER BY id`,
+      ),
     );
+  });
+
+  /**
+   * An account made by the admin: no password, and a setup link for its first
+   * device instead; with a first vault, which the link names.
+   */
+  app.post('/admin/users', async (c) => {
+    requireAdmin(c);
+    const admin = c.get('user');
+    const b = await body(c, CreateUserBody);
+    const link = db.tx(() => {
+      if (db.get('SELECT 1 AS x FROM users WHERE username = ?', b.username)) throw conflict('username_taken');
+      const { id: userId } = db.run(
+        `INSERT INTO users (username, password_hash, author_name, author_email, is_admin, invited_by, created_at)
+         VALUES (?, '', ?, ?, ?, ?, ?)`,
+        b.username,
+        b.author_name,
+        b.author_email ?? `${b.username.toLowerCase()}@users.noreply.${config.publicHost}`,
+        b.is_admin ? 1 : 0,
+        admin.id,
+        now(),
+      );
+      const vaultId = b.vault ? db.run('INSERT INTO vaults (user_id, name) VALUES (?, ?)', userId, b.vault).id : null;
+      return createSetupLink(db, federation.url, { userId, vaultId, createdBy: admin.id });
+    });
+    return c.json(link, 201);
+  });
+
+  /**
+   * Another setup link for an account: one more device. With `reset`, the
+   * account's login starts over: every session ends, here and at peers, the
+   * password is cleared, and open setup links stop working.
+   */
+  app.post('/admin/users/:id/setup-links', async (c) => {
+    requireAdmin(c);
+    const admin = c.get('user');
+    const target = db.get<UserRow>('SELECT * FROM users WHERE id = ?', param(c, 'id'));
+    if (!target || target.peer_id !== null) throw notFound();
+    const b = await optionalBody(c, SetupLinkBody);
+    if (target.state !== 'active') throw conflict('account_disabled', 'enable the account first');
+    if (b.reset && target.id === admin.id) throw conflict('cannot_reset_self', 'change your own password instead');
+    const vaultId = b.vault_id ?? null;
+    if (vaultId !== null && !db.get('SELECT 1 AS x FROM vaults WHERE id = ? AND user_id = ?', vaultId, target.id)) {
+      throw notFound('vault_not_found');
+    }
+    const link = db.tx(() => {
+      if (b.reset) {
+        db.run("UPDATE users SET password_hash = '' WHERE id = ?", target.id);
+        db.run('DELETE FROM sessions WHERE user_id = ?', target.id);
+        db.run('DELETE FROM setup_codes WHERE user_id = ? AND used_at IS NULL', target.id);
+      }
+      return createSetupLink(db, federation.url, { userId: target.id, vaultId, createdBy: admin.id });
+    });
+    if (b.reset) await endSessionsAtPeers(federation, target.username);
+    return c.json(link, 201);
+  });
+
+  /** Setup links without their codes, which exist only as hashes. */
+  app.get('/admin/setup-links', (c) => {
+    requireAdmin(c);
+    return c.json(
+      db.all(
+        `SELECT s.id, u.username, v.name AS vault, b.username AS created_by, s.created_at, s.expires_at,
+           s.used_at, s.used_device
+         FROM setup_codes s JOIN users u ON u.id = s.user_id LEFT JOIN vaults v ON v.id = s.vault_id
+         LEFT JOIN users b ON b.id = s.created_by ORDER BY s.id DESC`,
+      ),
+    );
+  });
+
+  app.delete('/admin/setup-links/:id', (c) => {
+    requireAdmin(c);
+    const r = db.run('DELETE FROM setup_codes WHERE id = ? AND used_at IS NULL', param(c, 'id'));
+    if (r.changes === 0) throw notFound();
+    return c.body(null, 204);
   });
 
   app.post('/admin/users/:id/disable', async (c) => {

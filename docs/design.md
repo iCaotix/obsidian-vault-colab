@@ -38,7 +38,7 @@ Everything the plugin syncs is a **mount**: a folder in one Git repo, mapped to 
 
 | Term | Meaning |
 | --- | --- |
-| User | An account on the service, created from an invite: username, password, and the author name and email that go into commits. |
+| User | An account on the service, created from an invite, or by the admin with a setup link: username, a password (none for an account the admin created), and the author name and email that go into commits. |
 | Vault | A named sync target of a user, one per Obsidian vault. It has an optional root repo and any number of share mounts. A user can have several vaults. |
 | Repo | A Git repo connected to the service: clone URL, branch, credential. A repo can have several owners, and each of them can use it as the root of one of their vaults. |
 | Repo owner | A user with full rights on a repo: use it as a vault root, share its folders, manage its credential, add other owners. |
@@ -81,10 +81,11 @@ Accounts are invite-only, and the service doesn't depend on any one Git host. Ea
 **Accounts**
 
 - **Invites:** the admin creates single-use invite links that expire after 7 days. Redeeming one creates the account with a username, password, author name and author email. The first admin is created at deploy time from a vaulted password.
-- **Passwords** are stored as Argon2id hashes.
+- **Setup links:** the admin can also create the account itself, in the admin page: username, author name and email, admin or not, and optionally a first vault. Such an account has no password. Instead the admin gets a setup link, `obsidian://vault-colab-setup?service=<service URL>&code=<code>`, shown once with its QR code and a welcome sheet to print. The code is 24 random bytes, stored as SHA-256, works once and expires after 7 days, like an invite. The plugin registers the `vault-colab-setup` link: opening it, or scanning the QR code on a phone, trades the code at `POST /setup` for a session of that device, and when the link names a vault, the device takes that vault without asking. Where the link does not open Obsidian, **Log in** takes it pasted, under *I have a setup link*. Each further device gets a setup link of its own, from the account's **Manage** in the admin page; **Reset login** there ends every session of the account, here and at peers, clears its password, revokes its open setup links, and shows a new one. The admin page's own login takes a setup link too. The QR code is made by the service (`qrcode-generator`) and drawn by the page as SVG.
+- **Passwords** are stored as Argon2id hashes. An account without a password has an empty hash, which never verifies.
 - **Login:** the plugin's **Log in** command asks for the service URL, username and password, and calls `POST /login` with a device name. The service returns a session token (32 random bytes, stored as SHA-256, 90-day sliding expiry). The plugin keeps it in its `data.json`, which never syncs, and sends `Authorization: Bearer <token>` on every call. Its **Logged-in devices** command lists the user's sessions and ends one, for a lost device; expired sessions are removed at each login.
 - **Author identity:** the name and email go into every commit the user makes, in any repo. The default email is `<username>@users.noreply.<service host>`, so a real address only shows up in someone's history if the user sets one.
-- **Admin page** at `/admin`, a plain web page that needs no Obsidian: create and revoke invites, disable and enable accounts, end sessions, and see users, vaults, repos and shares. It never shows note content, invite tokens after their creation, or credentials. It logs in through `/login` and keeps its token for the browser tab only. A strict content security policy allows only its own script and stylesheet, and it renders every value as text. Revoking an invite, disabling an account and ending a session each take a second click, at least half a second after the first, so a double click never acts. Its files carry Hono's `secureHeaders` with that policy. Invites can also be created from the plugin.
+- **Admin page** at `/admin`, a plain web page that needs no Obsidian: create accounts with setup links, create and revoke invites and setup links, reset an account's login, disable and enable accounts, end sessions, and see users, vaults, repos and shares. It never shows note content, invite tokens after their creation, or credentials. It logs in through `/login` and keeps its token for the browser tab only. A strict content security policy allows only its own script and stylesheet, and it renders every value as text. Revoking an invite, disabling an account and ending a session each take a second click, at least half a second after the first, so a double click never acts. Its files carry Hono's `secureHeaders` with that policy. Invites can also be created from the plugin.
 
 **Vaults**
 
@@ -113,7 +114,7 @@ Ids never come back. Every table whose ids the API hands out uses `AUTOINCREMENT
 | --- | --- | --- |
 | `id` | integer | Primary key |
 | `username` | text | Unique |
-| `password_hash` | text | Argon2id |
+| `password_hash` | text | Argon2id; empty for an account without a password, which logs in by setup links |
 | `author_name`, `author_email` | text | Used in every commit the user makes |
 | `is_admin` | boolean | |
 | `state` | text | `active`, `disabled` |
@@ -127,6 +128,18 @@ Ids never come back. Every table whose ids the API hands out uses `AUTOINCREMENT
 | `created_by` | integer | References `users` (an admin) |
 | `expires_at` | timestamp | 7 days after creation |
 | `used_by`, `used_at` | integer, timestamp | Set when redeemed; an invite works once |
+
+**setup_codes**
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | integer | Primary key |
+| `code_hash` | text | Unique, SHA-256 of the code in the setup link |
+| `user_id` | integer | References `users`; the account the link logs in |
+| `vault_id` | integer | References `vaults`, or null: the vault the device takes |
+| `created_by` | integer | References `users` (an admin) |
+| `expires_at` | timestamp | 7 days after creation |
+| `used_at`, `used_device` | timestamp, text | Set when used; a link works once |
 
 **sessions**
 
@@ -234,6 +247,7 @@ The plugin uses a JSON API of about twenty-five endpoints. Everything except reg
 | `POST /invites`, `DELETE /invites/{id}` | admin | Create an invite link, or revoke an unused one | none |
 | `POST /register` | invite holder | `{invite, username, password, author_name, author_email}` creates the account | none |
 | `POST /login`, `POST /logout` | any user | Create or end a device session | none |
+| `POST /setup` | setup link holder | `{code, device_name}`: a session of the link's account, and the vault it names | none |
 | `GET /me` | any user | Profile, vaults with their mounts, repos owned, offered shares | none |
 | `GET /sessions`, `DELETE /sessions/{id}` | any user | List my logged-in devices; end one, e.g. of a lost device | none |
 | `PATCH /me` | any user | Change author name, email or password. A new password ends every other session of the account, here and at peers | none |
@@ -260,7 +274,7 @@ The plugin uses a JSON API of about twenty-five endpoints. Everything except reg
 | `GET /live` (WebSocket) | vault's user | The live documents, through Hocuspocus | see Live co-editing |
 | `GET /events` (WebSocket) | any user | Tells devices which mounts' working copies moved, so they sync (Events) | none |
 | `GET /admin` | anyone | The admin page; it logs in through `/login` and needs an admin | none |
-| `/admin/…` | admin | JSON for the page: `invites`, `users` (disable, enable), `sessions` (end), `overview` of vaults, repos and shares | none |
+| `/admin/…` | admin | JSON for the page: `invites`, `users` (create, disable, enable, `setup-links` for one, with `reset`), `setup-links` (list, revoke), `sessions` (end), `overview` of vaults, repos and shares | none |
 
 Root mounts and share mounts have ids from the same table, so every sync call looks the same.
 
@@ -388,7 +402,7 @@ The service enforces every access rule itself and holds the only credentials. Re
 - A repo's host may not be a private address (loopback, private ranges, link-local, unique local), unless the admin lists it in `VAULT_COLAB_PRIVATE_GIT_HOSTS`: an owner could otherwise make the service connect to what only it reaches, and read the error back. Adding a repo or changing its URL checks what the URL says; a verify also checks every address the name resolves to. Git follows no HTTPS redirects. Not covered: a name that resolves differently after the verify.
 - The service operator can read every connected vault. This is accepted (Non-goals).
 - Revoking a share takes effect on the recipient's next request, since every call checks the share state.
-- Rate limits, as token buckets that allow a burst up to the limit and refill over a minute: 60 commit requests and 600 other requests per user and minute; `/login` and `/register` 10 attempts per minute per client address, and `/login` 10 per username. Over a limit the answer is `429 rate_limited` with `Retry-After`. The plugin waits and retries, so a large first sync slows down instead of failing. Behind Caddy the client address is the last `X-Forwarded-For` entry (`VAULT_COLAB_TRUST_PROXY=1`). The buckets live in memory.
+- Rate limits, as token buckets that allow a burst up to the limit and refill over a minute: 60 commit requests and 600 other requests per user and minute; `/login`, `/register` and `/setup` 10 attempts per minute per client address, and `/login` 10 per username. Over a limit the answer is `429 rate_limited` with `Retry-After`. The plugin waits and retries, so a large first sync slows down instead of failing. Behind Caddy the client address is the last `X-Forwarded-For` entry (`VAULT_COLAB_TRUST_PROXY=1`). The buckets live in memory.
 - Maximum file size: 25 MiB by default, set with `VAULT_COLAB_MAX_FILE_MB` (1 to 2048). The service holds a file in memory a few times over while it commits it, so a larger maximum needs a larger container memory limit.
 - Request bodies: 64 KB, except for a commit, whose limit is the larger of 20 MB and the maximum file size, as base64, plus 1 MiB for the JSON around it. A commit gets its limit only after the session check, so a client without a session can't make the service buffer more than 64 KB. A larger body is refused with `413 body_too_large` as soon as it passes the limit, or at once when its `Content-Length` says so (Hono's `bodyLimit`).
 
