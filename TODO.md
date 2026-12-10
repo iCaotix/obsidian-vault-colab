@@ -109,11 +109,6 @@ it unit tested). The engines around them (`git/`, `sync/engine.ts`, `live/`, `fe
 it, and it goes in commits of one area each. [federation/routes.ts](packages/service/src/federation/routes.ts)
 is the pattern for route modules.
 
-- [ ] `M` `!` **The access rules out of `createApp`.** Mount resolution (design doc: Access
-      rules, steps 1 to 3), the mount's tree, blobs and unsaved files, share health, mount
-      names, and the live document's path move to `domain/mounts.ts`, built from the
-      database and the repo manager, with unit tests of their own. The row types they need
-      go to `store/rows.ts`, where item 3 continues.
 - [ ] `L` **Routes in modules.** `http/app.ts` keeps the middleware and error mapping; one
       module per area (accounts, admin, vaults, repos, shares, mounts, live), built from
       one `Deps` object and mounted with `app.route`, its handlers parsing, calling and

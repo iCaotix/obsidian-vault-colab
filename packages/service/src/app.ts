@@ -22,10 +22,8 @@ import {
   type SessionInfo,
   type SetupResponse,
   type ShareMode,
-  type ShareState,
   type TreeResponse,
   toMountPath,
-  topLevelFolder,
   toRepoPath,
   type UnsavedFile,
   type UnsavedResponse,
@@ -40,6 +38,7 @@ import { z } from 'zod';
 import { AuditLog } from './audit.ts';
 import { type Config, ownUrl } from './config.ts';
 import { type Db, inDays, now } from './db.ts';
+import { isMarkdown, Mounts, mountName, type ResolvedMount } from './domain/mounts.ts';
 import { badRequest, conflict, forbidden, HttpError, notFound } from './errors.ts';
 import { Directory } from './federation/directory.ts';
 import { serviceIdentity } from './federation/identity.ts';
@@ -68,35 +67,9 @@ import { encryptSecret, hashPassword, liveDocumentId, randomToken, tokenHash, ve
 import { CLIENT_VERSION_HEADER, createSession, noteClientVersion, sessionUser, type UserRow } from './session.ts';
 import { createSetupLink, takeSetupCode } from './setup.ts';
 import { type Connections, cgroupMemory, snapshotInfo } from './status.ts';
+import { isRepoOwner } from './store/owners.ts';
+import type { MountRow, ShareRow, VaultRow } from './store/rows.ts';
 import { clientAddressOf } from './upgrades.ts';
-
-interface VaultRow {
-  id: number;
-  user_id: number;
-  name: string;
-}
-
-interface MountRow {
-  id: number;
-  vault_id: number;
-  kind: 'root' | 'share' | 'remote';
-  repo_id: number | null;
-  share_id: number | null;
-  /** Remote mounts: their offer, and the mount at the owning service. */
-  offer_id: number | null;
-  remote_mount_id: number | null;
-  name: string | null;
-}
-
-interface ShareRow {
-  id: number;
-  repo_id: number;
-  path: string;
-  created_by: number;
-  recipient_id: number;
-  mode: ShareMode;
-  state: ShareState;
-}
 
 type Env = { Variables: { user: UserRow; sessionHash: string } };
 
@@ -350,8 +323,8 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   const userByName = (name: string) =>
     db.get<UserRow>("SELECT * FROM users WHERE username = ? AND state = 'active'", name);
 
-  const isOwner = (repoId: number, userId: number) =>
-    db.get('SELECT 1 AS x FROM repo_owners WHERE repo_id = ? AND user_id = ?', repoId, userId) !== undefined;
+  const isOwner = (repoId: number, userId: number) => isRepoOwner(db, repoId, userId);
+  const mounts = new Mounts(db, repos);
 
   const ownedRepo = (repoId: number, userId: number): RepoRow => {
     const row = repos.row(repoId);
@@ -364,28 +337,6 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     if (!v) throw notFound();
     return v;
   };
-
-  /** The vault's top-level folders that are mounts of their own: shares, and shares from peers. */
-  const shareMountNames = (vaultId: number) =>
-    db
-      .all<{ name: string }>("SELECT name FROM mounts WHERE vault_id = ? AND kind IN ('share', 'remote')", vaultId)
-      .map((m) => m.name);
-
-  const rootRepoOfVault = (vaultId: number) => {
-    const m = db.get<MountRow>("SELECT * FROM mounts WHERE vault_id = ? AND kind = 'root'", vaultId);
-    return m?.repo_id ? repos.row(m.repo_id) : undefined;
-  };
-
-  async function topLevelFolders(row: RepoRow): Promise<Set<string>> {
-    const { repo, head } = await repos.fresh(row);
-    if (!head) return new Set();
-    const names = new Set<string>();
-    for (const e of await repo.listTree(head)) {
-      const top = topLevelFolder(e.path);
-      if (top) names.add(top.toLowerCase());
-    }
-    return names;
-  }
 
   // --- request bodies --------------------------------------------------------
 
@@ -1235,9 +1186,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
    * top-level folder of the repo.
    */
   async function setRoot(vault: VaultRow, repo: RepoRow, owner?: { addedBy: number }): Promise<void> {
-    const folders = await topLevelFolders(repo);
-    const clash = shareMountNames(vault.id).find((n) => folders.has(n.toLowerCase()));
-    if (clash) throw conflict('name_clash', `the repo has a top-level folder named like the mount ${clash}`);
+    await mounts.checkRoot(vault.id, repo);
     db.tx(() => {
       if (owner) {
         db.run(
@@ -1499,7 +1448,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     return c.json(info, 201);
   });
 
-  const shareFor = (shareId: number) => db.get<ShareRow>('SELECT * FROM shares WHERE id = ?', shareId);
+  const shareFor = (shareId: number) => mounts.share(shareId);
 
   /** A share in the audit log: its repo and folder, and to whom. */
   const shareTarget = (share: ShareRow) => {
@@ -1544,7 +1493,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       throw conflict('already_mounted', 'this folder is already in that vault');
     }
     const name = mountName(b.name);
-    await checkMountName(vault.id, name);
+    await mounts.checkName(vault.id, name);
     const { id: mountId } = db.tx(() => {
       db.run(
         "UPDATE shares SET state = 'active', accepted_at = COALESCE(accepted_at, ?) WHERE id = ?",
@@ -1578,7 +1527,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       throw conflict('already_mounted', 'this folder is already in that vault');
     }
     const name = mountName(b.name);
-    await checkMountName(vault.id, name);
+    await mounts.checkName(vault.id, name);
     const remote = await acceptOffer(federation, offer, peer, user.username);
     const { id: mountId } = db.run(
       "INSERT INTO mounts (vault_id, kind, offer_id, remote_mount_id, name) VALUES (?, 'remote', ?, ?, ?)",
@@ -1610,199 +1559,26 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
 
   // --- mounts ----------------------------------------------------------------
 
-  /**
-   * A share mount's folder name: one segment, and not a dot-folder. A mount
-   * named `.obsidian` would drop the shared notes into the config folder and
-   * stop the root mount from syncing it; `.trash` and the like are no better.
-   */
-  function mountName(raw: string): string {
-    const name = normalizeRelPath(raw.trim());
-    if (name.includes('/')) throw badRequest('a mount name is a single folder name');
-    if (name.startsWith('.')) throw badRequest('a mount name cannot start with "."');
-    return name;
-  }
-
-  /** A new mount's folder must not be another mount's, nor a top-level folder of the vault's repo. */
-  async function checkMountName(vaultId: number, name: string): Promise<void> {
-    if (shareMountNames(vaultId).some((n) => n.toLowerCase() === name.toLowerCase())) throw conflict('name_clash');
-    const root = rootRepoOfVault(vaultId);
-    if (root && (await topLevelFolders(root)).has(name.toLowerCase())) {
-      throw conflict('name_clash', `the vault already has a top-level folder ${name}`);
-    }
-  }
-
-  const ownMount = (mountId: number, userId: number) => {
-    const m = db.get<MountRow & { user_id: number }>(
-      'SELECT m.*, v.user_id FROM mounts m JOIN vaults v ON v.id = m.vault_id WHERE m.id = ?',
-      mountId,
-    );
-    if (!m || m.user_id !== userId) throw notFound();
-    return m;
-  };
-
   app.patch('/mounts/:id', async (c) => {
-    const m = ownMount(param(c, 'id'), c.get('user').id);
+    const m = mounts.own(param(c, 'id'), c.get('user').id);
     if (m.kind === 'root') throw badRequest('only share mounts have a name');
     const name = mountName((await body(c, NameBody)).name);
-    const others = shareMountNames(m.vault_id).filter((n) => n !== m.name);
-    if (others.some((n) => n.toLowerCase() === name.toLowerCase())) throw conflict('name_clash');
-    const root = rootRepoOfVault(m.vault_id);
-    if (root && (await topLevelFolders(root)).has(name.toLowerCase())) throw conflict('name_clash');
+    await mounts.checkName(m.vault_id, name, m.name);
     db.run('UPDATE mounts SET name = ? WHERE id = ?', name, m.id);
     return c.body(null, 204);
   });
 
   app.delete('/mounts/:id', (c) => {
-    const m = ownMount(param(c, 'id'), c.get('user').id);
+    const m = mounts.own(param(c, 'id'), c.get('user').id);
     db.run('DELETE FROM mounts WHERE id = ?', m.id);
     return c.body(null, 204);
   });
 
-  interface Resolved {
-    repo: RepoRow;
-    prefix: string;
-    mode: ShareMode;
-    /** Root mounts: top-level folders that belong to share mounts, lower case. */
-    excluded: Set<string>;
-    /** Share mounts: the share, whose folder must exist. */
-    share: ShareRow | null;
-  }
-
-  /** Design doc: Access rules, steps 1 to 3. */
-  function resolveMount(mountId: number, userId: number): Resolved {
-    const m = ownMount(mountId, userId);
-    // A share from a peer (federation) lives on the peer: this service serves nothing of it.
-    if (m.kind === 'remote') throw notFound();
-    if (m.kind === 'root') {
-      const repo = repos.row(m.repo_id!);
-      if (!repo || !isOwner(repo.id, userId)) throw notFound();
-      const excluded = new Set(shareMountNames(m.vault_id).map((n) => n.toLowerCase()));
-      return { repo, prefix: '', mode: 'rw', excluded, share: null };
-    }
-    const share = shareFor(m.share_id!)!;
-    // A broken share still resolves: mountTree decides whether it has recovered.
-    if (share.recipient_id !== userId || (share.state !== 'active' && share.state !== 'broken')) {
-      throw new HttpError(410, 'mount_gone', `the share is ${share.state}`);
-    }
-    return { repo: repos.row(share.repo_id)!, prefix: share.path, mode: share.mode, excluded: new Set(), share };
-  }
-
-  /**
-   * Design doc: "Owner renames or moves a shared folder". A share whose folder
-   * is missing at the head is broken, and recovers when the folder is back.
-   * The folder never vanishes from a recipient's own commits (would_empty_share),
-   * so an empty prefix always means the owner's side moved or deleted it.
-   */
-  function setShareHealth(share: ShareRow, present: boolean): void {
-    if (!present && share.state === 'active') db.run("UPDATE shares SET state = 'broken' WHERE id = ?", share.id);
-    if (present && share.state === 'broken') db.run("UPDATE shares SET state = 'active' WHERE id = ?", share.id);
-  }
-
-  /** Re-check every accepted share of a repo after its head moved. */
-  async function refreshShares(row: RepoRow): Promise<void> {
-    const shares = db.all<ShareRow>("SELECT * FROM shares WHERE repo_id = ? AND state IN ('active', 'broken')", row.id);
-    if (shares.length === 0) return;
-    const { repo, head } = await repos.fresh(row);
-    for (const s of shares) setShareHealth(s, head !== null && (await repo.listTree(head, s.path)).length > 0);
-  }
-
-  const isExcluded = (r: Resolved, mountPath: string) => {
-    const top = topLevelFolder(mountPath);
-    return top !== null && r.excluded.has(top.toLowerCase());
-  };
-
-  /**
-   * Blob shas in a mount's subtree at a head, for the blob check (Access
-   * rules, step 5). A tree read fills it, so the blob reads of a sync that
-   * follow cost one ls-tree per head, not one per file. Least recently used
-   * entries go first.
-   */
-  const subtreeCache = new Map<string, Set<string>>();
-  const subtreeKey = (r: Resolved, head: string) =>
-    `${r.repo.id}:${head}:${r.prefix}:${[...r.excluded].sort().join('/')}`;
-
-  async function mountTree(r: Resolved) {
-    const { repo, head, unsaved: changed } = await repos.fresh(r.repo);
-    const unsaved = changed
-      .map((ch) => toMountPath(r.prefix, ch.path))
-      .filter((p): p is string => p !== null && !isExcluded(r, p));
-    const files = head
-      ? (await repo.listTree(head, r.prefix))
-          .map((e) => ({ path: toMountPath(r.prefix, e.path)!, sha: e.sha, size: e.size }))
-          .filter((f) => !isExcluded(r, f.path))
-      : [];
-    if (r.share) {
-      setShareHealth(r.share, files.length > 0);
-      // Never hand a recipient an empty tree for a missing folder: their sync
-      // would read it as "everything was deleted" and empty their copy.
-      if (files.length === 0) {
-        throw conflict('share_broken', "the shared folder is missing from the owner's repo; the share is paused");
-      }
-    }
-    if (!head) return { repo, head, files, unsaved };
-    subtreeCache.set(subtreeKey(r, head), new Set(files.map((f) => f.sha)));
-    if (subtreeCache.size > 200) subtreeCache.delete(subtreeCache.keys().next().value!);
-    return { repo, head, files, unsaved };
-  }
-
-  /** Selects the repo paths in a mount, and of those only `paths` (mount paths) when given. */
-  const inMount = (r: Resolved, paths?: readonly string[]) => {
-    const wanted = paths ? new Set(paths) : null;
-    return (path: string) => {
-      const p = toMountPath(r.prefix, path);
-      return p !== null && !isExcluded(r, p) && (wanted === null || wanted.has(p));
-    };
-  };
-
-  /** Unsaved renames with both paths in the mount, Git finding them by content: new mount path to old. */
-  async function mountRenames(r: Resolved): Promise<Map<string, string>> {
-    const { repo, head } = await repos.fresh(r.repo);
-    if (!head) return new Map();
-    const pairs = new Map<string, string>();
-    const keep = inMount(r);
-    for (const [to, from] of await repo.renames(await repo.parentOf(head), head)) {
-      if (keep(to) && keep(from)) pairs.set(toMountPath(r.prefix, to)!, toMountPath(r.prefix, from)!);
-    }
-    return pairs;
-  }
-
-  /** Mount paths with the other half of each rename among them: a rename is saved or reverted whole. */
-  async function withRenames(r: Resolved, paths: readonly string[]): Promise<string[]> {
-    const all = new Set(paths);
-    for (const [to, from] of await mountRenames(r)) {
-      if (all.has(to) || all.has(from)) {
-        all.add(to);
-        all.add(from);
-      }
-    }
-    return [...all];
-  }
-
-  /** The working copy's unsaved changes in a mount, with repo paths. */
-  async function unsavedOfMount(r: Resolved) {
-    const { unsaved } = await repos.fresh(r.repo);
-    return unsaved.filter((ch) => inMount(r)(ch.path));
-  }
-
-  /** The blob shas a mount may read at its current head, from the cache when it has them. */
-  async function mountShas(r: Resolved) {
-    const { repo, head } = await repos.fresh(r.repo);
-    const key = head ? subtreeKey(r, head) : null;
-    const cached = key ? subtreeCache.get(key) : undefined;
-    if (key && cached) {
-      subtreeCache.delete(key);
-      subtreeCache.set(key, cached);
-      return { repo, shas: cached };
-    }
-    const tree = await mountTree(r);
-    return { repo: tree.repo, shas: new Set(tree.files.map((f) => f.sha)) };
-  }
-
   app.get('/mounts/:id/tree', async (c) => {
-    const r = resolveMount(param(c, 'id'), c.get('user').id);
-    const { head, files, unsaved } = await mountTree(r);
+    const r = mounts.resolve(param(c, 'id'), c.get('user').id);
+    const { head, files, unsaved } = await mounts.tree(r);
     // The owner's sync notices too, e.g. after a push from another Git client.
-    if (!r.share) await refreshShares(r.repo);
+    if (!r.share) await mounts.refreshShares(r.repo);
     const ignore = mountIgnore(r.repo.ignore, r.prefix);
     return c.json({ head, files, unsaved, ignore } satisfies TreeResponse);
   });
@@ -1811,49 +1587,44 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   app.get('/vaults/:id/heads', async (c) => {
     const user = c.get('user');
     const vault = ownVault(param(c, 'id'), user.id);
-    const mounts: HeadsResponse['mounts'] = [];
+    const heads: HeadsResponse['mounts'] = [];
     for (const m of db.all<MountRow>('SELECT * FROM mounts WHERE vault_id = ? ORDER BY id', vault.id)) {
-      let r: Resolved;
+      let r: ResolvedMount;
       try {
-        r = resolveMount(m.id, user.id);
+        r = mounts.resolve(m.id, user.id);
       } catch {
         continue; // gone: the next sync of the mount finds out and cleans up
       }
       try {
         const { head, unsaved } = await repos.fresh(r.repo);
-        const count = unsaved.filter((ch) => {
-          const p = toMountPath(r.prefix, ch.path);
-          return p !== null && !isExcluded(r, p);
-        }).length;
-        mounts.push({ id: m.id, head, unsaved: count });
+        const inMount = mounts.inMount(r);
+        heads.push({ id: m.id, head, unsaved: unsaved.filter((ch) => inMount(ch.path)).length });
       } catch {
-        mounts.push({ id: m.id, head: null, unsaved: 0 });
+        heads.push({ id: m.id, head: null, unsaved: 0 });
       }
     }
-    return c.json({ mounts } satisfies HeadsResponse);
+    return c.json({ mounts: heads } satisfies HeadsResponse);
   });
 
   // Design doc: Save. The mount's unsaved changes, as one commit on the branch.
   app.post('/mounts/:id/save', async (c) => {
     const user = c.get('user');
-    const r = resolveMount(param(c, 'id'), user.id);
-    if (r.mode !== 'rw') throw forbidden('the share is read-only');
-    if (r.share && r.share.state !== 'active') {
-      throw conflict('share_broken', "the shared folder is missing from the owner's repo; the share is paused");
-    }
+    const r = mounts.resolve(param(c, 'id'), user.id);
+    mounts.requireWritable(r);
+    mounts.requireActiveShare(r);
     const b = await optionalBody(c, SaveBody);
-    const paths = b.paths && (await withRenames(r, b.paths));
-    const result = await repos.save(r.repo, inMount(r, paths), user, b.message);
-    await refreshShares(r.repo);
+    const paths = b.paths && (await mounts.withRenames(r, b.paths));
+    const result = await repos.save(r.repo, mounts.inMount(r, paths), user, b.message);
+    await mounts.refreshShares(r.repo);
     return c.json(result satisfies SaveResponse);
   });
 
   // What a save of the mount would commit, and who changed each file.
   app.get('/mounts/:id/unsaved', async (c) => {
-    const r = resolveMount(param(c, 'id'), c.get('user').id);
+    const r = mounts.resolve(param(c, 'id'), c.get('user').id);
     const { head } = await repos.fresh(r.repo);
     const changers = repos.changers(r.repo.id);
-    const listed = (await unsavedOfMount(r)).map(
+    const listed = (await mounts.unsaved(r)).map(
       (ch): UnsavedFile => ({
         path: toMountPath(r.prefix, ch.path)!,
         change: ch.oldSha === null ? 'added' : ch.newSha === null ? 'deleted' : 'changed',
@@ -1863,7 +1634,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       }),
     );
     // A rename is one entry: the delete of the old path folds into the add of the new one.
-    const renames = await mountRenames(r);
+    const renames = await mounts.renames(r);
     const byPath = new Map(listed.map((f) => [f.path, f]));
     const folded = new Set<string>();
     for (const [to, from] of renames) {
@@ -1884,24 +1655,22 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
 
   // Put unsaved files back as they are on the branch, for every device. Whoever may save them may.
   app.post('/mounts/:id/revert', async (c) => {
-    const r = resolveMount(param(c, 'id'), c.get('user').id);
-    if (r.mode !== 'rw') throw forbidden('the share is read-only');
-    if (r.share && r.share.state !== 'active') {
-      throw conflict('share_broken', "the shared folder is missing from the owner's repo; the share is paused");
-    }
+    const r = mounts.resolve(param(c, 'id'), c.get('user').id);
+    mounts.requireWritable(r);
+    mounts.requireActiveShare(r);
     const b = await body(c, RevertBody);
-    const result = await repos.revert(r.repo, inMount(r, await withRenames(r, b.paths)));
-    await refreshShares(r.repo);
+    const result = await repos.revert(r.repo, mounts.inMount(r, await mounts.withRenames(r, b.paths)));
+    await mounts.refreshShares(r.repo);
     return c.json(result satisfies RevertResponse);
   });
 
   app.get('/mounts/:id/blob/:sha', async (c) => {
-    const r = resolveMount(param(c, 'id'), c.get('user').id);
+    const r = mounts.resolve(param(c, 'id'), c.get('user').id);
     const sha = c.req.param('sha');
     if (!/^[0-9a-f]{40}$/.test(sha)) throw notFound();
-    const { repo, shas } = await mountShas(r);
+    const { repo, shas } = await mounts.shas(r);
     // Also the branch's version of an unsaved file, for its diff.
-    if (!shas.has(sha) && !(await unsavedOfMount(r)).some((ch) => ch.oldSha === sha)) {
+    if (!shas.has(sha) && !(await mounts.unsaved(r)).some((ch) => ch.oldSha === sha)) {
       throw notFound('blob_not_in_mount');
     }
     const content = await repo.readBlob(sha);
@@ -1912,8 +1681,8 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   // it). /commit is the name plugins before the working copy use.
   const applyChanges = async (c: Context<Env>) => {
     const user = c.get('user');
-    const r = resolveMount(param(c, 'id'), user.id);
-    if (r.mode !== 'rw') throw forbidden('the share is read-only');
+    const r = mounts.resolve(param(c, 'id'), user.id);
+    mounts.requireWritable(r);
     const b = await body(c, CommitBody);
 
     let total = 0;
@@ -1925,11 +1694,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       total += buf.length;
       return new Uint8Array(buf);
     };
-    const toRepo = (mountPath: string) => {
-      const p = normalizeRelPath(mountPath);
-      if (isExcluded(r, p)) throw badRequest(`${p} belongs to a share mount`);
-      return toRepoPath(r.prefix, p);
-    };
+    const toRepo = (mountPath: string) => mounts.toRepo(r, mountPath);
     const changes: CheckedChange[] = b.changes.map((ch: ChangeOp): CheckedChange => {
       if (ch.op === 'create') return { op: 'create', path: toRepo(ch.path), content: decode(ch.content, ch.path) };
       if (ch.op === 'update') {
@@ -1957,7 +1722,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     if (new Set(touched).size !== touched.length) throw badRequest('a path appears twice in one commit');
 
     // Access rules, step 6: no two paths that differ only in case.
-    const { files } = await mountTree(r);
+    const { files } = await mounts.tree(r);
     const result = new Set(files.map((f) => toRepoPath(r.prefix, f.path)));
     for (const ch of changes) {
       if (ch.op === 'delete') result.delete(ch.path);
@@ -1983,7 +1748,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
 
     try {
       const head = await repos.stage(r.repo, changes, user.id);
-      await refreshShares(r.repo);
+      await mounts.refreshShares(r.repo);
       return c.json({ head });
     } catch (e) {
       if (e instanceof ConflictError) {
@@ -1999,26 +1764,15 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
 
   // --- live documents (design doc: Live co-editing) ----------------------------
 
-  const isMarkdown = (path: string) => path.toLowerCase().endsWith('.md');
-
-  /** The repo path a mount path stands for, when the mount reaches it as a live note; else null. */
-  const livePath = (r: Resolved, mountPath: string): string | null => {
-    if (r.share && r.share.state !== 'active') return null;
-    if (!isMarkdown(mountPath) || isExcluded(r, mountPath)) return null;
-    return toRepoPath(r.prefix, mountPath);
-  };
-
   app.post('/mounts/:id/live', async (c) => {
     const user = c.get('user');
     const mountId = param(c, 'id');
-    const r = resolveMount(mountId, user.id);
+    const r = mounts.resolve(mountId, user.id);
     const b = await body(c, LiveBody);
     const mountPath = normalizeRelPath(b.path);
-    if (r.share && r.share.state !== 'active') {
-      throw conflict('share_broken', "the shared folder is missing from the owner's repo; the share is paused");
-    }
+    mounts.requireActiveShare(r);
     if (!isMarkdown(mountPath)) throw badRequest('only Markdown notes are live');
-    const path = livePath(r, mountPath);
+    const path = mounts.livePath(r, mountPath);
     if (path === null) throw badRequest(`${mountPath} belongs to a share mount`);
     if (ignoreMatcher(r.repo.ignore)(path)) throw conflict('ignored', `${mountPath} is on the repo's ignore list`);
     const id = liveDocumentId(config.masterKey, r.repo.id, path);
@@ -2053,15 +1807,15 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     );
     let mode: ShareMode | null = null;
     for (const { mount_id } of grants) {
-      let r: Resolved;
+      let r: ResolvedMount;
       try {
-        r = resolveMount(mount_id, userId);
+        r = mounts.resolve(mount_id, userId);
       } catch {
         continue;
       }
       if (r.repo.id !== doc.repo_id) continue;
       const mountPath = toMountPath(r.prefix, doc.path);
-      if (mountPath === null || livePath(r, mountPath) !== doc.path) continue;
+      if (mountPath === null || mounts.livePath(r, mountPath) !== doc.path) continue;
       if (r.mode === 'rw') return { repoId: doc.repo_id, path: doc.path, mode: 'rw' };
       mode = r.mode;
     }
@@ -2118,7 +1872,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
         // A note new to the repo goes out at once: the others' devices lack the file, not just its latest text.
         { live: base !== null },
       );
-      await refreshShares(row);
+      await mounts.refreshShares(row);
       return gitBlobSha(content);
     },
   };

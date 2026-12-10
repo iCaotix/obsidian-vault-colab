@@ -374,7 +374,7 @@ A **Show conflicts** command lists the conflict copies in the vault. Resolving o
 
 ## Access rules and security
 
-The service enforces every access rule itself and holds the only credentials. Recipients never get a credential for the owner's repo, or its address. All reads and writes go through the service's clone, after the checks below.
+The service enforces every access rule itself and holds the only credentials. Recipients never get a credential for the owner's repo, or its address. All reads and writes go through the service's clone, after the checks below. Steps 2 to 5 live in one module, `domain/mounts.ts`, with tests of their own (`test/mounts.test.ts`); every route that reads or writes notes goes through it.
 
 **Per request**
 
