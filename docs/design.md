@@ -85,7 +85,7 @@ Accounts are invite-only, and the service doesn't depend on any one Git host. Ea
 - **Passwords** are stored as Argon2id hashes. An account without a password has an empty hash, which never verifies.
 - **Login:** the plugin's **Log in** command asks for the service URL, username and password, and calls `POST /login` with a device name. The service returns a session token (32 random bytes, stored as SHA-256, 90-day sliding expiry). The plugin keeps it in its `data.json`, which never syncs, and sends `Authorization: Bearer <token>` on every call. Its **Logged-in devices** command lists the user's sessions and ends one, for a lost device; expired sessions are removed at each login.
 - **Author identity:** the name and email go into every commit the user makes, in any repo. The default email is `<username>@users.noreply.<service host>`, so a real address only shows up in someone's history if the user sets one.
-- **Admin page** at `/admin`, a plain web page that needs no Obsidian: create accounts with setup links, create and revoke invites and setup links, reset an account's login, disable and enable accounts, end sessions, and see users, vaults, repos and shares. Its **Status** shows how the service runs: schema version, Node, start time, memory (the process's, and the container's against its cgroup limit), open live notes and sockets, event sockets, the age and size of the last database snapshot, and the hour of the nightly save. The repos table adds each repo's health: unsaved files, last fetch, how it saves by itself and when that last failed. The plugin sends its version in the header `x-vault-colab-version` on every request, and the sessions table shows it per device, so a device on an old plugin is seen before a deploy that needs a newer one. It never shows note content, invite tokens after their creation, or credentials. It logs in through `/login` and keeps its token for the browser tab only. A strict content security policy allows only its own script and stylesheet, and it renders every value as text. Revoking an invite, disabling an account and ending a session each take a second click, at least half a second after the first, so a double click never acts. Its files carry Hono's `secureHeaders` with that policy. Invites can also be created from the plugin.
+- **Admin page** at `/admin`, a plain web page that needs no Obsidian: create accounts with setup links, create and revoke invites and setup links, reset an account's login, disable and enable accounts, end sessions, and see users, vaults, repos and shares. Its **Status** shows how the service runs: schema version, Node, start time, memory (the process's, and the container's against its cgroup limit), open live notes and sockets, event sockets, the age and size of the last database snapshot, and the hour of the nightly save. The repos table adds each repo's health: unsaved files, last fetch, how it saves by itself and when that last failed. The plugin sends its version in the header `x-vault-colab-version` on every request, and the sessions table shows it per device, so a device on an old plugin is seen before a deploy that needs a newer one. Its **Activity** is the audit log, newest first and 100 at a time: logins and failed logins, setup links used, registrations, password changes and sessions ended; every admin action; vaults created, renamed, deleted and their repo set; repos connected, verified, changed and disconnected, and owners added and removed; shares offered, changed, stopped, left and added; peerings. An entry names the people and things by name, so it still reads after they are gone, and holds no secret: no password, token, code or note content. A failed login names the account only when it exists, since an unknown name may be a password typed into the wrong field. Entries go after 365 days. It never shows note content, invite tokens after their creation, or credentials. It logs in through `/login` and keeps its token for the browser tab only. A strict content security policy allows only its own script and stylesheet, and it renders every value as text. Revoking an invite, disabling an account and ending a session each take a second click, at least half a second after the first, so a double click never acts. Its files carry Hono's `secureHeaders` with that policy. Invites can also be created from the plugin.
 
 **Vaults**
 
@@ -151,6 +151,16 @@ Ids never come back. Every table whose ids the API hands out uses `AUTOINCREMENT
 | `device_name` | text | Sent by the plugin, shown in the session list |
 | `client_version` | text | The plugin version the device last sent in `x-vault-colab-version`, for the admin page |
 | `last_used_at`, `expires_at` | timestamp | 90-day sliding expiry |
+
+**audit_log**
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | integer | Primary key; the admin page pages back by it |
+| `at` | timestamp | Indexed; entries older than 365 days are deleted, at most once an hour |
+| `actor` | text | Username of who did it, null for no one logged in |
+| `action` | text | Such as `account.created`, `login.failed`, `repo.disconnected` |
+| `target`, `detail` | text | What it happened to, and how, by name; never a secret or note content |
 
 **vaults**
 
@@ -275,7 +285,7 @@ The plugin uses a JSON API of about twenty-five endpoints. Everything except reg
 | `GET /live` (WebSocket) | vault's user | The live documents, through Hocuspocus | see Live co-editing |
 | `GET /events` (WebSocket) | any user | Tells devices which mounts' working copies moved, so they sync (Events) | none |
 | `GET /admin` | anyone | The admin page; it logs in through `/login` and needs an admin | none |
-| `/admin/…` | admin | JSON for the page: `invites`, `users` (create, disable, enable, `setup-links` for one, with `reset`), `setup-links` (list, revoke), `sessions` (end), `overview` of vaults, repos and shares, `status` | unsaved count per repo, no fetch |
+| `/admin/…` | admin | JSON for the page: `invites`, `users` (create, disable, enable, `setup-links` for one, with `reset`), `setup-links` (list, revoke), `sessions` (end), `overview` of vaults, repos and shares, `status`, `audit` (`?before=<id>` for older entries) | unsaved count per repo, no fetch |
 
 Root mounts and share mounts have ids from the same table, so every sync call looks the same.
 

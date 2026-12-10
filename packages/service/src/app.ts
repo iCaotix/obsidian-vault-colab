@@ -37,6 +37,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { logger } from 'hono/logger';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
+import { AuditLog } from './audit.ts';
 import { type Config, ownUrl } from './config.ts';
 import { type Db, inDays, now } from './db.ts';
 import { badRequest, conflict, forbidden, HttpError, notFound } from './errors.ts';
@@ -388,6 +389,8 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   app.use('*', (c, next) => (isUpload(c) ? next() : smallBody(c, next)));
   const commitBody = limitBody(maxCommitBodyBytes(config.maxFileBytes));
 
+  const audit = new AuditLog(db);
+
   /** What only main.ts knows: the live and event servers, which start after the app. */
   const runtime: { connections: (() => Connections) | null } = { connections: null };
 
@@ -467,6 +470,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       db.run('UPDATE invites SET used_by = ?, used_at = ? WHERE id = ?', userId, now(), invite.id);
       return db.get<UserRow>('SELECT * FROM users WHERE id = ?', userId)!;
     });
+    audit.record(user.username, 'account.registered', user.username, 'with an invite');
     return c.json(userInfo(user), 201);
   });
 
@@ -479,8 +483,14 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     const user = found && found.peer_id === null ? found : undefined;
     // Verify against a dummy hash for unknown users so timing does not reveal them.
     const ok = await verifyPassword(b.password, user?.password_hash ?? DUMMY_HASH);
-    if (!user || !ok) throw new HttpError(401, 'invalid_login', 'wrong username or password');
+    if (!user || !ok) {
+      // An unknown name is left out: it may be a password typed into the wrong field.
+      if (user) audit.record(null, 'login.failed', user.username, 'wrong password');
+      else audit.record(null, 'login.failed', null, 'unknown username');
+      throw new HttpError(401, 'invalid_login', 'wrong username or password');
+    }
     const token = createSession(db, user.id, b.device_name);
+    audit.record(user.username, 'login', b.device_name);
     return c.json({ token, user: userInfo(user) });
   });
 
@@ -495,8 +505,12 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       const row = takeSetupCode(db, b.code, b.device_name);
       return row ? { row, token: createSession(db, row.user_id, b.device_name) } : null;
     });
-    if (!taken) throw new HttpError(403, 'invalid_setup_code', 'the setup link is unknown, used or expired');
+    if (!taken) {
+      audit.record(null, 'login.failed', null, 'a setup link that is unknown, used or expired');
+      throw new HttpError(403, 'invalid_setup_code', 'the setup link is unknown, used or expired');
+    }
     const user = db.get<UserRow>('SELECT * FROM users WHERE id = ?', taken.row.user_id)!;
+    audit.record(user.username, 'login.setup_link', b.device_name);
     const vault =
       taken.row.vault_id === null
         ? undefined
@@ -556,8 +570,15 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
 
   /** End one of my sessions, e.g. of a lost device; ending the current one is a logout. */
   app.delete('/sessions/:id', (c) => {
-    const r = db.run('DELETE FROM sessions WHERE id = ? AND user_id = ?', param(c, 'id'), c.get('user').id);
+    const user = c.get('user');
+    const ended = db.get<{ device_name: string }>(
+      'SELECT device_name FROM sessions WHERE id = ? AND user_id = ?',
+      param(c, 'id'),
+      user.id,
+    );
+    const r = db.run('DELETE FROM sessions WHERE id = ? AND user_id = ?', param(c, 'id'), user.id);
     if (r.changes === 0) throw notFound();
+    audit.record(user.username, 'session.ended', user.username, ended?.device_name ?? null);
     return c.body(null, 204);
   });
 
@@ -690,9 +711,13 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
         db.run('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?', user.id, c.get('sessionHash'));
       });
       if (user.peer_id === null) await endSessionsAtPeers(federation, user.username);
+      audit.record(user.username, 'account.password_changed', user.username, 'every other session ended');
     }
     if (b.author_name) db.run('UPDATE users SET author_name = ? WHERE id = ?', b.author_name, user.id);
     if (b.author_email) db.run('UPDATE users SET author_email = ? WHERE id = ?', b.author_email, user.id);
+    if (b.author_name || b.author_email) {
+      audit.record(user.username, 'account.changed', user.username, authorChange(b));
+    }
     return c.json(userInfo(db.get<UserRow>('SELECT * FROM users WHERE id = ?', user.id)!));
   });
 
@@ -709,6 +734,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       now(),
       expires,
     );
+    audit.record(c.get('user').username, 'invite.created', null, `#${inviteId}`);
     return c.json({ id: String(inviteId), token, expires_at: expires }, 201);
   });
 
@@ -716,6 +742,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     requireAdmin(c);
     const r = db.run('DELETE FROM invites WHERE id = ? AND used_by IS NULL', param(c, 'id'));
     if (r.changes === 0) throw notFound();
+    audit.record(c.get('user').username, 'invite.revoked', null, `#${param(c, 'id')}`);
     return c.body(null, 204);
   });
 
@@ -753,6 +780,8 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       const vaultId = b.vault ? db.run('INSERT INTO vaults (user_id, name) VALUES (?, ?)', userId, b.vault).id : null;
       return createSetupLink(db, federation.url, { userId, vaultId, createdBy: admin.id });
     });
+    const made = [b.is_admin ? 'an admin' : null, b.vault ? `first vault ${b.vault}` : null].filter(Boolean);
+    audit.record(admin.username, 'account.created', b.username, made.join(', ') || null);
     return c.json(link, 201);
   });
 
@@ -782,6 +811,12 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       return createSetupLink(db, federation.url, { userId: target.id, vaultId, createdBy: admin.id });
     });
     if (b.reset) await endSessionsAtPeers(federation, target.username);
+    audit.record(
+      admin.username,
+      b.reset ? 'login.reset' : 'setup_link.created',
+      target.username,
+      link.vault ? `for the vault ${link.vault}` : null,
+    );
     return c.json(link, 201);
   });
 
@@ -800,8 +835,13 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
 
   app.delete('/admin/setup-links/:id', (c) => {
     requireAdmin(c);
+    const link = db.get<{ username: string }>(
+      'SELECT u.username FROM setup_codes s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND s.used_at IS NULL',
+      param(c, 'id'),
+    );
     const r = db.run('DELETE FROM setup_codes WHERE id = ? AND used_at IS NULL', param(c, 'id'));
     if (r.changes === 0) throw notFound();
+    audit.record(c.get('user').username, 'setup_link.revoked', link?.username ?? null);
     return c.body(null, 204);
   });
 
@@ -816,12 +856,15 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     // Their sessions at peers, for folders shared with them there, end too.
     const disabled = db.get<UserRow>('SELECT * FROM users WHERE id = ?', userId);
     if (disabled && disabled.peer_id === null) await endSessionsAtPeers(federation, disabled.username);
+    if (disabled) audit.record(c.get('user').username, 'account.disabled', disabled.username);
     return c.body(null, 204);
   });
 
   app.post('/admin/users/:id/enable', (c) => {
     requireAdmin(c);
+    const target = db.get<UserRow>('SELECT * FROM users WHERE id = ?', param(c, 'id'));
     db.run("UPDATE users SET state = 'active' WHERE id = ?", param(c, 'id'));
+    if (target) audit.record(c.get('user').username, 'account.enabled', target.username);
     return c.body(null, 204);
   });
 
@@ -853,7 +896,12 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
 
   app.delete('/admin/sessions/:id', (c) => {
     requireAdmin(c);
+    const ended = db.get<{ username: string; device_name: string }>(
+      'SELECT u.username, s.device_name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?',
+      param(c, 'id'),
+    );
     if (db.run('DELETE FROM sessions WHERE id = ?', param(c, 'id')).changes === 0) throw notFound();
+    audit.record(c.get('user').username, 'session.ended', ended?.username ?? null, ended?.device_name ?? null);
     return c.body(null, 204);
   });
 
@@ -901,6 +949,15 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     });
   });
 
+  /** The audit log, newest first, 100 at a time: `?before=<id>` for older entries. */
+  app.get('/admin/audit', (c) => {
+    requireAdmin(c);
+    const before = c.req.query('before');
+    const parsed = before === undefined ? null : id.safeParse(before);
+    if (parsed && !parsed.success) throw badRequest('before is an entry id');
+    return c.json(audit.list(parsed ? parsed.data : null, 100));
+  });
+
   // --- peers (federation) ------------------------------------------------------
 
   app.get('/admin/peers', (c) => {
@@ -910,18 +967,32 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
 
   app.post('/admin/peers/invites', (c) => {
     requireAdmin(c);
-    return c.json(createPeerInvite(federation, c.get('user').id), 201);
+    const invite = createPeerInvite(federation, c.get('user').id);
+    audit.record(c.get('user').username, 'peer.invite_created', null, `#${invite.id}`);
+    return c.json(invite, 201);
   });
 
   app.post('/admin/peers', async (c) => {
     requireAdmin(c);
     const b = await body(c, RedeemPeerBody);
-    return c.json(await redeemPeerInvite(federation, c.get('user').id, b.url, b.code), 201);
+    const peer = await redeemPeerInvite(federation, c.get('user').id, b.url, b.code);
+    audit.record(c.get('user').username, 'peer.added', peer.name, peer.url);
+    return c.json(peer, 201);
   });
 
   app.delete('/admin/peers/:id', async (c) => {
     requireAdmin(c);
-    return c.json(await endPeeringWith(federation, param(c, 'id')));
+    const peer = db.get<PeerRow>('SELECT * FROM peers WHERE id = ?', param(c, 'id'));
+    const ended = await endPeeringWith(federation, param(c, 'id'));
+    if (peer?.state === 'active') {
+      audit.record(
+        c.get('user').username,
+        'peer.ended',
+        peer.name,
+        ended.peer_told ? null : 'the peer could not be told',
+      );
+    }
+    return c.json(ended);
   });
 
   /** An assertion for a peer: the plugin trades it there for a session of this user's (federation). */
@@ -969,6 +1040,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     if (db.get('SELECT 1 AS x FROM vaults WHERE user_id = ? AND name = ?', userId, name))
       throw conflict('vault_exists');
     const { id: vaultId } = db.run('INSERT INTO vaults (user_id, name) VALUES (?, ?)', userId, name);
+    audit.record(c.get('user').username, 'vault.created', name);
     return c.json({ id: vaultId, name, mounts: [] } satisfies VaultInfo, 201);
   });
 
@@ -976,12 +1048,14 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     const vault = ownVault(param(c, 'id'), c.get('user').id);
     const { name } = await body(c, NameBody);
     db.run('UPDATE vaults SET name = ? WHERE id = ?', name, vault.id);
+    audit.record(c.get('user').username, 'vault.renamed', name, `was ${vault.name}`);
     return c.json({ id: vault.id, name, mounts: mountsOf(vault.id) } satisfies VaultInfo);
   });
 
   app.delete('/vaults/:id', (c) => {
     const vault = ownVault(param(c, 'id'), c.get('user').id);
     db.run('DELETE FROM vaults WHERE id = ?', vault.id);
+    audit.record(c.get('user').username, 'vault.deleted', vault.name);
     return c.body(null, 204);
   });
 
@@ -991,6 +1065,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     const { repo_id } = await body(c, RootBody);
     if (repo_id === null) {
       db.run("DELETE FROM mounts WHERE vault_id = ? AND kind = 'root'", vault.id);
+      audit.record(user.username, 'vault.repo_set', vault.name, 'no repo');
       return c.json({ id: vault.id, name: vault.name, mounts: mountsOf(vault.id) } satisfies VaultInfo);
     }
     const repo = ownedRepo(repo_id, user.id);
@@ -1001,6 +1076,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       db.run("DELETE FROM mounts WHERE vault_id = ? AND kind = 'root'", vault.id);
       db.run("INSERT INTO mounts (vault_id, kind, repo_id) VALUES (?, 'root', ?)", vault.id, repo.id);
     });
+    audit.record(user.username, 'vault.repo_set', vault.name, repo.url);
     return c.json({ id: vault.id, name: vault.name, mounts: mountsOf(vault.id) } satisfies VaultInfo);
   });
 
@@ -1052,13 +1128,21 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       db.run('INSERT INTO repo_owners (repo_id, user_id, added_by) VALUES (?, ?, ?)', newId, user.id, user.id);
       return newId;
     });
+    audit.record(user.username, 'repo.connected', b.url, `branch ${b.branch}, ${b.auth_kind}`);
     return c.json(repos.info(repos.row(repoId)!), 201);
   });
 
   app.post('/repos/:id/verify', async (c) => {
     const row = ownedRepo(param(c, 'id'), c.get('user').id);
     const b = await optionalBody(c, VerifyBody);
-    return c.json(repos.info(await repos.verify(row, b.accept_history === true)));
+    const verified = await repos.verify(row, b.accept_history === true);
+    audit.record(
+      c.get('user').username,
+      'repo.verified',
+      row.url,
+      [verified.state, b.accept_history ? 'a different history taken' : null].filter(Boolean).join(', '),
+    );
+    return c.json(repos.info(verified));
   });
 
   app.patch('/repos/:id', async (c) => {
@@ -1113,6 +1197,16 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       // then the repo is unverified, and nothing reads or pushes through it.
       repos.forgetFetch(row.id);
     }
+    const changed = [
+      b.url !== undefined && b.url !== row.url ? `URL, was ${row.url}` : null,
+      b.branch !== undefined && b.branch !== row.branch ? `branch ${b.branch}` : null,
+      b.rotate_key ? 'new deploy key' : null,
+      b.token !== undefined ? 'new token' : null,
+      b.size_alert_step ? 'size alert step' : null,
+      b.autosave || b.autosave_idle_minutes ? 'saves by itself' : null,
+      b.ignore !== undefined ? 'ignore list' : null,
+    ].filter(Boolean);
+    if (changed.length > 0) audit.record(c.get('user').username, 'repo.changed', url, changed.join(', '));
     return c.json(repos.info(repos.row(row.id)!));
   });
 
@@ -1131,6 +1225,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     if (unsaved > 0) throw conflict('unsaved_changes', `save first: ${unsaved} file(s) are synced but not saved`);
     db.run('DELETE FROM repos WHERE id = ?', row.id);
     await repos.removeClone(row.id);
+    audit.record(c.get('user').username, 'repo.disconnected', row.url);
     return c.body(null, 204);
   });
 
@@ -1146,6 +1241,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       other.id,
       user.id,
     );
+    audit.record(user.username, 'repo.owner_added', row.url, other.username);
     return c.json(repos.info(row));
   });
 
@@ -1163,6 +1259,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
         other.id,
       );
     });
+    audit.record(c.get('user').username, 'repo.owner_removed', row.url, other.username);
     return c.json(repos.info(row));
   });
 
@@ -1203,6 +1300,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
         throw e;
       }
     }
+    audit.record(user.username, 'share.offered', `${row.url}: ${path}`, `to ${recipient.username}, ${b.mode}`);
     const info: OwnedShareInfo = {
       id: shareId,
       repo_id: row.id,
@@ -1216,12 +1314,20 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
 
   const shareFor = (shareId: number) => db.get<ShareRow>('SELECT * FROM shares WHERE id = ?', shareId);
 
+  /** A share in the audit log: its repo and folder, and to whom. */
+  const shareTarget = (share: ShareRow) => {
+    const repo = repos.row(share.repo_id)?.url ?? `repo ${share.repo_id}`;
+    const to = db.get<{ username: string }>('SELECT username FROM users WHERE id = ?', share.recipient_id)?.username;
+    return `${repo}: ${share.path}, to ${to}`;
+  };
+
   app.patch('/shares/:id', async (c) => {
     const share = shareFor(param(c, 'id'));
     if (!share || !isOwner(share.repo_id, c.get('user').id)) throw notFound();
     const { mode } = await body(c, PatchShareBody);
     db.run('UPDATE shares SET mode = ? WHERE id = ?', mode, share.id);
     await sendOfferChange(federation, share.id);
+    audit.record(c.get('user').username, 'share.changed', shareTarget(share), mode);
     return c.body(null, 204);
   });
 
@@ -1232,6 +1338,10 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
     db.run("UPDATE shares SET state = 'revoked', revoked_at = ? WHERE id = ?", now(), share.id);
     endIdleRemoteSessions(db, share.recipient_id);
     await sendOfferChange(federation, share.id);
+    if (share.state !== 'revoked') {
+      const left = share.recipient_id === userId;
+      audit.record(c.get('user').username, left ? 'share.left' : 'share.stopped', shareTarget(share));
+    }
     return c.body(null, 204);
   });
 
@@ -1261,6 +1371,7 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
         name,
       );
     });
+    audit.record(user.username, 'share.added', shareTarget(share), `into ${vault.name} as ${name}`);
     return c.json(
       mountsOf(vault.id).find((m) => m.id === mountId),
       201,
@@ -1289,6 +1400,12 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
       remote.mount_id,
       name,
     );
+    audit.record(
+      user.username,
+      'share.added',
+      `${offer.shared_by}: ${offer.folder_name}`,
+      `into ${vault.name} as ${name}`,
+    );
     return c.json(
       mountsOf(vault.id).find((m) => m.id === mountId),
       201,
@@ -1299,7 +1416,9 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   app.delete('/offers/:id', async (c) => {
     const user = c.get('user');
     const { offer, peer } = ownOffer(db, param(c, 'id'), user.id);
-    return c.json({ owner_told: await leaveOffer(federation, offer, peer, user.username) });
+    const ownerTold = await leaveOffer(federation, offer, peer, user.username);
+    audit.record(user.username, 'share.left', `${offer.shared_by}: ${offer.folder_name}`);
+    return c.json({ owner_told: ownerTold });
   });
 
   // --- mounts ----------------------------------------------------------------
@@ -1818,6 +1937,13 @@ export function createApp(db: Db, config: Config, repos = new RepoManager(db, co
   };
 
   return { app, repos, live, runtime };
+}
+
+/** What PATCH /me changed of the author, for the audit log. */
+function authorChange(b: { author_name?: string | undefined; author_email?: string | undefined }): string {
+  return [b.author_name ? `name ${b.author_name}` : null, b.author_email ? `email ${b.author_email}` : null]
+    .filter(Boolean)
+    .join(', ');
 }
 
 /** Scheme, host and port of a URL; the URL itself when it does not parse. */

@@ -411,6 +411,18 @@ CREATE INDEX setup_codes_user ON setup_codes (user_id);`;
 /** Each session's plugin version, as its device last reported it, for the admin page's status. */
 const SCHEMA_V13 = `ALTER TABLE sessions ADD COLUMN client_version TEXT;`;
 
+/** The audit log (design doc: Accounts, admin page): who did what, kept for a year. */
+const SCHEMA_V14 = `
+CREATE TABLE audit_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL,
+  actor TEXT,
+  action TEXT NOT NULL,
+  target TEXT,
+  detail TEXT
+);
+CREATE INDEX audit_log_at ON audit_log (at);`;
+
 interface Migration {
   sql: string;
   /** Rebuilds tables that others reference: run with foreign keys off, then check them. */
@@ -432,6 +444,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { sql: SCHEMA_V11 },
   { sql: SCHEMA_V12 },
   { sql: SCHEMA_V13 },
+  { sql: SCHEMA_V14 },
 ];
 
 export type Row = Record<string, SQLInputValue>;

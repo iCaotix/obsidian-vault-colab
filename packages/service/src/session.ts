@@ -47,7 +47,12 @@ export function sessionUser(
 export const CLIENT_VERSION_HEADER = 'x-vault-colab-version';
 
 /** Keep the version a session's device reports, when it is a plausible one and new. */
-export function noteClientVersion(db: Db, sessionHash: string, stored: string | null, reported: string | undefined): void {
+export function noteClientVersion(
+  db: Db,
+  sessionHash: string,
+  stored: string | null,
+  reported: string | undefined,
+): void {
   if (!reported || reported === stored || !/^[0-9A-Za-z.+-]{1,40}$/.test(reported)) return;
   db.run('UPDATE sessions SET client_version = ? WHERE token_hash = ?', reported, sessionHash);
 }

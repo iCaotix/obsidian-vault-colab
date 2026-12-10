@@ -71,6 +71,64 @@ const ago = (iso) => {
   return `${Math.round(s / 86400)} days ago`;
 };
 const AUTOSAVE = { night: 'at night', idle: 'when quiet', off: 'never' };
+
+/** The audit log's actions, as the Activity table says them. */
+const ACTIONS = {
+  login: 'logged in on',
+  'login.failed': 'failed to log in as',
+  'login.setup_link': 'logged in with a setup link on',
+  'login.reset': 'reset the login of',
+  'session.ended': 'ended a session of',
+  'account.registered': 'registered with an invite',
+  'account.created': 'created the account',
+  'account.changed': 'changed the account',
+  'account.password_changed': 'changed the password of',
+  'account.disabled': 'disabled',
+  'account.enabled': 'enabled',
+  'account.deleted': 'deleted the account',
+  'invite.created': 'created an invite',
+  'invite.revoked': 'revoked an invite',
+  'setup_link.created': 'made a setup link for',
+  'setup_link.revoked': 'revoked a setup link of',
+  'vault.created': 'created the vault',
+  'vault.renamed': 'renamed a vault to',
+  'vault.deleted': 'deleted the vault',
+  'vault.repo_set': 'set the repo of the vault',
+  'repo.connected': 'connected',
+  'repo.verified': 'verified',
+  'repo.changed': 'changed',
+  'repo.disconnected': 'disconnected',
+  'repo.owner_added': 'added an owner to',
+  'repo.owner_removed': 'removed an owner from',
+  'share.offered': 'shared',
+  'share.changed': 'changed the share',
+  'share.stopped': 'stopped sharing',
+  'share.left': 'left the share',
+  'share.added': 'added the shared folder',
+  'peer.invite_created': 'invited a service',
+  'peer.added': 'peered with',
+  'peer.ended': 'ended the peering with',
+};
+
+/** Activity entries shown so far, newest first; Show older adds to them. */
+let auditEntries = [];
+
+function auditTable() {
+  table(
+    'audit',
+    ['When', 'Who', 'Did', 'What', 'Detail'],
+    auditEntries.map((e) => [
+      when(e.at),
+      e.actor ?? '',
+      ACTIONS[e.action] ?? e.action,
+      { wrap: e.target ?? '' },
+      { wrap: e.detail ?? '' },
+    ]),
+    'Nothing yet.',
+  );
+  // A full page means there may be more.
+  $('older-audit').hidden = auditEntries.length === 0 || auditEntries.length % 100 !== 0;
+}
 const showError = (err) => {
   if (err.message !== 'logged out') $('error').textContent = err.message;
 };
@@ -219,7 +277,7 @@ let me = null;
 async function refresh() {
   $('error').textContent = afterRefresh;
   afterRefresh = '';
-  const [status, invites, setupLinks, users, sessions, overview, peers, about] = await Promise.all([
+  const [status, invites, setupLinks, users, sessions, overview, peers, about, audit] = await Promise.all([
     api('GET', '/admin/status'),
     api('GET', '/admin/invites'),
     api('GET', '/admin/setup-links'),
@@ -228,6 +286,7 @@ async function refresh() {
     api('GET', '/admin/overview'),
     api('GET', '/admin/peers'),
     api('GET', '/federation/v1/about'),
+    api('GET', '/admin/audit'),
   ]);
   const now = new Date().toISOString();
 
@@ -248,6 +307,8 @@ async function refresh() {
   );
 
   statusTiles(status.service);
+  auditEntries = audit;
+  auditTable();
 
   table(
     'setup-links',
@@ -545,6 +606,16 @@ $('new-invite').addEventListener('click', async () => {
 });
 
 $('refresh').addEventListener('click', () => refresh().catch(showError));
+
+$('older-audit').addEventListener('click', async () => {
+  const last = auditEntries.at(-1);
+  try {
+    auditEntries = auditEntries.concat(await api('GET', `/admin/audit?before=${last.id}`));
+    auditTable();
+  } catch (err) {
+    showError(err);
+  }
+});
 
 $('new-account').addEventListener('click', () => {
   $('create-account').hidden = false;

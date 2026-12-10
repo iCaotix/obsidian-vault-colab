@@ -22,6 +22,8 @@ let db: Db;
 let config: Config;
 let app: ReturnType<typeof createApp>['app'];
 const tokens: Record<string, string> = {};
+/** Every setup code handed out, to make sure none reaches the audit log. */
+const codes: string[] = [];
 
 async function call<T = unknown>(who: string | null, method: string, path: string, body?: unknown) {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
@@ -42,6 +44,7 @@ async function login(username: string, password: string) {
 }
 
 async function setup(code: string, device = 'phone') {
+  codes.push(code);
   return call<SetupResponse>(null, 'POST', '/setup', { code, device_name: device });
 }
 
@@ -254,7 +257,11 @@ describe('status', () => {
   it('shows how the service and each repo are doing, to the admin only', async () => {
     const remote = join(root, 'status.git');
     await git(['init', '--quiet', '--bare', '--initial-branch=main', remote]);
-    const repo = await ok<{ id: number }>('admin', 'POST', '/repos', { url: remote, branch: 'main', auth_kind: 'none' });
+    const repo = await ok<{ id: number }>('admin', 'POST', '/repos', {
+      url: remote,
+      branch: 'main',
+      auth_kind: 'none',
+    });
     await ok('admin', 'POST', `/repos/${repo.id}/verify`);
 
     expect((await call('anna', 'GET', '/admin/status')).status).toBe(403);
@@ -294,5 +301,50 @@ describe('status', () => {
     await writeFile(join(v1, 'memory', 'memory.usage_in_bytes'), '1000\n');
     expect(await cgroupMemory(v1)).toEqual({ limit: null, current: 1000 });
     expect(await cgroupMemory(join(root, 'nowhere'))).toEqual({ limit: null, current: null });
+  });
+});
+
+describe('audit log', () => {
+  type Entry = { id: number; actor: string | null; action: string; target: string | null; detail: string | null };
+
+  it('records accounts, logins and repos, for the admin only, without secrets', async () => {
+    expect((await call('anna', 'GET', '/admin/audit')).status).toBe(403);
+    await login('nobody-here', 'some-password');
+    const entries = await ok<Entry[]>('admin', 'GET', '/admin/audit');
+    const has = (e: Partial<Entry>) => expect(entries).toContainEqual(expect.objectContaining(e));
+    has({ actor: 'admin', action: 'account.created', target: 'anna', detail: 'first vault Travel' });
+    has({ actor: 'anna', action: 'login.setup_link', target: 'Anna’s phone' });
+    has({ actor: 'admin', action: 'login.reset', target: 'carla' });
+    has({ actor: 'carla', action: 'account.registered', target: 'carla' });
+    has({ actor: null, action: 'login.failed', target: 'carla', detail: 'wrong password' });
+    has({ actor: null, action: 'login.failed', target: null, detail: 'unknown username' });
+    has({ actor: 'admin', action: 'account.disabled', target: 'bob' });
+    has({ actor: 'admin', action: 'setup_link.revoked', target: 'anna' });
+    has({ actor: 'admin', action: 'repo.connected', detail: 'branch main, none' });
+    has({ actor: 'admin', action: 'repo.verified', detail: 'ok' });
+
+    const text = JSON.stringify(entries);
+    for (const code of codes) expect(text).not.toContain(code);
+    expect(text).not.toMatch(/password-1|nobody-here|admin-password/);
+    expect(entries.map((e) => e.id)).toEqual([...entries.map((e) => e.id)].sort((a, b) => b - a));
+  });
+
+  it('pages back by id, and refuses a bad one', async () => {
+    const newest = await ok<Entry[]>('admin', 'GET', '/admin/audit');
+    const older = await ok<Entry[]>('admin', 'GET', `/admin/audit?before=${newest[2]!.id}`);
+    expect(older[0]!.id).toBe(newest[3]!.id);
+    expect((await call('admin', 'GET', '/admin/audit?before=x')).status).toBe(400);
+  });
+
+  it('forgets entries older than a year', async () => {
+    db.run("INSERT INTO audit_log (at, actor, action) VALUES ('2000-01-01T00:00:00.000Z', 'admin', 'old.entry')");
+    // A new service process prunes at its first entry.
+    const fresh = createApp(db, config).app;
+    await fresh.request('/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ username: 'admin', password: 'wrong', device_name: 'x' }),
+    });
+    expect(db.get("SELECT 1 AS x FROM audit_log WHERE action = 'old.entry'")).toBeUndefined();
   });
 });

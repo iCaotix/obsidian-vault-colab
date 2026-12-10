@@ -59,15 +59,6 @@ shares (ruled on 2026-12-10). Each item is one commit, with its tests, the desig
 the README brought up to date. Each schema change is a migration of its own, after version
 11; the next release migrates through all of them.
 
-- [ ] `M` **Audit log.** A table `audit_log` (time, actor, action, target, detail), kept for
-      365 days, and an **Activity** section with older entries on request (`GET
-      /admin/audit?before=`). Logged: logins and failed logins, setup links used,
-      registrations, password changes, sessions ended; every admin action; vaults
-      created, renamed, deleted and their repo set; repos connected, changed, verified,
-      disconnected, and owners added and removed; shares offered, changed, stopped, left
-      and added. Never a secret: no tokens, codes, passwords or note content. Built before
-      the next item, so what the admin does to vaults and repos is recorded from the start.
-
 - [ ] `L` `!` **Vaults and repos from the admin page.** Vaults: create one for any user,
       rename it, delete it while it has no mounts, and set or clear its repo. Repos: the
       admin connects a repo like any user (SSH deploy key shown to copy, or HTTPS
