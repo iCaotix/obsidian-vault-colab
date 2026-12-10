@@ -8,6 +8,7 @@ README.
 **Contents**
 
 - [Order of work](#order-of-work)
+- [Features — Admin page](#features--admin-page)
 - [P3 — Deployment](#p3--deployment)
 - [Live co-editing](#live-co-editing)
 - [Federation](#federation)
@@ -18,8 +19,8 @@ that is wrong today, P2 what the design doc describes but the code does not have
 milestone 7, Features new work that is decided, and Housekeeping the repo itself.
 [Parked](#parked) holds the design's open questions and what may come later. There is no v1
 milestone (dropped on 2026-12-09): live editing and federation are built and released, and
-the backlog is one list in order of priority. P0, P1, P2, Features and Housekeeping are
-empty, and their headings come back with their next item.
+the backlog is one list in order of priority. P0, P1, P2 and Housekeeping are empty, and
+their headings come back with their next item.
 
 **Sizing.** `S` is hours, `M` is about a day, and `L` spans several sessions. A leading `!`
 marks work whose mistake loses or overwrites notes, or leaks a credential, in a way that
@@ -41,6 +42,79 @@ repo.
 3. [Test on Obsidian mobile](#p3--deployment) on iOS, together with
    [live editing on mobile](#live-co-editing); Android works.
 4. [The service's memory](#live-co-editing) under its limit on fiddler.
+
+Alongside, on the branch `admin-page-setup`: the [admin page](#features--admin-page), so
+the admin sets people up without doing it for them in Obsidian (decided 2026-12-10), in
+the order of its items.
+
+---
+
+## Features — Admin page
+
+Today the admin page shows things and does little: invites, disabling accounts, ending
+sessions, peers. Everything else a new person needs happens in their own Obsidian. These
+items let the admin create the account, its vault and its repo, and hand over one link.
+Sharing folders stays with the repo's owners in the plugin: the admin page creates no
+shares (ruled on 2026-12-10). Each item is one commit, with its tests, the design doc and
+the README brought up to date. Each schema change is a migration of its own, after version
+11; the next release migrates through all of them.
+
+- [ ] `M` `!` **Accounts and setup links.** The admin creates an account (username, author
+      name and email, admin or not, optionally a first vault), and gets a **setup link**
+      instead of choosing a password: `obsidian://vault-colab-setup?service=…&code=…`,
+      shown with its QR code. The code is a one-time secret, 7 days like an invite, stored
+      as a hash in a new table `setup_codes` (user, optional vault, creator, times), and
+      traded at `POST /setup {code, device_name}` for a session, rate limited like
+      `/login`. The plugin registers the `vault-colab-setup` link: it logs in and, when
+      the link names a vault, takes that vault without asking. **Log in** gets a third
+      way, *I have a setup link*, for pasting the link where it does not open Obsidian.
+      An account created this way has no password (`password_hash` empty, which never
+      verifies); each further device gets its own setup link. Per account: **Setup link**
+      (another device) and **Reset login**, which ends every session here and at peers,
+      clears the password and revokes open setup links before making a new one. A
+      **welcome sheet** to print: the QR code, the link, BRAT and the plugin's repo, three
+      steps. The QR code is made by the service with `qrcode-generator` (MIT, no
+      dependencies) and drawn as SVG by the page under its content security policy; a test
+      decodes it with `jsqr` (dev only). The admin page's own login takes a setup link
+      too, so an admin made this way can get in and then set a password there.
+
+- [ ] `M` **Health and status.** `GET /admin/status` and a **Status** section: schema
+      version, Node, start time, memory (RSS and heap against the container's cgroup
+      limit, when there is one), open live documents and sockets, event sockets, and the
+      age and size of the last database snapshot. Per repo: state and its detail, last
+      fetch, unsaved files, size against its alert step, how it saves by itself. The
+      plugin sends its version in a header (`x-vault-colab-version`); each session keeps
+      the last one seen (`sessions.client_version`), and the sessions table shows it, so
+      a device on an old plugin is visible before a deploy that needs a new one.
+
+- [ ] `M` **Audit log.** A table `audit_log` (time, actor, action, target, detail), kept for
+      365 days, and an **Activity** section with older entries on request (`GET
+      /admin/audit?before=`). Logged: logins and failed logins, setup links used,
+      registrations, password changes, sessions ended; every admin action; vaults
+      created, renamed, deleted and their repo set; repos connected, changed, verified,
+      disconnected, and owners added and removed; shares offered, changed, stopped, left
+      and added. Never a secret: no tokens, codes, passwords or note content. Built before
+      the next item, so what the admin does to vaults and repos is recorded from the start.
+
+- [ ] `L` `!` **Vaults and repos from the admin page.** Vaults: create one for any user,
+      rename it, delete it while it has no mounts, and set or clear its repo. Repos: the
+      admin connects a repo like any user (SSH deploy key shown to copy, or HTTPS
+      username and token, never shown again), verifies it, changes URL or branch, rotates
+      the key, adds and removes owners, and disconnects it, through the existing repo
+      endpoints, so the admin is an owner like any other. Setting a user's vault repo
+      makes that user a co-owner, and the page says what a co-owner can do, as the plugin
+      does. A repo the admin does not own stays read-only in the page. The admin can then
+      leave the repo, and the user owns it alone.
+
+- [ ] `M` `!` **Accounts, the smaller work.** Edit an account: author name and email, admin
+      or not, never the username (peers know users by it); the last active admin keeps
+      the role. Delete an account: only a disabled, local one, never one's own, refused
+      while it is the only owner of a repo, has shares it offered still open, or has
+      folders from users of peers; it takes the account's vaults, ownerships and shares to
+      it, and the audit log keeps its name. Invites get a label ("for Anna"); their
+      lifetime stays 7 days, as session and invite lifetimes were dropped on 2026-12-09.
+      The admin sets or changes their own password in the page; an account without a
+      password sets one without the current one.
 
 ---
 
@@ -155,6 +229,11 @@ live editing per share, session and invite lifetimes, and a storage quota.
   whether the service fetches and pushes LFS objects through its clones, and which hosts it
   must support. Files over the maximum file size (`VAULT_COLAB_MAX_FILE_MB`, 25 MiB by
   default) are skipped until then.
+- **Logging in without a password, beyond setup links** (suggested 2026-12-10). A logged-in
+  device approving a new one by a short code or QR code, the plugin's own **Add a
+  device**, and passkeys, which only work in a browser on the service's domain: in the
+  admin page directly, and for the plugin through a browser and back by an `obsidian://`
+  link carrying a one-time code, never the session token.
 - **Large files without holding them in memory.** A commit carries files as base64 in JSON,
   so the service holds each one in memory a few times over, and the container needs about
   four times the maximum file size. Streaming uploads, for example one raw request per large
