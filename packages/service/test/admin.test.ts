@@ -99,6 +99,30 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
+describe('the admin routes', () => {
+  it('refuse everyone but the admin, on every route under /admin and on invites', async () => {
+    const invite = await ok<{ token: string }>('admin', 'POST', '/invites');
+    await ok(null, 'POST', '/register', {
+      invite: invite.token,
+      username: 'nadia',
+      password: 'nadia-password',
+      author_name: 'Nadia',
+    });
+    tokens.nadia = (await login('nadia', 'nadia-password')).json.token;
+    // The admin page's own files are served to anyone; everything else under /admin is the admin's.
+    const page = new Set(['/admin', '/admin/', '/admin/admin.js', '/admin/admin.css']);
+    const guarded = app.routes
+      .filter((r) => r.method !== 'ALL' && (r.path.startsWith('/admin') || r.path.startsWith('/invites')))
+      .filter((r) => !page.has(r.path));
+    expect(guarded.length).toBeGreaterThan(20);
+    for (const route of guarded) {
+      const path = route.path.replace(/:\w+/g, '1');
+      const r = await call('nadia', route.method, path, route.method === 'GET' ? undefined : {});
+      expect(r.status, `${route.method} ${route.path}`).toBe(403);
+    }
+  });
+});
+
 describe('accounts the admin creates', () => {
   let anna: SetupLinkInfo;
 

@@ -1,0 +1,114 @@
+import { LIMITS } from '@vault-colab/shared';
+import { z } from 'zod';
+
+// The request bodies the service takes (design doc: Service API), checked
+// before a handler sees them.
+
+export const username = z
+  .string()
+  .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{1,38}$/, 'letters, digits, . _ -, 2 to 39 characters');
+export const password = z.string().min(10).max(1024);
+export const email = z.email().max(254);
+export const id = z.coerce.number().int().positive();
+
+export const RegisterBody = z.object({
+  invite: z.string().min(1),
+  username,
+  password,
+  author_name: z.string().min(1).max(200),
+  author_email: email.optional(),
+});
+export const LoginBody = z.object({
+  username: z.string(),
+  password: z.string(),
+  device_name: z.string().min(1).max(200),
+});
+export const SetupBody = z.object({ code: z.string().min(1).max(200), device_name: z.string().min(1).max(200) });
+export const authorName = z.string().min(1).max(200);
+export const CreateUserBody = z.object({
+  username,
+  author_name: authorName,
+  author_email: email.optional(),
+  is_admin: z.boolean().optional(),
+  /** A first vault for the account, which its setup link then names. */
+  vault: z.string().min(1).max(200).optional(),
+});
+export const SetupLinkBody = z.object({ vault_id: id.nullable().optional(), reset: z.boolean().optional() });
+export const PatchUserBody = z.object({
+  author_name: authorName.optional(),
+  author_email: email.optional(),
+  is_admin: z.boolean().optional(),
+});
+export const InviteBody = z.object({ label: z.string().trim().max(200).optional() });
+export const PatchMeBody = z.object({
+  author_name: z.string().min(1).max(200).optional(),
+  author_email: email.optional(),
+  password: z.object({ current: z.string(), new: password }).optional(),
+});
+export const RedeemPeerBody = z.object({ url: z.string().min(1).max(2000), code: z.string().min(1).max(200) });
+export const NameBody = z.object({ name: z.string().min(1).max(200) });
+export const RootBody = z.object({ repo_id: id.nullable() });
+export const RepoBody = z.object({
+  url: z.string().min(1).max(2000),
+  branch: z
+    .string()
+    .regex(/^[A-Za-z0-9._/-]+$/)
+    .max(200)
+    .default('main'),
+  auth_kind: z.enum(['ssh', 'https', 'none']),
+  username: z.string().optional(),
+  token: z.string().optional(),
+});
+export const PatchRepoBody = z.object({
+  url: z.string().min(1).max(2000).optional(),
+  branch: z
+    .string()
+    .regex(/^[A-Za-z0-9._/-]+$/)
+    .max(200)
+    .optional(),
+  size_alert_step: z
+    .number()
+    .int()
+    .min(1024 * 1024)
+    .optional(),
+  rotate_key: z.boolean().optional(),
+  autosave: z.enum(['night', 'idle', 'off']).optional(),
+  autosave_idle_minutes: z
+    .number()
+    .int()
+    .min(10)
+    .max(7 * 24 * 60)
+    .optional(),
+  ignore: z.string().max(20_000).optional(),
+  username: z.string().optional(),
+  token: z.string().optional(),
+});
+/** accept_history: take a repo whose history does not contain the head the service last saw. */
+export const VerifyBody = z.object({ accept_history: z.boolean().optional() });
+export const mountPaths = z.array(z.string().min(1).max(4096)).max(10_000);
+export const SaveBody = z.object({ paths: mountPaths.optional(), message: z.string().max(10_000).optional() });
+export const RevertBody = z.object({ paths: mountPaths.min(1) });
+export const OwnerBody = z.object({ username });
+/** A recipient is a username here, or `name@server` for a user of a peer service (federation). */
+export const recipient = z
+  .string()
+  .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{1,38}(@[A-Za-z0-9][A-Za-z0-9.-]{0,62})?$/, 'a username, or name@server');
+export const ShareBody = z.object({ repo_id: id, path: z.string().min(1), recipient, mode: z.enum(['rw', 'ro']) });
+export const PatchShareBody = z.object({ mode: z.enum(['rw', 'ro']) });
+export const MountBody = z.object({ vault_id: id, name: z.string().min(1).max(200) });
+export const ChangeBody = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('create'), path: z.string(), content: z.string() }),
+  z.object({ op: z.literal('update'), path: z.string(), sha: z.string(), content: z.string() }),
+  z.object({ op: z.literal('delete'), path: z.string(), sha: z.string() }),
+  z.object({
+    op: z.literal('rename'),
+    from_path: z.string(),
+    path: z.string(),
+    sha: z.string(),
+    content: z.string().optional(),
+  }),
+]);
+export const LiveBody = z.object({ path: z.string().min(1).max(4096) });
+export const CommitBody = z.object({
+  changes: z.array(ChangeBody).min(1).max(LIMITS.maxChangesPerCommit),
+});
