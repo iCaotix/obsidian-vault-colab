@@ -1,7 +1,10 @@
 import type { FederationUser, PeerUsersResponse } from '@vault-colab/shared';
 import type { Db } from '../db.ts';
+import { activePeers } from '../store/peers.ts';
+import type { PeerRow } from '../store/rows.ts';
+import { localDirectory as localUsers } from '../store/users.ts';
 import type { Federation } from './peering.ts';
-import { fetchPeer, type PeerRow } from './sign.ts';
+import { fetchPeer } from './sign.ts';
 
 // The directory (design doc: Federation between services): every active user
 // of a service is listed to its peers, so a user can pick a recipient on
@@ -14,10 +17,7 @@ const USERNAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{1,38}$/;
 
 /** GET /federation/v1/users: this service's own active users. */
 export function localDirectory(db: Db): FederationUser[] {
-  return db.all<FederationUser>(
-    `SELECT username, author_name, author_email FROM users
-     WHERE peer_id IS NULL AND state = 'active' ORDER BY username`,
-  );
+  return localUsers<FederationUser>(db);
 }
 
 /** A peer's answer, with anything that is not a user left out. */
@@ -64,7 +64,7 @@ export class Directory {
 
   /** Every active peer's users, as `name@server`; peers that did not answer are named. */
   async all(): Promise<PeerUsersResponse> {
-    const peers = this.f.db.all<PeerRow>("SELECT * FROM peers WHERE state = 'active' ORDER BY name");
+    const peers = activePeers(this.f.db);
     const results = await Promise.allSettled(peers.map((p) => this.users(p)));
     const out: PeerUsersResponse = { users: [], unreachable: [] };
     results.forEach((r, i) => {

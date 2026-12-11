@@ -10,8 +10,9 @@ import { type Config, loadConfig } from '../src/config.ts';
 import { Db, MIGRATIONS } from '../src/db.ts';
 import { Directory } from '../src/federation/directory.ts';
 import { serviceIdentity, signBytes, verifyBytes } from '../src/federation/identity.ts';
-import { fetchPeer, type PeerRow, peerUser, signRequest } from '../src/federation/sign.ts';
+import { fetchPeer, peerUser, signRequest } from '../src/federation/sign.ts';
 import { hashPassword, tokenHash } from '../src/security.ts';
+import type { PeerRow } from '../src/store/rows.ts';
 
 // Federation (docs/federation-plan.md): the service's name and key, the
 // tables, and signed requests between services.

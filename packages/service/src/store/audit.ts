@@ -1,4 +1,4 @@
-import { type Db, now } from './db.ts';
+import { type Db, now } from '../db.ts';
 
 // The audit log (design doc: Accounts, admin page): who did what to accounts,
 // vaults, repos and shares, for the admin. Names, never ids alone, so an entry

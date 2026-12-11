@@ -3,7 +3,9 @@ import type { FederationAbout } from '@vault-colab/shared';
 import type { Context, MiddlewareHandler } from 'hono';
 import type { Db } from '../db.ts';
 import { HttpError } from '../errors.ts';
-import type { UserRow } from '../session.ts';
+import { activePeerByName } from '../store/peers.ts';
+import type { PeerRow, UserRow } from '../store/rows.ts';
+import { activeRemoteUser } from '../store/users.ts';
 import { SERVER_NAME, type ServiceIdentity, signBytes, verifyBytes } from './identity.ts';
 
 // Federation (design doc: Federation between services): requests between
@@ -23,17 +25,6 @@ export const MAX_SKEW_SECONDS = 300;
 
 /** How long a request to a peer may take before it counts as unreachable. */
 const PEER_TIMEOUT_MS = 15_000;
-
-export interface PeerRow {
-  id: number;
-  name: string;
-  url: string;
-  public_key: string;
-  state: 'active' | 'ended';
-  created_by: number | null;
-  created_at: string;
-  ended_at: string | null;
-}
 
 /** What is signed: `method \n path-and-query \n created \n sha256(body) hex`. */
 export function signingInput(method: string, pathAndQuery: string, created: number, body: Uint8Array): Uint8Array {
@@ -98,7 +89,7 @@ export function checkSignature(
 export function verifyRequest(db: Db, req: SignedRequest, nowSeconds = Math.floor(Date.now() / 1000)): PeerRow {
   const name = req.header(PEER_HEADER);
   if (!name) throw refused('unsigned', 'the request is not signed by a peer');
-  const peer = db.get<PeerRow>("SELECT * FROM peers WHERE name = ? COLLATE NOCASE AND state = 'active'", name);
+  const peer = activePeerByName(db, name);
   if (!peer) throw refused('unknown_peer', `no active peering with ${name}`);
   checkSignature(peer.public_key, req, nowSeconds);
   return peer;
@@ -133,11 +124,7 @@ export function requirePeer(db: Db): MiddlewareHandler<{ Variables: { peer: Peer
  */
 export function peerUser(db: Db, peer: PeerRow, username: string): UserRow | undefined {
   if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{1,38}$/.test(username)) return undefined;
-  return db.get<UserRow>(
-    "SELECT * FROM users WHERE username = ? AND peer_id = ? AND state = 'active'",
-    `${username}@${peer.name}`,
-    peer.id,
-  );
+  return activeRemoteUser(db, `${username}@${peer.name}`, peer.id);
 }
 
 /**

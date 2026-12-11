@@ -1,6 +1,5 @@
 import { normalizeFolderPath, type OwnedShareInfo } from '@vault-colab/shared';
 import { Hono } from 'hono';
-import { now } from '../db.ts';
 import { mountName } from '../domain/mounts.ts';
 import { ownedRepo, ownVault } from '../domain/ownership.ts';
 import { mountsOf } from '../domain/vaults.ts';
@@ -17,9 +16,11 @@ import {
 } from '../federation/shares.ts';
 import { body, type Deps, type Env, param } from '../http/context.ts';
 import * as S from '../http/schemas.ts';
+import { insertRemoteMount, insertShareMount, offerMountIn, shareMountIn } from '../store/mounts.ts';
 import { isRepoOwner } from '../store/owners.ts';
 import type { ShareRow } from '../store/rows.ts';
-import { activeUserByName } from '../store/users.ts';
+import { acceptShare, deleteShare, insertShare, revokeShare, setShareMode, sharesOfRepo } from '../store/shares.ts';
+import { activeUserByName, userById } from '../store/users.ts';
 
 // Shares (design doc: Sharing a folder): offered by a repo's owners, changed
 // and stopped by them, added to a vault or left by the recipient; and shares
@@ -44,25 +45,23 @@ export function shareRoutes(deps: Deps) {
     if (recipient.id === user.id) throw badRequest('cannot share with yourself');
     const { repo, head } = await repos.fresh(row);
     if (!head || (await repo.listTree(head, path)).length === 0) throw notFound('folder_not_found');
-    const open = db.all<ShareRow>("SELECT * FROM shares WHERE repo_id = ? AND state IN ('offered', 'active')", row.id);
+    const open = sharesOfRepo(db, row.id, ['offered', 'active']);
     const nested = open.find((s) => s.path !== path && (s.path.startsWith(path) || path.startsWith(s.path)));
     if (nested) throw conflict('nested_share', `overlaps the shared folder ${nested.path}`);
     if (open.some((s) => s.path === path && s.recipient_id === recipient.id)) throw conflict('already_shared');
-    const { id: shareId } = db.run(
-      "INSERT INTO shares (repo_id, path, created_by, recipient_id, mode, state, created_at) VALUES (?, ?, ?, ?, ?, 'offered', ?)",
-      row.id,
+    const shareId = insertShare(db, {
+      repoId: row.id,
       path,
-      user.id,
-      recipient.id,
-      b.mode,
-      now(),
-    );
+      createdBy: user.id,
+      recipientId: recipient.id,
+      mode: b.mode,
+    });
     if (recipient.peer_id !== null) {
       // Her service lists the offer; without that she would never learn of it.
       try {
         await sendOffer(federation, mounts.share(shareId)!, user.username);
       } catch (e) {
-        db.run('DELETE FROM shares WHERE id = ?', shareId);
+        deleteShare(db, shareId);
         throw e;
       }
     }
@@ -81,7 +80,7 @@ export function shareRoutes(deps: Deps) {
   /** A share in the audit log: its repo and folder, and to whom. */
   const shareTarget = (share: ShareRow) => {
     const repo = repos.row(share.repo_id)?.url ?? `repo ${share.repo_id}`;
-    const to = db.get<{ username: string }>('SELECT username FROM users WHERE id = ?', share.recipient_id)?.username;
+    const to = userById(db, share.recipient_id)?.username;
     return `${repo}: ${share.path}, to ${to}`;
   };
 
@@ -89,7 +88,7 @@ export function shareRoutes(deps: Deps) {
     const share = mounts.share(param(c, 'id'));
     if (!share || !isRepoOwner(db, share.repo_id, c.get('user').id)) throw notFound();
     const { mode } = await body(c, S.PatchShareBody);
-    db.run('UPDATE shares SET mode = ? WHERE id = ?', mode, share.id);
+    setShareMode(db, share.id, mode);
     await sendOfferChange(federation, share.id);
     audit.record(c.get('user').username, 'share.changed', shareTarget(share), mode);
     return c.body(null, 204);
@@ -99,7 +98,7 @@ export function shareRoutes(deps: Deps) {
     const userId = c.get('user').id;
     const share = mounts.share(param(c, 'id'));
     if (!share || (share.recipient_id !== userId && !isRepoOwner(db, share.repo_id, userId))) throw notFound();
-    db.run("UPDATE shares SET state = 'revoked', revoked_at = ? WHERE id = ?", now(), share.id);
+    revokeShare(db, share.id);
     endIdleRemoteSessions(db, share.recipient_id);
     await sendOfferChange(federation, share.id);
     if (share.state !== 'revoked') {
@@ -117,23 +116,14 @@ export function shareRoutes(deps: Deps) {
     const vault = ownVault(db, b.vault_id, user.id);
     // Several vaults may mount one share, but one vault only once: two folders
     // of the same files would sync against each other.
-    if (db.get('SELECT 1 AS x FROM mounts WHERE vault_id = ? AND share_id = ?', vault.id, share.id)) {
+    if (shareMountIn(db, vault.id, share.id) !== undefined) {
       throw conflict('already_mounted', 'this folder is already in that vault');
     }
     const name = mountName(b.name);
     await mounts.checkName(vault.id, name);
-    const { id: mountId } = db.tx(() => {
-      db.run(
-        "UPDATE shares SET state = 'active', accepted_at = COALESCE(accepted_at, ?) WHERE id = ?",
-        now(),
-        share.id,
-      );
-      return db.run(
-        "INSERT INTO mounts (vault_id, kind, share_id, name) VALUES (?, 'share', ?, ?)",
-        vault.id,
-        share.id,
-        name,
-      );
+    const mountId = db.tx(() => {
+      acceptShare(db, share.id);
+      return insertShareMount(db, vault.id, share.id, name);
     });
     audit.record(user.username, 'share.added', shareTarget(share), `into ${vault.name} as ${name}`);
     return c.json(
@@ -151,19 +141,13 @@ export function shareRoutes(deps: Deps) {
     if (offer.state === 'revoked') throw notFound();
     const b = await body(c, S.MountBody);
     const vault = ownVault(db, b.vault_id, user.id);
-    if (db.get('SELECT 1 AS x FROM mounts WHERE vault_id = ? AND offer_id = ?', vault.id, offer.id)) {
+    if (offerMountIn(db, vault.id, offer.id) !== undefined) {
       throw conflict('already_mounted', 'this folder is already in that vault');
     }
     const name = mountName(b.name);
     await mounts.checkName(vault.id, name);
     const remote = await acceptOffer(federation, offer, peer, user.username);
-    const { id: mountId } = db.run(
-      "INSERT INTO mounts (vault_id, kind, offer_id, remote_mount_id, name) VALUES (?, 'remote', ?, ?, ?)",
-      vault.id,
-      offer.id,
-      remote.mount_id,
-      name,
-    );
+    const mountId = insertRemoteMount(db, vault.id, offer.id, remote.mount_id, name);
     audit.record(
       user.username,
       'share.added',

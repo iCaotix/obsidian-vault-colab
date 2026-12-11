@@ -15,12 +15,23 @@ import { endSessionsAtPeers } from '../federation/sessions.ts';
 import { remoteOffersOf } from '../federation/shares.ts';
 import { body, type Deps, type Env, param, userInfo } from '../http/context.ts';
 import * as S from '../http/schemas.ts';
-import type { RepoRow } from '../repos.ts';
 import { hashPassword, tokenHash, verifyPassword } from '../security.ts';
 import { createSession } from '../session.ts';
 import { takeSetupCode } from '../setup.ts';
-import type { ShareRow, VaultRow } from '../store/rows.ts';
-import { activeUserByName, userById } from '../store/users.ts';
+import { inviteByHash, markInviteUsed } from '../store/invites.ts';
+import { reposOwnedBy } from '../store/repos.ts';
+import { deleteSession, deleteSessionByHash, deleteSessionsOf, sessionById, sessionsOf } from '../store/sessions.ts';
+import { sharesOfferedTo, sharesOwnedBy } from '../store/shares.ts';
+import {
+  activeUserByName,
+  insertUser,
+  setAuthorEmail,
+  setAuthorName,
+  setPassword,
+  userById,
+  userByName,
+} from '../store/users.ts';
+import { vaultOf, vaultsOf } from '../store/vaults.ts';
 
 // Accounts and sessions (design doc: Accounts): registering with an invite,
 // logging in with a password or a setup link, and what a logged-in user
@@ -47,25 +58,20 @@ export function publicAccountRoutes(deps: Deps) {
     const hash = tokenHash(b.invite);
     const pwHash = await hashPassword(b.password);
     const user = db.tx(() => {
-      const invite = db.get<{ id: number; created_by: number; expires_at: string; used_at: string | null }>(
-        'SELECT * FROM invites WHERE token_hash = ?',
-        hash,
-      );
+      const invite = inviteByHash(db, hash);
       // used_at, not used_by: an account deleted later leaves its invite used, by no one.
       if (!invite || invite.used_at !== null || invite.expires_at < now()) {
         throw new HttpError(403, 'invalid_invite', 'the invite is unknown, used or expired');
       }
-      if (db.get('SELECT 1 AS x FROM users WHERE username = ?', b.username)) throw conflict('username_taken');
-      const { id: userId } = db.run(
-        'INSERT INTO users (username, password_hash, author_name, author_email, invited_by, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-        b.username,
-        pwHash,
-        b.author_name,
-        b.author_email ?? `${b.username.toLowerCase()}@users.noreply.${config.publicHost}`,
-        invite.created_by,
-        now(),
-      );
-      db.run('UPDATE invites SET used_by = ?, used_at = ? WHERE id = ?', userId, now(), invite.id);
+      if (userByName(db, b.username)) throw conflict('username_taken');
+      const userId = insertUser(db, {
+        username: b.username,
+        passwordHash: pwHash,
+        authorName: b.author_name,
+        authorEmail: b.author_email ?? `${b.username.toLowerCase()}@users.noreply.${config.publicHost}`,
+        invitedBy: invite.created_by,
+      });
+      markInviteUsed(db, invite.id, userId);
       return userById(db, userId)!;
     });
     audit.record(user.username, 'account.registered', user.username, 'with an invite');
@@ -109,10 +115,7 @@ export function publicAccountRoutes(deps: Deps) {
     }
     const user = userById(db, taken.row.user_id)!;
     audit.record(user.username, 'login.setup_link', b.device_name);
-    const vault =
-      taken.row.vault_id === null
-        ? undefined
-        : db.get<{ id: number }>('SELECT id FROM vaults WHERE id = ? AND user_id = ?', taken.row.vault_id, user.id);
+    const vault = taken.row.vault_id === null ? undefined : vaultOf(db, taken.row.vault_id, user.id);
     return c.json({ token: taken.token, user: userInfo(user), vault_id: vault?.id ?? null } satisfies SetupResponse);
   });
 
@@ -125,74 +128,49 @@ export function accountRoutes(deps: Deps) {
   const { db, config, repos, audit, federation } = deps;
 
   r.post('/logout', (c) => {
-    db.run('DELETE FROM sessions WHERE token_hash = ?', c.get('sessionHash'));
+    deleteSessionByHash(db, c.get('sessionHash'));
     return c.body(null, 204);
   });
 
   r.get('/sessions', (c) => {
-    const sessions = db
-      .all<Omit<SessionInfo, 'current'> & { token_hash: string }>(
-        `SELECT id, token_hash, device_name, created_at, last_used_at, expires_at FROM sessions
-         WHERE user_id = ? AND expires_at >= ? ORDER BY last_used_at DESC`,
-        c.get('user').id,
-        now(),
-      )
-      .map(({ token_hash, ...s }): SessionInfo => ({ ...s, current: token_hash === c.get('sessionHash') }));
+    const sessions = sessionsOf<Omit<SessionInfo, 'current'>>(db, c.get('user').id).map(
+      ({ token_hash, ...s }): SessionInfo => ({ ...s, current: token_hash === c.get('sessionHash') }),
+    );
     return c.json(sessions);
   });
 
   /** End one of my sessions, e.g. of a lost device; ending the current one is a logout. */
   r.delete('/sessions/:id', (c) => {
     const user = c.get('user');
-    const ended = db.get<{ device_name: string }>(
-      'SELECT device_name FROM sessions WHERE id = ? AND user_id = ?',
-      param(c, 'id'),
-      user.id,
-    );
-    const r = db.run('DELETE FROM sessions WHERE id = ? AND user_id = ?', param(c, 'id'), user.id);
-    if (r.changes === 0) throw notFound();
-    audit.record(user.username, 'session.ended', user.username, ended?.device_name ?? null);
+    const ended = sessionById(db, param(c, 'id'));
+    if (!ended || ended.user_id !== user.id || !deleteSession(db, param(c, 'id'))) throw notFound();
+    audit.record(user.username, 'session.ended', user.username, ended.device_name);
     return c.body(null, 204);
   });
 
   r.get('/me', (c) => {
     const user = c.get('user');
-    const vaults: VaultInfo[] = db
-      .all<VaultRow>('SELECT * FROM vaults WHERE user_id = ? ORDER BY name', user.id)
-      .map((v) => ({ id: v.id, name: v.name, mounts: mountsOf(db, repos, v.id) }));
-    const repoRows = db.all<RepoRow>(
-      'SELECT r.* FROM repos r JOIN repo_owners o ON o.repo_id = r.id WHERE o.user_id = ? ORDER BY r.id',
-      user.id,
-    );
-    const owned: OwnedShareInfo[] = db
-      .all<ShareRow & { recipient: string }>(
-        `SELECT s.*, u.username AS recipient FROM shares s
-         JOIN repo_owners o ON o.repo_id = s.repo_id AND o.user_id = ?
-         JOIN users u ON u.id = s.recipient_id
-         WHERE s.state != 'revoked' ORDER BY s.id`,
-        user.id,
-      )
-      .map((s) => ({
-        id: s.id,
-        repo_id: s.repo_id,
-        path: s.path,
-        recipient: s.recipient,
-        mode: s.mode,
-        state: s.state,
-      }));
-    const offered: OfferedShareInfo[] = db
-      .all<ShareRow & { shared_by: string }>(
-        `SELECT s.*, u.username AS shared_by FROM shares s JOIN users u ON u.id = s.created_by
-         WHERE s.recipient_id = ? AND s.state IN ('offered', 'active', 'broken') ORDER BY s.id`,
-        user.id,
-      )
-      .map((s) => ({
-        id: s.id,
-        shared_by: s.shared_by,
-        folder_name: s.path.slice(0, -1).split('/').pop() ?? s.path,
-        mode: s.mode,
-        state: s.state,
-      }));
+    const vaults: VaultInfo[] = vaultsOf(db, user.id).map((v) => ({
+      id: v.id,
+      name: v.name,
+      mounts: mountsOf(db, repos, v.id),
+    }));
+    const repoRows = reposOwnedBy(db, user.id);
+    const owned: OwnedShareInfo[] = sharesOwnedBy(db, user.id).map((s) => ({
+      id: s.id,
+      repo_id: s.repo_id,
+      path: s.path,
+      recipient: s.recipient,
+      mode: s.mode,
+      state: s.state,
+    }));
+    const offered: OfferedShareInfo[] = sharesOfferedTo(db, user.id).map((s) => ({
+      id: s.id,
+      shared_by: s.shared_by,
+      folder_name: s.path.slice(0, -1).split('/').pop() ?? s.path,
+      mode: s.mode,
+      state: s.state,
+    }));
     const me: MeResponse = {
       limits: {
         max_file_bytes: config.maxFileBytes,
@@ -221,14 +199,14 @@ export function accountRoutes(deps: Deps) {
       // A new password is how a lost device is shut out: every other session
       // ends, here and at peers, and their sockets close (accessChanged).
       db.tx(() => {
-        db.run('UPDATE users SET password_hash = ? WHERE id = ?', hash, user.id);
-        db.run('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?', user.id, c.get('sessionHash'));
+        setPassword(db, user.id, hash);
+        deleteSessionsOf(db, user.id, c.get('sessionHash'));
       });
       if (user.peer_id === null) await endSessionsAtPeers(federation, user.username);
       audit.record(user.username, 'account.password_changed', user.username, 'every other session ended');
     }
-    if (b.author_name) db.run('UPDATE users SET author_name = ? WHERE id = ?', b.author_name, user.id);
-    if (b.author_email) db.run('UPDATE users SET author_email = ? WHERE id = ?', b.author_email, user.id);
+    if (b.author_name) setAuthorName(db, user.id, b.author_name);
+    if (b.author_email) setAuthorEmail(db, user.id, b.author_email);
     if (b.author_name || b.author_email) {
       audit.record(user.username, 'account.changed', user.username, authorChange(b));
     }

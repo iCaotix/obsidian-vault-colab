@@ -4,9 +4,8 @@ import { PathError } from '@vault-colab/shared';
 import { type Context, Hono } from 'hono';
 import { logger } from 'hono/logger';
 import { secureHeaders } from 'hono/secure-headers';
-import { AuditLog } from './audit.ts';
 import { type Config, ownUrl } from './config.ts';
-import { type Db, now } from './db.ts';
+import type { Db } from './db.ts';
 import { liveBackend } from './domain/live.ts';
 import { Mounts } from './domain/mounts.ts';
 import { forbidden, HttpError } from './errors.ts';
@@ -30,6 +29,8 @@ import { vaultRoutes } from './routes/vaults.ts';
 import { hashPassword } from './security.ts';
 import { CLIENT_VERSION_HEADER, noteClientVersion, sessionUser } from './session.ts';
 import type { Connections } from './status.ts';
+import { AuditLog } from './store/audit.ts';
+import { insertUser, userCount } from './store/users.ts';
 import { clientAddressOf } from './upgrades.ts';
 
 // The service's HTTP side (design doc: Service API): the middleware every
@@ -240,14 +241,12 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
 
 /** Create the first admin when the database has no users (design doc: Accounts). */
 export async function bootstrapAdmin(db: Db, config: Config): Promise<void> {
-  const n = db.get<{ n: number }>('SELECT COUNT(*) AS n FROM users')!.n;
-  if (n > 0 || !config.adminPassword) return;
-  db.run(
-    'INSERT INTO users (username, password_hash, author_name, author_email, is_admin, created_at) VALUES (?, ?, ?, ?, 1, ?)',
-    'admin',
-    await hashPassword(config.adminPassword),
-    'Admin',
-    `admin@users.noreply.${config.publicHost}`,
-    now(),
-  );
+  if (userCount(db) > 0 || !config.adminPassword) return;
+  insertUser(db, {
+    username: 'admin',
+    passwordHash: await hashPassword(config.adminPassword),
+    authorName: 'Admin',
+    authorEmail: `admin@users.noreply.${config.publicHost}`,
+    isAdmin: true,
+  });
 }

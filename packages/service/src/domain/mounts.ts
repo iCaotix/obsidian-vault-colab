@@ -9,9 +9,11 @@ import {
 import type { Db } from '../db.ts';
 import { badRequest, conflict, forbidden, HttpError, notFound } from '../errors.ts';
 import type { BareRepo, TreeChange } from '../git/repo.ts';
-import type { RepoManager, RepoRow } from '../repos.ts';
+import type { RepoManager } from '../repos.ts';
+import { mountWithUser, rootMountOf, shareMountNames } from '../store/mounts.ts';
 import { isRepoOwner } from '../store/owners.ts';
-import type { MountRow, ShareRow } from '../store/rows.ts';
+import type { MountRow, RepoRow, ShareRow } from '../store/rows.ts';
+import { setShareHealth, shareById, sharesOfRepo } from '../store/shares.ts';
 
 // Mounts under the access rules (design doc: Access rules and security): who
 // reaches which part of which repo through a mount, and what a mount holds at
@@ -67,27 +69,22 @@ export class Mounts {
 
   /** A mount of one of the user's vaults, or 404: nobody can probe other people's mounts. */
   own(mountId: number, userId: number): MountRow & { user_id: number } {
-    const m = this.db.get<MountRow & { user_id: number }>(
-      'SELECT m.*, v.user_id FROM mounts m JOIN vaults v ON v.id = m.vault_id WHERE m.id = ?',
-      mountId,
-    );
+    const m = mountWithUser(this.db, mountId);
     if (!m || m.user_id !== userId) throw notFound();
     return m;
   }
 
   share(shareId: number): ShareRow | undefined {
-    return this.db.get<ShareRow>('SELECT * FROM shares WHERE id = ?', shareId);
+    return shareById(this.db, shareId);
   }
 
   /** The vault's top-level folders that are mounts of their own: shares, and shares from peers. */
   shareMountNames(vaultId: number): string[] {
-    return this.db
-      .all<{ name: string }>("SELECT name FROM mounts WHERE vault_id = ? AND kind IN ('share', 'remote')", vaultId)
-      .map((m) => m.name);
+    return shareMountNames(this.db, vaultId);
   }
 
   rootRepoOf(vaultId: number): RepoRow | undefined {
-    const m = this.db.get<MountRow>("SELECT * FROM mounts WHERE vault_id = ? AND kind = 'root'", vaultId);
+    const m = rootMountOf(this.db, vaultId);
     return m?.repo_id ? this.repos.row(m.repo_id) : undefined;
   }
 
@@ -270,10 +267,7 @@ export class Mounts {
 
   /** Re-check every accepted share of a repo after its head moved. */
   async refreshShares(row: RepoRow): Promise<void> {
-    const shares = this.db.all<ShareRow>(
-      "SELECT * FROM shares WHERE repo_id = ? AND state IN ('active', 'broken')",
-      row.id,
-    );
+    const shares = sharesOfRepo(this.db, row.id, ['active', 'broken']);
     if (shares.length === 0) return;
     const { repo, head } = await this.repos.fresh(row);
     for (const s of shares) this.setShareHealth(s, head !== null && (await repo.listTree(head, s.path)).length > 0);
@@ -286,8 +280,8 @@ export class Mounts {
    * so an empty prefix always means the owner's side moved or deleted it.
    */
   private setShareHealth(share: ShareRow, present: boolean): void {
-    if (!present && share.state === 'active') this.db.run("UPDATE shares SET state = 'broken' WHERE id = ?", share.id);
-    if (present && share.state === 'broken') this.db.run("UPDATE shares SET state = 'active' WHERE id = ?", share.id);
+    if (!present && share.state === 'active') setShareHealth(this.db, share.id, 'broken');
+    if (present && share.state === 'broken') setShareHealth(this.db, share.id, 'active');
   }
 
   private subtreeKey(r: ResolvedMount, head: string): string {

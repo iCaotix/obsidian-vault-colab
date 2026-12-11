@@ -2,9 +2,9 @@ import { Hono } from 'hono';
 import { forbidden } from '../errors.ts';
 import { createPeerInvite, endPeeringWith, peerInfo, redeemPeerInvite } from '../federation/peering.ts';
 import { makeAssertion } from '../federation/sessions.ts';
-import type { PeerRow } from '../federation/sign.ts';
 import { body, type Deps, type Env, param } from '../http/context.ts';
 import * as S from '../http/schemas.ts';
+import { allPeers, peerById } from '../store/peers.ts';
 
 // Peers (design doc: Federation between services): the admin peers with
 // other services, and users get the assertions and the directory they need
@@ -15,7 +15,7 @@ export function peerRoutes(deps: Deps) {
   const { db, audit, federation, directory } = deps;
 
   r.get('/admin/peers', (c) => {
-    return c.json(db.all<PeerRow>("SELECT * FROM peers ORDER BY state = 'ended', name").map((p) => peerInfo(db, p)));
+    return c.json(allPeers(db).map((p) => peerInfo(db, p)));
   });
 
   r.post('/admin/peers/invites', (c) => {
@@ -32,7 +32,7 @@ export function peerRoutes(deps: Deps) {
   });
 
   r.delete('/admin/peers/:id', async (c) => {
-    const peer = db.get<PeerRow>('SELECT * FROM peers WHERE id = ?', param(c, 'id'));
+    const peer = peerById(db, param(c, 'id'));
     const ended = await endPeeringWith(federation, param(c, 'id'));
     if (peer?.state === 'active') {
       audit.record(

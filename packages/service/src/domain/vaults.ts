@@ -1,7 +1,11 @@
-import type { MountInfo, ShareMode } from '@vault-colab/shared';
+import type { MountInfo } from '@vault-colab/shared';
 import type { Db } from '../db.ts';
-import type { RepoManager, RepoRow } from '../repos.ts';
-import type { MountRow, ShareRow, VaultRow } from '../store/rows.ts';
+import type { RepoManager } from '../repos.ts';
+import { mountsInVault, setRootMount } from '../store/mounts.ts';
+import { offerWithPeer } from '../store/offers.ts';
+import { addOwner } from '../store/owners.ts';
+import type { RepoRow, VaultRow } from '../store/rows.ts';
+import { shareWithSharer } from '../store/shares.ts';
 import type { Mounts } from './mounts.ts';
 
 // Vaults and their mounts (design doc: Vaults): what a vault holds, as the
@@ -9,23 +13,10 @@ import type { Mounts } from './mounts.ts';
 
 /** A vault's mounts, as the plugin sees them: root, shares, and shares from peers. */
 export function mountsOf(db: Db, repos: RepoManager, vaultId: number): MountInfo[] {
-  const rows = db.all<MountRow>('SELECT * FROM mounts WHERE vault_id = ? ORDER BY kind, name', vaultId);
-  return rows.map((m): MountInfo => {
+  return mountsInVault(db, vaultId).map((m): MountInfo => {
     if (m.kind === 'remote') {
       // A share from a peer's user: served by that service, reached with a session there.
-      const o = db.get<{
-        mode: ShareMode;
-        state: string;
-        shared_by: string;
-        peer_id: number;
-        name: string;
-        url: string;
-        peer_state: string;
-      }>(
-        `SELECT o.mode, o.state, o.shared_by, o.peer_id, p.name, p.url, p.state AS peer_state
-         FROM remote_offers o JOIN peers p ON p.id = o.peer_id WHERE o.id = ?`,
-        m.offer_id!,
-      )!;
+      const o = offerWithPeer(db, m.offer_id!)!;
       return {
         id: m.id,
         kind: 'remote',
@@ -53,10 +44,7 @@ export function mountsOf(db: Db, repos: RepoManager, vaultId: number): MountInfo
         state: repo!.state,
       };
     }
-    const s = db.get<ShareRow & { shared_by: string }>(
-      'SELECT s.*, u.username AS shared_by FROM shares s JOIN users u ON u.id = s.created_by WHERE s.id = ?',
-      m.share_id!,
-    )!;
+    const s = shareWithSharer(db, m.share_id!)!;
     return {
       id: m.id,
       kind: 'share',
@@ -84,15 +72,7 @@ export async function setRoot(
 ): Promise<void> {
   await mounts.checkRoot(vault.id, repo);
   db.tx(() => {
-    if (owner) {
-      db.run(
-        'INSERT OR IGNORE INTO repo_owners (repo_id, user_id, added_by) VALUES (?, ?, ?)',
-        repo.id,
-        vault.user_id,
-        owner.addedBy,
-      );
-    }
-    db.run("DELETE FROM mounts WHERE vault_id = ? AND kind = 'root'", vault.id);
-    db.run("INSERT INTO mounts (vault_id, kind, repo_id) VALUES (?, 'root', ?)", vault.id, repo.id);
+    if (owner) addOwner(db, repo.id, vault.user_id, owner.addedBy);
+    setRootMount(db, vault.id, repo.id);
   });
 }

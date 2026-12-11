@@ -4,8 +4,22 @@ import { originOnly } from '../config.ts';
 import { type Db, inDays, now } from '../db.ts';
 import { badRequest, conflict, HttpError, notFound } from '../errors.ts';
 import { randomToken, tokenHash } from '../security.ts';
+import { revokeOffersOfPeer } from '../store/offers.ts';
+import {
+  activePeerByName,
+  endPeer,
+  insertPeer,
+  insertPeerInvite,
+  markPeerInviteUsed,
+  peerById,
+  peerInviteByHash,
+} from '../store/peers.ts';
+import type { PeerRow } from '../store/rows.ts';
+import { deletePeerUsersSessions } from '../store/sessions.ts';
+import { revokeSharesToPeer } from '../store/shares.ts';
+import { disablePeerUsers, userById } from '../store/users.ts';
 import { SERVER_NAME, type ServiceIdentity } from './identity.ts';
-import { checkSignature, fetchAbout, fetchPeer, type PeerRow, type SignedRequest } from './sign.ts';
+import { checkSignature, fetchAbout, fetchPeer, type SignedRequest } from './sign.ts';
 
 // Peering (design doc: Federation between services). One admin makes a peer
 // invite; the other admin redeems it with the inviting service's URL. The
@@ -46,7 +60,7 @@ function clash(f: Federation, name: string): HttpError | undefined {
   if (name.toLowerCase() === f.identity.name) {
     return conflict('name_clash', `the peer is named ${name}, like this service`, { name });
   }
-  if (f.db.get("SELECT 1 AS x FROM peers WHERE name = ? COLLATE NOCASE AND state = 'active'", name)) {
+  if (activePeerByName(f.db, name)) {
     return conflict('name_clash', `this service already has a peer named ${name}`, { name });
   }
   return undefined;
@@ -59,9 +73,7 @@ export function peerInfo(db: Db, peer: PeerRow): PeerInfo {
     url: peer.url,
     state: peer.state,
     plain_http: peer.url.startsWith('http:'),
-    created_by: peer.created_by
-      ? (db.get<{ username: string }>('SELECT username FROM users WHERE id = ?', peer.created_by)?.username ?? null)
-      : null,
+    created_by: peer.created_by ? (userById(db, peer.created_by)?.username ?? null) : null,
     created_at: peer.created_at,
     ended_at: peer.ended_at,
   };
@@ -71,13 +83,7 @@ export function peerInfo(db: Db, peer: PeerRow): PeerInfo {
 export function createPeerInvite(f: Federation, adminId: number): PeerInviteInfo {
   const code = randomToken(24);
   const expires = inDays(PEER_INVITE_DAYS);
-  const { id } = f.db.run(
-    'INSERT INTO peer_invites (code_hash, created_by, created_at, expires_at) VALUES (?, ?, ?, ?)',
-    tokenHash(code),
-    adminId,
-    now(),
-    expires,
-  );
+  const id = insertPeerInvite(f.db, tokenHash(code), adminId, expires);
   return { id, code, url: f.url, name: f.identity.name, expires_at: expires };
 }
 
@@ -117,15 +123,8 @@ export async function redeemPeerInvite(
   const peer = f.db.tx(() => {
     const late = clash(f, about.name);
     if (late) throw late;
-    const { id } = f.db.run(
-      'INSERT INTO peers (name, url, public_key, created_by, created_at) VALUES (?, ?, ?, ?, ?)',
-      about.name,
-      url,
-      about.public_key,
-      adminId,
-      now(),
-    );
-    return f.db.get<PeerRow>('SELECT * FROM peers WHERE id = ?', id)!;
+    const id = insertPeer(f.db, { name: about.name, url, publicKey: about.public_key, createdBy: adminId });
+    return peerById(f.db, id)!;
   });
   return peerInfo(f.db, peer);
 }
@@ -145,11 +144,7 @@ export async function acceptPeering(
     throw new HttpError(401, 'bad_signature', 'the request is signed under another name than it gives');
   }
   const hash = tokenHash(body.code);
-  const invite = () =>
-    f.db.get<{ id: number; created_by: number; expires_at: string; used_at: string | null }>(
-      'SELECT * FROM peer_invites WHERE code_hash = ?',
-      hash,
-    );
+  const invite = () => peerInviteByHash(f.db, hash);
   const valid = (i: ReturnType<typeof invite>) => i && i.used_at === null && i.expires_at >= now();
   if (!valid(invite())) throw new HttpError(403, 'invalid_invite', 'the peer invite is unknown, used or expired');
   const early = clash(f, body.name);
@@ -165,15 +160,8 @@ export async function acceptPeering(
     if (!valid(i)) throw new HttpError(403, 'invalid_invite', 'the peer invite is unknown, used or expired');
     const late = clash(f, body.name);
     if (late) throw late;
-    const { id } = f.db.run(
-      'INSERT INTO peers (name, url, public_key, created_by, created_at) VALUES (?, ?, ?, ?, ?)',
-      body.name,
-      url,
-      body.public_key,
-      i!.created_by,
-      now(),
-    );
-    f.db.run('UPDATE peer_invites SET used_at = ?, peer_id = ? WHERE id = ?', now(), id, i!.id);
+    const id = insertPeer(f.db, { name: body.name, url, publicKey: body.public_key, createdBy: i!.created_by });
+    markPeerInviteUsed(f.db, i!.id, id);
   });
   return { name: f.identity.name, public_key: f.identity.publicKey };
 }
@@ -186,23 +174,17 @@ export async function acceptPeering(
  */
 export function endPeering(db: Db, peerId: number): void {
   db.tx(() => {
-    const at = now();
-    db.run("UPDATE peers SET state = 'ended', ended_at = ? WHERE id = ? AND state = 'active'", at, peerId);
-    const theirs = 'SELECT id FROM users WHERE peer_id = ?';
-    db.run(
-      `UPDATE shares SET state = 'revoked', revoked_at = ? WHERE state != 'revoked' AND recipient_id IN (${theirs})`,
-      at,
-      peerId,
-    );
-    db.run(`DELETE FROM sessions WHERE user_id IN (${theirs})`, peerId);
-    db.run("UPDATE users SET state = 'disabled' WHERE peer_id = ?", peerId);
-    db.run("UPDATE remote_offers SET state = 'revoked' WHERE peer_id = ? AND state != 'revoked'", peerId);
+    endPeer(db, peerId);
+    revokeSharesToPeer(db, peerId);
+    deletePeerUsersSessions(db, peerId);
+    disablePeerUsers(db, peerId);
+    revokeOffersOfPeer(db, peerId);
   });
 }
 
 /** The admin's end of a peering: tell the peer, then end it here whether or not the peer heard. */
 export async function endPeeringWith(f: Federation, peerId: number): Promise<{ peer_told: boolean }> {
-  const peer = f.db.get<PeerRow>('SELECT * FROM peers WHERE id = ?', peerId);
+  const peer = peerById(f.db, peerId);
   if (!peer) throw notFound();
   if (peer.state !== 'active') return { peer_told: false };
   let told = true;

@@ -463,8 +463,13 @@ export class Db {
     this.migrate(upTo);
   }
 
+  /** The schema's version: how many migrations ran. */
+  schemaVersion(): number {
+    return Number((this.raw.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
+  }
+
   private migrate(upTo: number): void {
-    const current = Number((this.raw.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
+    const current = this.schemaVersion();
     for (let v = current; v < upTo; v++) {
       const { sql, rebuildsTables } = MIGRATIONS[v]!;
       // Dropping a table with foreign keys on would cascade into the tables

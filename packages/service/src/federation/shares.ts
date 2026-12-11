@@ -1,11 +1,26 @@
 import type { FederationOffer, FederationUser, RemoteOfferInfo, ShareMode } from '@vault-colab/shared';
 import { z } from 'zod';
-import { type Db, now } from '../db.ts';
+import type { Db } from '../db.ts';
 import { HttpError, notFound } from '../errors.ts';
-import type { UserRow } from '../session.ts';
+import { insertShareMount, shareMountIn } from '../store/mounts.ts';
+import {
+  activateOffer,
+  offerOf,
+  offerOfShare,
+  openOffersTo,
+  revokeOffer,
+  setOfferMode,
+  upsertOffer,
+} from '../store/offers.ts';
+import { activePeerById, activePeerByName, peerById } from '../store/peers.ts';
+import type { OfferRow, PeerRow, ShareRow, UserRow } from '../store/rows.ts';
+import { deleteSessionsOf } from '../store/sessions.ts';
+import { acceptShare as acceptShareRow, revokeShare, shareById, sharesTo } from '../store/shares.ts';
+import { activeLocalUserByName, insertUser, refreshRemoteUser, userById, userByName } from '../store/users.ts';
+import { ensureVault } from '../store/vaults.ts';
 import type { Directory } from './directory.ts';
 import type { Federation } from './peering.ts';
-import { fetchPeer, type PeerRow, peerUser } from './sign.ts';
+import { fetchPeer, peerUser } from './sign.ts';
 
 // Shares across services (design doc: Federation between services). On the
 // owning service a remote recipient is a `users` row named `jenny@her-server`,
@@ -19,27 +34,6 @@ const USERNAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{1,38}$/;
 
 /** The name of the vault a remote user's share mounts go in; nobody sees it. */
 export const HIDDEN_VAULT = 'Shared with this user';
-
-interface ShareRow {
-  id: number;
-  repo_id: number;
-  path: string;
-  created_by: number;
-  recipient_id: number;
-  mode: ShareMode;
-  state: 'offered' | 'active' | 'broken' | 'revoked';
-}
-
-interface OfferRow {
-  id: number;
-  peer_id: number;
-  remote_share_id: number;
-  recipient_id: number;
-  shared_by: string;
-  folder_name: string;
-  mode: ShareMode;
-  state: 'offered' | 'active' | 'revoked';
-}
 
 export const OfferBody = z.object({
   share_id: z.number().int().positive(),
@@ -73,39 +67,28 @@ export async function remoteRecipient(
   directory: Directory,
   address: { username: string; server: string },
 ): Promise<{ user: UserRow; peer: PeerRow; listed: FederationUser }> {
-  const peer = f.db.get<PeerRow>(
-    "SELECT * FROM peers WHERE name = ? COLLATE NOCASE AND state = 'active'",
-    address.server,
-  );
+  const peer = activePeerByName(f.db, address.server);
   if (!peer) throw notFound('user_not_found');
   const listed = (await directory.users(peer)).find((u) => u.username.toLowerCase() === address.username.toLowerCase());
   if (!listed) throw notFound('user_not_found');
   const username = `${listed.username}@${peer.name}`;
   const user = f.db.tx(() => {
-    const existing = f.db.get<UserRow>('SELECT * FROM users WHERE username = ?', username);
+    const existing = userByName(f.db, username);
     if (existing && existing.peer_id === null)
       throw new HttpError(409, 'username_taken', `${username} is a local user`);
     if (existing) {
-      f.db.run(
-        "UPDATE users SET peer_id = ?, author_name = ?, author_email = ?, state = 'active' WHERE id = ?",
-        peer.id,
-        listed.author_name,
-        listed.author_email,
-        existing.id,
-      );
+      refreshRemoteUser(f.db, existing.id, peer.id, listed.author_name, listed.author_email);
     } else {
-      f.db.run(
-        `INSERT INTO users (username, password_hash, author_name, author_email, peer_id, created_at)
-         VALUES (?, '!', ?, ?, ?, ?)`,
+      insertUser(f.db, {
         username,
-        listed.author_name,
-        listed.author_email,
-        peer.id,
-        now(),
-      );
+        passwordHash: '!',
+        authorName: listed.author_name,
+        authorEmail: listed.author_email,
+        peerId: peer.id,
+      });
     }
-    const row = f.db.get<UserRow>('SELECT * FROM users WHERE username = ?', username)!;
-    f.db.run('INSERT OR IGNORE INTO vaults (user_id, name) VALUES (?, ?)', row.id, HIDDEN_VAULT);
+    const row = userByName(f.db, username)!;
+    ensureVault(f.db, row.id, HIDDEN_VAULT);
     return row;
   });
   return { user, peer, listed };
@@ -113,12 +96,9 @@ export async function remoteRecipient(
 
 /** The peer a remote user belongs to, or undefined for a local user. */
 export function peerOf(db: Db, userId: number): { peer: PeerRow; username: string } | undefined {
-  const row = db.get<{ username: string; peer_id: number | null }>(
-    'SELECT username, peer_id FROM users WHERE id = ?',
-    userId,
-  );
+  const row = userById(db, userId);
   if (!row?.peer_id) return undefined;
-  const peer = db.get<PeerRow>("SELECT * FROM peers WHERE id = ? AND state = 'active'", row.peer_id);
+  const peer = activePeerById(db, row.peer_id);
   if (!peer) return undefined;
   return { peer, username: row.username.slice(0, row.username.lastIndexOf('@')) };
 }
@@ -143,7 +123,7 @@ export async function sendOffer(f: Federation, share: ShareRow, sharedBy: string
  * only shows the share a while longer, until its user's next sync here.
  */
 export async function sendOfferChange(f: Federation, shareId: number): Promise<void> {
-  const share = f.db.get<ShareRow>('SELECT * FROM shares WHERE id = ?', shareId);
+  const share = shareById(f.db, shareId);
   const remote = share && peerOf(f.db, share.recipient_id);
   if (!share || !remote) return;
   try {
@@ -159,7 +139,7 @@ export async function sendOfferChange(f: Federation, shareId: number): Promise<v
 /** The peer's user, and the share offered to them; 404 for anything else, 410 once it ended. */
 function theirShare(f: Federation, peer: PeerRow, shareId: number, recipient: string) {
   const user = peerUser(f.db, peer, recipient);
-  const share = f.db.get<ShareRow>('SELECT * FROM shares WHERE id = ?', shareId);
+  const share = shareById(f.db, shareId);
   if (!user || !share || share.recipient_id !== user.id) throw notFound();
   if (share.state === 'revoked') throw new HttpError(410, 'share_gone', 'the share has ended');
   return { user, share };
@@ -173,34 +153,12 @@ function theirShare(f: Federation, peer: PeerRow, shareId: number, recipient: st
 export function acceptShare(f: Federation, peer: PeerRow, shareId: number, recipient: string) {
   const { user, share } = theirShare(f, peer, shareId, recipient);
   return f.db.tx(() => {
-    f.db.run('INSERT OR IGNORE INTO vaults (user_id, name) VALUES (?, ?)', user.id, HIDDEN_VAULT);
-    const vault = f.db.get<{ id: number }>(
-      'SELECT id FROM vaults WHERE user_id = ? AND name = ?',
-      user.id,
-      HIDDEN_VAULT,
-    )!;
-    let mount = f.db.get<{ id: number }>(
-      'SELECT id FROM mounts WHERE vault_id = ? AND share_id = ?',
-      vault.id,
-      share.id,
-    );
-    if (!mount) {
-      // Names are unique in a vault; a hidden vault's are never shown, so the share id serves.
-      mount = f.db.run(
-        "INSERT INTO mounts (vault_id, kind, share_id, name) VALUES (?, 'share', ?, ?)",
-        vault.id,
-        share.id,
-        `share-${share.id}`,
-      );
-    }
-    if (share.state === 'offered') {
-      f.db.run(
-        "UPDATE shares SET state = 'active', accepted_at = COALESCE(accepted_at, ?) WHERE id = ?",
-        now(),
-        share.id,
-      );
-    }
-    return { mount_id: mount.id, mode: share.mode };
+    const vaultId = ensureVault(f.db, user.id, HIDDEN_VAULT);
+    // Names are unique in a vault; a hidden vault's are never shown, so the share id serves.
+    const mountId =
+      shareMountIn(f.db, vaultId, share.id) ?? insertShareMount(f.db, vaultId, share.id, `share-${share.id}`);
+    if (share.state === 'offered') acceptShareRow(f.db, share.id);
+    return { mount_id: mountId, mode: share.mode };
   });
 }
 
@@ -209,19 +167,14 @@ export function acceptShare(f: Federation, peer: PeerRow, shareId: number, recip
  * with them any more; a new share lets them get a new one.
  */
 export function endIdleRemoteSessions(db: Db, userId: number): void {
-  const open = db.get<{ n: number; peer_id: number | null }>(
-    `SELECT COUNT(s.id) AS n, u.peer_id FROM users u
-     LEFT JOIN shares s ON s.recipient_id = u.id AND s.state != 'revoked' WHERE u.id = ?`,
-    userId,
-  );
-  if (open?.peer_id != null && open.n === 0) db.run('DELETE FROM sessions WHERE user_id = ?', userId);
+  if (userById(db, userId)?.peer_id != null && sharesTo(db, userId) === 0) deleteSessionsOf(db, userId);
 }
 
 /** POST /federation/v1/shares/{id}/leave: the recipient left the share at home. */
 export function leaveShare(f: Federation, peer: PeerRow, shareId: number, recipient: string): void {
   try {
     const { share } = theirShare(f, peer, shareId, recipient);
-    f.db.run("UPDATE shares SET state = 'revoked', revoked_at = ? WHERE id = ?", now(), share.id);
+    revokeShare(f.db, share.id);
     endIdleRemoteSessions(f.db, share.recipient_id);
   } catch (e) {
     // Left already: the same answer, so that a repeated request is harmless.
@@ -234,29 +187,17 @@ export function leaveShare(f: Federation, peer: PeerRow, shareId: number, recipi
 
 /** POST /federation/v1/offers: a share offered by one of the peer's users to a user here. */
 export function receiveOffer(f: Federation, peer: PeerRow, body: z.infer<typeof OfferBody>): { id: number } {
-  const recipient = f.db.get<{ id: number }>(
-    "SELECT id FROM users WHERE username = ? AND peer_id IS NULL AND state = 'active'",
-    body.recipient,
-  );
+  const recipient = activeLocalUserByName(f.db, body.recipient);
   if (!recipient) throw notFound('user_not_found');
-  const sharedBy = `${body.shared_by}@${peer.name}`;
-  f.db.run(
-    `INSERT INTO remote_offers (peer_id, remote_share_id, recipient_id, shared_by, folder_name, mode, state, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, 'offered', ?)
-     ON CONFLICT (peer_id, remote_share_id) DO UPDATE SET mode = excluded.mode`,
-    peer.id,
-    body.share_id,
-    recipient.id,
-    sharedBy,
-    body.folder_name,
-    body.mode,
-    now(),
-  );
-  return f.db.get<{ id: number }>(
-    'SELECT id FROM remote_offers WHERE peer_id = ? AND remote_share_id = ?',
-    peer.id,
-    body.share_id,
-  )!;
+  const id = upsertOffer(f.db, {
+    peerId: peer.id,
+    remoteShareId: body.share_id,
+    recipientId: recipient.id,
+    sharedBy: `${body.shared_by}@${peer.name}`,
+    folderName: body.folder_name,
+    mode: body.mode,
+  });
+  return { id };
 }
 
 /** POST /federation/v1/offers/{share_id}: the owner changed the mode, or ended the share. */
@@ -266,20 +207,16 @@ export function changeOffer(
   shareId: number,
   body: z.infer<typeof OfferChangeBody>,
 ): void {
-  const offer = f.db.get<OfferRow>(
-    'SELECT * FROM remote_offers WHERE peer_id = ? AND remote_share_id = ?',
-    peer.id,
-    shareId,
-  );
+  const offer = offerOfShare(f.db, peer.id, shareId);
   if (!offer) throw notFound();
-  if (body.revoked) f.db.run("UPDATE remote_offers SET state = 'revoked' WHERE id = ?", offer.id);
-  else f.db.run('UPDATE remote_offers SET mode = ? WHERE id = ?', body.mode, offer.id);
+  if (body.revoked) revokeOffer(f.db, offer.id);
+  else setOfferMode(f.db, offer.id, body.mode);
 }
 
 /** A user's offer from a peer, with the peer; 404 unless it is theirs. */
 export function ownOffer(db: Db, offerId: number, userId: number): { offer: OfferRow; peer: PeerRow } {
-  const offer = db.get<OfferRow>('SELECT * FROM remote_offers WHERE id = ? AND recipient_id = ?', offerId, userId);
-  const peer = offer && db.get<PeerRow>('SELECT * FROM peers WHERE id = ?', offer.peer_id);
+  const offer = offerOf(db, offerId, userId);
+  const peer = offer && peerById(db, offer.peer_id);
   if (!offer || !peer) throw notFound();
   return { offer, peer };
 }
@@ -301,11 +238,11 @@ export async function acceptOffer(
       `/federation/v1/shares/${offer.remote_share_id}/accept`,
       { recipient: username },
     );
-    f.db.run("UPDATE remote_offers SET state = 'active', mode = ? WHERE id = ?", answer.mode, offer.id);
+    activateOffer(f.db, offer.id, answer.mode);
     return answer;
   } catch (e) {
     if (e instanceof HttpError && e.extra.peer_status === 410) {
-      f.db.run("UPDATE remote_offers SET state = 'revoked' WHERE id = ?", offer.id);
+      revokeOffer(f.db, offer.id);
       throw new HttpError(410, 'share_gone', 'the share has ended');
     }
     throw e;
@@ -317,7 +254,7 @@ export async function acceptOffer(
  * here even when it cannot be; its access check stays the one that counts.
  */
 export async function leaveOffer(f: Federation, offer: OfferRow, peer: PeerRow, username: string): Promise<boolean> {
-  f.db.run("UPDATE remote_offers SET state = 'revoked' WHERE id = ?", offer.id);
+  revokeOffer(f.db, offer.id);
   if (peer.state !== 'active') return false;
   try {
     await fetchPeer(f.identity, peer, 'POST', `/federation/v1/shares/${offer.remote_share_id}/leave`, {
@@ -331,18 +268,12 @@ export async function leaveOffer(f: Federation, offer: OfferRow, peer: PeerRow, 
 
 /** The offers from peers a user has not left, for /me. */
 export function remoteOffersOf(db: Db, userId: number): RemoteOfferInfo[] {
-  return db
-    .all<OfferRow & { peer_name: string; peer_url: string }>(
-      `SELECT o.*, p.name AS peer_name, p.url AS peer_url FROM remote_offers o JOIN peers p ON p.id = o.peer_id
-       WHERE o.recipient_id = ? AND o.state != 'revoked' ORDER BY o.id`,
-      userId,
-    )
-    .map((o) => ({
-      id: o.id,
-      shared_by: o.shared_by,
-      folder_name: o.folder_name,
-      mode: o.mode,
-      state: o.state === 'active' ? 'active' : 'offered',
-      service: { id: o.peer_id, name: o.peer_name, url: o.peer_url },
-    }));
+  return openOffersTo(db, userId).map((o) => ({
+    id: o.id,
+    shared_by: o.shared_by,
+    folder_name: o.folder_name,
+    mode: o.mode,
+    state: o.state === 'active' ? 'active' : 'offered',
+    service: { id: o.peer_id, name: o.peer_name, url: o.peer_url },
+  }));
 }

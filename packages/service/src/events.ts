@@ -5,6 +5,7 @@ import nodeAdapter from 'crossws/adapters/node';
 import type { Db } from './db.ts';
 import type { RepoManager, WorkMove } from './repos.ts';
 import { sessionActive, sessionUser } from './session.ts';
+import { mountsReaching } from './store/mounts.ts';
 
 // Events (design doc: Events): a WebSocket at /events on the service's own
 // port that tells devices to sync now, instead of on a timer. A device's
@@ -161,18 +162,7 @@ export class EventServer {
 
   /** The mounts that reach a repo under the access rules: its owners' root mounts, active shares' mounts. */
   private listeners(repoId: number): Listener[] {
-    return this.db.all<Listener>(
-      `SELECT m.id AS mount_id, v.user_id, NULL AS prefix
-         FROM mounts m JOIN vaults v ON v.id = m.vault_id
-         JOIN repo_owners o ON o.repo_id = m.repo_id AND o.user_id = v.user_id
-        WHERE m.kind = 'root' AND m.repo_id = ?
-       UNION ALL
-       SELECT m.id, v.user_id, s.path
-         FROM mounts m JOIN vaults v ON v.id = m.vault_id JOIN shares s ON s.id = m.share_id
-        WHERE m.kind = 'share' AND s.repo_id = ? AND s.recipient_id = v.user_id AND s.state IN ('active', 'broken')`,
-      repoId,
-      repoId,
-    );
+    return mountsReaching(this.db, repoId);
   }
 
   /** Close every socket whose session ended or whose account was disabled. */

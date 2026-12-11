@@ -5,6 +5,7 @@ import { HttpError, notFound } from '../errors.ts';
 import { mib } from '../http/context.ts';
 import type { LiveBackend, LiveGrant } from '../live.ts';
 import type { RepoManager } from '../repos.ts';
+import { liveDocument, liveGrantMounts } from '../store/live.ts';
 import { userById } from '../store/users.ts';
 import type { Mounts, ResolvedMount } from './mounts.ts';
 
@@ -17,18 +18,10 @@ import type { Mounts, ResolvedMount } from './mounts.ts';
  * rules now. Read-write wins when several mounts reach it.
  */
 function liveAccess(db: Db, mounts: Mounts, userId: number, documentId: string): LiveGrant | null {
-  const doc = db.get<{ repo_id: number; path: string }>(
-    'SELECT repo_id, path FROM live_documents WHERE id = ?',
-    documentId,
-  );
+  const doc = liveDocument(db, documentId);
   if (!doc) return null;
-  const grants = db.all<{ mount_id: number }>(
-    'SELECT mount_id FROM live_grants WHERE user_id = ? AND document_id = ?',
-    userId,
-    documentId,
-  );
   let mode: ShareMode | null = null;
-  for (const { mount_id } of grants) {
+  for (const mount_id of liveGrantMounts(db, userId, documentId)) {
     let r: ResolvedMount;
     try {
       r = mounts.resolve(mount_id, userId);
@@ -63,10 +56,7 @@ export function liveBackend(
     onAccessChange: (listener) => void accessListeners.add(listener),
 
     locate(documentId) {
-      const doc = db.get<{ repo_id: number; path: string }>(
-        'SELECT repo_id, path FROM live_documents WHERE id = ?',
-        documentId,
-      );
+      const doc = liveDocument(db, documentId);
       return doc ? { repoId: doc.repo_id, path: doc.path } : null;
     },
 

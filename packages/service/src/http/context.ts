@@ -2,7 +2,6 @@ import { LIMITS, type UserInfo } from '@vault-colab/shared';
 import type { Context, MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { z } from 'zod';
-import type { AuditLog } from '../audit.ts';
 import type { Config } from '../config.ts';
 import type { Db } from '../db.ts';
 import type { Mounts } from '../domain/mounts.ts';
@@ -10,8 +9,9 @@ import { badRequest, forbidden, HttpError, notFound } from '../errors.ts';
 import type { Directory } from '../federation/directory.ts';
 import type { Federation } from '../federation/peering.ts';
 import type { RepoManager } from '../repos.ts';
-import type { UserRow } from '../session.ts';
 import type { Connections } from '../status.ts';
+import type { AuditLog } from '../store/audit.ts';
+import type { UserRow } from '../store/rows.ts';
 import { id } from './schemas.ts';
 
 // What every route module gets: the request's context, the service's parts,

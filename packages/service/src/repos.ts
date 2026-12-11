@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { mkdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { AutosaveMode, RepoInfo, RepoState, UnsavedChanger } from '@vault-colab/shared';
+import type { RepoInfo, RepoState, UnsavedChanger } from '@vault-colab/shared';
 import type { Config } from './config.ts';
 import { type Db, now } from './db.ts';
 import { HttpError } from './errors.ts';
@@ -13,24 +13,21 @@ import { BareRepo, HOST_WORK_REF, type Identity, PushRejectedError, type TreeCha
 import { parseSshTarget, scanHostKeys } from './git/ssh.ts';
 import { currentWork, followBranch, revert, save, stage, unsavedChanges, type WorkCopy } from './git/work.ts';
 import { decryptSecret } from './security.ts';
-
-export interface RepoRow {
-  id: number;
-  url: string;
-  branch: string;
-  auth_kind: 'ssh' | 'https' | 'none';
-  secret_enc: Uint8Array | null;
-  public_key: string | null;
-  host_key: string | null;
-  known_head: string | null;
-  size_bytes: number | null;
-  size_alert_step: number;
-  state: RepoState;
-  state_detail: string | null;
-  autosave: AutosaveMode;
-  autosave_idle_minutes: number;
-  ignore: string;
-}
+import { ownerNames } from './store/owners.ts';
+import {
+  allRepos,
+  idleRepos,
+  nightlyRepoIds,
+  repoById,
+  setHostKey,
+  setKnownHead,
+  setRepoDetail,
+  setRepoState,
+  verifiedRepoIds,
+} from './store/repos.ts';
+import type { RepoRow } from './store/rows.ts';
+import { userById } from './store/users.ts';
+import { changeBytes, changedMost, changersOf, forgetChanges, recordChange } from './store/work-changes.ts';
 
 export const PROBE_REF = 'refs/vault-colab/probe';
 
@@ -58,16 +55,11 @@ export class RepoManager {
   }
 
   row(id: number): RepoRow | undefined {
-    return this.db.get<RepoRow>('SELECT * FROM repos WHERE id = ?', id);
+    return repoById(this.db, id);
   }
 
   info(row: RepoRow): RepoInfo {
-    const owners = this.db
-      .all<{ username: string }>(
-        'SELECT u.username FROM repo_owners o JOIN users u ON u.id = o.user_id WHERE o.repo_id = ? ORDER BY u.username',
-        row.id,
-      )
-      .map((o) => o.username);
+    const owners = ownerNames(this.db, row.id);
     return {
       id: row.id,
       url: row.url,
@@ -113,13 +105,13 @@ export class RepoManager {
   }
 
   private setState(id: number, state: RepoState, detail: string | null): void {
-    this.db.run('UPDATE repos SET state = ?, state_detail = ? WHERE id = ?', state, detail, id);
+    setRepoState(this.db, id, state, detail);
   }
 
   /** The branch head the service last fetched or pushed, and the clone's size. */
   private async recordHead(id: number, repo: BareRepo, head: string | null): Promise<void> {
     const size = await repo.packedSize();
-    this.db.run('UPDATE repos SET known_head = ?, size_bytes = ? WHERE id = ?', head, size, id);
+    setKnownHead(this.db, id, head, size);
     this.lastFetch.set(id, Date.now());
   }
 
@@ -182,13 +174,7 @@ export class RepoManager {
 
   /** Who changed an unsaved path most, for a conflict copy's name. */
   private changedMost(repoId: number, path: string): string {
-    const row = this.db.get<{ username: string }>(
-      `SELECT u.username FROM work_changes w JOIN users u ON u.id = w.user_id
-       WHERE w.repo_id = ? AND w.path = ? ORDER BY w.bytes DESC, u.id LIMIT 1`,
-      repoId,
-      path,
-    );
-    return row?.username ?? 'unsaved';
+    return changedMost(this.db, repoId, path) ?? 'unsaved';
   }
 
   /**
@@ -226,7 +212,7 @@ export class RepoManager {
         if (!target) throw new HttpError(400, 'bad_request', 'not an SSH URL');
         try {
           const hostKey = await scanHostKeys(target);
-          this.db.run('UPDATE repos SET host_key = ? WHERE id = ?', hostKey, row.id);
+          setHostKey(this.db, row.id, hostKey);
           row = { ...row, host_key: hostKey };
         } catch (e) {
           this.setState(row.id, 'unreachable', errorText(e));
@@ -359,17 +345,7 @@ export class RepoManager {
           const people = typeof by === 'number' ? new Map([[by, sent]]) : by;
           const paths = c.op === 'rename' ? [c.fromPath, c.path] : [c.path];
           for (const path of paths)
-            for (const [userId, bytes] of people) {
-              this.db.run(
-                `INSERT INTO work_changes (repo_id, path, user_id, bytes, changed_at) VALUES (?, ?, ?, ?, ?)
-               ON CONFLICT (repo_id, path, user_id) DO UPDATE SET bytes = bytes + excluded.bytes, changed_at = excluded.changed_at`,
-                row.id,
-                path,
-                userId,
-                Math.max(bytes, 1),
-                at,
-              );
-            }
+            for (const [userId, bytes] of people) recordChange(this.db, row.id, path, userId, Math.max(bytes, 1), at);
         }
       });
       this.noteWork(row.id, work.commit, opts.live);
@@ -437,10 +413,11 @@ export class RepoManager {
           }
           throw e;
         }
-        this.db.tx(() => {
-          for (const c of changes)
-            this.db.run('DELETE FROM work_changes WHERE repo_id = ? AND path = ?', row.id, c.path);
-        });
+        forgetChanges(
+          this.db,
+          row.id,
+          changes.map((c) => c.path),
+        );
         if (this.row(row.id)?.state === 'no_push') this.setState(row.id, 'ok', null);
         await this.recordHead(row.id, repo, saved.commit);
         this.noteWork(row.id, saved.work.commit);
@@ -463,9 +440,11 @@ export class RepoManager {
       const changes = (await unsavedChanges(repo, work)).filter((c) => select(c.path));
       if (changes.length === 0) return { head: work.commit, reverted: 0 };
       work = await revert(repo, work, changes, this.ident);
-      this.db.tx(() => {
-        for (const c of changes) this.db.run('DELETE FROM work_changes WHERE repo_id = ? AND path = ?', row.id, c.path);
-      });
+      forgetChanges(
+        this.db,
+        row.id,
+        changes.map((c) => c.path),
+      );
       this.noteWork(row.id, work.commit);
       this.scheduleBackup(row.id);
       return { head: work.commit, reverted: changes.length };
@@ -475,11 +454,7 @@ export class RepoManager {
   /** Who changed each unsaved path of a repo since it was last saved, most bytes first. */
   changers(repoId: number): Map<string, UnsavedChanger[]> {
     const byPath = new Map<string, UnsavedChanger[]>();
-    for (const r of this.db.all<UnsavedChanger & { path: string }>(
-      `SELECT w.path, u.username, u.author_name, w.bytes, w.changed_at FROM work_changes w
-       JOIN users u ON u.id = w.user_id WHERE w.repo_id = ? ORDER BY w.bytes DESC, u.username`,
-      repoId,
-    )) {
+    for (const r of changersOf(this.db, repoId)) {
       const { path, ...changer } = r;
       byPath.set(path, [...(byPath.get(path) ?? []), changer]);
     }
@@ -489,20 +464,12 @@ export class RepoManager {
   /** The users who changed these paths since their last save, most bytes first. */
   private changedBy(repoId: number, paths: ReadonlySet<string>) {
     const bytes = new Map<number, number>();
-    for (const r of this.db.all<{ path: string; user_id: number; bytes: number }>(
-      'SELECT path, user_id, bytes FROM work_changes WHERE repo_id = ?',
-      repoId,
-    )) {
+    for (const r of changeBytes(this.db, repoId)) {
       if (paths.has(r.path)) bytes.set(r.user_id, (bytes.get(r.user_id) ?? 0) + r.bytes);
     }
     return [...bytes]
       .sort((a, b) => b[1] - a[1] || a[0] - b[0])
-      .map(([id]) =>
-        this.db.get<{ username: string; author_name: string; author_email: string }>(
-          'SELECT username, author_name, author_email FROM users WHERE id = ?',
-          id,
-        ),
-      )
+      .map(([id]) => userById(this.db, id))
       .filter((u) => u !== undefined);
   }
 
@@ -522,7 +489,7 @@ export class RepoManager {
 
   /** At startup: back up every working copy that changed after its last backup. */
   async backupAll(): Promise<void> {
-    for (const { id } of this.db.all<{ id: number }>('SELECT id FROM repos')) {
+    for (const { id } of allRepos(this.db)) {
       await this.backup(id).catch((e: unknown) => console.error(`repo ${id}: backup failed:`, e));
     }
   }
@@ -543,17 +510,9 @@ export class RepoManager {
     const today = now.toDateString();
     if (nightHour !== null && now.getHours() === nightHour && this.nightSavedOn !== today) {
       this.nightSavedOn = today;
-      const night = this.db.all<{ id: number }>(
-        "SELECT id FROM repos WHERE autosave = 'night' AND state != 'unverified' ORDER BY id",
-      );
-      due.push(...(await this.withUnsaved(night.map((r) => r.id))));
+      due.push(...(await this.withUnsaved(nightlyRepoIds(this.db))));
     }
-    const idle = this.db.all<{ id: number; minutes: number; last: string }>(
-      `SELECT r.id, r.autosave_idle_minutes AS minutes, MAX(w.changed_at) AS last
-       FROM repos r JOIN work_changes w ON w.repo_id = r.id
-       WHERE r.autosave = 'idle' AND r.state != 'unverified' GROUP BY r.id ORDER BY r.id`,
-    );
-    const quiet = idle
+    const quiet = idleRepos(this.db)
       .filter((r) => Date.parse(r.last) <= now.getTime() - r.minutes * 60_000)
       .filter((r) => (this.idleFailedAt.get(r.id) ?? 0) <= now.getTime() - 15 * 60_000)
       .map((r) => r.id);
@@ -566,11 +525,7 @@ export class RepoManager {
   }
 
   /** Repo ids whose working copy has unsaved changes, for the nightly save. */
-  async withUnsaved(
-    among: readonly number[] = this.db
-      .all<{ id: number }>("SELECT id FROM repos WHERE state != 'unverified'")
-      .map((r) => r.id),
-  ): Promise<number[]> {
+  async withUnsaved(among: readonly number[] = verifiedRepoIds(this.db)): Promise<number[]> {
     const ids: number[] = [];
     for (const id of among) {
       const row = this.row(id)!;
@@ -611,7 +566,7 @@ export class RepoManager {
       } catch (e) {
         const detail = `the backup of unsaved changes on the host failed at ${now()}: ${errorText(e)}`;
         console.warn(`repo ${id}: ${detail}`);
-        this.db.run('UPDATE repos SET state_detail = ? WHERE id = ?', detail, id);
+        setRepoDetail(this.db, id, detail);
         this.scheduleBackup(id);
       }
     });
@@ -640,7 +595,7 @@ export class RepoManager {
     const dropped = (await repo.diff(known, head).catch(() => [])).filter((c) => c.newSha === null).map((c) => c.path);
     const detail = `history rewritten at ${now()}: ${known.slice(0, 12)} is not in the history of ${head.slice(0, 12)}${droppedText(dropped, known)}`;
     console.warn(`repo ${id}: ${detail}`);
-    this.db.run('UPDATE repos SET state_detail = ? WHERE id = ?', detail, id);
+    setRepoDetail(this.db, id, detail);
   }
 
   private async openOrFail(row: RepoRow): Promise<BareRepo> {

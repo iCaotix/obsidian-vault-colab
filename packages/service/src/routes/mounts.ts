@@ -15,7 +15,7 @@ import { ownVault } from '../domain/ownership.ts';
 import { badRequest, notFound } from '../errors.ts';
 import { body, commitBodyLimit, type Deps, type Env, optionalBody, param } from '../http/context.ts';
 import * as S from '../http/schemas.ts';
-import type { MountRow } from '../store/rows.ts';
+import { deleteMount, mountsInVault, renameMount } from '../store/mounts.ts';
 
 // Mounts and their sync (design doc: Sync algorithm, Working copy and Save):
 // renaming and removing a vault's mounts, a mount's tree and blobs, the
@@ -33,13 +33,13 @@ export function mountRoutes(deps: Deps) {
     if (m.kind === 'root') throw badRequest('only share mounts have a name');
     const name = mountName((await body(c, S.NameBody)).name);
     await mounts.checkName(m.vault_id, name, m.name);
-    db.run('UPDATE mounts SET name = ? WHERE id = ?', name, m.id);
+    renameMount(db, m.id, name);
     return c.body(null, 204);
   });
 
   r.delete('/mounts/:id', (c) => {
     const m = mounts.own(param(c, 'id'), c.get('user').id);
-    db.run('DELETE FROM mounts WHERE id = ?', m.id);
+    deleteMount(db, m.id);
     return c.body(null, 204);
   });
 
@@ -57,7 +57,7 @@ export function mountRoutes(deps: Deps) {
     const user = c.get('user');
     const vault = ownVault(db, param(c, 'id'), user.id);
     const heads: HeadsResponse['mounts'] = [];
-    for (const m of db.all<MountRow>('SELECT * FROM mounts WHERE vault_id = ? ORDER BY id', vault.id)) {
+    for (const m of mountsInVault(db, vault.id)) {
       let r: ResolvedMount;
       try {
         r = mounts.resolve(m.id, user.id);

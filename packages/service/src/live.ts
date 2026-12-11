@@ -5,9 +5,9 @@ import { conflictPath, LIVE_PATH, LIVE_TEXT, rebaseText, type ShareMode, textEdi
 import nodeAdapter from 'crossws/adapters/node';
 import type { Db } from './db.ts';
 import { ConflictError } from './git/commit.ts';
-import { type LiveBase, LiveStore } from './live-store.ts';
 import { RateLimiter } from './ratelimit.ts';
 import { sessionActive, sessionUser } from './session.ts';
+import { type LiveBase, LiveStore } from './store/live.ts';
 import { routeUpgrades, type UpgradeSource } from './upgrades.ts';
 
 // Live co-editing (design doc: Live co-editing): Hocuspocus serves Yjs

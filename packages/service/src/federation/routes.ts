@@ -2,6 +2,7 @@ import type { FederationAbout, FederationPing } from '@vault-colab/shared';
 import { type Context, Hono } from 'hono';
 import type { z } from 'zod';
 import { badRequest, notFound } from '../errors.ts';
+import type { PeerRow } from '../store/rows.ts';
 import { localDirectory } from './directory.ts';
 import { acceptPeering, endPeering, type Federation, PeerRequestBody } from './peering.ts';
 import { redeemAssertion, remoteUserDisabled, SessionBody } from './sessions.ts';
@@ -14,7 +15,7 @@ import {
   RecipientBody,
   receiveOffer,
 } from './shares.ts';
-import { type PeerRow, requirePeer, signedRequest } from './sign.ts';
+import { requirePeer, signedRequest } from './sign.ts';
 
 async function body<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T>> {
   let raw: unknown;

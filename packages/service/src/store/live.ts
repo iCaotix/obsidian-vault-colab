@@ -1,11 +1,48 @@
 import { LIVE_TEXT } from '@vault-colab/shared';
 import * as Y from 'yjs';
-import type { Db } from './db.ts';
+import { type Db, now } from '../db.ts';
 
-// Design doc: Live co-editing, crash safety. Until a live document is
-// committed, its Yjs state is kept in SQLite: a snapshot taken when it is
-// loaded or committed, and every update since, so a crash loses nothing that
-// reached the service. A commit compacts both into a new snapshot.
+// The live tables (design doc: Live co-editing): live_documents, a note's
+// document id; live_grants, who was issued it, through which mount; and for
+// crash safety, live_state and live_updates.
+
+/** A live document's repo and path. */
+export const liveDocument = (db: Db, id: string): { repo_id: number; path: string } | undefined =>
+  db.get<{ repo_id: number; path: string }>('SELECT repo_id, path FROM live_documents WHERE id = ?', id);
+
+/** Issue a note's live document to a user, through a mount that reaches it. */
+export function issueLiveDocument(
+  db: Db,
+  doc: { id: string; repoId: number; path: string },
+  userId: number,
+  mountId: number,
+): void {
+  db.tx(() => {
+    db.run('INSERT OR IGNORE INTO live_documents (id, repo_id, path) VALUES (?, ?, ?)', doc.id, doc.repoId, doc.path);
+    db.run(
+      'INSERT OR REPLACE INTO live_grants (user_id, document_id, mount_id, issued_at) VALUES (?, ?, ?, ?)',
+      userId,
+      doc.id,
+      mountId,
+      now(),
+    );
+  });
+}
+
+/** The mounts a live document was issued to a user through. */
+export const liveGrantMounts = (db: Db, userId: number, documentId: string): number[] =>
+  db
+    .all<{ mount_id: number }>(
+      'SELECT mount_id FROM live_grants WHERE user_id = ? AND document_id = ?',
+      userId,
+      documentId,
+    )
+    .map((g) => g.mount_id);
+
+// Crash safety: until a live document is committed, its Yjs state is kept in
+// SQLite: a snapshot taken when it is loaded or committed, and every update
+// since, so a crash loses nothing that reached the service. A commit compacts
+// both into a new snapshot.
 
 /** An open document's link to Git: the blob its text was last in step with. */
 export interface LiveBase {

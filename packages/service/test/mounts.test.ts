@@ -8,7 +8,8 @@ import { Db, now } from '../src/db.ts';
 import { isMarkdown, Mounts, mountName, type ResolvedMount } from '../src/domain/mounts.ts';
 import { HttpError } from '../src/errors.ts';
 import { git } from '../src/git/exec.ts';
-import { RepoManager, type RepoRow } from '../src/repos.ts';
+import { RepoManager } from '../src/repos.ts';
+import type { RepoRow } from '../src/store/rows.ts';
 
 // The access rules on their own (design doc: Access rules and security, steps
 // 1 to 5): which mount reaches which part of which repo, for whom, and what it

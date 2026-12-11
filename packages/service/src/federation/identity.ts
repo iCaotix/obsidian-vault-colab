@@ -1,7 +1,9 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync, type KeyObject, sign, verify } from 'node:crypto';
 import type { Config } from '../config.ts';
-import { type Db, now } from '../db.ts';
+import type { Db } from '../db.ts';
 import { decryptSecret, encryptSecret } from '../security.ts';
+import { insertServiceKey, serviceKey, setServiceName } from '../store/federation.ts';
+import { activePeerCount } from '../store/peers.ts';
 
 // Federation (design doc: Federation between services): who this service is
 // to its peers. A name its admin sets, and an Ed25519 key pair made on first
@@ -25,19 +27,17 @@ export interface ServiceIdentity {
  */
 export function serviceIdentity(db: Db, config: Config): ServiceIdentity {
   const name = config.serverName ?? config.publicHost;
-  const row = db.get<{ private_enc: Uint8Array; public_key: string; name: string | null }>(
-    'SELECT private_enc, public_key, name FROM service_key WHERE id = 1',
-  );
+  const row = serviceKey(db);
   if (row) {
     if (row.name !== name) {
-      const peers = db.get<{ n: number }>("SELECT COUNT(*) AS n FROM peers WHERE state = 'active'")!.n;
+      const peers = activePeerCount(db);
       if (row.name !== null && peers > 0) {
         throw new Error(
           `VAULT_COLAB_SERVER_NAME is ${name}, but ${peers} peer(s) know this service as ${row.name}: ` +
             'set it back, or end the peerings first',
         );
       }
-      db.run('UPDATE service_key SET name = ? WHERE id = 1', name);
+      setServiceName(db, name);
     }
     const der = Buffer.from(decryptSecret(config.masterKey, row.private_enc), 'base64');
     return {
@@ -49,13 +49,7 @@ export function serviceIdentity(db: Db, config: Config): ServiceIdentity {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   const raw = publicKey.export({ format: 'jwk' }).x!;
   const der = privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
-  db.run(
-    'INSERT INTO service_key (id, private_enc, public_key, name, created_at) VALUES (1, ?, ?, ?, ?)',
-    encryptSecret(config.masterKey, der),
-    raw,
-    name,
-    now(),
-  );
+  insertServiceKey(db, encryptSecret(config.masterKey, der), raw, name);
   return { name, publicKey: raw, privateKey };
 }
 

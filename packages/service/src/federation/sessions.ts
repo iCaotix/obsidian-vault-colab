@@ -1,13 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import type { FederationSession, PeerAssertion } from '@vault-colab/shared';
 import { z } from 'zod';
-import { now } from '../db.ts';
 import { HttpError, notFound } from '../errors.ts';
 import { createSession } from '../session.ts';
+import { useAssertion } from '../store/federation.ts';
+import { activePeerById, activePeerByName, activePeers } from '../store/peers.ts';
+import type { PeerRow } from '../store/rows.ts';
+import { deleteSessionsOf } from '../store/sessions.ts';
+import { vaultNamed } from '../store/vaults.ts';
 import { signBytes, verifyBytes } from './identity.ts';
 import type { Federation } from './peering.ts';
 import { HIDDEN_VAULT } from './shares.ts';
-import { fetchPeer, type PeerRow, peerUser } from './sign.ts';
+import { fetchPeer, peerUser } from './sign.ts';
 
 // Sessions for remote users (design doc: Federation between services). Jenny
 // logs in at her own service only. For a peer that shares folders with her,
@@ -40,7 +44,7 @@ export const SessionBody = z.object({
 
 /** At home: an assertion for a local user, for one active peer. */
 export function makeAssertion(f: Federation, peerId: number, username: string): PeerAssertion {
-  const peer = f.db.get<PeerRow>("SELECT * FROM peers WHERE id = ? AND state = 'active'", peerId);
+  const peer = activePeerById(f.db, peerId);
   if (!peer) throw notFound();
   const iat = Math.floor(Date.now() / 1000);
   const claims: AssertionClaims = {
@@ -90,7 +94,7 @@ export function redeemAssertion(
   ) {
     throw refused('the assertion is malformed');
   }
-  const peer = f.db.get<PeerRow>("SELECT * FROM peers WHERE name = ? COLLATE NOCASE AND state = 'active'", claims.iss);
+  const peer = activePeerByName(f.db, claims.iss);
   if (!peer) throw refused(`no active peering with ${claims.iss}`);
   if (!verifyBytes(peer.public_key, payload, signature)) throw refused(`the assertion is not signed by ${peer.name}`);
   if (claims.aud !== f.identity.name) throw refused(`the assertion is for ${claims.aud}, not this service`);
@@ -101,19 +105,9 @@ export function redeemAssertion(
   // Nothing is shared with them here: no remote user, and so no session.
   if (!user) throw new HttpError(403, 'nothing_shared', 'nothing is shared with this user here');
   return f.db.tx(() => {
-    f.db.run('DELETE FROM assertion_uses WHERE expires_at < ?', now());
     const expires = new Date((claims.exp! + ASSERTION_SKEW_SECONDS) * 1000).toISOString();
-    const used = f.db.run(
-      'INSERT OR IGNORE INTO assertion_uses (jti, expires_at) VALUES (?, ?)',
-      `${peer.id}:${claims.jti}`,
-      expires,
-    );
-    if (used.changes === 0) throw refused('the assertion was used already');
-    const vault = f.db.get<{ id: number }>(
-      'SELECT id FROM vaults WHERE user_id = ? AND name = ?',
-      user.id,
-      HIDDEN_VAULT,
-    );
+    if (!useAssertion(f.db, `${peer.id}:${claims.jti}`, expires)) throw refused('the assertion was used already');
+    const vault = vaultNamed(f.db, user.id, HIDDEN_VAULT);
     return {
       token: createSession(f.db, user.id, body.device_name),
       username: user.username,
@@ -126,7 +120,7 @@ export function redeemAssertion(
 export function remoteUserDisabled(f: Federation, peer: PeerRow, username: string): void {
   const user = peerUser(f.db, peer, username);
   if (!user) return;
-  f.db.run('DELETE FROM sessions WHERE user_id = ?', user.id);
+  deleteSessionsOf(f.db, user.id);
   f.accessChanged();
 }
 
@@ -137,7 +131,7 @@ export function remoteUserDisabled(f: Federation, peer: PeerRow, username: strin
  * request; one whose home session ended can't.
  */
 export async function endSessionsAtPeers(f: Federation, username: string): Promise<void> {
-  const peers = f.db.all<PeerRow>("SELECT * FROM peers WHERE state = 'active'");
+  const peers = activePeers(f.db);
   await Promise.allSettled(
     peers.map((p) =>
       fetchPeer(f.identity, p, 'POST', `/federation/v1/users/${encodeURIComponent(username)}/disabled`).catch(

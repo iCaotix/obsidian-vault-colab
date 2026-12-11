@@ -1,25 +1,17 @@
 import { type SetupLinkInfo, setupLink } from '@vault-colab/shared';
 import qrcode from 'qrcode-generator';
-import { type Db, inDays, now } from './db.ts';
+import { type Db, inDays } from './db.ts';
 import { randomToken, tokenHash } from './security.ts';
+import type { SetupCodeRow } from './store/rows.ts';
+import { insertSetupCode, markSetupCodeUsed, workingSetupCode } from './store/setup-codes.ts';
+import { userById } from './store/users.ts';
+import { vaultById } from './store/vaults.ts';
 
 // Setup links (design doc: Accounts): the admin makes one for an account, and
 // opening it on a device logs that device in, without a password. A code
 // works once and for SETUP_DAYS, like an invite, and exists only as a hash.
 
 export const SETUP_DAYS = 7;
-
-export interface SetupCodeRow {
-  id: number;
-  code_hash: string;
-  user_id: number;
-  vault_id: number | null;
-  created_by: number | null;
-  created_at: string;
-  expires_at: string;
-  used_at: string | null;
-  used_device: string | null;
-}
 
 /** The link as a QR code: modules a side, and one SVG path of the dark ones, without the quiet zone. */
 export function qrCode(text: string): { size: number; path: string } {
@@ -53,23 +45,9 @@ export function createSetupLink(
 ): SetupLinkInfo {
   const code = randomToken(24);
   const expires = inDays(SETUP_DAYS);
-  const { id } = db.run(
-    'INSERT INTO setup_codes (code_hash, user_id, vault_id, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
-    tokenHash(code),
-    input.userId,
-    input.vaultId,
-    input.createdBy,
-    now(),
-    expires,
-  );
-  const user = db.get<{ username: string; author_name: string }>(
-    'SELECT username, author_name FROM users WHERE id = ?',
-    input.userId,
-  )!;
-  const vault =
-    input.vaultId === null
-      ? null
-      : (db.get<{ name: string }>('SELECT name FROM vaults WHERE id = ?', input.vaultId)?.name ?? null);
+  const id = insertSetupCode(db, { codeHash: tokenHash(code), ...input, expiresAt: expires });
+  const user = userById(db, input.userId)!;
+  const vault = input.vaultId === null ? null : (vaultById(db, input.vaultId)?.name ?? null);
   const link = setupLink(serviceUrl, code);
   return {
     id,
@@ -90,13 +68,8 @@ export function createSetupLink(
  * otherwise. Runs inside the caller's transaction.
  */
 export function takeSetupCode(db: Db, code: string, deviceName: string): SetupCodeRow | null {
-  const row = db.get<SetupCodeRow>(
-    `SELECT c.* FROM setup_codes c JOIN users u ON u.id = c.user_id
-     WHERE c.code_hash = ? AND c.used_at IS NULL AND c.expires_at >= ? AND u.state = 'active' AND u.peer_id IS NULL`,
-    tokenHash(code),
-    now(),
-  );
+  const row = workingSetupCode(db, tokenHash(code));
   if (!row) return null;
-  db.run('UPDATE setup_codes SET used_at = ?, used_device = ? WHERE id = ?', now(), deviceName, row.id);
+  markSetupCodeUsed(db, row.id, deviceName);
   return row;
 }

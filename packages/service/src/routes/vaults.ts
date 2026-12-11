@@ -5,6 +5,8 @@ import { mountsOf, setRoot } from '../domain/vaults.ts';
 import { conflict } from '../errors.ts';
 import { body, type Deps, type Env, param } from '../http/context.ts';
 import * as S from '../http/schemas.ts';
+import { clearRootMount } from '../store/mounts.ts';
+import { deleteVault, insertVault, renameVault, vaultNamed } from '../store/vaults.ts';
 
 // A user's vaults (design doc: Vaults): created, renamed, deleted, and
 // given their repo.
@@ -16,9 +18,8 @@ export function vaultRoutes(deps: Deps) {
   r.post('/vaults', async (c) => {
     const { name } = await body(c, S.NameBody);
     const userId = c.get('user').id;
-    if (db.get('SELECT 1 AS x FROM vaults WHERE user_id = ? AND name = ?', userId, name))
-      throw conflict('vault_exists');
-    const { id: vaultId } = db.run('INSERT INTO vaults (user_id, name) VALUES (?, ?)', userId, name);
+    if (vaultNamed(db, userId, name)) throw conflict('vault_exists');
+    const vaultId = insertVault(db, userId, name);
     audit.record(c.get('user').username, 'vault.created', name);
     return c.json({ id: vaultId, name, mounts: [] } satisfies VaultInfo, 201);
   });
@@ -26,14 +27,14 @@ export function vaultRoutes(deps: Deps) {
   r.patch('/vaults/:id', async (c) => {
     const vault = ownVault(db, param(c, 'id'), c.get('user').id);
     const { name } = await body(c, S.NameBody);
-    db.run('UPDATE vaults SET name = ? WHERE id = ?', name, vault.id);
+    renameVault(db, vault.id, name);
     audit.record(c.get('user').username, 'vault.renamed', name, `was ${vault.name}`);
     return c.json({ id: vault.id, name, mounts: mountsOf(db, repos, vault.id) } satisfies VaultInfo);
   });
 
   r.delete('/vaults/:id', (c) => {
     const vault = ownVault(db, param(c, 'id'), c.get('user').id);
-    db.run('DELETE FROM vaults WHERE id = ?', vault.id);
+    deleteVault(db, vault.id);
     audit.record(c.get('user').username, 'vault.deleted', vault.name);
     return c.body(null, 204);
   });
@@ -43,7 +44,7 @@ export function vaultRoutes(deps: Deps) {
     const vault = ownVault(db, param(c, 'id'), user.id);
     const { repo_id } = await body(c, S.RootBody);
     if (repo_id === null) {
-      db.run("DELETE FROM mounts WHERE vault_id = ? AND kind = 'root'", vault.id);
+      clearRootMount(db, vault.id);
       audit.record(user.username, 'vault.repo_set', vault.name, 'no repo');
       return c.json({ id: vault.id, name: vault.name, mounts: mountsOf(db, repos, vault.id) } satisfies VaultInfo);
     }
