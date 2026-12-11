@@ -41,6 +41,8 @@ repo.
 3. [Test on Obsidian mobile](#p3--deployment) on iOS, together with
    [live editing on mobile](#live-co-editing); Android works.
 4. [The service's memory](#live-co-editing) under its limit on fiddler.
+5. [Check how safe the service is on the public internet](#p3--deployment), before it gets
+   a public name.
 
 The admin page that sets people up (decided 2026-12-10), and the layers and splits for the
 code that grew in two places (decided 2026-12-10), are merged and went out with 0.5.0
@@ -109,6 +111,44 @@ repo, which holds the deployment and nothing else.
       plugin holds a file in memory whole while it hashes, encodes and sends it; try files
       at the maximum file size, 25 MiB by default and more where `VAULT_COLAB_MAX_FILE_MB`
       raises it, on an older phone of each kind.
+
+- [ ] `! M` **Check how safe the service is on the public internet** (asked on 2026-12-11).
+      Today it runs on the LAN, and on fiddler `/live` and `/events` go straight to the port
+      with no proxy. Before it gets a public name behind Caddy, review it as an attacker
+      on the internet would, against [Access rules and
+      security](docs/design.md#access-rules-and-security) and the code, and write down
+      what holds, what to fix, and what is accepted. **What to check:**
+      **Surface:** every route that needs no session (`/login`, `/register`, `/setup`,
+      `/admin`'s files, `/healthz`, the federation routes), and the WebSocket upgrades of
+      `/live` and `/events`, which take the token as their first message; what Caddy should
+      forward, and whether `/admin` should be reachable from outside at all or only from
+      the LAN or a VPN. The service's own port must not be reachable around Caddy: with
+      `VAULT_COLAB_TRUST_PROXY=1` anyone who reaches it directly picks their own
+      `X-Forwarded-For` and escapes the login limit.
+      **Accounts:** Argon2id's parameters, comparisons of tokens and codes in constant
+      time, a login that tells known from unknown names by its timing, the per-username
+      login limit used to lock someone out, invites and setup links (entropy, single use,
+      lifetimes), sessions ended at peers.
+      **Admin page:** its CSP, `frame-ancestors`, where its token lives, that every value is
+      rendered as text; the API sends no permissive CORS.
+      **Exhaustion** under the 256 MiB limit: open WebSockets and live documents per user
+      and in all, slow clients (Node's `headersTimeout` and `requestTimeout`), body limits
+      before the session check, big fetches, a disk filled through commits now that a
+      storage quota is dropped, the rate limit buckets themselves in memory.
+      **Git:** repo URLs that are options or other transports (`-o…`, `ext::`,
+      `file://`; `auth_kind: none` only with `allowLocalRemotes`), `protocol.allow`,
+      hooks and config of hostile repos, SSH options, the private address check and the
+      known gap of a name that resolves differently after the verify, peer URLs through the
+      same check, git's stderr in error answers (paths, URLs, a token in an HTTPS URL).
+      **Federation:** signatures, replays, and what a malicious peer can read or do.
+      **Logs:** no token or code in a URL that Caddy or the service logs.
+      **Container and secrets:** non-root, read-only root file system, `cap_drop`,
+      `no-new-privileges`, the master key as an environment variable (seen in `docker
+      inspect`), image and npm dependencies (`npm audit`, Hono, Hocuspocus).
+      **From outside:** once behind Caddy, scan the public name (TLS and HSTS, open ports,
+      a ZAP baseline) and fuzz the path checks of the mount routes. **Result:** each fix an
+      item of its own in P1, what is accepted written into the design doc's access rules,
+      and the Caddy and role settings for a public deploy in the selfhosted repo.
 
 ## Live co-editing
 
@@ -186,3 +226,41 @@ live editing per share, session and invite lifetimes, and a storage quota.
   so the service holds each one in memory a few times over, and the container needs about
   four times the maximum file size. Streaming uploads, for example one raw request per large
   file, would lift that, together with Git LFS.
+- **File history and restore in Obsidian, for owners** (suggested 2026-12-11). The user
+  guide sends anyone who needs a file back from Git, after a force push or a deletion that
+  was saved, to `git checkout`. Instead: **File history** of the open note (its commits
+  with author and date, a diff against now, **Restore this version**), **Recently deleted
+  files**, and **Undo a save**, which reverts a commit. A restore becomes an unsaved change
+  like any other, so it goes through review and Save. Owners only, since history for
+  recipients is a non-goal. The service needs a file's commits for a root mount, and a
+  blob at a commit.
+- **Resolving a conflict in a view of its own** (suggested 2026-12-11). **Show conflicts**
+  only lists the copies, and merging by hand is hard on a phone. Instead: the original and
+  its copy side by side, mine, theirs or both per change, and **Done** deletes the copy;
+  the diff of **Show unsaved changes** could serve. Pictures and PDFs get a choice of one
+  version.
+- **Attachments and links across a share's edge** (suggested 2026-12-11). A vault that keeps
+  its attachments in one folder, such as `Attachments/`, shares notes whose pictures the
+  recipient never gets, and a picture the recipient pastes into a shared note lands in
+  their own vault, a broken embed for the owner. Instead: **Share folder…** names the
+  files outside the folder that its notes embed and offers to move them in; inside a share
+  mount, new attachments go into the mount, whatever the vault's attachment setting; a sync
+  names links in a share that point outside it.
+- **Inviting someone straight to a folder** (suggested 2026-12-11). A share needs an
+  account, and only the admin makes invites, so a group can't grow without the admin.
+  Instead: **Share folder…** takes someone without an account, and makes one link that
+  creates the account, or a setup link, with the share waiting for them; whether owners may
+  do this is a setting in the admin page. People at peers already come through federation.
+- **What others changed while I was away** (suggested 2026-12-11). Live editing shows
+  cursors, but the status bar's count is all a device shows otherwise. Instead: a **Recent
+  changes** side pane (who changed which notes and when, saved or not, opening the note or
+  its diff), and marks in the file explorer: shared folders and whom they go to, unsaved
+  files, and share mounts.
+- **A first sync of a vault that has notes, with a dry run first** (suggested 2026-12-11).
+  The first sync of a full vault against a full repo merges everything and makes conflict
+  copies: the riskiest moment, and the first one. Instead: show what it will do (to upload,
+  to pull, conflict copies) and ask; warn when Obsidian Git or Obsidian Sync also runs in
+  the vault, so a move from either is a path, not a gamble.
+- **Sharing with a group** (suggested 2026-12-11). A family or a small team takes one share
+  per person and folder, and someone new is added to each by hand. Instead: a group is
+  offered the folder, and people join or leave the group.
