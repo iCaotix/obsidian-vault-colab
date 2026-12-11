@@ -9,7 +9,6 @@ README.
 
 - [Order of work](#order-of-work)
 - [P3 — Deployment](#p3--deployment)
-- [Housekeeping — Layers and splits](#housekeeping--layers-and-splits)
 - [Live co-editing](#live-co-editing)
 - [Federation](#federation)
 - [Parked](#parked)
@@ -19,8 +18,8 @@ that is wrong today, P2 what the design doc describes but the code does not have
 milestone 7, Features new work that is decided, and Housekeeping the repo itself.
 [Parked](#parked) holds the design's open questions and what may come later. There is no v1
 milestone (dropped on 2026-12-09): live editing and federation are built and released, and
-the backlog is one list in order of priority. P0, P1, P2 and Features are empty, and their
-headings come back with their next item.
+the backlog is one list in order of priority. P0, P1, P2, Features and Housekeeping are
+empty, and their headings come back with their next item.
 
 **Sizing.** `S` is hours, `M` is about a day, and `L` spans several sessions. A leading `!`
 marks work whose mistake loses or overwrites notes, or leaks a credential, in a way that
@@ -50,8 +49,9 @@ setup links need the plugin's `obsidian://` handler, and the service migrates to
 version 15. Left: opening a setup link, and scanning its QR code, on a real desktop and
 phone.
 
-Alongside, on the same branch: [layers and splits](#housekeeping--layers-and-splits) for
-the code that grew in two places (decided 2026-12-10), in the order of its items.
+Alongside, on the same branch: layers and splits for the code that grew in two places
+(decided 2026-12-10), done on 2026-12-11; the layout is in
+[docs/design.md](docs/design.md#development-and-testing).
 
 ---
 
@@ -98,20 +98,6 @@ repo, which holds the deployment and nothing else.
       plugin holds a file in memory whole while it hashes, encodes and sends it; try files
       at the maximum file size, 25 MiB by default and more where `VAULT_COLAB_MAX_FILE_MB`
       raises it, on an older phone of each kind.
-
-## Housekeeping — Layers and splits
-
-The project is to be maintained for years, and most features landed in two places that
-never got split: the service's `createApp` (one function of about 1,850 lines, every route,
-rule and query inside it) and the plugin's class (about 70 methods on shared state, none of
-it unit tested). The engines around them (`git/`, `sync/engine.ts`, `live/`, `federation/`,
-`shared/`) are well apart already. Each item changes no behaviour, the existing tests guard
-it, and it goes in commits of one area each. [federation/routes.ts](packages/service/src/federation/routes.ts)
-is the pattern for route modules.
-
-- [ ] `M` **Tests without order.** `api.test.ts` (1,200 lines) and `admin.test.ts` share one
-      database across their `describe` blocks, and later tests rely on earlier ones' state.
-      Each block gets its own service and people from a shared fixture.
 
 ## Live co-editing
 
