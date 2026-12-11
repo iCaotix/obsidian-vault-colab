@@ -1,11 +1,8 @@
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { syncLimits } from '@vault-colab/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { git } from '../../service/src/git/exec.ts';
-import { newRemote, peer, rootVault, startService, type TestService, until } from '../../service/test/two-services.ts';
+import { federated, peer, until, useService } from '../../service/test/service.ts';
 import { ApiClient, type Transport } from '../src/api.ts';
 import { LiveManager } from '../src/live/manager.ts';
 import { LiveManagers } from '../src/live/managers.ts';
@@ -21,9 +18,8 @@ import { MemoryFiles, MemoryState } from './memory.ts';
 // shares with him from marcels-server, through a session there that his
 // plugin gets by itself.
 
-let root: string;
-let marcels: TestService;
-let jennys: TestService;
+const marcels = useService(federated('marcels-server', ['alice']));
+const jennys = useService(federated('jennys-server', ['bob']));
 let aliceRemote: string;
 
 const transport: Transport = async (req) => {
@@ -104,31 +100,26 @@ let shareId: number;
 let bobMount: number;
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'vault-colab-plugin-federation-'));
-  marcels = await startService(root, 'marcels-server');
-  jennys = await startService(root, 'jennys-server');
   await peer(marcels, jennys);
 
-  const aliceToken = await marcels.user('alice');
-  aliceRemote = await newRemote(root, 'alice');
-  const a = await rootVault(marcels, aliceToken, aliceRemote, 'Alice');
-  alice = new Device('alice', marcels.url, aliceToken);
-  alice.vaultId = a.vaultId;
+  const a = await marcels.vaultWithRepo('alice', 'Alice');
+  aliceRemote = a.remote;
+  alice = new Device('alice', marcels.url, marcels.tokens.alice!);
+  alice.vaultId = a.vault.id;
   alice.files.set('Projects/Trip/Packing.md', '- tent\n');
   alice.files.set('Inbox.md', 'private\n');
   await alice.sync();
   await alice.save();
-  const bobToken = await jennys.user('bob');
   shareId = (
-    await marcels.ok<{ id: number }>(aliceToken, 'POST', '/shares', {
-      repo_id: a.repoId,
+    await marcels.ok<{ id: number }>('alice', 'POST', '/shares', {
+      repo_id: a.repo.id,
       path: 'Projects/Trip',
       recipient: 'bob@jennys-server',
       mode: 'rw',
     })
   ).id;
 
-  bob = new Device('bob', jennys.url, bobToken);
+  bob = new Device('bob', jennys.url, jennys.tokens.bob!);
   bob.vaultId = (await bob.home.createVault('Bob')).id;
   const offer = (await bob.home.me()).remote_offers![0]!;
   bobMount = (await bob.home.mountOffer(offer.id, bob.vaultId, 'Trip')).id;
@@ -137,9 +128,6 @@ beforeAll(async () => {
 afterAll(async () => {
   alice?.live.closeAll();
   bob?.live.closeAll();
-  await marcels?.close();
-  await jennys?.close();
-  await rm(root, { recursive: true, force: true });
 });
 
 describe('a folder from a peer service on the device', () => {
@@ -219,8 +207,7 @@ describe('a folder from a peer service on the device', () => {
   });
 
   it('leaves the device when the owner stops sharing', async () => {
-    const aliceToken = alice.home.token!;
-    await marcels.ok(aliceToken, 'DELETE', `/shares/${shareId}`);
+    await marcels.ok('alice', 'DELETE', `/shares/${shareId}`);
     const [r] = await bob.sync();
     expect(r!.gone).toBe(true);
     expect(bob.files.paths()).toEqual([]);

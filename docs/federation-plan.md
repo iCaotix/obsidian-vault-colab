@@ -118,7 +118,7 @@ before `verifyPassword`.
   dialog opens without them when the service has no such endpoint or no peers. Sharing
   with `name@server` is refused (`user_not_found`) until step 6.
 
-**6. Offering a share to a remote user** (`M`, done: `src/federation/shares.ts`, `test/federation-shares.test.ts` with `test/two-services.ts`)
+**6. Offering a share to a remote user** (`M`, done: `src/federation/shares.ts`, `test/federation-shares.test.ts` with `test/service.ts`)
 
 - `POST /shares` accepts a recipient `name@server` (`parseAddress`): the active peer by
   server name, the user in its directory (`Directory.users`, so cached for a minute);
@@ -199,8 +199,8 @@ before `verifyPassword`.
 
 **10. Tests and dev setup** (`M`, done)
 
-- `packages/service/test/two-services.ts` starts whole services, live and events
-  included, each on its own port in one process, and peers them. With it,
+- `packages/service/test/service.ts` starts whole services, live and events
+  included, each on its own port in one process (`federated`), and peers them. With it,
   `test/federation-shares.test.ts` covers offers, mounts, stopping, leaving, sessions
   and their ends, and `packages/plugin/test/federation.test.ts` two devices: a sync both
   ways, Save with the recipient as author, a renewed session, events, live editing across,
