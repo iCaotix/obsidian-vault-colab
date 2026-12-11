@@ -1,6 +1,6 @@
 import type { UnsavedFile } from '@vault-colab/shared';
 import { diffComm } from 'node-diff3';
-import { t } from './i18n/index.ts';
+import { t, tn } from './i18n/index.ts';
 import { isTextPath } from './sync/merge.ts';
 
 // What the next Save commits (TODO: Features): a file's unsaved change
@@ -91,4 +91,69 @@ export function changedByText(file: UnsavedFile): string {
   const names = file.changed_by.map((c) => c.username);
   if (names.length <= 1) return names[0] ?? '';
   return t('names.and', { list: names.slice(0, -1).join(', '), last: names.at(-1)! });
+}
+
+/** One mount's unsaved files, for the list of what the next Save commits. */
+export interface UnsavedGroup {
+  mountId: number;
+  /** "This vault", or the shared folder's name. */
+  label: string;
+  /** Where the mount's files are in this vault: '' or `<name>/`. */
+  folder: string;
+  readOnly: boolean;
+  files: UnsavedFile[];
+  /** Why the list could not be read, instead of files. */
+  error?: string;
+}
+
+/** What to do with the ticked files: their mount paths, per mount. */
+export interface UnsavedAction {
+  kind: 'save' | 'revert';
+  paths: Map<number, string[]>;
+  /** For a save: the commit message, or '' for the one the service makes up. */
+  message: string;
+}
+
+/**
+ * The confirmation before reverting the ticked files: how many, the first
+ * ten by name, and whose changes besides one's own go with them.
+ */
+export function revertConfirmText(
+  groups: readonly UnsavedGroup[],
+  paths: ReadonlyMap<number, readonly string[]>,
+  username: string,
+): string {
+  const others = new Set<string>();
+  const names: string[] = [];
+  for (const g of groups) {
+    const ticked = new Set(paths.get(g.mountId) ?? []);
+    for (const f of g.files) {
+      if (!ticked.has(f.path)) continue;
+      names.push(g.folder + f.path);
+      for (const c of f.changed_by) if (c.username !== username) others.add(c.username);
+    }
+  }
+  const count = [...paths.values()].reduce((n, p) => n + p.length, 0);
+  const listed =
+    names.slice(0, 10).join(', ') + (names.length > 10 ? t('review.andMore', { n: names.length - 10 }) : '');
+  const theirs = others.size > 0 ? t('review.includesOthers', { names: [...others].sort().join(', ') }) : '';
+  return t('review.revertConfirm', { files: tn('files', count), list: listed, others: theirs });
+}
+
+/**
+ * Revert all: every unsaved file of the folders this user may change, by
+ * mount, and a line for each folder whose files could not be listed.
+ */
+export function revertAllPlan(groups: readonly UnsavedGroup[]): { paths: Map<number, string[]>; failed: string[] } {
+  const paths = new Map<number, string[]>();
+  for (const g of groups) {
+    if (!g.readOnly && !g.error && g.files.length > 0) {
+      paths.set(
+        g.mountId,
+        g.files.map((f) => f.path),
+      );
+    }
+  }
+  const failed = groups.filter((g) => g.error).map((g) => t('sync.mountError', { label: g.label, error: g.error! }));
+  return { paths, failed };
 }

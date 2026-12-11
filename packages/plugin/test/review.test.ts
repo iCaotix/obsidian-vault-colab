@@ -1,6 +1,7 @@
 import type { UnsavedFile } from '@vault-colab/shared';
 import { describe, expect, it } from 'vitest';
-import { changedByText, lineDiff, preview, withContext } from '../src/review.ts';
+import { setLanguage } from '../src/i18n/index.ts';
+import { changedByText, lineDiff, preview, revertAllPlan, revertConfirmText, withContext } from '../src/review.ts';
 
 const file = (path: string, old_sha: string | null, new_sha: string | null): UnsavedFile => ({
   path,
@@ -71,5 +72,59 @@ describe('changedByText', () => {
     expect(changedByText({ ...f, changed_by: [by('anna'), by('marcel'), by('jo')] })).toBe('anna, marcel and jo');
     expect(changedByText({ ...f, changed_by: [by('anna')] })).toBe('anna');
     expect(changedByText(f)).toBe('');
+  });
+});
+
+describe('revertConfirmText', () => {
+  const changer = (username: string) => ({ username, author_name: username, bytes: 1, changed_at: '' });
+  const group = (mountId: number, folder: string, files: [string, string[]][]) => ({
+    mountId,
+    label: folder || 'This vault',
+    folder,
+    readOnly: false,
+    files: files.map(([path, by]) => ({ ...file(path, 'a', 'b'), changed_by: by.map(changer) })),
+  });
+
+  it("names the ticked files, the first ten, and whose changes besides one's own go", () => {
+    setLanguage('en');
+    const groups = [
+      group(1, '', [
+        ['a.md', ['alice']],
+        ['b.md', ['bob']],
+      ]),
+      group(2, 'Trip/', [['c.md', ['carl']]]),
+    ];
+    const text = revertConfirmText(
+      groups,
+      new Map([
+        [1, ['a.md']],
+        [2, ['c.md']],
+      ]),
+      'alice',
+    );
+    expect(text).toContain('2 files');
+    expect(text).toContain('a.md, Trip/c.md');
+    expect(text).toContain('That includes changes by carl.');
+    expect(text).not.toContain('b.md');
+    const many = group(
+      1,
+      '',
+      Array.from({ length: 12 }, (_, i) => [`n${i}.md`, ['alice']] as [string, string[]]),
+    );
+    const all = revertConfirmText([many], new Map([[1, many.files.map((f) => f.path)]]), 'alice');
+    expect(all).toContain('n9.md and 2 more');
+    expect(all).not.toContain('includes changes by');
+  });
+});
+
+describe('revertAllPlan', () => {
+  it('takes every unsaved file of the folders one may change, and names those it could not list', () => {
+    setLanguage('en');
+    const groups = [
+      { mountId: 1, label: 'This vault', folder: '', readOnly: false, files: [file('a.md', 'x', 'y')] },
+      { mountId: 2, label: 'Books', folder: 'Books/', readOnly: true, files: [file('b.md', 'x', 'y')] },
+      { mountId: 3, label: 'Trip', folder: 'Trip/', readOnly: false, files: [], error: 'unreachable' },
+    ];
+    expect(revertAllPlan(groups)).toEqual({ paths: new Map([[1, ['a.md']]]), failed: ['Trip: unreachable'] });
   });
 });

@@ -1,30 +1,9 @@
 import type { UnsavedFile } from '@vault-colab/shared';
 import { type App, Notice, Setting } from 'obsidian';
 import { t, tn } from '../../i18n/index.ts';
-import { changedByText, type Preview } from '../../review.ts';
+import { changedByText, type Preview, type UnsavedAction, type UnsavedGroup } from '../../review.ts';
 import { FormModal } from './form.ts';
 import { messageField } from './save-message.ts';
-
-/** One mount's unsaved files, for the list of what the next Save commits. */
-export interface UnsavedGroup {
-  mountId: number;
-  /** "This vault", or the shared folder's name. */
-  label: string;
-  /** Where the mount's files are in this vault: '' or `<name>/`. */
-  folder: string;
-  readOnly: boolean;
-  files: UnsavedFile[];
-  /** Why the list could not be read, instead of files. */
-  error?: string;
-}
-
-/** What to do with the ticked files: their mount paths, per mount. */
-export interface UnsavedAction {
-  kind: 'save' | 'revert';
-  paths: Map<number, string[]>;
-  /** For a save: the commit message, or '' for the one the service makes up. */
-  message: string;
-}
 
 const sizeText = (n: number) =>
   n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`;

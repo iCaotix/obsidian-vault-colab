@@ -21,14 +21,15 @@ import {
   parseYaml,
   Setting,
   type TAbstractFile,
-  TFile,
   TFolder,
 } from 'obsidian';
+import { historyAlerts, sizeAlerts } from './alerts.ts';
 import { ApiClient, ApiError } from './api.ts';
 import { stateText, t, tn } from './i18n/index.ts';
 import { liveEditor } from './live/editor.ts';
 import { type EndReason, LiveManager, type LiveNote } from './live/manager.ts';
 import { LiveManagers } from './live/managers.ts';
+import { liveRefused, liveUser } from './live/user.ts';
 import { AdapterFiles, AdapterState, obsidianTransport } from './obsidian/adapters.ts';
 import { AcceptSharesModal } from './obsidian/modals/accept-shares.ts';
 import { ConfirmModal } from './obsidian/modals/confirm.ts';
@@ -41,88 +42,26 @@ import { ManageSharesModal } from './obsidian/modals/manage-shares.ts';
 import { SaveMessageModal } from './obsidian/modals/save-message.ts';
 import { SessionsModal } from './obsidian/modals/sessions.ts';
 import { ShareModal } from './obsidian/modals/share.ts';
-import { type UnsavedAction, type UnsavedGroup, UnsavedModal } from './obsidian/modals/unsaved.ts';
+import { UnsavedModal } from './obsidian/modals/unsaved.ts';
 import { VaultPickerModal } from './obsidian/modals/vault-picker.ts';
-import { preview } from './review.ts';
-import { type RemoteSession, Services } from './services.ts';
+import { autosaveNotice, idleMinutes, managedRepo, sizeStepBytes } from './repos.ts';
+import { preview, revertAllPlan, revertConfirmText, type UnsavedAction, type UnsavedGroup } from './review.ts';
+import { Services } from './services.ts';
+import { defaultSettings, loadSettings, type Settings } from './settings.ts';
+import { renameAction, shareableRoot, sharedWithYouText } from './shares.ts';
+import { activePause, liveStatusText, statusText, unsavedTotal } from './status.ts';
 import { AutoSync } from './sync/auto.ts';
 import { mountContexts, recordRename, renamesToKeep } from './sync/contexts.ts';
 import { SyncEngine } from './sync/engine.ts';
 import { EventsClient } from './sync/events.ts';
 import { defaultIgnore, type IgnoreMatcher, ignoreMatcher, ignoreProblems } from './sync/ignore.ts';
-import type { MountResult, PauseReason } from './sync/types.ts';
+import { brokenSharesText, deviceLimits, isConflictCopy, noPushText, pausedText, syncReport } from './sync/report.ts';
+import type { MountResult } from './sync/types.ts';
 
-interface Settings {
-  serviceUrl: string;
-  username: string;
-  /** Session token. data.json never syncs (design doc: Plugin state). */
-  token: string | null;
-  deviceName: string;
-  /** The service vault this Obsidian vault is. */
-  vaultId: number | null;
-  /** Renames seen since the last sync, as vault paths. */
-  pendingRenames: [string, string][];
-  /** Highest size step already warned about, per repo id. */
-  sizeWarned: Record<string, number>;
-  /** The note of a rewritten history already shown, per repo id. */
-  historyWarned: Record<string, string>;
-  /** Live co-editing of open Markdown notes (design doc: Live co-editing). */
-  live: boolean;
-  /** Sync by itself; Save commits (design doc: Working copy and Save). */
-  autoSync: boolean;
-  /**
-   * Automatic sync paused on this device: until this time (ms), or with
-   * `until: null` until turned on again. Sync now and Save still sync.
-   */
-  autoSyncPause: { until: number | null } | null;
-  /** Save asks for a commit message first. */
-  askSaveMessage: boolean;
-  /** Automatic sync sends local changes once they paused this long. */
-  sendDelaySeconds: number;
-  /** Largest file this device syncs, in MiB, below the service's maximum; null for the service's. */
-  maxFileMib: number | null;
-  /**
-   * Per vault path, the blob sha of the text a note last had in common with
-   * its live document, kept in the base store: the base for edits made after
-   * it left live. Cleared by Sync now, whose base is newer.
-   */
-  liveBases: Record<string, string>;
-  /**
-   * The ignore list, one pattern per line: vault paths this device leaves out
-   * of sync. Null until set, which means the default list.
-   */
-  ignore: string | null;
-  /**
-   * Sessions at peer services, by service name (federation): for folders
-   * shared by their users. Made from the home session, never by logging in.
-   */
-  remoteSessions: Record<string, RemoteSession>;
-}
-
-const DEFAULTS: Settings = {
-  serviceUrl: '',
-  username: '',
-  token: null,
-  deviceName: t('device.default', { kind: t(Platform.isMobile ? 'device.mobile' : 'device.desktop') }),
-  vaultId: null,
-  pendingRenames: [],
-  sizeWarned: {},
-  historyWarned: {},
-  live: true,
-  autoSync: true,
-  autoSyncPause: null,
-  askSaveMessage: false,
-  sendDelaySeconds: 2,
-  maxFileMib: null,
-  liveBases: {},
-  ignore: null,
-  remoteSessions: {},
-};
-
-const CONFLICT = / \(conflict \d{4}-\d{2}-\d{2} [^)]+\)/;
+const DEFAULTS = defaultSettings(Platform.isMobile);
 
 export default class VaultColabPlugin extends Plugin {
-  override settings: Settings = { ...DEFAULTS };
+  override settings: Settings = defaultSettings(Platform.isMobile);
   api!: ApiClient;
   private engine!: SyncEngine;
   private files!: AdapterFiles;
@@ -164,7 +103,7 @@ export default class VaultColabPlugin extends Plugin {
   }
 
   override async onload(): Promise<void> {
-    this.settings = { ...DEFAULTS, ...((await this.loadData()) as Partial<Settings> | null) };
+    this.settings = loadSettings((await this.loadData()) as Partial<Settings> | null, Platform.isMobile);
     const adapter = this.app.vault.adapter;
     this.files = new AdapterFiles(adapter);
     this.state = new AdapterState(adapter, this.pluginDir);
@@ -377,8 +316,7 @@ export default class VaultColabPlugin extends Plugin {
       return note;
     } catch (e) {
       // Refused by the service: not live. Out of reach: the editor tries again later.
-      const refused = e instanceof ApiError ? e.status < 500 : e instanceof Error && REFUSALS.has(e.message);
-      if (refused) return null;
+      if (liveRefused(e)) return null;
       throw e;
     }
   }
@@ -432,13 +370,7 @@ export default class VaultColabPlugin extends Plugin {
   /** The status of the active note: live, read only, and who else is in it. */
   private renderLive(): void {
     const path = this.app.workspace.getActiveFile()?.path;
-    const note = path ? this.live.find(path) : null;
-    let text = '';
-    if (note) {
-      const others = note.others();
-      const mode = note.mode === 'ro' ? t('live.readOnly') : '';
-      text = (others.length > 0 ? t('live.statusWith', { names: others.join(', ') }) : t('live.status')) + mode;
-    }
+    const text = liveStatusText(path ? this.live.find(path) : null);
     this.liveEl.setText(text ? `● ${text}` : '');
     // Obsidian mobile has no status bar: the note's header carries it there.
     if (Platform.isMobile) this.renderLiveAction(text);
@@ -472,26 +404,19 @@ export default class VaultColabPlugin extends Plugin {
       this.statusEl.setText(t('status.text', { text }));
       return;
     }
-    const pause = this.syncPaused();
-    const paused = !pause
-      ? ''
-      : pause.until === null
-        ? t('status.paused')
-        : t('status.pausedUntil', {
-            time: new Date(pause.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          });
-    if (!this.settings.token) this.statusEl.setText(t('status.loggedOut'));
-    else if (this.lastSync) {
-      const unsaved = this.unsaved > 0 ? t('status.unsaved', { n: this.unsaved }) : '';
-      this.statusEl.setText(t('status.synced', { time: this.lastSync.toLocaleTimeString(), unsaved, paused }));
-    } else this.statusEl.setText(t('status.notSynced', { paused }));
+    this.statusEl.setText(
+      statusText({
+        loggedIn: this.settings.token !== null,
+        lastSync: this.lastSync,
+        unsaved: this.unsaved,
+        pause: this.syncPaused(),
+      }),
+    );
   }
 
   /** The pause of automatic sync, while it lasts (TODO: Settings, "Pause automatic sync"). */
   private syncPaused(): { until: number | null } | null {
-    const pause = this.settings.autoSyncPause;
-    if (pause?.until != null && pause.until <= Date.now()) return null;
-    return pause;
+    return activePause(this.settings.autoSyncPause);
   }
 
   setSendDelay(seconds: number): void {
@@ -851,10 +776,7 @@ export default class VaultColabPlugin extends Plugin {
 
   /** This vault's repo, or the last one connected but not verified yet. */
   managedRepo(): RepoInfo | null {
-    const root = this.currentVault()?.mounts.find((m) => m.kind === 'root');
-    const repos = this.me?.repos ?? [];
-    if (root) return repos.find((r) => r.id === root.repo_id) ?? null;
-    return repos.findLast((r) => r.state === 'unverified') ?? null;
+    return managedRepo(this.currentVault(), this.me?.repos ?? []);
   }
 
   /** Design doc: Co-owners, and "Repo moves to another host". */
@@ -891,7 +813,7 @@ export default class VaultColabPlugin extends Plugin {
           if (await this.verifyRepo(repo.id)) new Notice(t('repo.newTokenWorks'));
           break;
         case 'size-step': {
-          const step = Math.max(1024 ** 2, Math.round(action.gib * 1024 ** 3));
+          const step = sizeStepBytes(action.gib);
           const updated = await this.api.updateRepo(repo.id, { size_alert_step: step });
           this.settings.sizeWarned[repo.id] = Math.floor((updated.size_bytes ?? 0) / step);
           await this.saveSettings();
@@ -899,19 +821,12 @@ export default class VaultColabPlugin extends Plugin {
           break;
         }
         case 'autosave': {
-          const minutes = Math.min(7 * 24 * 60, Math.max(10, Math.round(action.hours * 60)));
+          const minutes = idleMinutes(action.hours);
           await this.api.updateRepo(repo.id, {
             autosave: action.mode,
             ...(action.mode === 'idle' ? { autosave_idle_minutes: minutes } : {}),
           });
-          const hours = minutes / 60;
-          new Notice(
-            action.mode === 'night'
-              ? t('autosave.night')
-              : action.mode === 'idle'
-                ? tn('autosave.idle', hours)
-                : t('autosave.off'),
-          );
+          new Notice(autosaveNotice(action.mode, minutes));
           break;
         }
         case 'ignore': {
@@ -988,10 +903,8 @@ export default class VaultColabPlugin extends Plugin {
 
   async shareFolder(path: string): Promise<void> {
     if (!this.requireVault()) return;
-    const vault = (await this.refreshMe()) && this.currentVault();
-    const root = vault?.mounts.find((m) => m.kind === 'root');
-    const top = path.split('/')[0];
-    if (!root || vault?.mounts.some((m) => (m.kind === 'share' || m.kind === 'remote') && m.name === top)) {
+    const root = shareableRoot((await this.refreshMe()) && this.currentVault(), path);
+    if (!root) {
       new Notice(t('share.onlyOwn'));
       return;
     }
@@ -1068,7 +981,7 @@ export default class VaultColabPlugin extends Plugin {
   }
 
   showConflicts(): void {
-    const conflicts = this.app.vault.getFiles().filter((f) => CONFLICT.test(f.path));
+    const conflicts = this.app.vault.getFiles().filter((f) => isConflictCopy(f.path));
     if (conflicts.length === 0) {
       new Notice(t('conflicts.none'));
       return;
@@ -1079,53 +992,31 @@ export default class VaultColabPlugin extends Plugin {
 
   /** Design doc: Rules for edge cases, the three rename rows. */
   private async onRename(file: TAbstractFile, oldPath: string): Promise<void> {
-    const vault = this.currentVault();
-    const shareMounts = vault?.mounts.filter((m) => m.kind === 'share' || m.kind === 'remote') ?? [];
-    const oldTop = oldPath.split('/')[0]!;
-    const mount = shareMounts.find((m) => m.name === oldTop);
-
-    if (mount && oldPath === oldTop && file instanceof TFolder) {
-      if (file.path.includes('/')) {
-        new Notice(t('share.topLevel'));
+    const action = renameAction(
+      this.currentVault(),
+      this.me?.shares_owned ?? [],
+      oldPath,
+      file.path,
+      file instanceof TFolder,
+    );
+    switch (action.kind) {
+      case 'rename-mount':
+        try {
+          await this.api.renameMount(action.mountId, file.path);
+          await this.refreshMe();
+        } catch (e) {
+          new Notice(t('share.renameFailed', { error: message(e) }));
+          await this.app.fileManager.renameFile(file, oldPath);
+        }
+        return;
+      case 'undo':
+        new Notice(t(action.notice));
         await this.app.fileManager.renameFile(file, oldPath);
         return;
-      }
-      try {
-        await this.api.renameMount(mount.id, file.path);
-        await this.refreshMe();
-      } catch (e) {
-        new Notice(t('share.renameFailed', { error: message(e) }));
-        await this.app.fileManager.renameFile(file, oldPath);
-      }
-      return;
-    }
-    // Children of a renamed mount folder move with it; nothing changes remotely.
-    // The cached name may be the old or the new one, depending on event order.
-    const newTop = file.path.split('/')[0]!;
-    const rest = (p: string) => p.slice(p.indexOf('/') + 1);
-    const mountNames = new Set(shareMounts.map((m) => m.name));
-    if (
-      oldPath.includes('/') &&
-      oldTop !== newTop &&
-      rest(oldPath) === rest(file.path) &&
-      (mountNames.has(oldTop) || mountNames.has(newTop))
-    ) {
-      return;
-    }
-
-    const rootRepo = vault?.mounts.find((m) => m.kind === 'root')?.repo_id;
-    const shared = (this.me?.shares_owned ?? []).filter(
-      (s) => s.repo_id === rootRepo && (s.state === 'offered' || s.state === 'active'),
-    );
-    if (file instanceof TFolder && shared.some((s) => s.path.startsWith(`${oldPath}/`))) {
-      new Notice(t('share.unshareFirst'));
-      await this.app.fileManager.renameFile(file, oldPath);
-      return;
-    }
-
-    if (file instanceof TFile) {
-      this.settings.pendingRenames = recordRename(this.settings.pendingRenames, oldPath, file.path);
-      await this.saveSettings();
+      case 'record':
+        this.settings.pendingRenames = recordRename(this.settings.pendingRenames, oldPath, file.path);
+        await this.saveSettings();
+        return;
     }
   }
 
@@ -1208,11 +1099,13 @@ export default class VaultColabPlugin extends Plugin {
           }
           if (r.paused) {
             unfinished.add(ctx.id);
-            this.notify(quiet, this.pausedText(label, ctx.id, r.paused, vault), 15_000);
+            const mount = vault.mounts.find((m) => m.id === ctx.id);
+            this.notify(quiet, pausedText(label, mount, r.paused), 15_000);
           }
           if (r.noPush > 0) {
             unfinished.add(ctx.id);
-            this.notify(quiet, this.noPushText(label, ctx.id, r.noPush, me), 20_000);
+            const mount = vault.mounts.find((m) => m.id === ctx.id);
+            this.notify(quiet, noPushText(label, mount, r.noPush, me.repos), 20_000);
           }
           results.push(r);
         } catch (e) {
@@ -1228,19 +1121,15 @@ export default class VaultColabPlugin extends Plugin {
       }
       await this.saveSettings();
       await this.collectBases(contexts.map((c) => c.id));
-      this.report(results, errors, this.limits(me).maxFileBytes, quiet);
-      await this.sizeAlerts(me);
-      await this.historyAlerts(me);
-      const broken = ((await this.refreshMe())?.shares_owned ?? []).filter((s) => s.state === 'broken');
-      if (broken.length > 0) {
-        this.notify(
-          quiet,
-          t('sync.brokenShares', {
-            list: broken.map((s) => t('sync.brokenShare', { path: s.path, recipient: s.recipient })).join('\n'),
-          }),
-          20_000,
-        );
-      }
+      const report = syncReport(results, errors, {
+        maxFileBytes: deviceLimits(me.limits, this.settings.maxFileMib).maxFileBytes,
+        serviceMaxFileBytes: syncLimits(me.limits).maxFileBytes,
+        quiet,
+      });
+      for (const note of report) this.notify(quiet, note.text, note.duration);
+      await this.repoAlerts(me);
+      const broken = brokenSharesText((await this.refreshMe())?.shares_owned ?? []);
+      if (broken) this.notify(quiet, broken, 20_000);
       this.lastSync = new Date();
       ok = errors.length === 0;
       await this.refreshUnsaved();
@@ -1267,7 +1156,7 @@ export default class VaultColabPlugin extends Plugin {
     if (!this.settings.token || this.settings.vaultId === null) return false;
     try {
       const mounts = await this.services.heads(this.settings.vaultId);
-      this.unsaved = mounts.reduce((n, m) => n + m.unsaved, 0);
+      this.unsaved = unsavedTotal(mounts);
       this.renderStatus();
       return true;
     } catch {
@@ -1295,7 +1184,7 @@ export default class VaultColabPlugin extends Plugin {
   private async moved(): Promise<boolean> {
     if (!this.settings.token || this.settings.vaultId === null) return false;
     const mounts = await this.services.heads(this.settings.vaultId);
-    this.unsaved = mounts.reduce((n, m) => n + m.unsaved, 0);
+    this.unsaved = unsavedTotal(mounts);
     this.renderStatus();
     for (const m of mounts) {
       const state = await this.state.load(m.id);
@@ -1375,15 +1264,7 @@ export default class VaultColabPlugin extends Plugin {
     if (!vault) return;
     const groups = await this.unsavedGroups(vault);
     if (!groups) return;
-    const paths = new Map<number, string[]>();
-    for (const g of groups) {
-      if (!g.readOnly && !g.error && g.files.length > 0)
-        paths.set(
-          g.mountId,
-          g.files.map((f) => f.path),
-        );
-    }
-    const failed = groups.filter((g) => g.error).map((g) => t('sync.mountError', { label: g.label, error: g.error! }));
+    const { paths, failed } = revertAllPlan(groups);
     if (failed.length > 0) new Notice(failed.join('\n'), 15_000);
     if (paths.size === 0) {
       if (failed.length === 0) new Notice(t('unsaved.nothing'));
@@ -1422,28 +1303,9 @@ export default class VaultColabPlugin extends Plugin {
   }
 
   private async actOnUnsaved(action: UnsavedAction, groups: UnsavedGroup[]): Promise<void> {
-    const count = [...action.paths.values()].reduce((n, p) => n + p.length, 0);
-    const files = tn('files', count);
     if (action.kind === 'revert') {
-      const others = new Set<string>();
-      const names: string[] = [];
-      for (const g of groups) {
-        const ticked = new Set(action.paths.get(g.mountId) ?? []);
-        for (const f of g.files) {
-          if (!ticked.has(f.path)) continue;
-          names.push(g.folder + f.path);
-          for (const c of f.changed_by) if (c.username !== this.settings.username) others.add(c.username);
-        }
-      }
-      const listed =
-        names.slice(0, 10).join(', ') + (names.length > 10 ? t('review.andMore', { n: names.length - 10 }) : '');
-      const theirs = others.size > 0 ? t('review.includesOthers', { names: [...others].sort().join(', ') }) : '';
-      const ok = await new ConfirmModal(
-        this.app,
-        t('review.revertConfirm', { files, list: listed, others: theirs }),
-        t('review.revert'),
-      ).ask();
-      if (!ok) return;
+      const text = revertConfirmText(groups, action.paths, this.settings.username);
+      if (!(await new ConfirmModal(this.app, text, t('review.revert')).ask())) return;
     }
     let done = 0;
     const errors: string[] = [];
@@ -1468,71 +1330,6 @@ export default class VaultColabPlugin extends Plugin {
     else new Notice(tn(saving ? 'save.done' : 'review.reverted', done));
   }
 
-  private pausedText(label: string, mountId: number, reason: PauseReason, vault: VaultInfo): string {
-    const mount = vault.mounts.find((m) => m.id === mountId);
-    if (reason === 'share_broken') {
-      const owner = mount?.shared_by;
-      return owner ? t('paused.shareBroken', { label, owner }) : t('paused.shareBrokenNoOwner', { label });
-    }
-    if (mount?.kind === 'root') {
-      return t('paused.branchMissingRoot');
-    }
-    return t('paused.branchMissingShare', { label });
-  }
-
-  /**
-   * Design doc: "Push access lost". Owners learn which repo and what to do;
-   * a recipient learns only whose folder it is, never where the repo lives.
-   */
-  private noPushText(label: string, mountId: number, changes: number, me: MeResponse): string {
-    const mount = this.currentVault()?.mounts.find((m) => m.id === mountId);
-    const held = tn('noPush.held', changes);
-    if (mount?.kind === 'root') {
-      const repo = me.repos.find((r) => r.id === mount.repo_id);
-      return t('noPush.root', { repo: repo?.url ?? t('noPush.thisRepo'), held });
-    }
-    const owner = mount?.shared_by;
-    return owner ? t('noPush.share', { label, owner, held }) : t('noPush.shareNoOwner', { label, held });
-  }
-
-  /** The service's limits, with this device's own file size limit when it is lower. */
-  private limits(me: MeResponse) {
-    const service = syncLimits(me.limits);
-    const own = this.settings.maxFileMib === null ? Infinity : this.settings.maxFileMib * 1024 ** 2;
-    return { ...service, maxFileBytes: Math.min(service.maxFileBytes, own) };
-  }
-
-  private report(results: MountResult[], errors: string[], maxFileBytes: number, quiet: boolean): void {
-    const sum = (k: 'pulled' | 'pushed' | 'merged' | 'deletedLocally' | 'readOnlyChanges') =>
-      results.reduce((n, r) => n + r[k], 0);
-    const conflicts = results.flatMap((r) => r.conflicts);
-    const skipped = results.flatMap((r) => r.skipped);
-    const parts = [t('report.pulled', { n: sum('pulled') }), t('report.pushed', { n: sum('pushed') })];
-    if (sum('merged')) parts.push(t('report.merged', { n: sum('merged') }));
-    if (sum('deletedLocally')) parts.push(t('report.deleted', { n: sum('deletedLocally') }));
-    if (!quiet) this.notify(quiet, t('report.summary', { parts: parts.join(', ') }));
-    if (conflicts.length) this.notify(quiet, t('report.conflicts', { paths: conflicts.join('\n') }), 15_000);
-    if (skipped.length) {
-      const mib = Math.round((maxFileBytes / 1024 ** 2) * 10) / 10;
-      const own = this.me !== null && maxFileBytes < syncLimits(this.me.limits).maxFileBytes;
-      this.notify(
-        quiet,
-        t(own ? 'report.skippedDevice' : 'report.skippedService', { mib, paths: skipped.join('\n') }),
-        15_000,
-      );
-    }
-    const collisions = results.flatMap((r) => r.caseCollisions);
-    if (collisions.length) {
-      this.notify(quiet, t('report.caseCollisions', { paths: collisions.join('\n') }), 20_000);
-    }
-    const refused = results.flatMap((r) => r.refusedPaths);
-    if (refused.length) {
-      this.notify(quiet, t('report.refusedPaths', { paths: refused.join('\n') }), 20_000);
-    }
-    if (sum('readOnlyChanges')) this.notify(quiet, tn('report.readOnly', sum('readOnlyChanges')));
-    if (errors.length) this.notify(quiet, t('report.errors', { errors: errors.join('\n') }), 15_000);
-  }
-
   /** Keep base content only for files some mount still references. */
   private async collectBases(mountIds: number[]): Promise<void> {
     const keep = new Set<string>();
@@ -1543,33 +1340,19 @@ export default class VaultColabPlugin extends Plugin {
     await this.state.gcBase(keep);
   }
 
-  /** Design doc: Rules for edge cases, "Repo grows large". */
-  private async sizeAlerts(me: MeResponse): Promise<void> {
-    for (const repo of me.repos) {
-      const level = Math.floor((repo.size_bytes ?? 0) / repo.size_alert_step);
-      const warned = this.settings.sizeWarned[repo.id] ?? 0;
-      if (level > warned) {
-        const gib = ((repo.size_bytes ?? 0) / 1024 ** 3).toFixed(1);
-        new Notice(t('alert.size', { url: repo.url, gib }), 15_000);
-        this.settings.sizeWarned[repo.id] = level;
-        await this.saveSettings();
-      }
+  /** Alerts each device shows once: a repo grew past another size step, or its history was rewritten. */
+  private async repoAlerts(me: MeResponse): Promise<void> {
+    const size = sizeAlerts(me.repos, this.settings.sizeWarned);
+    const history = historyAlerts(me.repos, this.settings.historyWarned);
+    for (const a of size) {
+      new Notice(a.text, 15_000);
+      this.settings.sizeWarned[a.repoId] = a.level;
     }
-  }
-
-  /**
-   * A force push dropped files, which every device deleted: the owners hear
-   * which, and the commit that still has them, once per device (design doc:
-   * Rules for edge cases, "History rewritten").
-   */
-  private async historyAlerts(me: MeResponse): Promise<void> {
-    for (const repo of me.repos) {
-      const note = repo.state_detail;
-      if (!note?.startsWith('history rewritten') || this.settings.historyWarned[repo.id] === note) continue;
-      new Notice(`${repo.url}: ${note}`, 0);
-      this.settings.historyWarned[repo.id] = note;
-      await this.saveSettings();
+    for (const a of history) {
+      new Notice(a.text, 0);
+      this.settings.historyWarned[a.repoId] = a.note;
     }
+    if (size.length + history.length > 0) await this.saveSettings();
   }
 }
 
@@ -1729,10 +1512,11 @@ class VaultColabSettingTab extends PluginSettingTab {
 
     const root = vault?.mounts.find((m) => m.kind === 'root');
     const repo = this.plugin.me?.repos.find((r) => r.id === root?.repo_id);
+    const pending = this.plugin.managedRepo();
     const repoRow = new Setting(containerEl)
       .setName(t('settings.repo'))
       .setDesc(repo ? t('settings.repoValue', { url: repo.url, state: stateText(repo.state) }) : t('settings.noRepo'));
-    if (this.plugin.managedRepo()) {
+    if (pending) {
       repoRow.addButton((b) =>
         b.setButtonText(t('button.manage')).onClick(async () => {
           await this.plugin.manageRepo();
@@ -1747,7 +1531,6 @@ class VaultColabSettingTab extends PluginSettingTab {
       }),
     );
     // A repo connected but never verified is not the vault's root yet; offer to finish it.
-    const pending = repo ?? (root ? undefined : this.plugin.me?.repos.findLast((r) => r.state === 'unverified'));
     if (pending && pending.state !== 'ok') {
       const setting = new Setting(containerEl)
         .setName(t('settings.verifyRepo'))
@@ -1778,16 +1561,7 @@ class VaultColabSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName(t('settings.sharedWithYou'))
-      .setDesc(
-        vault?.mounts
-          .filter((m) => m.kind === 'share' || m.kind === 'remote')
-          .map(
-            (m) =>
-              t('settings.sharedFrom', { name: m.name!, owner: m.shared_by ?? '' }) +
-              (m.mode === 'ro' ? t('settings.readOnlySuffix') : ''),
-          )
-          .join(', ') || t('settings.none'),
-      )
+      .setDesc(sharedWithYouText(vault))
       .addButton((b) => b.setButtonText(t('button.add')).onClick(() => void this.plugin.acceptShares()));
 
     if (this.plugin.me?.user.is_admin) {
@@ -1801,39 +1575,6 @@ class VaultColabSettingTab extends PluginSettingTab {
 
 /** After this long in the background, the live WebSocket is dropped and opened afresh. */
 const WAKE_RECONNECT_MS = 30_000;
-
-/** What the service answers when a note can't be live; anything else is "out of reach, try again". */
-const REFUSALS = new Set([
-  'unauthenticated',
-  'forbidden',
-  'too_many_documents',
-  'too_many_connections',
-  'too_large',
-  'rate_limited',
-]);
-
-/**
- * The name and colour others see at one's cursor: one colour per person, the
- * same on every device. Hex, since y-codemirror.next appends an alpha to it
- * for the selection.
- */
-function liveUser(name: string, colorKey = name): { name: string; color: string; colorLight: string } {
-  let hash = 0;
-  for (const c of colorKey) hash = (hash * 31 + c.charCodeAt(0)) | 0;
-  const color = hslToHex(Math.abs(hash) % 360, 0.7, 0.45);
-  return { name, color, colorLight: `${color}33` };
-}
-
-function hslToHex(h: number, s: number, l: number): string {
-  const f = (n: number) => {
-    const k = (n + h / 30) % 12;
-    const v = l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
-    return Math.round(v * 255)
-      .toString(16)
-      .padStart(2, '0');
-  };
-  return `#${f(0)}${f(8)}${f(4)}`;
-}
 
 function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
