@@ -30,23 +30,19 @@ import { liveEditor } from './live/editor.ts';
 import { type EndReason, LiveManager, type LiveNote } from './live/manager.ts';
 import { LiveManagers } from './live/managers.ts';
 import { AdapterFiles, AdapterState, obsidianTransport } from './obsidian/adapters.ts';
-import {
-  AcceptSharesModal,
-  ConfirmModal,
-  ConnectRepoModal,
-  DeployKeyModal,
-  InviteModal,
-  LoginModal,
-  ManageRepoModal,
-  ManageSharesModal,
-  SaveMessageModal,
-  SessionsModal,
-  ShareModal,
-  type UnsavedAction,
-  type UnsavedGroup,
-  UnsavedModal,
-  VaultPickerModal,
-} from './obsidian/modals.ts';
+import { AcceptSharesModal } from './obsidian/modals/accept-shares.ts';
+import { ConfirmModal } from './obsidian/modals/confirm.ts';
+import { ConnectRepoModal } from './obsidian/modals/connect-repo.ts';
+import { DeployKeyModal } from './obsidian/modals/deploy-key.ts';
+import { InviteModal } from './obsidian/modals/invite.ts';
+import { LoginModal } from './obsidian/modals/login.ts';
+import { ManageRepoModal } from './obsidian/modals/manage-repo.ts';
+import { ManageSharesModal } from './obsidian/modals/manage-shares.ts';
+import { SaveMessageModal } from './obsidian/modals/save-message.ts';
+import { SessionsModal } from './obsidian/modals/sessions.ts';
+import { ShareModal } from './obsidian/modals/share.ts';
+import { type UnsavedAction, type UnsavedGroup, UnsavedModal } from './obsidian/modals/unsaved.ts';
+import { VaultPickerModal } from './obsidian/modals/vault-picker.ts';
 import { preview } from './review.ts';
 import { type RemoteSession, Services } from './services.ts';
 import { AutoSync } from './sync/auto.ts';
