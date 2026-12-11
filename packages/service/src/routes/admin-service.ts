@@ -1,10 +1,11 @@
 import { Hono } from 'hono';
-import { badRequest, notFound } from '../errors.ts';
+import { endSession } from '../domain/accounts.ts';
+import { badRequest } from '../errors.ts';
 import { type Deps, type Env, param } from '../http/context.ts';
 import * as S from '../http/schemas.ts';
 import { cgroupMemory, snapshotInfo } from '../status.ts';
 import { allRepos } from '../store/repos.ts';
-import { deleteSession, sessionById, sessionList } from '../store/sessions.ts';
+import { sessionList } from '../store/sessions.ts';
 import { shareList } from '../store/shares.ts';
 import { vaultOverview } from '../store/vaults.ts';
 
@@ -26,9 +27,7 @@ export function adminServiceRoutes(deps: Deps) {
   });
 
   r.delete('/admin/sessions/:id', (c) => {
-    const ended = sessionById(db, param(c, 'id'));
-    if (!deleteSession(db, param(c, 'id'))) throw notFound();
-    audit.record(c.get('user').username, 'session.ended', ended?.username ?? null, ended?.device_name ?? null);
+    endSession(deps, c.get('user'), param(c, 'id'), 'any');
     return c.body(null, 204);
   });
 

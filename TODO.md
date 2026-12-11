@@ -109,15 +109,6 @@ it unit tested). The engines around them (`git/`, `sync/engine.ts`, `live/`, `fe
 it, and it goes in commits of one area each. [federation/routes.ts](packages/service/src/federation/routes.ts)
 is the pattern for route modules.
 
-- [ ] `M` **A store.** Every row type in `store/rows.ts` (`ShareRow` is defined twice today,
-      `UserRow`, `RepoRow` and `PeerRow` live in unrelated modules), and one query module
-      per table, so a query such as a user by id (written 11 times) is written once.
-      `RepoManager` (690 lines) hands its automatic saves and its backups to modules of
-      their own. With the queries in place, the rules the route modules still hold move to
-      `domain/`: creating, changing and deleting accounts and their setup links
-      (`routes/admin-accounts.ts`, `routes/accounts.ts`), and offering, changing and
-      stopping shares (`routes/shares.ts`); those domain functions take the audit calls,
-      one per action, out of the handlers.
 - [ ] `L` **The plugin's class split.** `main.ts` registers and wires only; the account,
       repo and share commands, sync and its reports, review and save, the status bar and
       the settings tab get modules of their own, and `obsidian/modals.ts` (929 lines) one
