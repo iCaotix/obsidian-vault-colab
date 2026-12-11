@@ -109,9 +109,10 @@ repo, which holds the deployment and nothing else.
       (2026-12-09): sync, deleting files and creating them from links, and a 4 MB picture,
       through `requestUrl`, the DataAdapter and the WebView's own `Uint8Array.toBase64()`
       and `toHex()`. Left: the same on iOS, where they are untried in Safari's WebView. The
-      plugin holds a file in memory whole while it hashes, encodes and sends it; try files
+      plugin holds a file in memory whole while it hashes and sends it, a file over 1 MiB
+      as a raw upload, an `ArrayBuffer` body of `requestUrl`, since 2026-12-11: try files
       at the maximum file size, 25 MiB by default and more where `VAULT_COLAB_MAX_FILE_MB`
-      raises it, on an older phone of each kind.
+      raises it, on an older phone of each kind, and on Android again for the upload.
 
 - [ ] `! M` **Check how safe the service is on the public internet** (asked on 2026-12-11).
       Today it runs on the LAN, and on the home server `/live` and `/events` go straight to
@@ -201,7 +202,11 @@ Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/s
       nearly all of it outside the JavaScript heap (about 20 MiB after a GC). On the home
       server it held 70 MiB 80 minutes after a start, with 45 opens of live notes in
       between, and no restart. Watch it over a few days of use (`docker stats`, restarts,
-      `OOMKilled`), and raise the limit in the role if it climbs.
+      `OOMKilled`), and raise the limit in the role if it climbs. Found on 2026-12-11 in the
+      image: esbuild's service process, which the admin page's bundle at startup
+      (`buildSync`) leaves running, holds 113 MiB of anonymous memory, Node 80 MiB, so an idle
+      container sits at about 210 of its 256 MiB; stopping esbuild after the bundle comes
+      first. With it running, a 700 MiB upload was OOM-killed once in three runs at 256 MiB.
 
 ## Federation
 
@@ -235,10 +240,6 @@ live editing per share, session and invite lifetimes, and a storage quota.
   plugin's **Add a device** shows a setup link as a QR code since 2026-12-11), and passkeys, which only work in a browser on the service's domain: in the
   admin page directly, and for the plugin through a browser and back by an `obsidian://`
   link carrying a one-time code, never the session token.
-- **Large files without holding them in memory.** A commit carries files as base64 in JSON,
-  so the service holds each one in memory a few times over, and the container needs about
-  four times the maximum file size. Streaming uploads, for example one raw request per large
-  file, would lift that, and with it the limit for files in Git LFS.
 - **File history and restore in Obsidian, for owners** (suggested 2026-12-11). The user
   guide sends anyone who needs a file back from Git, after a force push or a deletion that
   was saved, to `git checkout`. Instead: **File history** of the open note (its commits

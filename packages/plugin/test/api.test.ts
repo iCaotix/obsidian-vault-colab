@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApiClient, ApiError, type HttpResponse, plainHttpWarning, toBase64 } from '../src/api.ts';
+import { ApiClient, ApiError, type HttpRequest, type HttpResponse, plainHttpWarning, toBase64 } from '../src/api.ts';
 
 const json = (status: number, body: unknown): HttpResponse => ({
   status,
@@ -23,7 +23,7 @@ describe('ApiClient', () => {
   });
 
   it('trades a setup code for a session, sending no token of its own', async () => {
-    const sent: { url: string; body?: string; headers: Record<string, string> }[] = [];
+    const sent: HttpRequest[] = [];
     const client = new ApiClient('https://colab.example/', null, async (req) => {
       sent.push(req);
       return json(200, { token: 'new', user: { username: 'anna' }, vault_id: 3 });
@@ -39,7 +39,7 @@ describe('ApiClient', () => {
   });
 
   it('asks for a setup link for another device of mine, with the vault it takes', async () => {
-    const sent: { url: string; method: string; body?: string; headers: Record<string, string> }[] = [];
+    const sent: HttpRequest[] = [];
     const client = new ApiClient('https://colab.example', 'mine', async (req) => {
       sent.push(req);
       return json(201, { id: 1, code: 'c', link: 'obsidian://x', vault: 'Notes' });

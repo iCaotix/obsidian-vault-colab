@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { stripVTControlCharacters } from 'node:util';
 import type { MeResponse, OwnedShareInfo, RepoInfo, SessionInfo, TreeResponse, VaultInfo } from '@vault-colab/shared';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { createApp, maxCommitBodyBytes } from '../src/app.ts';
+import { createApp, MAX_COMMIT_BODY_BYTES } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { Db, MIGRATIONS } from '../src/db.ts';
 import { git } from '../src/git/exec.ts';
@@ -1046,36 +1046,34 @@ describe('file sizes', () => {
     marcelRoot = (await s.vaultWithRepo('marcel', 'Personal')).mount;
   });
 
-  it('reports the limits, and takes one file larger than the per-request budget on its own', async () => {
+  it('reports the limits, and refuses more inline content per request than the budget', async () => {
     const me = await s.ok<MeResponse>('marcel', 'GET', '/me');
     expect(me.limits).toEqual({
       max_file_bytes: 25 * 1024 * 1024,
-      max_commit_bytes: 20 * 1024 * 1024,
+      max_commit_bytes: 8 * 1024 * 1024,
+      max_inline_bytes: 1024 * 1024,
       max_changes_per_commit: 50,
     });
-    const mib = (n: number, fill: number) => Buffer.alloc(n * 1024 * 1024, fill).toString('base64');
+    const mib = (n: number, fill: number) => Buffer.alloc(Math.round(n * 1024 * 1024), fill).toString('base64');
     const commit = (changes: unknown[]) =>
       s.call<{ error: string }>('marcel', 'POST', `/mounts/${marcelRoot}/changes`, { changes });
 
-    const alone = await commit([{ op: 'create', path: 'Media/photo.png', content: mib(22, 1) }]);
-    expect(alone.status).toBe(200);
+    // 8.6 MiB in all: within the body limit, which leaves room for the JSON, but over the budget.
     const split = await commit([
-      { op: 'create', path: 'Media/a.png', content: mib(11, 2) },
-      { op: 'create', path: 'Media/b.png', content: mib(11, 3) },
+      { op: 'create', path: 'Media/a.png', content: mib(4.3, 2) },
+      { op: 'create', path: 'Media/b.png', content: mib(4.3, 3) },
     ]);
     expect([split.status, split.json.error]).toEqual([413, 'commit_too_large']);
-    const over = Buffer.alloc(25 * 1024 * 1024 + 1, 4).toString('base64');
-    const huge = await commit([{ op: 'create', path: 'Media/video.mp4', content: over }]);
-    expect([huge.status, huge.json.error]).toEqual([413, 'file_too_large']);
   });
 
   it('takes the largest valid commit and refuses a larger body before reading all of it', async () => {
     const mib = (n: number, fill: number) => Buffer.alloc(n * 1024 * 1024, fill).toString('base64');
     const commit = (changes: unknown[]) =>
       s.call<{ error: string }>('marcel', 'POST', `/mounts/${marcelRoot}/changes`, { changes });
-    const largest = await commit([{ op: 'create', path: 'Media/largest.png', content: mib(25, 5) }]);
+    // The limit does not grow with the maximum file size: a larger file is uploaded raw first.
+    const largest = await commit([{ op: 'create', path: 'Media/largest.png', content: mib(8, 5) }]);
     expect(largest.status).toBe(200);
-    const tooBig = await commit([{ op: 'create', path: 'Media/too big.png', content: mib(26, 6) }]);
+    const tooBig = await commit([{ op: 'create', path: 'Media/too big.png', content: mib(9, 6) }]);
     expect([tooBig.status, tooBig.json.error]).toEqual([413, 'body_too_large']);
 
     // A body of unknown length, sent in chunks: only about the limit is read.
@@ -1096,7 +1094,7 @@ describe('file sizes', () => {
       const res = await s.app.request(path, { method: 'POST', headers, body: stream, duplex: 'half' } as RequestInit);
       return { status: res.status, error: ((await res.json()) as { error: string }).error, sent };
     };
-    const commitLimit = maxCommitBodyBytes(25 * 1024 * 1024);
+    const commitLimit = MAX_COMMIT_BODY_BYTES;
     const toCommit = await streamed('marcel', `/mounts/${marcelRoot}/changes`);
     expect([toCommit.status, toCommit.error]).toEqual([413, 'body_too_large']);
     expect(toCommit.sent).toBeLessThan(commitLimit + 1024 * 1024);

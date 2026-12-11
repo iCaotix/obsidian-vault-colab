@@ -8,7 +8,7 @@ import { bootstrapAdmin, createApp } from '../../service/src/app.ts';
 import type { Config } from '../../service/src/config.ts';
 import { Db } from '../../service/src/db.ts';
 import { git } from '../../service/src/git/exec.ts';
-import { ApiClient, type Transport } from '../src/api.ts';
+import { ApiClient, ApiError, type Transport } from '../src/api.ts';
 import { mountContexts, recordRename, renamesToKeep } from '../src/sync/contexts.ts';
 import { SyncEngine } from '../src/sync/engine.ts';
 import { ignoreMatcher } from '../src/sync/ignore.ts';
@@ -35,6 +35,12 @@ class Device {
   offlineForCommits = false;
   /** Requests with changes this device sent. */
   changeRequests = 0;
+  /** Files this device uploaded raw, before the changes that name them. */
+  uploads = 0;
+  /** Runs once before this device's next upload. */
+  beforeUpload: (() => void) | null = null;
+  /** The largest file sent inline, in place of the service's 1 MiB, so small files test uploads. */
+  maxInlineBytes: number | null = null;
   /** Runs once before this device's next blob read: another device's change landing in between. */
   beforeBlob: (() => Promise<void>) | null = null;
   /** Vault paths of notes live on this device right now. */
@@ -53,6 +59,12 @@ class Device {
         const hook = this.beforeBlob;
         this.beforeBlob = null;
         await hook();
+      }
+      if (req.url.endsWith('/blobs')) {
+        this.uploads++;
+        const hook = this.beforeUpload;
+        this.beforeUpload = null;
+        hook?.();
       }
       if (!req.url.endsWith('/changes')) return transport(req);
       if (this.offlineForCommits) return Promise.reject(new Error('offline'));
@@ -86,8 +98,10 @@ class Device {
     const me = await this.api.me();
     const vault = me.vaults.find((v) => v.id === this.vaultId)!;
     const synced = this.renames.length;
+    const limits = syncLimits(me.limits);
+    if (this.maxInlineBytes !== null) limits.maxInlineBytes = this.maxInlineBytes;
     const contexts = mountContexts(vault, {
-      limits: syncLimits(me.limits),
+      limits,
       deviceMaxFileBytes: this.maxFileBytes,
       configDir: '.obsidian',
       pluginDir: '.obsidian/plugins/vault-colab',
@@ -899,6 +913,101 @@ describe('recordRename', () => {
   });
 });
 
+describe('large files, uploaded raw', () => {
+  const binary = (size: number, seed: number) => {
+    const data = new Uint8Array(size);
+    for (let i = 0; i < size; i++) data[i] = (i * seed) % 256;
+    return data;
+  };
+  const same = (a: Uint8Array | undefined, b: Uint8Array) => a !== undefined && Buffer.from(a).equals(Buffer.from(b));
+  const remoteBytes = async (path: string) => {
+    const clone = join(root, 'clones', `${repoIds.marcel}.git`);
+    return new Uint8Array((await git(['show', `refs/vault-colab/work:${path}`], { cwd: clone })).stdout);
+  };
+
+  beforeAll(async () => {
+    await marcel.sync();
+    await phone.sync();
+    marcel.maxInlineBytes = 1000;
+    phone.maxInlineBytes = 1000;
+  });
+  afterAll(() => {
+    marcel.maxInlineBytes = null;
+    phone.maxInlineBytes = null;
+  });
+
+  it('uploads a file above the inline limit and sends a small one inline, in one request', async () => {
+    const photo = binary(50_000, 7);
+    marcel.files.write('Large/photo.jpg', photo);
+    marcel.files.set('Large/Caption.md', 'a photo\n');
+    const [uploads, requests] = [marcel.uploads, marcel.changeRequests];
+    await marcel.sync();
+    expect(marcel.uploads - uploads).toBe(1);
+    expect(marcel.changeRequests - requests).toBe(1);
+    expect(same(await remoteBytes('Large/photo.jpg'), photo)).toBe(true);
+    expect(await remoteFile('marcel', 'Large/Caption.md')).toBe('a photo\n');
+    await phone.sync();
+    expect(same(phone.files.files.get('Large/photo.jpg')?.data, photo)).toBe(true);
+    // Nothing left to upload: the base took the file.
+    await marcel.sync();
+    expect(marcel.uploads - uploads).toBe(1);
+  });
+
+  it('uploads the new content of a renamed file, and a conflict copy of a large one', async () => {
+    const edited = binary(60_000, 11);
+    await marcel.rename('Large/photo.jpg', 'Large/renamed.jpg');
+    marcel.files.write('Large/renamed.jpg', edited);
+    await marcel.sync();
+    expect(same(await remoteBytes('Large/renamed.jpg'), edited)).toBe(true);
+    expect(await remoteFile('marcel', 'Large/photo.jpg')).toBeNull();
+    await phone.sync();
+
+    const laptop = binary(40_000, 13);
+    const fromPhone = binary(45_000, 17);
+    marcel.files.write('Large/renamed.jpg', laptop);
+    phone.files.write('Large/renamed.jpg', fromPhone);
+    await marcel.sync();
+    const uploads = phone.uploads;
+    const [r] = await phone.sync();
+    expect(r!.conflicts).toHaveLength(1);
+    expect(phone.uploads - uploads).toBe(1);
+    const copy = r!.conflicts[0]!;
+    expect(same(await remoteBytes(copy), fromPhone)).toBe(true);
+    expect(same(await remoteBytes('Large/renamed.jpg'), laptop)).toBe(true);
+  });
+
+  it('leaves a file that changed after the scan for the next sync, which sends it as it is then', async () => {
+    marcel.files.write('Large/first.bin', binary(20_000, 3));
+    marcel.files.write('Large/second.bin', binary(20_000, 5));
+    const later = binary(30_000, 19);
+    marcel.beforeUpload = () => marcel.files.write('Large/second.bin', later);
+    await marcel.sync();
+    expect(await remoteFile('marcel', 'Large/first.bin')).not.toBeNull();
+    expect(await remoteFile('marcel', 'Large/second.bin')).toBeNull();
+    await marcel.sync();
+    expect(same(await remoteBytes('Large/second.bin'), later)).toBe(true);
+  });
+
+  it('uploads again when the service no longer holds an upload, as after its restart', async () => {
+    const changes = marcel.api.changes.bind(marcel.api);
+    let refused = 0;
+    marcel.api.changes = async (id, request) => {
+      if (refused++ === 0) throw new ApiError(409, { error: 'upload_missing', message: 'upload again', paths: [] });
+      return changes(id, request);
+    };
+    const video = binary(70_000, 23);
+    marcel.files.write('Large/video.mp4', video);
+    const uploads = marcel.uploads;
+    try {
+      await marcel.sync();
+    } finally {
+      marcel.api.changes = changes;
+    }
+    expect(marcel.uploads - uploads).toBe(2);
+    expect(same(await remoteBytes('Large/video.mp4'), video)).toBe(true);
+  });
+});
+
 describe("the service's maximum file size", () => {
   it('skips a larger file and syncs the rest', async () => {
     marcel.files.set('Media/big.bin', 'x'.repeat(1024 * 1024 + 1));
@@ -960,6 +1069,9 @@ describe('paths from the service', () => {
     const api: SyncApi = {
       tree: async () => ({ head: 'a'.repeat(40), files, unsaved: [], ignore: '' }),
       blob: async (_mount, sha) => blobs.get(sha)!,
+      upload: async () => {
+        throw new Error('nothing to send');
+      },
       changes: async () => {
         throw new Error('nothing to send');
       },

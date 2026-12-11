@@ -1,11 +1,11 @@
-import { type BareRepo, type Identity, type IndexChange, PushRejectedError } from './repo.ts';
+import { type BareRepo, type Content, type Identity, type IndexChange, PushRejectedError } from './repo.ts';
 
 /** A change in repo paths, with the blob the client expects to replace. */
 export type CheckedChange =
-  | { op: 'create'; path: string; content: Uint8Array }
-  | { op: 'update'; path: string; sha: string; content: Uint8Array }
+  | { op: 'create'; path: string; content: Content }
+  | { op: 'update'; path: string; sha: string; content: Content }
   | { op: 'delete'; path: string; sha: string }
-  | { op: 'rename'; fromPath: string; path: string; sha: string; content?: Uint8Array };
+  | { op: 'rename'; fromPath: string; path: string; sha: string; content?: Content };
 
 export class ConflictError extends Error {
   readonly paths: string[];

@@ -30,6 +30,7 @@ import {
   type ShareMode,
   type TreeResponse,
   type UnsavedResponse,
+  type UploadResponse,
   type UserInfo,
   type VaultInfo,
 } from '@vault-colab/shared';
@@ -40,7 +41,8 @@ export interface HttpRequest {
   method: string;
   url: string;
   headers: Record<string, string>;
-  body?: string;
+  /** JSON as text, or a file's raw bytes for an upload. */
+  body?: string | Uint8Array<ArrayBuffer>;
 }
 
 export interface HttpResponse {
@@ -96,13 +98,17 @@ export class ApiClient implements SyncApi {
     this.wait = wait;
   }
 
+  /** A request; a Uint8Array body goes raw, anything else as JSON. */
   private async request(method: string, path: string, body?: unknown): Promise<HttpResponse> {
     if (!this.token && this.renew) this.token = await this.renew();
     const headers: Record<string, string> = {};
     if (this.token) headers.authorization = `Bearer ${this.token}`;
     if (ApiClient.version) headers[CLIENT_VERSION_HEADER] = ApiClient.version;
     const req: HttpRequest = { method, url: `${this.baseUrl}${path}`, headers };
-    if (body !== undefined) {
+    if (body instanceof Uint8Array) {
+      headers['content-type'] = 'application/octet-stream';
+      req.body = body as Uint8Array<ArrayBuffer>;
+    } else if (body !== undefined) {
       headers['content-type'] = 'application/json';
       req.body = JSON.stringify(body);
     }
@@ -297,6 +303,11 @@ export class ApiClient implements SyncApi {
 
   async blob(mountId: number, sha: string): Promise<Uint8Array> {
     return (await this.request('GET', `/mounts/${mountId}/blob/${sha}`)).bytes;
+  }
+
+  /** A file too large to send inline, raw: a change names it by the sha this answers (design doc: Commit request). */
+  upload(mountId: number, content: Uint8Array): Promise<UploadResponse> {
+    return this.json('POST', `/mounts/${mountId}/blobs`, content);
   }
 
   /** A device's changes, into the service's working copy (design doc: Working copy and Save). */

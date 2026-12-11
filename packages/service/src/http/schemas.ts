@@ -113,17 +113,19 @@ export const recipient = z
 export const ShareBody = z.object({ repo_id: id, path: z.string().min(1), recipient, mode: z.enum(['rw', 'ro']) });
 export const PatchShareBody = z.object({ mode: z.enum(['rw', 'ro']) });
 export const MountBody = z.object({ vault_id: id, name: z.string().min(1).max(200) });
+/** New content: base64 inline, or the sha of an upload (domain/changes.ts checks there is one, not both). */
+const content = {
+  content: z.string().optional(),
+  blob: z
+    .string()
+    .regex(/^[0-9a-f]{40}$/)
+    .optional(),
+};
 export const ChangeBody = z.discriminatedUnion('op', [
-  z.object({ op: z.literal('create'), path: z.string(), content: z.string() }),
-  z.object({ op: z.literal('update'), path: z.string(), sha: z.string(), content: z.string() }),
+  z.object({ op: z.literal('create'), path: z.string(), ...content }),
+  z.object({ op: z.literal('update'), path: z.string(), sha: z.string(), ...content }),
   z.object({ op: z.literal('delete'), path: z.string(), sha: z.string() }),
-  z.object({
-    op: z.literal('rename'),
-    from_path: z.string(),
-    path: z.string(),
-    sha: z.string(),
-    content: z.string().optional(),
-  }),
+  z.object({ op: z.literal('rename'), from_path: z.string(), path: z.string(), sha: z.string(), ...content }),
 ]);
 export const LiveBody = z.object({ path: z.string().min(1).max(4096) }) satisfies z.ZodType<LiveRequest>;
 export const CommitBody = z.object({

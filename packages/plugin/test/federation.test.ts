@@ -39,6 +39,8 @@ class Device {
   readonly username: string;
   vaultId = 0;
   renewals = 0;
+  /** The largest file sent inline, in place of the service's, so small files test uploads. */
+  maxInlineBytes: number | null = null;
 
   constructor(username: string, url: string, token: string) {
     this.username = username;
@@ -68,8 +70,10 @@ class Device {
     const me = await this.home.me();
     const vault = me.vaults.find((v) => v.id === this.vaultId)!;
     this.services.setVault(vault);
+    const limits = syncLimits(me.limits);
+    if (this.maxInlineBytes !== null) limits.maxInlineBytes = this.maxInlineBytes;
     const contexts = mountContexts(vault, {
-      limits: syncLimits(me.limits),
+      limits,
       configDir: '.obsidian',
       pluginDir: '.obsidian/plugins/vault-colab',
       username: this.username,
@@ -155,6 +159,19 @@ describe('a folder from a peer service on the device', () => {
     expect(await alice.save()).toBe(2);
     const log = (await git(['log', '-1', '--format=%an%n%b', 'main'], { cwd: aliceRemote })).stdout.toString();
     expect(log).toContain('Bob');
+  });
+
+  it('uploads a large file to the service the folder is at, through the session there', async () => {
+    const photo = new Uint8Array(20_000).map((_, i) => (i * 7) % 256);
+    bob.maxInlineBytes = 1000;
+    try {
+      bob.files.write('Trip/photo.jpg', photo);
+      await bob.sync();
+    } finally {
+      bob.maxInlineBytes = null;
+    }
+    await alice.sync();
+    expect(Buffer.from(alice.files.files.get('Projects/Trip/photo.jpg')!.data).equals(Buffer.from(photo))).toBe(true);
   });
 
   it('gets a new session when the one there ended, without a login', async () => {

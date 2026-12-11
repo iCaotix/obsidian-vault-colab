@@ -19,10 +19,13 @@ const {
   app,
   repos,
   autosave,
+  uploads,
   live: liveBackend,
 } = createApp(db, config, {
   connections: () => (servers ? { live: servers.live.stats(), events: servers.events.stats() } : null),
 });
+// Uploads a stop cut short: no change can name them any more.
+await uploads.clear();
 
 // A consistent copy of the database for the host's backup, at startup and then
 // every backupIntervalMs (design doc: Deployment, backups).

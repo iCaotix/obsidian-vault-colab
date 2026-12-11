@@ -111,6 +111,7 @@ export function accountRoutes(deps: Deps) {
       limits: {
         max_file_bytes: config.maxFileBytes,
         max_commit_bytes: LIMITS.maxCommitBytes,
+        max_inline_bytes: LIMITS.maxInlineBytes,
         max_changes_per_commit: LIMITS.maxChangesPerCommit,
       },
       user: userInfo(user),

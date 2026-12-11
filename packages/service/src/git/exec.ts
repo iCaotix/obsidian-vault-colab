@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { devNull } from 'node:os';
+import type { Readable } from 'node:stream';
 
 export class GitError extends Error {
   readonly code: number | null;
@@ -29,12 +30,22 @@ export interface GitResult {
 }
 
 /**
+ * Config every git the service runs gets, its children included (git passes
+ * `-c` on). Above core.bigFileThreshold git never holds a blob whole: it
+ * stores, packs and pushes it as a stream, without delta compression, which
+ * gains nothing on pictures and video. Below it, a push holds a blob about
+ * twice over to look for deltas. 1 MiB, as the plugin's inline limit: a
+ * larger file sits whole in memory neither in Node nor in git.
+ */
+const CONFIG = ['-c', 'core.bigFileThreshold=1m'];
+
+/**
  * Run git with a clean environment: no system or global config, no prompts.
  * The service's behaviour must not depend on whatever ~/.gitconfig the host has.
  */
 export function git(args: readonly string[], opts: GitRunOptions = {}): Promise<GitResult> {
   return new Promise((resolve, reject) => {
-    const child = spawn('git', args, {
+    const child = spawn('git', [...CONFIG, ...args], {
       cwd: opts.cwd,
       env: { ...baseEnv(), ...opts.env },
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -68,6 +79,35 @@ export function git(args: readonly string[], opts: GitRunOptions = {}): Promise<
     if (opts.input !== undefined) child.stdin.end(opts.input);
     else child.stdin.end();
   });
+}
+
+/**
+ * Run git and hand back its output as a stream, for content too large to
+ * hold: a blob sent to a device. The stream errors when git fails, with its
+ * stderr, so an answer cut short is never taken for a whole one.
+ */
+export function gitStream(args: readonly string[], opts: Pick<GitRunOptions, 'cwd'> = {}): Readable {
+  const child = spawn('git', [...CONFIG, ...args], {
+    cwd: opts.cwd,
+    env: baseEnv(),
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const err: Buffer[] = [];
+  child.stderr.on('data', (d: Buffer) => err.push(d));
+  child.on('error', (e) => child.stdout.destroy(e));
+  // 'close' comes after stdout ended; a failure then still reaches a reader that waits for it.
+  child.on('close', (code) => {
+    if (code === 0) return;
+    const stderr = Buffer.concat(err).toString('utf8');
+    child.stdout.destroy(
+      new GitError(`git ${args[0] ?? ''} failed (${code}): ${stderr.trim()}`, code, '', stderr, args),
+    );
+  });
+  // A reader that stops before the end, such as a device that hung up, ends git too.
+  child.stdout.on('close', () => {
+    if (!child.stdout.readableEnded && child.exitCode === null) child.kill();
+  });
+  return child.stdout;
 }
 
 function baseEnv(): Record<string, string> {

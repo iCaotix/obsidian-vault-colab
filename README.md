@@ -91,7 +91,7 @@ belongs in a separate safe place: a restored database without it is useless.
 | `VAULT_COLAB_WORK_BACKUP_MS` | `300000` | Longest time after a change before the working copy goes to the repo's host as its backup; `0` turns it off |
 | `VAULT_COLAB_AUTOSAVE_HOUR` | `3` | Hour, service time, of the nightly save of unsaved changes, for repos whose owners left it at night (the default); `off` turns it off |
 | `VAULT_COLAB_BACKUP_INTERVAL_MS` | `3600000` | Time between database snapshots for backups; `0` turns them off |
-| `VAULT_COLAB_MAX_FILE_MB` | `25` | Largest file the service accepts, in MiB (1 to 2048); the plugin skips larger ones with a notice. Allow the container about four times this in memory |
+| `VAULT_COLAB_MAX_FILE_MB` | `25` | Largest file the service accepts, in MiB (1 to 2048); the plugin skips larger ones with a notice. Files over 1 MiB stream to disk and through git, so the service's memory does not grow with this; each device holds a file whole while it sends it |
 | `VAULT_COLAB_TRUST_PROXY` | unset | `1` behind a reverse proxy such as Caddy: the login limit per client address then uses the last `X-Forwarded-For` entry |
 | `VAULT_COLAB_PRIVATE_GIT_HOSTS` | unset | Git hosts on private addresses that repos may use, such as a Gitea on the LAN: host names, addresses or subnets, separated by commas (`git.lan,192.168.1.0/24`). Any other private address is refused as a repo's host |
 | `PORT` | `8080` | HTTP port |

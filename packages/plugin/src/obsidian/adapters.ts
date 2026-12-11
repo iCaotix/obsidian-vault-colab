@@ -145,9 +145,14 @@ export const obsidianTransport: Transport = async (req: HttpRequest): Promise<Ht
     headers: req.headers,
     throw: false,
   };
-  if (req.body !== undefined) {
+  if (typeof req.body === 'string') {
     params.body = req.body;
     params.contentType = 'application/json';
+  } else if (req.body !== undefined) {
+    // requestUrl takes an ArrayBuffer whole: the view's own bytes, copied only when it is a part of one.
+    const b = req.body;
+    params.body = b.byteOffset === 0 && b.byteLength === b.buffer.byteLength ? b.buffer : b.slice().buffer;
+    params.contentType = 'application/octet-stream';
   }
   const res = await requestUrl(params);
   return { status: res.status, bytes: new Uint8Array(res.arrayBuffer) };

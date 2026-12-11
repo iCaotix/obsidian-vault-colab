@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { CLIENT_VERSION_HEADER, PathError } from '@vault-colab/shared';
 import { type Context, Hono } from 'hono';
@@ -33,13 +34,14 @@ import type { Connections } from './status.ts';
 import { AuditLog } from './store/audit.ts';
 import { insertUser, userCount } from './store/users.ts';
 import { clientAddressOf } from './upgrades.ts';
+import { Uploads } from './uploads.ts';
 
 // The service's HTTP side (design doc: Service API): the middleware every
 // request passes, in order, and the route modules, each mounted where it
 // belongs in that order. The routes themselves are in routes/, the rules they
 // apply in domain/.
 
-export { maxCommitBodyBytes } from './http/context.ts';
+export { MAX_COMMIT_BODY_BYTES } from './http/context.ts';
 
 /** What a session of a remote user (federation) may do: sync, save and edit live in its mounts. */
 const REMOTE_USER_ROUTES: [string, RegExp][] = [
@@ -48,7 +50,7 @@ const REMOTE_USER_ROUTES: [string, RegExp][] = [
   ['GET', /^\/vaults\/\d+\/heads$/],
   ['GET', /^\/mounts\/\d+\/(tree|unsaved)$/],
   ['GET', /^\/mounts\/\d+\/blob\/[0-9a-f]{40}$/],
-  ['POST', /^\/mounts\/\d+\/(changes|commit|save|revert|live)$/],
+  ['POST', /^\/mounts\/\d+\/(changes|commit|blobs|save|revert|live)$/],
 ];
 
 export interface AppOptions {
@@ -61,6 +63,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   const repos = new RepoManager(db, config);
   const mounts = new Mounts(db, repos);
   const autosave = new Autosave(db, repos);
+  const uploads = new Uploads(join(config.dataDir, 'uploads'), repos);
 
   // --- access log --------------------------------------------------------------
 
@@ -150,6 +153,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
     repos,
     mounts,
     autosave,
+    uploads,
     audit: new AuditLog(db),
     federation,
     directory: new Directory(federation),
@@ -241,7 +245,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   app.route('/', mountRoutes(deps));
   app.route('/', liveRoutes(deps));
 
-  return { app, repos, autosave, live: liveBackend({ db, repos, mounts, config }, accessListeners) };
+  return { app, repos, autosave, uploads, live: liveBackend({ db, repos, mounts, config }, accessListeners) };
 }
 
 /** Create the first admin when the database has no users (design doc: Accounts). */

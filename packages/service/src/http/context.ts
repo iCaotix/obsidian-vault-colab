@@ -13,6 +13,7 @@ import type { RepoManager } from '../repos.ts';
 import type { Connections } from '../status.ts';
 import type { AuditLog } from '../store/audit.ts';
 import type { UserRow } from '../store/rows.ts';
+import type { Uploads } from '../uploads.ts';
 import { id } from './schemas.ts';
 
 // What every route module gets: the request's context, the service's parts,
@@ -28,6 +29,8 @@ export interface Deps {
   repos: RepoManager;
   mounts: Mounts;
   autosave: Autosave;
+  /** Files devices upload raw, before the changes that name them. */
+  uploads: Uploads;
   audit: AuditLog;
   federation: Federation;
   directory: Directory;
@@ -94,12 +97,11 @@ export const MAX_BODY_BYTES = 64 * 1024;
 const COMMIT_JSON_ROOM = 1024 * 1024;
 
 /**
- * The largest commit body: the larger of the per-request budget and the
- * maximum file size, as base64, plus room for the JSON around it.
+ * The largest commit body: the per-request budget as base64, plus room for
+ * the JSON around it. A larger file is uploaded raw first, whatever the
+ * maximum file size, so this does not grow with it.
  */
-export function maxCommitBodyBytes(maxFileBytes: number): number {
-  return Math.ceil(Math.max(LIMITS.maxCommitBytes, maxFileBytes) / 3) * 4 + COMMIT_JSON_ROOM;
-}
+export const MAX_COMMIT_BODY_BYTES = Math.ceil(LIMITS.maxCommitBytes / 3) * 4 + COMMIT_JSON_ROOM;
 
 /** Refuses a larger body with 413 before reading the rest of it (hono/body-limit). */
 export const limitBody = (maxSize: number): MiddlewareHandler =>
@@ -111,13 +113,17 @@ export const limitBody = (maxSize: number): MiddlewareHandler =>
   });
 
 /** The limit a commit's body gets, after the session check. */
-export const commitBodyLimit = (maxFileBytes: number) => limitBody(maxCommitBodyBytes(maxFileBytes));
+export const commitBodyLimit = () => limitBody(MAX_COMMIT_BODY_BYTES);
 
 /** Requests that write: into the working copy, or a save. */
 export const isCommit = (c: Context) =>
   c.req.method === 'POST' && /^\/mounts\/[^/]+\/(changes|save|revert)$/.test(c.req.path);
-/** Requests whose body carries file content. */
-export const isUpload = (c: Context) => c.req.method === 'POST' && /^\/mounts\/[^/]+\/changes$/.test(c.req.path);
+/**
+ * Requests whose body carries file content: a commit, whose limit is its
+ * own, and an upload, which is counted as it streams to disk (uploads.ts).
+ */
+export const isUpload = (c: Context) =>
+  c.req.method === 'POST' && /^\/mounts\/[^/]+\/(changes|blobs)$/.test(c.req.path);
 
 /** A size for a message: 12.5 MiB. */
 export const mib = (bytes: number) => `${Math.round((bytes / 1024 ** 2) * 10) / 10} MiB`;

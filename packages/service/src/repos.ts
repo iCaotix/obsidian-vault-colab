@@ -9,7 +9,15 @@ import type { RepoAuth } from './git/auth.ts';
 import { type CheckedChange, KeyedMutex, PushRetriesExhaustedError } from './git/commit.ts';
 import { GitError, git } from './git/exec.ts';
 import { allowedHosts, privateHostProblem, repoHost } from './git/hosts.ts';
-import { BareRepo, HOST_WORK_REF, type Identity, PushRejectedError, type TreeChange, WORK_REF } from './git/repo.ts';
+import {
+  BareRepo,
+  contentSize,
+  HOST_WORK_REF,
+  type Identity,
+  PushRejectedError,
+  type TreeChange,
+  WORK_REF,
+} from './git/repo.ts';
 import { parseSshTarget, scanHostKeys } from './git/ssh.ts';
 import { currentWork, followBranch, revert, save, stage, unsavedChanges, type WorkCopy } from './git/work.ts';
 import { decryptSecret } from './security.ts';
@@ -335,7 +343,7 @@ export class RepoManager {
       const at = now();
       this.db.tx(() => {
         for (const c of changes) {
-          const sent = 'content' in c && c.content ? c.content.byteLength : 1;
+          const sent = 'content' in c && c.content ? contentSize(c.content) : 1;
           const people = typeof by === 'number' ? new Map([[by, sent]]) : by;
           const paths = c.op === 'rename' ? [c.fromPath, c.path] : [c.path];
           for (const path of paths)
@@ -479,6 +487,11 @@ export class RepoManager {
       if (!commit) return 0;
       return (await unsavedChanges(repo, { commit, base: await repo.parentOf(commit) })).length;
     });
+  }
+
+  /** Store a file on disk in a repo's clone as a blob, under the repo's lock: its sha (uploads.ts). */
+  async storeFile(row: RepoRow, file: string): Promise<string> {
+    return this.mutex.run(String(row.id), async () => (await this.openOrFail(row)).writeBlobFrom(file));
   }
 
   /** Run `fn` on a repo's clone under the repo's lock; nothing happens while there is no clone. */

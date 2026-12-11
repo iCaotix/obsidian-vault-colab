@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import {
   type HeadsResponse,
   mountIgnore,
@@ -7,6 +8,7 @@ import {
   toMountPath,
   type UnsavedFile,
   type UnsavedResponse,
+  type UploadResponse,
 } from '@vault-colab/shared';
 import { Hono } from 'hono';
 import { applyChanges } from '../domain/changes.ts';
@@ -24,9 +26,9 @@ import { deleteMount, mountsInVault, renameMount } from '../store/mounts.ts';
 
 export function mountRoutes(deps: Deps) {
   const r = new Hono<Env>();
-  // Only an upload gets the larger limit, and only after the session check (app.ts).
-  const commitBody = commitBodyLimit(deps.config.maxFileBytes);
-  const { db, config, repos, mounts } = deps;
+  // Only a commit gets the larger limit, and only after the session check (app.ts).
+  const commitBody = commitBodyLimit();
+  const { db, config, repos, mounts, uploads } = deps;
 
   r.patch('/mounts/:id', async (c) => {
     const m = mounts.own(param(c, 'id'), c.get('user').id);
@@ -142,8 +144,23 @@ export function mountRoutes(deps: Deps) {
     if (!shas.has(sha) && !(await mounts.unsaved(r)).some((ch) => ch.oldSha === sha)) {
       throw notFound('blob_not_in_mount');
     }
-    const content = await repo.readBlob(sha);
-    return c.body(new Uint8Array(content), 200, { 'content-type': 'application/octet-stream' });
+    // Streamed from git as it reads it: a large file never sits in memory whole.
+    const { size, stream } = await repo.streamBlob(sha);
+    return c.body(Readable.toWeb(stream) as ReadableStream<Uint8Array>, 200, {
+      'content-type': 'application/octet-stream',
+      'content-length': String(size),
+    });
+  });
+
+  // A file larger than an inline change takes, raw, into the repo's clone; a
+  // change then names it by its sha (design doc: Commit request).
+  r.post('/mounts/:id/blobs', async (c) => {
+    const user = c.get('user');
+    const resolved = mounts.resolve(param(c, 'id'), user.id);
+    mounts.requireWritable(resolved);
+    const declared = c.req.header('content-length');
+    const result = await uploads.receive(resolved.repo, user.id, c.req.raw.body, declared, config.maxFileBytes);
+    return c.json(result satisfies UploadResponse, 201);
   });
 
   // A device's changes go into the working copy (design doc: Syncing against it).
@@ -152,7 +169,7 @@ export function mountRoutes(deps: Deps) {
     const resolved = mounts.resolve(param(c, 'id'), user.id);
     mounts.requireWritable(resolved);
     const b = await body(c, S.CommitBody);
-    return c.json(await applyChanges({ repos, mounts, config }, resolved, b.changes, user.id));
+    return c.json(await applyChanges({ repos, mounts, uploads, config }, resolved, b.changes, user.id));
   });
 
   return r;

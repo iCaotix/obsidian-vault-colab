@@ -10,6 +10,7 @@ import type {
   SaveResponse,
   TreeResponse,
   UnsavedResponse,
+  UploadResponse,
   VaultInfo,
 } from '@vault-colab/shared';
 import { ApiClient, ApiError, type Transport } from './api.ts';
@@ -158,6 +159,11 @@ export class Services implements SyncApi {
   blob(mountId: number, sha: string): Promise<Uint8Array> {
     const { client, id } = this.route(mountId);
     return client.blob(id, sha);
+  }
+
+  upload(mountId: number, content: Uint8Array): Promise<UploadResponse> {
+    const { client, id } = this.route(mountId);
+    return client.upload(id, content);
   }
 
   changes(mountId: number, request: CommitRequest): Promise<CommitResponse> {

@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { Readable } from 'node:stream';
 import { isValidRelPath, ZERO_SHA } from '@vault-colab/shared';
 import { type RepoAuth, withAuth } from './auth.ts';
-import { GitError, git } from './exec.ts';
+import { GitError, git, gitStream } from './exec.ts';
 
 export interface TreeEntry {
   /** Full path in the repo. */
@@ -18,12 +19,23 @@ export interface Identity {
   email: string;
 }
 
+/** A blob already in the clone, such as a file a device uploaded: its sha and size. */
+export interface StoredBlob {
+  sha: string;
+  size: number;
+}
+
+/** A file's new content: bytes to write as a blob, or a blob the clone already has. */
+export type Content = Uint8Array | StoredBlob;
+
+export const contentSize = (c: Content): number => (c instanceof Uint8Array ? c.byteLength : c.size);
+
 /** A change to the index, in repo paths. `set` takes a blob the clone already has. */
 export type IndexChange =
-  | { op: 'upsert'; path: string; content: Uint8Array }
+  | { op: 'upsert'; path: string; content: Content }
   | { op: 'set'; path: string; mode: string; sha: string }
   | { op: 'delete'; path: string }
-  | { op: 'rename'; fromPath: string; path: string; content?: Uint8Array };
+  | { op: 'rename'; fromPath: string; path: string; content?: Content };
 
 /** One path that differs between two commits; a null sha is a missing file. */
 export interface TreeChange {
@@ -259,9 +271,32 @@ export class BareRepo {
     return stdout;
   }
 
+  /** A blob's content as a stream, never whole in memory, with its size: for a device's download. */
+  async streamBlob(sha: string): Promise<{ size: number; stream: Readable }> {
+    const { stdout } = await git(['cat-file', '-s', sha], { cwd: this.dir });
+    return {
+      size: Number(stdout.toString('utf8').trim()),
+      stream: gitStream(['cat-file', 'blob', sha], { cwd: this.dir }),
+    };
+  }
+
   async writeBlob(content: Uint8Array): Promise<string> {
     const { stdout } = await git(['hash-object', '-w', '--stdin'], { cwd: this.dir, input: content });
     return stdout.toString('utf8').trim();
+  }
+
+  /**
+   * Store a file on disk as a blob: its sha. Git streams it from the file
+   * into a pack (above core.bigFileThreshold, exec.ts), so the file's size
+   * never has to fit in memory, as it would through stdin.
+   */
+  async writeBlobFrom(file: string): Promise<string> {
+    const { stdout } = await git(['hash-object', '-w', '--no-filters', '--', file], { cwd: this.dir });
+    return stdout.toString('utf8').trim();
+  }
+
+  private blobOf(content: Content): Promise<string> {
+    return content instanceof Uint8Array ? this.writeBlob(content) : Promise.resolve(content.sha);
   }
 
   /**
@@ -282,7 +317,7 @@ export class BareRepo {
       let info = '';
       for (const change of opts.changes) {
         if (change.op === 'upsert') {
-          const sha = await this.writeBlob(change.content);
+          const sha = await this.blobOf(change.content);
           const mode = existing.get(change.path)?.mode ?? '100644';
           info += `${mode} ${sha}\t${change.path}\0`;
         } else if (change.op === 'set') {
@@ -292,7 +327,7 @@ export class BareRepo {
         } else {
           const from = existing.get(change.fromPath);
           if (!from) throw new Error(`rename source missing: ${change.fromPath}`);
-          const sha = change.content ? await this.writeBlob(change.content) : from.sha;
+          const sha = change.content ? await this.blobOf(change.content) : from.sha;
           info += `0 ${ZERO_SHA}\t${change.fromPath}\0`;
           info += `${from.mode} ${sha}\t${change.path}\0`;
         }

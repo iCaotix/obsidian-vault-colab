@@ -30,12 +30,15 @@ interface ScannedFile extends LocalFile {
 
 /** A change to send, plus what the base becomes once it is accepted. */
 interface PlannedPush {
+  /** The change, without its content: that goes on when it is sent. */
   op: ChangeOp;
-  bytes: number;
+  /**
+   * Its new content: bytes in hand, or a vault path to read when sending, with
+   * the sha the scan found there. A large file is read only then, one at a time.
+   */
+  content?: Uint8Array | { from: string; sha: string };
   /** New base entries keyed by mount path; null removes the entry. */
   base: Record<string, BaseEntry | null>;
-  /** A rename whose content changed too: read this vault path when sending. */
-  contentFrom?: string;
 }
 
 /** Base content above this size is not kept; such files end in a conflict copy instead of a merge. */
@@ -72,6 +75,12 @@ const isCaseCollision = (e: unknown) =>
  * its blob read: the blob is no longer the mount's. A newer tree has the new one.
  */
 const isStaleBlob = (e: unknown) => e instanceof ApiError && e.status === 404 && e.code === 'blob_not_in_mount';
+/**
+ * A file changed on the remote meanwhile, or an upload the service no longer
+ * holds, as after its restart: the run starts over, and uploads again.
+ */
+const isRetry = (e: unknown) =>
+  e instanceof ApiError && e.status === 409 && (e.code === 'conflict' || e.code === 'upload_missing');
 /** 409 when the repo is already known to be `no_push`, 502 when this very push was refused. */
 const isNoPush = (e: unknown) => e instanceof ApiError && e.code === 'no_push';
 
@@ -202,7 +211,7 @@ export class SyncEngine {
         return result;
       } catch (e) {
         await this.state.save(m.id, st);
-        if (e instanceof ApiError && e.status === 409 && e.code === 'conflict' && attempt < MAX_ATTEMPTS) continue;
+        if (isRetry(e) && attempt < MAX_ATTEMPTS) continue;
         // Two names that differ only in letter case: sync everything else, and name them.
         if (isCaseCollision(e) && attempt < MAX_ATTEMPTS) {
           for (const p of (e as ApiError).paths) {
@@ -268,10 +277,9 @@ export class SyncEngine {
       if (!remoteFrom || remoteFrom.sha !== base.sha || handled.has(from) || handled.has(to)) continue;
       const planned: PlannedPush = {
         op: { op: 'rename', from_path: from, path: to, sha: remoteFrom.sha },
-        bytes: 0,
         base: { [from]: null, [to]: { sha: target.sha, size: target.size, mtime: target.mtime } },
       };
-      if (target.sha !== base.sha) planned.contentFrom = target.path;
+      if (target.sha !== base.sha) planned.content = { from: target.path, sha: target.sha };
       pushes.push(planned);
       handled.add(from);
       handled.add(to);
@@ -327,16 +335,19 @@ export class SyncEngine {
           return;
         }
         if (action === 'push-delete') {
-          pushes.push({ op: { op: 'delete', path, sha: rem!.sha }, bytes: 0, base: { [path]: null } });
+          pushes.push({ op: { op: 'delete', path, sha: rem!.sha }, base: { [path]: null } });
+          return;
+        }
+        const entry = { sha: loc!.sha, size: loc!.size, mtime: loc!.mtime };
+        const op: ChangeOp = rem === null ? { op: 'create', path } : { op: 'update', path, sha: rem.sha };
+        if (loc!.size > m.limits.maxInlineBytes) {
+          // Uploaded when sent, read from disk only then.
+          pushes.push({ op, content: { from: vaultPath, sha: loc!.sha }, base: { [path]: entry } });
+          await this.keepBase(path, loc!.sha, () => this.fs.read(vaultPath));
           return;
         }
         const content = await this.fs.read(vaultPath);
-        const entry = { sha: loc!.sha, size: loc!.size, mtime: loc!.mtime };
-        const op: ChangeOp =
-          rem === null
-            ? { op: 'create', path, content: toBase64(content) }
-            : { op: 'update', path, sha: rem.sha, content: toBase64(content) };
-        pushes.push({ op, bytes: content.byteLength, base: { [path]: entry } });
+        pushes.push({ op, content, base: { [path]: entry } });
         await this.keepBase(path, loc!.sha, async () => content);
         return;
       }
@@ -367,8 +378,8 @@ export class SyncEngine {
         const stat = await this.fs.write(vaultPath, merged);
         const sha = await gitBlobSha(merged);
         pushes.push({
-          op: { op: 'update', path, sha: rem.sha, content: toBase64(merged) },
-          bytes: merged.byteLength,
+          op: { op: 'update', path, sha: rem.sha },
+          content: merged,
           base: { [path]: { sha, size: stat.size, mtime: stat.mtime } },
         });
         await this.keepBase(path, sha, async () => merged);
@@ -391,22 +402,16 @@ export class SyncEngine {
     result.conflicts.push(m.folder + copy);
     result.changedLocally.push(vaultPath, m.folder + copy);
     if (m.readOnly) return;
+    const large = localBytes.byteLength > m.limits.maxInlineBytes;
     pushes.push({
-      op: { op: 'create', path: copy, content: toBase64(localBytes) },
-      bytes: localBytes.byteLength,
+      op: { op: 'create', path: copy },
+      content: large ? { from: m.folder + copy, sha: loc.sha } : localBytes,
       base: { [copy]: { sha: loc.sha, size: copyStat.size, mtime: copyStat.mtime } },
     });
   }
 
   /** Steps 5 and 7: send the changes in chunks within the limits, recording each accepted chunk. */
   private async push(m: MountContext, st: MountState, result: MountResult, pushes: PlannedPush[]): Promise<void> {
-    for (const p of pushes) {
-      if (p.contentFrom && p.op.op === 'rename') {
-        const content = await this.fs.read(p.contentFrom);
-        p.op = { ...p.op, content: toBase64(content) };
-        p.bytes = content.byteLength;
-      }
-    }
     let chunk: PlannedPush[] = [];
     let bytes = 0;
     const flush = async () => {
@@ -424,15 +429,37 @@ export class SyncEngine {
       bytes = 0;
     };
     for (const p of pushes) {
-      // A file larger than the budget goes alone, which the service accepts.
+      const inline = await this.attach(m, p);
+      if (inline === null) continue;
       const full = chunk.length >= m.limits.maxChangesPerCommit;
-      if (full || (chunk.length > 0 && bytes + p.bytes > m.limits.maxCommitBytes)) {
+      if (full || (chunk.length > 0 && bytes + inline > m.limits.maxCommitBytes)) {
         await flush();
       }
       chunk.push(p);
-      bytes += p.bytes;
+      bytes += inline;
     }
     await flush();
+  }
+
+  /**
+   * Put a change's content on it: inline as base64, or, above the inline
+   * limit, uploaded first and named by its sha (design doc: Commit request).
+   * Answers the bytes it adds inline, or null when the file changed since the
+   * scan: the change is left for the next sync, which the change starts.
+   */
+  private async attach(m: MountContext, p: PlannedPush): Promise<number | null> {
+    const c = p.content;
+    if (!c || p.op.op === 'delete') return 0;
+    delete p.content;
+    const bytes = c instanceof Uint8Array ? c : await this.fs.read(c.from);
+    if (bytes.byteLength <= m.limits.maxInlineBytes) {
+      p.op = { ...p.op, content: toBase64(bytes) };
+      return bytes.byteLength;
+    }
+    const { sha } = await this.api.upload(m.id, bytes);
+    if (!(c instanceof Uint8Array) && sha !== c.sha) return null;
+    p.op = { ...p.op, blob: sha };
+    return 0;
   }
 
   /** The share is gone (design doc: Share revoked or left). */

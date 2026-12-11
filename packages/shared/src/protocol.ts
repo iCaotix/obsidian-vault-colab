@@ -10,14 +10,21 @@ export const LIMITS = {
   maxFileBytes: 25 * 1024 * 1024,
   /** Changes per commit request; the plugin splits larger change sets. */
   maxChangesPerCommit: 50,
-  /** Decoded content per commit request; a single file up to maxFileBytes may exceed it, alone. */
-  maxCommitBytes: 20 * 1024 * 1024,
+  /** Content sent inline, as base64, per commit request. */
+  maxCommitBytes: 8 * 1024 * 1024,
+  /**
+   * The largest file sent inline in a commit request. A larger one is uploaded
+   * first, raw (POST /mounts/{id}/blobs), and the change names it by its sha,
+   * so the service streams it to disk instead of holding it in memory.
+   */
+  maxInlineBytes: 1024 * 1024,
 } as const;
 
 /** The limits a service runs with, as it reports them in GET /me. */
 export interface ServiceLimits {
   max_file_bytes: number;
   max_commit_bytes: number;
+  max_inline_bytes: number;
   max_changes_per_commit: number;
 }
 
@@ -25,6 +32,7 @@ export interface ServiceLimits {
 export interface SyncLimits {
   maxFileBytes: number;
   maxCommitBytes: number;
+  maxInlineBytes: number;
   maxChangesPerCommit: number;
 }
 
@@ -33,6 +41,7 @@ export function syncLimits(reported: ServiceLimits): SyncLimits {
   return {
     maxFileBytes: reported.max_file_bytes,
     maxCommitBytes: reported.max_commit_bytes,
+    maxInlineBytes: reported.max_inline_bytes,
     maxChangesPerCommit: reported.max_changes_per_commit,
   };
 }
@@ -294,12 +303,23 @@ export interface TreeResponse {
   ignore: string;
 }
 
-/** One change in a commit request. `content` is base64. `sha` is the blob the client expects to replace. */
+/**
+ * One change in a commit request. `sha` is the blob the client expects to
+ * replace. New content comes as exactly one of `content`, base64, or `blob`,
+ * the sha of a file this user uploaded to the repo (POST /mounts/{id}/blobs)
+ * within the last hour. A rename carries new content only when it changed.
+ */
 export type ChangeOp =
-  | { op: 'create'; path: string; content: string }
-  | { op: 'update'; path: string; sha: string; content: string }
+  | { op: 'create'; path: string; content?: string; blob?: string }
+  | { op: 'update'; path: string; sha: string; content?: string; blob?: string }
   | { op: 'delete'; path: string; sha: string }
-  | { op: 'rename'; from_path: string; path: string; sha: string; content?: string };
+  | { op: 'rename'; from_path: string; path: string; sha: string; content?: string; blob?: string };
+
+/** An uploaded file (POST /mounts/{id}/blobs): its sha as a Git blob, for a change to name. */
+export interface UploadResponse {
+  sha: string;
+  size: number;
+}
 
 export interface CommitRequest {
   changes: ChangeOp[];

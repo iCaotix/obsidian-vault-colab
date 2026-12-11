@@ -65,7 +65,12 @@ describe('syncReport', () => {
 
 describe('deviceLimits', () => {
   it("takes this device's file size limit only below the service's", () => {
-    const service = { max_file_bytes: 25 * MIB, max_commit_bytes: 50 * MIB, max_changes_per_commit: 500 };
+    const service = {
+      max_file_bytes: 25 * MIB,
+      max_commit_bytes: 50 * MIB,
+      max_inline_bytes: MIB,
+      max_changes_per_commit: 500,
+    };
     expect(deviceLimits(service, null).maxFileBytes).toBe(25 * MIB);
     expect(deviceLimits(service, 1).maxFileBytes).toBe(MIB);
     expect(deviceLimits(service, 100).maxFileBytes).toBe(25 * MIB);

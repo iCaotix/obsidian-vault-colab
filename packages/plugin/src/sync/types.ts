@@ -1,4 +1,4 @@
-import type { CommitRequest, CommitResponse, SyncLimits, TreeResponse } from '@vault-colab/shared';
+import type { CommitRequest, CommitResponse, SyncLimits, TreeResponse, UploadResponse } from '@vault-colab/shared';
 
 // The sync engine talks to the outside world only through these interfaces,
 // so it runs the same inside Obsidian and in tests against the real service.
@@ -52,6 +52,8 @@ export interface StateStore {
 export interface SyncApi {
   tree(mountId: number): Promise<TreeResponse>;
   blob(mountId: number, sha: string): Promise<Uint8Array>;
+  /** A file larger than the inline limit, raw, before the change that names it by sha. */
+  upload(mountId: number, content: Uint8Array): Promise<UploadResponse>;
   /** Into the service's working copy. */
   changes(mountId: number, request: CommitRequest): Promise<CommitResponse>;
 }
