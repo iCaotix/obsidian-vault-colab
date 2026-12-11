@@ -9,6 +9,7 @@ README.
 
 - [Order of work](#order-of-work)
 - [P3 — Deployment](#p3--deployment)
+- [Features](#features)
 - [Live co-editing](#live-co-editing)
 - [Federation](#federation)
 - [Parked](#parked)
@@ -18,8 +19,8 @@ that is wrong today, P2 what the design doc describes but the code does not have
 milestone 7, Features new work that is decided, and Housekeeping the repo itself.
 [Parked](#parked) holds the design's open questions and what may come later. There is no v1
 milestone (dropped on 2026-12-09): live editing and federation are built and released, and
-the backlog is one list in order of priority. P0, P1, P2, Features and Housekeeping are
-empty, and their headings come back with their next item.
+the backlog is one list in order of priority. P0, P1, P2 and Housekeeping are empty, and
+their headings come back with their next item.
 
 **Sizing.** `S` is hours, `M` is about a day, and `L` spans several sessions. A leading `!`
 marks work whose mistake loses or overwrites notes, or leaks a credential, in a way that
@@ -43,6 +44,7 @@ or the deployment repo.
 4. [The service's memory](#live-co-editing) under its limit on the home server.
 5. [Check how safe the service is on the public internet](#p3--deployment), before it gets
    a public name.
+6. [Git LFS per repo](#features), one switch per repo (decided 2026-12-11).
 
 The admin page that sets people up (decided 2026-12-10), and the layers and splits for the
 code that grew in two places (decided 2026-12-10), are merged and went out with 0.5.0
@@ -149,6 +151,23 @@ repo, which holds the deployment and nothing else.
       item of its own in P1, what is accepted written into the design doc's access rules,
       and the Caddy and role settings for a public deploy in the deployment repo.
 
+## Features
+
+- [ ] `! L` **Git LFS per repo, one switch** (ruled on 2026-12-11). **Use Git LFS** in
+      **Manage this vault's repo**, for owners, and a list of file types filled in with
+      pictures, PDF, audio, video and `zip`; everything else is the service's: the repo's
+      `.gitattributes`, which holds the types, pointers in the trees, and uploading and
+      downloading objects. Turning it on is always allowed; turning it off only while the
+      working copy holds no LFS pointer. Devices see the content under its plain blob sha, so
+      the plugin's sync protocol stays as it is. The service speaks the LFS batch API itself,
+      not through `git-lfs`, so the token never reaches a storage host. The maximum file size
+      stays as it is. `!` because a mistake leaves a pointer instead of a picture on every
+      device, or a pointer on the host whose object never got there. The mechanism, the API
+      and the tests are in [Git LFS per repo](docs/design.md#git-lfs-per-repo-proposal).
+      **Check:** against Gitea and a test LFS server in `npm test`; then on GitHub with a
+      deploy key and with a token: turn it on in a vault with pictures, save, clone the repo
+      with `git lfs` on this Mac and see the pictures; a phone gets them too.
+
 ## Live co-editing
 
 The mechanism and its decisions (ruled on 2026-11-21) are in
@@ -211,11 +230,6 @@ after settings or plugins changed elsewhere, notices, others' names at their cur
 folder for conflict copies, who may save, a commit message template, a share's end date,
 live editing per share, session and invite lifetimes, and a storage quota.
 
-- **Git LFS, later, opt in per repo** (ruled on 2026-11-21 and 2026-12-09). An owner turns
-  it on for a repo whose vault needs big files; other repos keep the size limit. Open:
-  whether the service fetches and pushes LFS objects through its clones, and which hosts it
-  must support. Files over the maximum file size (`VAULT_COLAB_MAX_FILE_MB`, 25 MiB by
-  default) are skipped until then.
 - **Logging in without a password, beyond setup links** (suggested 2026-12-10). A logged-in
   device approving a new one by a short code, for a device without a camera (the
   plugin's **Add a device** shows a setup link as a QR code since 2026-12-11), and passkeys, which only work in a browser on the service's domain: in the
@@ -224,7 +238,7 @@ live editing per share, session and invite lifetimes, and a storage quota.
 - **Large files without holding them in memory.** A commit carries files as base64 in JSON,
   so the service holds each one in memory a few times over, and the container needs about
   four times the maximum file size. Streaming uploads, for example one raw request per large
-  file, would lift that, together with Git LFS.
+  file, would lift that, and with it the limit for files in Git LFS.
 - **File history and restore in Obsidian, for owners** (suggested 2026-12-11). The user
   guide sends anyone who needs a file back from Git, after a force push or a deletion that
   was saved, to `git checkout`. Instead: **File history** of the open note (its commits

@@ -29,7 +29,7 @@ Three pieces do this: the Vault Colab service with invite-only accounts, the Vau
 - Sync while Obsidian is closed.
 - Login through an external identity provider such as OIDC (dropped on 2026-12-09).
 - Commit signing.
-- Host-specific features: no host APIs, webhooks or pull requests. Git LFS may follow later, opt in per repo.
+- Host-specific features: no host APIs, webhooks or pull requests. Git LFS is the one exception, opt in per repo ([Git LFS per repo](#git-lfs-per-repo-proposal), not built yet).
 - End-to-end encryption: whoever runs the service can read every connected vault.
 
 ## Concepts
@@ -444,7 +444,7 @@ Each rule picks the simpler option, so there are fewer states to get right.
 | Text that is not UTF-8 | Synced as bytes like any file, but never merged. A text file that isn't valid UTF-8, such as an old UTF-16 CSV, ends in a conflict copy when two sides change it. |
 | Symlinks and submodules in a repo | Left out of the service's tree listing, so they never reach a device. What the plugin does with a symlink inside a vault is untested. |
 | Executable bit | A new file is committed without it (`100644`). An existing file keeps its mode through updates and renames, so a script made executable with another Git client stays executable. |
-| Large files | Files over the service's maximum file size (25 MiB by default, a server setting) are skipped, with a notice that names the limit. Git LFS may follow later, opt in per repo. A device can set a lower limit of its own (**Largest file this device syncs**, ruled on 2026-12-09), for a phone that skips videos and big PDFs: it then neither pulls nor sends larger files, leaves them where they are, and names them after a sync. The config folder (`.obsidian/`) is spared, so that plugin updates and settings still reach the device: there only the service's limit applies. |
+| Large files | Files over the service's maximum file size (25 MiB by default, a server setting) are skipped, with a notice that names the limit, in repos with Git LFS too ([Git LFS per repo](#git-lfs-per-repo-proposal), not built yet). A device can set a lower limit of its own (**Largest file this device syncs**, ruled on 2026-12-09), for a phone that skips videos and big PDFs: it then neither pulls nor sends larger files, leaves them where they are, and names them after a sync. The config folder (`.obsidian/`) is spared, so that plugin updates and settings still reach the device: there only the service's limit applies. |
 | Repo grows large | Every owner gets a warning in the plugin each time the repo's packed size passes another step: 1 GB by default, set per repo. Nothing is blocked. |
 | Owner pushes from another Git client | Allowed. The next fetch picks it up, and every plugin sees it as a remote change. |
 | History rewritten (force push) | After every fetch, for tree reads and commits alike: if the stored head is no longer an ancestor of the fetched one, the service logs it, notes it in the repo's `state_detail` for its owners, and takes the new head. Plugins see the difference as remote changes, and local edits merge as usual, so every device deletes the files the new history dropped. The note names them, the first five by name, and the old commit that still has them; each owner's plugin shows it once per device, in a notice that stays until clicked. Ruled on 2026-12-09: no pause until an owner accepts, as a verify asks for a moved repo. |
@@ -662,6 +662,42 @@ Proposed and its open questions ruled on 2026-12-08 (Decisions, below); built as
 - A service is known by a name its admin sets, not by a domain, so peering works on a LAN and in tests; a clashing name is refused at peering.
 - How services and devices reach each other is up to each deployment.
 
+## Git LFS per repo (proposal)
+
+Ruled on 2026-12-11; not built yet. A repo whose vault holds big pictures, PDFs, audio or video can keep them in Git LFS, so the repo itself stays small and its host's file limits (GitHub's 100 MB) don't bite. Other repos keep plain Git.
+
+**One setting.** An owner turns on **Use Git LFS** for a repo in **Manage this vault's repo**, and picks which file types go to LFS. Everything else happens on the service: `.gitattributes`, pointers, and uploading and downloading objects. Devices see no difference: they send and get a file's content, under the sha that content has as a plain blob, so the plugin's sync protocol doesn't change, and neither do shares, federation or live editing.
+
+**File types.** A list of extensions, filled in with these when LFS is turned on: `png jpg jpeg gif webp heic pdf mp3 m4a wav ogg flac mp4 mov webm mkv zip`. The owner unticks or adds types. `md`, `canvas` and `base` are refused, since the service merges them and edits notes live. The types are by name and not by size because every Git client applies `.gitattributes`, and `.gitattributes` matches paths.
+
+**Where the setting lives.** In the repo, not the database: the types are the lines `*.<ext> filter=lfs diff=lfs merge=lfs -text` of the repo's root `.gitattributes`, which `git lfs` on anyone's computer reads too. The service writes only those lines and keeps every other line as it is. LFS lines that someone else wrote, such as a folder pattern, are followed and shown, but not edited. Whether a path goes to LFS is `git check-attr --source=<commit> filter`, against the working copy. LFS is on for a repo when that `.gitattributes` has an LFS line or the working copy holds an LFS pointer.
+
+**Turning it on** is always allowed:
+
+1. The service checks that the host speaks LFS, with a batch request for an object that doesn't exist. A host without LFS, such as a Gitea with LFS switched off, or a credential that may not use it, leaves the setting off with the host's answer (`502 lfs_unsupported`).
+2. It changes the working copy, as one unsaved change by the owner: `.gitattributes` gets the lines, and each file of those types in the working copy is replaced by its pointer, after the service has uploaded its object. **Show unsaved changes** lists these files as moved to LFS, with no diff.
+3. The next save takes all of it to the branch, as with any other change.
+
+History is not rewritten: the files stay in the commits that already hold them, so the repo doesn't shrink, but no new version of them lands in plain Git.
+
+**Changing the types.** A type that is added moves its files into LFS, as in step 2. A type that is removed moves its files back into plain Git. Every LFS file the service wrote is within the maximum file size, but one pushed by another Git client may not be. While a file of the type is over that size, removing the type is refused (`409 lfs_too_large`), naming the file.
+
+**Turning it off** is allowed only when the working copy holds no LFS pointer. Otherwise it answers `409 lfs_in_use` with the number of files, and the switch shows why it can't be turned off. The way out is to remove the types, which moves the files back, or to delete the files. Turning it off removes the LFS lines from `.gitattributes`. A repo connected with LFS lines or pointers already in it is on from its first verify, with its types read from `.gitattributes`.
+
+**What the service does.**
+
+- **Objects** live in the clone, at `clones/<repo id>.git/lfs/objects/<aa>/<bb>/<oid>`, the layout `git lfs` itself uses. The service downloads the objects that the branch head and the working copy name, after each fetch, and never those that only history names. Nothing is pruned yet.
+- **Pointers stay on the service.** A table `lfs_blobs` maps each pointer blob's sha to the sha, size and LFS oid of its content. Every tree, diff and blob answer gives a pointer entry as its content: the content's sha and size, and the object's bytes for a blob read. The expected shas of a device's changes are checked in the same terms. A device's change to an LFS path is hashed, stored as an object, and enters the tree as its pointer. Schema version 16 adds the table.
+- **Never a pointer without its object.** Before each push, of the branch at a save and of the working copy's backup ref, the service uploads every object that the pushed commit's new pointers name. If an upload fails, nothing is pushed, and the save fails with the host's message. An object that another Git client never uploaded can't be fetched: devices don't get that file, and the repo's state detail names it.
+- **The service speaks the LFS batch API itself**, with `fetch` and the basic transfer, not through the `git-lfs` binary. Three reasons: the token goes only to the repo's host, never to the storage host a batch answer may point at, which `http.extraHeader` would send it to; every URL in a batch answer passes the private-address check, with no redirects; and objects stream to and from disk. Over HTTPS the endpoint is the repo URL with `.git/info/lfs` appended (or just `/info/lfs` if the URL already ends in `.git`), with the repo's token. Over SSH, `ssh <host> git-lfs-authenticate <path> upload|download` with the deploy key answers the endpoint and its header. GitHub, GitLab, Gitea and Forgejo serve both ways. A `.lfsconfig` that names another LFS server is not supported, and turning LFS on with one is refused.
+- **Size.** The clone's size, and its size alert, count the LFS objects too. The host's LFS storage and bandwidth quotas are the owner's concern, and the service downloads each object only once.
+
+**The maximum file size stays.** LFS keeps the repo small, not the service's memory: a file still travels as base64 in a JSON commit, so `VAULT_COLAB_MAX_FILE_MB` still applies to LFS files. Lifting it needs streaming uploads ([Parked](../TODO.md#parked): large files without holding them in memory).
+
+**API.** `PATCH /repos/{id}` takes `lfs_types`: a list of extensions, or `null` to turn LFS off. `RepoInfo` gains `lfs`: `null` when off, else the types, the other LFS patterns, and how many files are in LFS and their size. The admin page's repo list shows the same.
+
+**Testing.** Gitea in the tests, with its LFS server on. Git's own smart HTTP server has no LFS, so the HTTPS tests add a small LFS server of their own. GitHub on a throwaway repo, with a deploy key and with a fine-grained token, before a release.
+
 ## Development and testing
 
 The proof of concept is tested at three levels, all on one machine and without a Git host:
@@ -699,4 +735,4 @@ Once milestone 5 is done, two people with repos on different hosts can test one 
 
 ## Open questions
 
-- [ ] Git LFS, which may follow later, opt in per repo: does the service fetch and push LFS objects through its clones, and which hosts must it support?
+- [x] Git LFS, opt in per repo: the service keeps the objects in its clones and speaks the batch API itself, against GitHub, GitLab, Gitea and Forgejo (ruled on 2026-12-11, [Git LFS per repo](#git-lfs-per-repo-proposal)).
