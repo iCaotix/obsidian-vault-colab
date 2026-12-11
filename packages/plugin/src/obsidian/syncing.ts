@@ -1,0 +1,245 @@
+import { type MeResponse, syncLimits } from '@vault-colab/shared';
+import { type App, Notice } from 'obsidian';
+import { historyAlerts, sizeAlerts } from '../alerts.ts';
+import { t } from '../i18n/index.ts';
+import { mountContexts, renamesToKeep } from '../sync/contexts.ts';
+import type { SyncEngine } from '../sync/engine.ts';
+import { brokenSharesText, deviceLimits, isConflictCopy, noPushText, pausedText, syncReport } from '../sync/report.ts';
+import type { MountResult } from '../sync/types.ts';
+import type { AdapterState } from './adapters.ts';
+import { type Core, message } from './core.ts';
+import { ConfirmModal } from './modals/confirm.ts';
+import type { StatusBar } from './status-bar.ts';
+
+// Syncing the vault (design doc: Sync algorithm): every mount in turn, one
+// sync at a time, and what it tells the user; and the checks automatic sync
+// makes between syncs. The engine itself, without Obsidian, is sync/engine.ts.
+
+export interface SyncingParts {
+  engine: SyncEngine;
+  state: AdapterState;
+  status: StatusBar;
+  /** Whether a vault path is open live: its changes reach the others through the service. */
+  isLive(path: string): boolean;
+  /** Another device moved a mount's working copy: automatic sync takes it. */
+  remoteMoved(): void;
+}
+
+export class Syncing {
+  private readonly core: Core;
+  private readonly parts: SyncingParts;
+  private current: Promise<string[] | null> | null = null;
+  /** Notices of a quiet sync that were shown already, so that each shows once. */
+  private readonly shownQuietly = new Set<string>();
+
+  constructor(core: Core, parts: SyncingParts) {
+    this.core = core;
+    this.parts = parts;
+  }
+
+  /** Sync now, as the command does: with a notice of what happened. */
+  async syncNow(): Promise<void> {
+    if (!this.core.requireVault()) return;
+    await this.sync(false);
+  }
+
+  /**
+   * One sync of every mount, after any that is running; `quiet` for
+   * automatic sync, which shows a notice only for something new. Answers the
+   * vault paths it wrote, or null when it failed.
+   */
+  async sync(quiet: boolean): Promise<string[] | null> {
+    while (this.current) await this.current.catch(() => null);
+    this.current = this.run(quiet);
+    try {
+      return await this.current;
+    } finally {
+      this.current = null;
+    }
+  }
+
+  private notify(quiet: boolean, text: string, duration?: number): void {
+    if (quiet) {
+      if (this.shownQuietly.has(text)) return;
+      this.shownQuietly.add(text);
+    } else {
+      this.shownQuietly.clear();
+    }
+    new Notice(text, duration);
+  }
+
+  private async run(quiet: boolean): Promise<string[] | null> {
+    const { core } = this;
+    const { settings } = core;
+    const { status } = this.parts;
+    if (!settings.token || settings.vaultId === null) return null;
+    status.render(t('sync.running'));
+    let ok = false;
+    try {
+      const me = await core.refreshMe();
+      const vault = me && core.currentVault();
+      if (!me || !vault) {
+        // No answer at all, or one that ended this device's session (refreshMe forgot it).
+        const why = me ? 'sync.vaultGone' : core.settings.token ? 'sync.unreachable' : 'sync.loggedOut';
+        this.notify(quiet, t(why));
+        return null;
+      }
+      // Renames that arrive while this runs are appended after these.
+      const synced = settings.pendingRenames.length;
+      const contexts = mountContexts(vault, {
+        configDir: core.app.vault.configDir,
+        pluginDir: core.pluginDir,
+        username: me.user.username,
+        renames: [...settings.pendingRenames],
+        limits: syncLimits(me.limits),
+        deviceMaxFileBytes: settings.maxFileMib === null ? null : settings.maxFileMib * 1024 ** 2,
+        live: (path) => this.parts.isLive(path),
+        ignored: (p) => core.ignored(p),
+        liveBase: (p) => settings.liveBases[p] ?? null,
+      });
+
+      const results: MountResult[] = [];
+      const errors: string[] = [];
+      const unfinished = new Set<number>();
+      for (const ctx of contexts) {
+        const label = ctx.folder === '' ? t('sync.vaultLabel') : ctx.folder.slice(0, -1);
+        status.render(t('sync.runningMount', { label }));
+        try {
+          const r = await this.parts.engine.syncMount(ctx);
+          const mount = vault.mounts.find((m) => m.id === ctx.id);
+          if (r.gone) {
+            await core.api.deleteMount(ctx.id);
+            this.notify(quiet, t('sync.noLongerShared', { label }));
+          }
+          if (r.paused) {
+            unfinished.add(ctx.id);
+            this.notify(quiet, pausedText(label, mount, r.paused), 15_000);
+          }
+          if (r.noPush > 0) {
+            unfinished.add(ctx.id);
+            this.notify(quiet, noPushText(label, mount, r.noPush, me.repos), 20_000);
+          }
+          results.push(r);
+        } catch (e) {
+          unfinished.add(ctx.id);
+          errors.push(t('sync.mountError', { label, error: message(e) }));
+        }
+      }
+      settings.pendingRenames = renamesToKeep(settings.pendingRenames, synced, contexts, unfinished);
+      // A mount that synced has a newer base than the live ones.
+      for (const path of Object.keys(settings.liveBases)) {
+        const mount = core.mountOf(path);
+        if (!mount || !unfinished.has(mount.id)) delete settings.liveBases[path];
+      }
+      await core.saveSettings();
+      await this.collectBases(contexts.map((c) => c.id));
+      const report = syncReport(results, errors, {
+        maxFileBytes: deviceLimits(me.limits, settings.maxFileMib).maxFileBytes,
+        serviceMaxFileBytes: syncLimits(me.limits).maxFileBytes,
+        quiet,
+      });
+      for (const note of report) this.notify(quiet, note.text, note.duration);
+      await this.repoAlerts(me);
+      const broken = brokenSharesText((await core.refreshMe())?.shares_owned ?? []);
+      if (broken) this.notify(quiet, broken, 20_000);
+      status.synced(new Date());
+      ok = errors.length === 0;
+      await this.refreshUnsaved();
+
+      const configDir = `${core.app.vault.configDir}/`;
+      if (results.some((r) => r.changedLocally.some((p) => p.startsWith(configDir)))) {
+        const reload = await new ConfirmModal(core.app, t('sync.configChanged'), t('sync.reload')).ask();
+        if (reload)
+          (core.app as App & { commands: { executeCommandById(id: string): void } }).commands.executeCommandById(
+            'app:reload',
+          );
+      }
+      return results.flatMap((r) => r.changedLocally);
+    } catch (e) {
+      this.notify(quiet, t('sync.failed', { error: message(e) }), 10_000);
+      return null;
+    } finally {
+      status.render(ok || !quiet ? undefined : t('sync.failedStatus'));
+    }
+  }
+
+  /** The vault's unsaved count, for the status bar; false when the service can't be reached. */
+  async refreshUnsaved(): Promise<boolean> {
+    const { settings, services } = this.core;
+    if (!settings.token || settings.vaultId === null) return false;
+    try {
+      this.parts.status.heads(await services.heads(settings.vaultId));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * An event: these mounts' working copies moved. Sync when one of this
+   * vault's moved past what this device last synced; its own changes come
+   * back as events too, and stop here.
+   */
+  async remoteChanged(mounts: { id: number; head: string | null }[]): Promise<void> {
+    const vault = this.core.currentVault();
+    for (const m of mounts) {
+      if (vault && !vault.mounts.some((x) => x.id === m.id)) continue;
+      if ((await this.parts.state.load(m.id))?.head !== m.head) {
+        this.parts.remoteMoved();
+        return;
+      }
+    }
+  }
+
+  /** Automatic sync's check: has another device's change moved a mount's working copy? */
+  async moved(): Promise<boolean> {
+    const { settings, services } = this.core;
+    if (!settings.token || settings.vaultId === null) return false;
+    const mounts = await services.heads(settings.vaultId);
+    this.parts.status.heads(mounts);
+    for (const m of mounts) {
+      const state = await this.parts.state.load(m.id);
+      // Never synced on this device, or moved since: an empty repo's head is null, and still wants a first sync.
+      if (!state || state.head !== m.head) return true;
+    }
+    return false;
+  }
+
+  /** The conflict copies in the vault: listed, and the first one opened. */
+  showConflicts(): void {
+    const { app } = this.core;
+    const conflicts = app.vault.getFiles().filter((f) => isConflictCopy(f.path));
+    if (conflicts.length === 0) {
+      new Notice(t('conflicts.none'));
+      return;
+    }
+    new Notice(t('conflicts.list', { paths: conflicts.map((f) => f.path).join('\n') }), 15_000);
+    void app.workspace.getLeaf(true).openFile(conflicts[0]!);
+  }
+
+  /** Keep base content only for files some mount still references. */
+  private async collectBases(mountIds: number[]): Promise<void> {
+    const keep = new Set<string>();
+    for (const id of mountIds) {
+      const st = await this.parts.state.load(id);
+      for (const entry of Object.values(st?.files ?? {})) keep.add(entry.sha);
+    }
+    await this.parts.state.gcBase(keep);
+  }
+
+  /** Alerts each device shows once: a repo grew past another size step, or its history was rewritten. */
+  private async repoAlerts(me: MeResponse): Promise<void> {
+    const { settings } = this.core;
+    const size = sizeAlerts(me.repos, settings.sizeWarned);
+    const history = historyAlerts(me.repos, settings.historyWarned);
+    for (const a of size) {
+      new Notice(a.text, 15_000);
+      settings.sizeWarned[a.repoId] = a.level;
+    }
+    for (const a of history) {
+      new Notice(a.text, 0);
+      settings.historyWarned[a.repoId] = a.note;
+    }
+    if (size.length + history.length > 0) await this.core.saveSettings();
+  }
+}
