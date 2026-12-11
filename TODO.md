@@ -35,8 +35,9 @@ Automatic sync with Save as the commit works on the home server, deployed throug
 and the features are done (2026-12-09). What is left needs the owner: accounts, devices,
 or the deployment repo.
 
-1. [Publish plugin 0.6.0, deploy the service with it](#p3--deployment), and try on a phone
-   what was built from 2026-12-09 to 2026-12-11, **Add a device** first; desktop is tried.
+1. [Deploy the service, then publish plugin 0.7.0](#p3--deployment), in that order, and try
+   on a phone what was built from 2026-12-09 to 2026-12-12, **Add a device** and a file over
+   1 MiB first; desktop is tried, except that file.
 2. [Test against GitHub](#p3--deployment): a throwaway repo, a deploy key and a
    fine-grained token.
 3. [Test on Obsidian mobile](#p3--deployment) on iOS, together with
@@ -51,7 +52,8 @@ code that grew in two places (decided 2026-12-10), are merged and went out with 
 (2026-12-11). The code's layout is in [docs/design.md](docs/design.md#development-and-testing).
 0.6.0 (2026-12-11) needs Obsidian 1.13 and keeps the session tokens in its keychain, so each
 device logs in once after the update; it adds **Add a device**, and a device's first sync
-takes the vault's settings.
+takes the vault's settings. 0.7.0 (2026-12-12) uploads files over 1 MiB raw, and the service
+streams them and starts in half the memory.
 
 ---
 
@@ -60,8 +62,11 @@ takes the vault's settings.
 Milestone 7 of the design doc. The deploy itself is run by the owner from the deployment
 repo, which holds the deployment and nothing else.
 
-- [ ] `M` **Publish plugin 0.6.0, deploy the service with it, and try on a phone what was
-      built from 2026-12-09 to 2026-12-11.** 0.5.0 (2026-12-11) added the admin page that
+- [ ] `M` **Deploy the service, then publish plugin 0.7.0, and try on a phone what was
+      built from 2026-12-09 to 2026-12-12.** The service goes first: plugin 0.7.0 sends no
+      changed file, however small, to a service before it, which reports no
+      `max_inline_bytes` and has no `POST /mounts/{id}/blobs`. Until a device has 0.7.0, its
+      0.6.0 fails to send a file over 8 MiB to the new service. 0.5.0 (2026-12-11) added the admin page that
       sets people up: accounts with setup links, their QR codes and welcome sheets, status,
       the activity log, vaults and repos; and the plugin opening a setup link
       (`obsidian://vault-colab-setup`). 0.6.0 (2026-12-11) needs Obsidian 1.13.0: the
@@ -70,12 +75,13 @@ repo, which holds the deployment and nothing else.
       search; confirmations, destructive buttons and field errors use 1.13's own. It adds
       **Add a device**, a setup link of the user's own as a QR code (`POST /setup-links`, 15
       minutes), and a device's first sync takes the vault's settings instead of making
-      conflict copies of them; the reload question no longer stalls syncing. The tag
-      `plugin-0.6.0` makes a draft release on GitHub; publish it for BRAT, and delete
-      0.5.0's draft if it is still one. 0.4.1 is published (2026-12-09); its deploy is the
-      one 0.6.0 now makes. Deploy the service from the same commit, since plugin and service
-      ship together in 0.x (design doc: Upgrades), the service migrates to schema version 15
-      (0.6.0 adds none), and it bundles its admin page with esbuild when it starts, which
+      conflict copies of them; the reload question no longer stalls syncing. 0.7.0
+      (2026-12-12) sends files over 1 MiB as raw uploads (design doc: Large files). The tag
+      `plugin-0.7.0` makes a draft release on GitHub; publish it for BRAT once the service
+      runs. 0.4.1 to 0.6.0 are published; their deploy is the one 0.7.0 now makes. Deploy
+      the service from the same commit, since plugin and service ship together in 0.x
+      (design doc: Upgrades), the service migrates to schema version 15 (0.6.0 and 0.7.0
+      add none), and it bundles its admin page with esbuild when it starts, which
       the image now carries: a branch of the deployment repo pins the commit, as
       `vault-colab-0.4.1` did, and brings the role's README up to date. Merge it, copy the
       server's `data/` first, then run the role's deploy. Left besides the phone: opening a
