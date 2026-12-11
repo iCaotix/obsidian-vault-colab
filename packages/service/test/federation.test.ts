@@ -41,7 +41,7 @@ afterAll(async () => {
 describe('the service name', () => {
   it('is VAULT_COLAB_SERVER_NAME, or else the public host, in lower case', () => {
     expect(loadConfig(env({ VAULT_COLAB_SERVER_NAME: 'Jennys-Server' })).serverName).toBe('jennys-server');
-    expect(loadConfig(env({ VAULT_COLAB_PUBLIC_HOST: 'notes.icaotix.de' })).serverName).toBe('notes.icaotix.de');
+    expect(loadConfig(env({ VAULT_COLAB_PUBLIC_HOST: 'notes.example.org' })).serverName).toBe('notes.example.org');
     expect(loadConfig(env({})).serverName).toBe('localhost');
   });
 

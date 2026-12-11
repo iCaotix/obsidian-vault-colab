@@ -210,7 +210,7 @@ before `verifyPassword`.
   (`scripts/dev/federation.sh`) starts `alices-server` on 8788 and `bobs-server` on 8789
   with their data in `dev/federation/`; `npm run dev:setup:federation` gives Alice a vault
   on one and Bob on the other, and peers the two. The walkthrough is in the README.
-- Not done: two containers, or two machines such as fiddler and this Mac.
+- Not done: two containers, or two machines such as a server and a laptop.
 
 ## Order and checks
 

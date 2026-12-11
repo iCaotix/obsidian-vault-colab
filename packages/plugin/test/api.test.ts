@@ -98,7 +98,7 @@ describe('toBase64', () => {
 
 describe('plainHttpWarning', () => {
   it('warns for plain HTTP to another machine, LAN included, and for nothing else', () => {
-    for (const url of ['http://fiddler.lan:8080', 'http://192.168.1.20', 'HTTP://colab.example.org/']) {
+    for (const url of ['http://server.lan:8080', 'http://192.168.1.50', 'HTTP://colab.example.org/']) {
       expect(plainHttpWarning(url)).toMatch(/^Plain HTTP/);
     }
     for (const url of [

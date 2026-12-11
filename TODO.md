@@ -29,10 +29,10 @@ is hard to see or hard to undo. `!` is about blast radius, not difficulty.
 
 ## Order of work
 
-Automatic sync with Save as the commit works on fiddler, deployed through the `vault_colab`
-role, with desktop Obsidian and a phone on one account (2026-12-09). P1, P2 and the features
-are done (2026-12-09). What is left needs the owner: accounts, devices, or the selfhosted
-repo.
+Automatic sync with Save as the commit works on the home server, deployed through the
+`vault_colab` role, with desktop Obsidian and a phone on one account (2026-12-09). P1, P2
+and the features are done (2026-12-09). What is left needs the owner: accounts, devices,
+or the deployment repo.
 
 1. [Publish plugin 0.6.0, deploy the service with it](#p3--deployment), and try on a phone
    what was built from 2026-12-09 to 2026-12-11, **Add a device** first; desktop is tried.
@@ -40,7 +40,7 @@ repo.
    fine-grained token.
 3. [Test on Obsidian mobile](#p3--deployment) on iOS, together with
    [live editing on mobile](#live-co-editing); Android works.
-4. [The service's memory](#live-co-editing) under its limit on fiddler.
+4. [The service's memory](#live-co-editing) under its limit on the home server.
 5. [Check how safe the service is on the public internet](#p3--deployment), before it gets
    a public name.
 
@@ -55,7 +55,7 @@ takes the vault's settings.
 
 ## P3 — Deployment
 
-Milestone 7 of the design doc. The deploy itself is run by the owner from the selfhosted
+Milestone 7 of the design doc. The deploy itself is run by the owner from the deployment
 repo, which holds the deployment and nothing else.
 
 - [ ] `M` **Publish plugin 0.6.0, deploy the service with it, and try on a phone what was
@@ -66,56 +66,55 @@ repo, which holds the deployment and nothing else.
       session tokens move to Obsidian's keychain, without a migration, so every device logs
       in once after the update; the settings tab is declared, for Obsidian's settings
       search; confirmations, destructive buttons and field errors use 1.13's own. It adds
-      **Add a device**, a setup link of the user's own as a QR code (`POST /setup-links`,
-      15 minutes), and a device's first sync takes the vault's settings instead of making
+      **Add a device**, a setup link of the user's own as a QR code (`POST /setup-links`, 15
+      minutes), and a device's first sync takes the vault's settings instead of making
       conflict copies of them; the reload question no longer stalls syncing. The tag
       `plugin-0.6.0` makes a draft release on GitHub; publish it for BRAT, and delete
       0.5.0's draft if it is still one. 0.4.1 is published (2026-12-09); its deploy is the
-      one 0.6.0 now makes. Deploy the service from the same commit, since plugin and
-      service ship together in 0.x (design doc: Upgrades), the service migrates to schema
-      version 15 (0.6.0 adds none), and it bundles its admin page with esbuild when it
-      starts, which the image now carries: a branch of the selfhosted repo pins the commit,
-      as `vault-colab-0.4.1` did, and brings the role's README up to date. Merge it, copy
-      fiddler's `data/` first, then `ansible-playbook playbooks/fiddler/deploy.yml --tags
-      vault_colab`. Left besides the phone: opening a setup link, and scanning its QR code,
-      on a real desktop and phone, the admin's and the plugin's **Add a device**, with the
-      first sync of a phone that has BRAT; the admin page on a real phone, which Chrome
-      showed at 390 px on 2026-12-11. Tried on desktop on 2026-12-09 with
-      the evaluation vaults, Alice and Bob, against the dev server, in a second Obsidian
-      1.15.1 driven through its debugging port: the `http://` warning in **Log in**; **Show
-      unsaved changes** with a note's diff, **Save ticked** with a message (one commit of
-      the two ticked files), and **Revert ticked…** of Bob's edit from Alice's vault, which
-      reached Bob's, its confirmation naming the file and Bob; a rename as one entry,
-      reverted whole; pausing and resuming automatic sync; two cards added to one canvas
-      with automatic sync off, merged with no conflict copy; **Saved by themselves** and
-      **Ignored in the whole repo** in **Manage this vault's repo**, `.cache` files kept off
-      the service and Bob's vault; **Largest file this device syncs** at 1 MiB on Bob's, a
-      new 2 MiB file skipped and named; **Ask for a message on Save**; the notice of a force
-      push, naming the dropped note; the **Guide** button. The status bar's menu too, in a
-      second run with native menus off, which Obsidian on macOS draws outside the page: all
-      five items, and each works. Left: the same on a phone. Found and fixed: the plugin's
-      own `main.js`, 1.9 MB, was skipped by a device limit of 1 MiB; the config folder is
-      now spared from a device's limit, and the second run showed `main.js` reaching Bob's
-      repo under it.
+      one 0.6.0 now makes. Deploy the service from the same commit, since plugin and service
+      ship together in 0.x (design doc: Upgrades), the service migrates to schema version 15
+      (0.6.0 adds none), and it bundles its admin page with esbuild when it starts, which
+      the image now carries: a branch of the deployment repo pins the commit, as
+      `vault-colab-0.4.1` did, and brings the role's README up to date. Merge it, copy the
+      server's `data/` first, then run the role's deploy. Left besides the phone: opening a
+      setup link, and scanning its QR code, on a real desktop and phone, the admin's and the
+      plugin's **Add a device**, with the first sync of a phone that has BRAT; the admin
+      page on a real phone, which Chrome showed at 390 px on 2026-12-11. Tried on desktop on
+      2026-12-09 with the evaluation vaults, Alice and Bob, against the dev server, in a
+      second Obsidian 1.15.1 driven through its debugging port: the `http://` warning in
+      **Log in**; **Show unsaved changes** with a note's diff, **Save ticked** with a
+      message (one commit of the two ticked files), and **Revert ticked…** of Bob's edit
+      from Alice's vault, which reached Bob's, its confirmation naming the file and Bob; a
+      rename as one entry, reverted whole; pausing and resuming automatic sync; two cards
+      added to one canvas with automatic sync off, merged with no conflict copy; **Saved by
+      themselves** and **Ignored in the whole repo** in **Manage this vault's repo**,
+      `.cache` files kept off the service and Bob's vault; **Largest file this device
+      syncs** at 1 MiB on Bob's, a new 2 MiB file skipped and named; **Ask for a message on
+      Save**; the notice of a force push, naming the dropped note; the **Guide** button. The
+      status bar's menu too, in a second run with native menus off, which Obsidian on macOS
+      draws outside the page: all five items, and each works. Left: the same on a phone.
+      Found and fixed: the plugin's own `main.js`, 1.9 MB, was skipped by a device limit of
+      1 MiB; the config folder is now spared from a device's limit, and the second run
+      showed `main.js` reaching Bob's repo under it.
 
 - [ ] `M` **Test against GitHub.** SSH deploy keys are proven against Gitea only, in the
       tests. HTTPS tokens are proven against git's own smart HTTP server with basic auth,
-      in the tests, and against Gitea on fiddler on 2026-12-09: saves, and the working
-      copy's backup ref. The second host is GitHub (ruled on 2026-11-21): a deploy key
-      with write access, and a fine-grained token limited to the one repo.
+      in the tests, and against a Gitea on the home server on 2026-12-09: saves, and the
+      working copy's backup ref. The second host is GitHub (ruled on 2026-11-21): a deploy
+      key with write access, and a fine-grained token limited to the one repo.
 
-- [ ] `M` **Test on Obsidian mobile, iOS.** Android works against fiddler (2026-12-09):
-      sync, deleting files and creating them from links, and a 4 MB picture, through
-      `requestUrl`, the DataAdapter and the WebView's own `Uint8Array.toBase64()` and
-      `toHex()`. Left: the same on iOS, where they are untried in Safari's WebView. The
+- [ ] `M` **Test on Obsidian mobile, iOS.** Android works against the home server
+      (2026-12-09): sync, deleting files and creating them from links, and a 4 MB picture,
+      through `requestUrl`, the DataAdapter and the WebView's own `Uint8Array.toBase64()`
+      and `toHex()`. Left: the same on iOS, where they are untried in Safari's WebView. The
       plugin holds a file in memory whole while it hashes, encodes and sends it; try files
       at the maximum file size, 25 MiB by default and more where `VAULT_COLAB_MAX_FILE_MB`
       raises it, on an older phone of each kind.
 
 - [ ] `! M` **Check how safe the service is on the public internet** (asked on 2026-12-11).
-      Today it runs on the LAN, and on fiddler `/live` and `/events` go straight to the port
-      with no proxy. Before it gets a public name behind Caddy, review it as an attacker
-      on the internet would, against [Access rules and
+      Today it runs on the LAN, and on the home server `/live` and `/events` go straight to
+      the port with no proxy. Before it gets a public name behind Caddy, review it as an
+      attacker on the internet would, against [Access rules and
       security](docs/design.md#access-rules-and-security) and the code, and write down
       what holds, what to fix, and what is accepted. **What to check:**
       **Surface:** every route that needs no session (`/login`, `/register`, `/setup`,
@@ -148,15 +147,15 @@ repo, which holds the deployment and nothing else.
       **From outside:** once behind Caddy, scan the public name (TLS and HSTS, open ports,
       a ZAP baseline) and fuzz the path checks of the mount routes. **Result:** each fix an
       item of its own in P1, what is accepted written into the design doc's access rules,
-      and the Caddy and role settings for a public deploy in the selfhosted repo.
+      and the Caddy and role settings for a public deploy in the deployment repo.
 
 ## Live co-editing
 
 The mechanism and its decisions (ruled on 2026-11-21) are in
 [docs/design.md](docs/design.md#live-co-editing): Hocuspocus, commits after a pause
 with co-authors, cursors with names, every Markdown note in any mount, and desktop and
-mobile together. Built and checked on desktop, and deployed on fiddler; what is left is
-mobile, and the service's memory there.
+mobile together. Built and checked on desktop, and deployed on the home server; what is
+left is mobile, and the service's memory there.
 Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/server` and
 `@hocuspocus/provider` 4.9, which uses `crossws` for its WebSockets.
 
@@ -170,18 +169,18 @@ Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/s
       on-screen keyboard, and cursors on a small screen. Live editing ships only once this
       works. **Check:** on a phone and a tablet, edit a note live with a desktop, put the app
       in the background, edit on the desktop, come back: the phone catches up and nothing is
-      lost. Passed on an Android phone against fiddler on 2026-12-09, together with editing
-      offline and coming back online, and editing in the background after the connection
-      dropped. Left: iOS, and a tablet.
+      lost. Passed on an Android phone against the home server on 2026-12-09, together with
+      editing offline and coming back online, and editing in the background after the
+      connection dropped. Left: iOS, and a tablet.
 
 **Tests, docs and deployment**
 
-- [ ] `S` **The service's memory on fiddler.** `/live` and `/events` work there, straight to
-      the port with no proxy (2026-12-09). Left is the memory under
-      the role's 256 MiB limit, which fiddler enforces: after the federation walkthrough
+- [ ] `S` **The service's memory on the home server.** `/live` and `/events` work there,
+      straight to the port with no proxy (2026-12-09). Left is the memory under the role's
+      256 MiB limit, which the server enforces: after the federation walkthrough
       with live editing, on this Mac, each container's Node process held 225 to 248 MiB,
-      nearly all of it outside the JavaScript heap (about 20 MiB after a GC). On fiddler
-      it held 70 MiB 80 minutes after a start, with 45 opens of live notes in
+      nearly all of it outside the JavaScript heap (about 20 MiB after a GC). On the home
+      server it held 70 MiB 80 minutes after a start, with 45 opens of live notes in
       between, and no restart. Watch it over a few days of use (`docker stats`, restarts,
       `OOMKilled`), and raise the limit in the role if it climbs.
 
@@ -200,7 +199,7 @@ the README walks through it with two services on this Mac.
       on 2026-12-09, F1 to F6 of the README, against two services and against two
       containers: sharing to `bob@bobs-server`, adding it, live editing both ways, an image
       by itself, Save with Bob as author, read-only, stopping, and ending the peering in the
-      admin page. Left: two machines such as fiddler and this Mac, over the LAN and over
+      admin page. Left: two machines such as a server and a laptop, over the LAN and over
       HTTPS, and Obsidian mobile with a folder from a peer.
 
 ## Parked

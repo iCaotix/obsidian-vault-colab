@@ -811,7 +811,7 @@ describe('repo management', () => {
   it('refuses a Git host on a private address unless the admin allows it', async () => {
     const https = { auth_kind: 'https', username: 'marcel', token: 't' };
     for (const body of [
-      { url: 'https://192.168.1.20/marcel/notes.git', ...https },
+      { url: 'https://192.168.1.50/marcel/notes.git', ...https },
       { url: 'git@10.0.0.5:marcel/notes.git', auth_kind: 'ssh' },
       { url: 'ssh://git@localhost:2222/marcel/notes.git', auth_kind: 'ssh' },
     ]) {
@@ -831,14 +831,14 @@ describe('repo management', () => {
     // Allowed: taken, until the admin takes it off the list again; then verify refuses it.
     s.config.privateGitHosts = ['192.168.1.0/24'];
     try {
-      await s.ok('marcel', 'PATCH', `/repos/${repo.id}`, { url: 'git@192.168.1.20:m/x.git' });
+      await s.ok('marcel', 'PATCH', `/repos/${repo.id}`, { url: 'git@192.168.1.50:m/x.git' });
     } finally {
       s.config.privateGitHosts = undefined;
     }
     const refused = await s.call<{ error: string; message: string }>('marcel', 'POST', `/repos/${repo.id}/verify`);
     expect(refused.json).toEqual({
       error: 'private_host',
-      message: '192.168.1.20 is a private address; the admin can allow it in VAULT_COLAB_PRIVATE_GIT_HOSTS',
+      message: '192.168.1.50 is a private address; the admin can allow it in VAULT_COLAB_PRIVATE_GIT_HOSTS',
     });
     expect((await s.ok<MeResponse>('marcel', 'GET', '/me')).repos.find((r) => r.id === repo.id)?.state).toBe(
       'unverified',

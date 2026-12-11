@@ -39,7 +39,7 @@ export interface AllowedHosts {
 
 /**
  * VAULT_COLAB_PRIVATE_GIT_HOSTS: entries separated by commas or spaces, each
- * a host name (`git.lan`), an address (`192.168.1.20`) or a subnet
+ * a host name (`git.lan`), an address (`192.168.1.50`) or a subnet
  * (`192.168.1.0/24`). Throws on an entry that is none of these.
  */
 export function allowedHosts(entries: readonly string[] = []): AllowedHosts {
