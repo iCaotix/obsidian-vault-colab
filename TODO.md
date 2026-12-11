@@ -202,11 +202,13 @@ Libraries, as of 2026-11-21: `yjs` 13.6, `y-codemirror.next` 0.3, `@hocuspocus/s
       nearly all of it outside the JavaScript heap (about 20 MiB after a GC). On the home
       server it held 70 MiB 80 minutes after a start, with 45 opens of live notes in
       between, and no restart. Watch it over a few days of use (`docker stats`, restarts,
-      `OOMKilled`), and raise the limit in the role if it climbs. Found on 2026-12-11 in the
-      image: esbuild's service process, which the admin page's bundle at startup
-      (`buildSync`) leaves running, holds 113 MiB of anonymous memory, Node 80 MiB, so an idle
-      container sits at about 210 of its 256 MiB; stopping esbuild after the bundle comes
-      first. With it running, a 700 MiB upload was OOM-killed once in three runs at 256 MiB.
+      `OOMKilled`), and raise the limit in the role if it climbs. Found and fixed on
+      2026-12-11 in the image: the admin page's bundle at startup peaked at 211 to 256 MiB,
+      since esbuild parsed all 2000 icons of `lucide-preact`'s index, and 2 of 8 starts were
+      OOM-killed at 256 MiB; then `buildSync` left esbuild running, 113 MiB of it, so an idle
+      container sat at about 210 MiB. With each icon from its own module and esbuild stopped
+      after the bundle, a start peaks at 102 to 109 MiB, 8 of 8 started, an idle container
+      holds about 97 MiB, and a 700 MiB file's upload, read and save passed 3 of 3 at 256 MiB.
 
 ## Federation
 

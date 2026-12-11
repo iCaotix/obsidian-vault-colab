@@ -1,5 +1,4 @@
 import type { SetupLinkInfo } from '@vault-colab/shared';
-import { ChevronsUpDown } from 'lucide-preact';
 import {
   type ComponentChildren,
   createContext,
@@ -10,6 +9,7 @@ import {
 } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { LOGGED_OUT } from './api.ts';
+import { ChevronsUpDown } from './icons.ts';
 
 // The parts every page is made of, as Obsidian's settings: setting rows and
 // their groups, dropdowns, toggles, buttons and panels; and what the pages

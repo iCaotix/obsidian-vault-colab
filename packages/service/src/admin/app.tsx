@@ -15,6 +15,10 @@ import {
   type SetupLinkInfo,
   type SetupRequest,
 } from '@vault-colab/shared';
+import type { LucideIcon } from 'lucide-preact';
+import type { JSX } from 'preact';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { api, loggedIn, onSessionEnd, setToken } from './api.ts';
 import {
   FolderSymlink,
   Gauge,
@@ -22,17 +26,13 @@ import {
   History,
   KeyRound,
   LogOut,
-  type LucideIcon,
   MonitorSmartphone,
   Network,
   Search,
   UserPlus,
   Users,
   Vault,
-} from 'lucide-preact';
-import type { JSX } from 'preact';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { api, loggedIn, onSessionEnd, setToken } from './api.ts';
+} from './icons.ts';
 import { AccountsPage } from './pages/accounts.tsx';
 import { ActivityPage } from './pages/activity.tsx';
 import { InvitesPage } from './pages/invites.tsx';

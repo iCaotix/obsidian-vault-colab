@@ -1,5 +1,8 @@
+import { execFileSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { afterEach, describe, expect, it } from 'vitest';
+import { adminPage } from '../src/admin-page.ts';
 import { ADMIN_PASSWORD, passwordOf, type Service, until, useService } from './service.ts';
 
 // The admin page in a browser: the bundle the service serves, run in jsdom,
@@ -102,6 +105,28 @@ async function openPage(s: Service) {
   };
   return page;
 }
+
+describe('the bundle', () => {
+  it('leaves no esbuild process running once the page is bundled', () => {
+    expect(adminPage().script.byteLength).toBeGreaterThan(0);
+    // buildSync's worker and its process would hold over 100 MiB for as long as the service runs.
+    const children = execFileSync('ps', ['-A', '-o', 'ppid=,command='])
+      .toString()
+      .split('\n')
+      .filter((line) => line.trim().split(' ')[0] === String(process.pid));
+    expect(children.filter((line) => line.includes('esbuild --service'))).toEqual([]);
+  });
+
+  it("takes each icon from its own module, never lucide-preact's index of all of them", () => {
+    // The index makes esbuild parse 2000 icons: 200 MiB at startup in a 256 MiB container.
+    const dir = new URL('../src/admin/', import.meta.url);
+    const sources = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f));
+    const barrel = sources.filter((f) =>
+      /^import (?!type )[^;]*from 'lucide-preact'/m.test(readFileSync(new URL(f, dir), 'utf8')),
+    );
+    expect(barrel).toEqual([]);
+  });
+});
 
 describe('the admin page in a browser', () => {
   const s = useService({ people: ['anna'] });
