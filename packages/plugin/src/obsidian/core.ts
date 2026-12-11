@@ -81,6 +81,17 @@ export class Core {
     return this.me;
   }
 
+  /**
+   * A shared folder was renamed in the vault: its mount takes the new name
+   * here at once, so every path in it maps to the mount, until the next /me
+   * answer has the name from the service.
+   */
+  setMountName(mountId: number, name: string): void {
+    for (const vault of this.me?.vaults ?? []) {
+      for (const mount of vault.mounts) if (mount.id === mountId) mount.name = name;
+    }
+  }
+
   /** Called after each /me answer. */
   onMe(listener: () => void): void {
     this.meListeners.add(listener);

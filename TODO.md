@@ -8,7 +8,6 @@ README.
 **Contents**
 
 - [Order of work](#order-of-work)
-- [P1 — Wrong today](#p1--wrong-today)
 - [P3 — Deployment](#p3--deployment)
 - [Housekeeping — Layers and splits](#housekeeping--layers-and-splits)
 - [Live co-editing](#live-co-editing)
@@ -20,7 +19,7 @@ that is wrong today, P2 what the design doc describes but the code does not have
 milestone 7, Features new work that is decided, and Housekeeping the repo itself.
 [Parked](#parked) holds the design's open questions and what may come later. There is no v1
 milestone (dropped on 2026-12-09): live editing and federation are built and released, and
-the backlog is one list in order of priority. P0, P2 and Features are empty, and their
+the backlog is one list in order of priority. P0, P1, P2 and Features are empty, and their
 headings come back with their next item.
 
 **Sizing.** `S` is hours, `M` is about a day, and `L` spans several sessions. A leading `!`
@@ -52,24 +51,9 @@ version 15. Left: opening a setup link, and scanning its QR code, on a real desk
 phone.
 
 Alongside, on the same branch: [layers and splits](#housekeeping--layers-and-splits) for
-the code that grew in two places (decided 2026-12-10), in the order of its items. The
-[empty conflict copy](#p1--wrong-today) found in the desktop run of 2026-12-11 needs no
-owner, and can go first.
+the code that grew in two places (decided 2026-12-10), in the order of its items.
 
 ---
-
-## P1 — Wrong today
-
-- [ ] `M` **An empty conflict copy when a shared folder is renamed with a note open live in
-      it.** Found on 2026-12-11 with the evaluation vaults, Alice and Bob, against the dev
-      server, in a second Obsidian 1.15.1 driven through its debugging port: with
-      `Trip/<note>.md` open live in both vaults and a line typed, Bob moves `Trip` into a
-      folder (undone, as it should be), renames it `Holiday` and back, 1.5 s apart. Some
-      seconds later both vaults hold `<note> (conflict 2026-12-11 bob).md`, empty; the note
-      itself keeps every line. The plugin before the class split does the same, twice out of
-      twice. Likely the live binding that follows the renames leaves the note empty on disk
-      for a moment, and a sync takes that as Bob's change against the service's. **Check:**
-      the same steps leave no conflict copy, and the note stays whole.
 
 ## P3 — Deployment
 

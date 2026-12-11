@@ -112,10 +112,15 @@ export class ShareCommands {
     );
     switch (action.kind) {
       case 'rename-mount':
+        // The new name holds at once, before the service hears of it: until then a
+        // note in the folder would belong to no mount, or to the vault's own repo,
+        // and an editor that follows the rename would go live in the wrong document.
+        this.core.setMountName(action.mountId, file.path);
         try {
           await this.core.api.renameMount(action.mountId, file.path);
           await this.core.refreshMe();
         } catch (e) {
+          this.core.setMountName(action.mountId, oldPath);
           new Notice(t('share.renameFailed', { error: message(e) }));
           await this.core.app.fileManager.renameFile(file, oldPath);
         }
