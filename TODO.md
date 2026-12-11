@@ -34,24 +34,17 @@ role, with desktop Obsidian and a phone on one account (2026-12-09). P1, P2 and 
 are done (2026-12-09). What is left needs the owner: accounts, devices, or the selfhosted
 repo.
 
-1. [Publish plugin 0.4.1, deploy the service with it](#p3--deployment), and try on a phone
-   what was built on 2026-12-09; desktop is tried.
+1. [Publish plugin 0.5.0, deploy the service with it](#p3--deployment), and try on a phone
+   what was built from 2026-12-09 to 2026-12-11; desktop is tried, setup links aside.
 2. [Test against GitHub](#p3--deployment): a throwaway repo, a deploy key and a
    fine-grained token.
 3. [Test on Obsidian mobile](#p3--deployment) on iOS, together with
    [live editing on mobile](#live-co-editing); Android works.
 4. [The service's memory](#live-co-editing) under its limit on fiddler.
 
-The admin page that sets people up (decided 2026-12-10) is built on the branch
-`admin-page-setup`: accounts with setup links, status, the activity log, vaults and repos,
-and editing and deleting accounts. Merged, it goes out with the next plugin release, since
-setup links need the plugin's `obsidian://` handler, and the service migrates to schema
-version 15. Left: opening a setup link, and scanning its QR code, on a real desktop and
-phone.
-
-Alongside, on the same branch: layers and splits for the code that grew in two places
-(decided 2026-12-10), done on 2026-12-11; the layout is in
-[docs/design.md](docs/design.md#development-and-testing).
+The admin page that sets people up (decided 2026-12-10), and the layers and splits for the
+code that grew in two places (decided 2026-12-10), are merged and go out with 0.5.0
+(2026-12-11). The code's layout is in [docs/design.md](docs/design.md#development-and-testing).
 
 ---
 
@@ -60,14 +53,21 @@ Alongside, on the same branch: layers and splits for the code that grew in two p
 Milestone 7 of the design doc. The deploy itself is run by the owner from the selfhosted
 repo, which holds the deployment and nothing else.
 
-- [ ] `M` **Publish plugin 0.4.1, deploy the service with it, and try on a phone what was
-      built on 2026-12-09.** Tagged `plugin-0.4.1` on 2026-12-10, 0.4.0 with the plugin in
-      German when Obsidian is; that makes a draft release on GitHub, publish it for BRAT and
-      delete the drafts of 0.4.0. Deploy the service from the same commit, since the plugin
-      needs its new endpoints and the service migrates to schema version 11: the selfhosted
-      repo's branch `vault-colab-0.4.1` pins it and brings the role's README up to date with
-      the working copy. Merge it, copy fiddler's `data/` first, then `ansible-playbook
-      playbooks/fiddler/deploy.yml --tags vault_colab`. Tried on desktop on 2026-12-09 with
+- [ ] `M` **Publish plugin 0.5.0, deploy the service with it, and try on a phone what was
+      built from 2026-12-09 to 2026-12-11.** 0.5.0 (2026-12-11) adds the admin page that
+      sets people up: accounts with setup links, their QR codes and welcome sheets, status,
+      the activity log, vaults and repos; and the plugin opening a setup link
+      (`obsidian://vault-colab-setup`). The tag `plugin-0.5.0` makes a draft release on
+      GitHub; publish it for BRAT. 0.4.1 is published (2026-12-09); its deploy is the one
+      0.5.0 now makes. Deploy the service from the same commit, since plugin and
+      service ship together in 0.x (design doc: Upgrades), the service migrates to schema
+      version 15, and it bundles its admin page with esbuild when it starts, which the
+      image now carries: a branch of the selfhosted repo pins the commit, as
+      `vault-colab-0.4.1` did, and brings the role's README up to date. Merge it, copy
+      fiddler's `data/` first, then `ansible-playbook playbooks/fiddler/deploy.yml --tags
+      vault_colab`. Left besides the phone: opening a setup link, and scanning its QR code,
+      on a real desktop and phone; the admin page on a real phone, which Chrome showed at
+      390 px on 2026-12-11. Tried on desktop on 2026-12-09 with
       the evaluation vaults, Alice and Bob, against the dev server, in a second Obsidian
       1.15.1 driven through its debugging port: the `http://` warning in **Log in**; **Show
       unsaved changes** with a note's diff, **Save ticked** with a message (one commit of
