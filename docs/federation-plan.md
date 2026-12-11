@@ -50,7 +50,7 @@ before `verifyPassword`.
   `resolveMount` answers `404` for them; their folders already count as mount folders that
   the root mount leaves alone. `/login` refuses remote users.
 - `remote_offers` (on the home service): `id`, `peer_id`, `remote_share_id`, `recipient_id`,
-  `shared_by` (`marcel@notes.icaotix.de`), `folder_name`, `mode`, `state`.
+  `shared_by` (`marcel@marcels-server`), `folder_name`, `mode`, `state`.
 - `assertion_uses` (on the owning service): `jti`, `expires_at`, against replays.
 - A test in the migration style of `api.test.ts` ("keeps every row when the schema moves").
 
