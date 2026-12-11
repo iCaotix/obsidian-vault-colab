@@ -70,6 +70,12 @@ export interface MountContext {
   /** Mount paths where the local version always wins (workspace files). */
   localWins: (mountPath: string) => boolean;
   /**
+   * Mount paths where, on this device's first sync of the mount, the vault's
+   * version replaces a different local one, without a conflict copy: the
+   * config folder, whose settings and plugins a device joining the vault takes.
+   */
+  vaultWinsOnFirstSync: (mountPath: string) => boolean;
+  /**
    * Mount paths of notes that are live right now: the service commits them,
    * so the sync leaves file and base alone (design doc: Sync now and live notes).
    */
@@ -103,6 +109,8 @@ export interface MountResult {
   merged: number;
   /** Vault paths of conflict copies written in this run. */
   conflicts: string[];
+  /** Vault paths in the config folder whose local version the vault's replaced, on this device's first sync. */
+  replaced: string[];
   /** Vault paths skipped as too large. */
   skipped: string[];
   /**

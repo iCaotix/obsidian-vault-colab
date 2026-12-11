@@ -49,6 +49,7 @@ function emptyResult(): MountResult {
     deletedLocally: 0,
     merged: 0,
     conflicts: [],
+    replaced: [],
     skipped: [],
     refusedPaths: [],
     caseCollisions: [],
@@ -103,6 +104,8 @@ export class SyncEngine {
     let m = mount;
     const result = emptyResult();
     const st: MountState = (await this.state.load(m.id)) ?? { head: null, files: {} };
+    /** Nothing synced on this device yet: no head and no base. */
+    const firstSync = st.head === null && Object.keys(st.files).length === 0;
     let renames = [...m.renames];
     /** Mount paths the service refused as case collisions; left alone for this run. */
     const blocked = new Set<string>();
@@ -166,8 +169,14 @@ export class SyncEngine {
         if (!loc && rem && rem.sha !== baseSha && m.liveBase(path) === rem.sha) baseSha = rem.sha;
         let action = classify(baseSha, loc?.sha ?? null, rem?.sha ?? null);
         if (m.localWins(path) && loc && rem && (action === 'merge' || action === 'pull')) action = 'push-update';
+        // A device joining the vault takes its settings and plugins (design doc: First sync on a
+        // device): its own are an app's defaults, or another vault's, and a conflict copy of each
+        // would go to every device.
+        const replacing = firstSync && action === 'merge' && !base && m.vaultWinsOnFirstSync(path);
+        if (replacing) action = 'pull';
         try {
           await this.apply(m, st, result, pushes, path, action, base, loc, rem);
+          if (replacing && result.changedLocally.includes(m.folder + path)) result.replaced.push(m.folder + path);
         } catch (e) {
           if (!isStaleBlob(e)) throw e;
           stale = true;

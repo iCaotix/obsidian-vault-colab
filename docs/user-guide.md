@@ -18,7 +18,9 @@ Install Obsidian and the Vault Colab plugin on the new device first, and open a 
 an empty one will do. Then, on a device that is logged in, run **Add a device**, or click
 it under Devices in the plugin's settings. It shows a QR code: scan it with the new
 device's camera. Obsidian opens and logs the device in as you, without a password, and it
-syncs the same vault as the device that showed the code.
+syncs the same vault as the device that showed the code. On that first sync it takes the
+vault's settings and plugins in place of its own, and a notice names them; plugins only the
+new device has go to the vault. Obsidian then offers to reload, to use them.
 
 The code works once and for 15 minutes, and showing a new one stops the last. Whoever scans
 it is logged in as you, so show it to no one else. On a device without a camera, copy the

@@ -180,6 +180,7 @@ export const de: Texts = {
   'report.deleted': '{n} gelöscht',
   'report.summary': 'Vault Colab: {parts}.',
   'report.conflicts': 'Konflikte, beide Versionen behalten:\n{paths}',
+  'report.replaced': 'Dieses Gerät hat die Einstellungen des Vaults statt seiner eigenen übernommen:\n{paths}',
   'report.skippedDevice': 'Übersprungen, größer als das Limit dieses Geräts von {mib} MiB:\n{paths}',
   'report.skippedService': 'Übersprungen, größer als das Limit des Dienstes von {mib} MiB:\n{paths}',
   'report.caseCollisions':

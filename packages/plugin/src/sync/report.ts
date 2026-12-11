@@ -25,7 +25,7 @@ export function deviceLimits(limits: MeResponse['limits'], maxFileMib: number | 
 
 /**
  * The notices of a sync of every mount: the summary unless `quiet`, then
- * conflicts, files skipped as too large (naming whose limit), case
+ * conflicts, settings a first sync took from the vault, files skipped as too large (naming whose limit), case
  * collisions, refused paths, read-only changes and errors.
  */
 export function syncReport(
@@ -36,13 +36,16 @@ export function syncReport(
   const notes: Note[] = [];
   const sum = (k: 'pulled' | 'pushed' | 'merged' | 'deletedLocally' | 'readOnlyChanges') =>
     results.reduce((n, r) => n + r[k], 0);
-  const all = (k: 'conflicts' | 'skipped' | 'caseCollisions' | 'refusedPaths') => results.flatMap((r) => r[k]);
+  const all = (k: 'conflicts' | 'replaced' | 'skipped' | 'caseCollisions' | 'refusedPaths') =>
+    results.flatMap((r) => r[k]);
   const parts = [t('report.pulled', { n: sum('pulled') }), t('report.pushed', { n: sum('pushed') })];
   if (sum('merged')) parts.push(t('report.merged', { n: sum('merged') }));
   if (sum('deletedLocally')) parts.push(t('report.deleted', { n: sum('deletedLocally') }));
   if (!o.quiet) notes.push({ text: t('report.summary', { parts: parts.join(', ') }) });
   const conflicts = all('conflicts');
   if (conflicts.length) notes.push({ text: t('report.conflicts', { paths: conflicts.join('\n') }), duration: 15_000 });
+  const replaced = all('replaced');
+  if (replaced.length) notes.push({ text: t('report.replaced', { paths: replaced.join('\n') }), duration: 15_000 });
   const skipped = all('skipped');
   if (skipped.length) {
     const mib = Math.round((o.maxFileBytes / 1024 ** 2) * 10) / 10;

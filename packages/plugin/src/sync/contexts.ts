@@ -59,6 +59,7 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
       readOnly: false,
       exclude: (p) => inShare(p) || ownState(p) || hasGitSegment(p) || ignored(p),
       localWins: (p) => workspace.has(p),
+      vaultWinsOnFirstSync: (p) => isInFolder(opts.configDir, p),
       live: (p) => opts.live?.(p) ?? false,
       liveBase: (p) => opts.liveBase?.(p) ?? null,
       renames: opts.renames.filter(([a, b]) => ownsRename(a, b)),
@@ -77,6 +78,7 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
       readOnly: m.mode === 'ro',
       exclude: (p) => hasGitSegment(p) || ignored(p),
       localWins: () => false,
+      vaultWinsOnFirstSync: () => false,
       live: (p) => opts.live?.(folder + p) ?? false,
       liveBase: (p) => opts.liveBase?.(folder + p) ?? null,
       renames: opts.renames

@@ -29,6 +29,8 @@ export class Syncing {
   private readonly core: Core;
   private readonly parts: SyncingParts;
   private current: Promise<string[] | null> | null = null;
+  /** Reloading Obsidian is offered and not answered yet. */
+  private reloadOffered = false;
   /** Notices of a quiet sync that were shown already, so that each shows once. */
   private readonly shownQuietly = new Set<string>();
 
@@ -147,13 +149,7 @@ export class Syncing {
       await this.refreshUnsaved();
 
       const configDir = `${core.app.vault.configDir}/`;
-      if (results.some((r) => r.changedLocally.some((p) => p.startsWith(configDir)))) {
-        const reload = await confirm(core.app, t('sync.configChanged'), t('sync.reload'));
-        if (reload)
-          (core.app as App & { commands: { executeCommandById(id: string): void } }).commands.executeCommandById(
-            'app:reload',
-          );
-      }
+      if (results.some((r) => r.changedLocally.some((p) => p.startsWith(configDir)))) this.offerReload();
       return results.flatMap((r) => r.changedLocally);
     } catch (e) {
       this.notify(quiet, t('sync.failed', { error: message(e) }), 10_000);
@@ -161,6 +157,25 @@ export class Syncing {
     } finally {
       status.render(ok || !quiet ? undefined : t('sync.failedStatus'));
     }
+  }
+
+  /**
+   * Obsidian reads most settings and plugin code only at startup: offer to
+   * reload it. Not awaited, so syncs go on while the question is open, which
+   * a phone may leave for hours; and while it is, a later sync asks no second
+   * time.
+   */
+  private offerReload(): void {
+    if (this.reloadOffered) return;
+    this.reloadOffered = true;
+    void confirm(this.core.app, t('sync.configChanged'), t('sync.reload')).then((reload) => {
+      this.reloadOffered = false;
+      if (reload) {
+        (this.core.app as App & { commands: { executeCommandById(id: string): void } }).commands.executeCommandById(
+          'app:reload',
+        );
+      }
+    });
   }
 
   /** The vault's unsaved count, for the status bar; false when the service can't be reached. */

@@ -159,6 +159,7 @@ export const en = {
   'report.deleted': '{n} deleted',
   'report.summary': 'Vault Colab: {parts}.',
   'report.conflicts': 'Conflicts, both versions kept:\n{paths}',
+  'report.replaced': "This device took the vault's settings in place of its own:\n{paths}",
   'report.skippedDevice': "Skipped, larger than this device's limit of {mib} MiB:\n{paths}",
   'report.skippedService': "Skipped, larger than the service's limit of {mib} MiB:\n{paths}",
   'report.caseCollisions':

@@ -47,6 +47,7 @@ export const result = (r: Partial<MountResult> = {}): MountResult => ({
   conflicts: [],
   skipped: [],
   refusedPaths: [],
+  replaced: [],
   caseCollisions: [],
   readOnlyChanges: 0,
   noPush: 0,

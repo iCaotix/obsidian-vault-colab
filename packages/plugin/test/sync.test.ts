@@ -811,6 +811,46 @@ describe('cases beyond the walkthrough', () => {
     expect(await commits()).toBe(before);
   });
 
+  it('takes the vault’s settings on a device’s first sync, and merges or copies notes as before', async () => {
+    const vaultApp = '{"showLineNumber":true}';
+    const vaultPlugin = 'the vault’s build';
+    marcel.files.set('.obsidian/app.json', vaultApp);
+    marcel.files.set('.obsidian/community-plugins.json', '["vault-colab"]\n');
+    marcel.files.set('.obsidian/plugins/vault-colab/main.js', vaultPlugin);
+    marcel.files.set('Journal.md', 'laptop\n');
+    await marcel.sync();
+
+    // A phone with Obsidian, BRAT and the plugin, as it is before its first sync.
+    const tablet = new Device('marcel');
+    await tablet.login('marcel-password');
+    tablet.vaultId = marcel.vaultId;
+    tablet.files.set('.obsidian/app.json', '{}');
+    tablet.files.set('.obsidian/community-plugins.json', '["obsidian42-brat","vault-colab"]\n');
+    tablet.files.set('.obsidian/plugins/vault-colab/main.js', 'a newer build');
+    tablet.files.set('.obsidian/plugins/obsidian42-brat/main.js', 'brat');
+    tablet.files.set('Journal.md', 'tablet\n');
+
+    const [r] = await tablet.sync();
+    expect(r!.replaced.sort()).toEqual(
+      ['.obsidian/app.json', '.obsidian/community-plugins.json', '.obsidian/plugins/vault-colab/main.js'].sort(),
+    );
+    expect(tablet.files.text('.obsidian/app.json')).toBe(vaultApp);
+    expect(tablet.files.text('.obsidian/community-plugins.json')).toBe('["vault-colab"]\n');
+    expect(tablet.files.text('.obsidian/plugins/vault-colab/main.js')).toBe(vaultPlugin);
+    // What only the device has goes up, and a note stays work: both versions kept.
+    expect(await remoteFile('marcel', '.obsidian/plugins/obsidian42-brat/main.js')).toBe('brat');
+    const copy = conflictPath('Journal.md', 'marcel', new Date('2026-11-21T12:00:00Z'));
+    expect(r!.conflicts).toEqual([copy]);
+    expect(tablet.files.paths().filter((p) => p.startsWith('.obsidian/') && p.includes('(conflict'))).toEqual([]);
+    expect(await remoteFile('marcel', '.obsidian/community-plugins.json')).toBe('["vault-colab"]\n');
+
+    // Only the first sync: after it, the device's settings change the vault's like any file.
+    tablet.files.set('.obsidian/app.json', '{"vimMode":true}');
+    const [later] = await tablet.sync();
+    expect(later!.replaced).toEqual([]);
+    expect(await remoteFile('marcel', '.obsidian/app.json')).toBe('{"vimMode":true}');
+  });
+
   it('removes a revoked share with no local changes, keeping no copy', async () => {
     const copy = anna.files.paths().find((p) => p.startsWith('Plan/Plan (conflict'))!;
     await anna.files.remove(copy);

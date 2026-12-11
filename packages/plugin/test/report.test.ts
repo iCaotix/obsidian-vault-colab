@@ -27,6 +27,16 @@ describe('syncReport', () => {
     expect(syncReport(results, [], { ...limits, quiet: true })).toEqual([]);
   });
 
+  it('names the settings a first sync took from the vault, even when quiet', () => {
+    const results = [result({ replaced: ['.obsidian/app.json', '.obsidian/community-plugins.json'] })];
+    expect(syncReport(results, [], { ...limits, quiet: true })).toEqual([
+      {
+        text: "This device took the vault's settings in place of its own:\n.obsidian/app.json\n.obsidian/community-plugins.json",
+        duration: 15_000,
+      },
+    ]);
+  });
+
   it('gives each kind of news a notice of its own, the urgent ones longer', () => {
     const notes = syncReport(
       [
