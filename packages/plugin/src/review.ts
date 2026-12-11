@@ -1,4 +1,4 @@
-import type { UnsavedFile } from '@vault-colab/shared';
+import { extension, type UnsavedFile } from '@vault-colab/shared';
 import { diffComm } from 'node-diff3';
 import { t, tn } from './i18n/index.ts';
 import { isTextPath } from './sync/merge.ts';
@@ -77,7 +77,7 @@ export async function preview(file: UnsavedFile, blob: (sha: string) => Promise<
     file.old_sha ? blob(file.old_sha) : null,
     file.new_sha ? blob(file.new_sha) : null,
   ]);
-  const ext = file.path.slice(file.path.lastIndexOf('.') + 1).toLowerCase();
+  const ext = extension(file.path);
   if (IMAGES.has(ext)) return { kind: 'image', before, after, type: ext === 'svg' ? 'image/svg+xml' : `image/${ext}` };
   if (isTextPath(file.path) || MORE_TEXT.has(ext)) {
     const [a, b] = [text(before), text(after)];

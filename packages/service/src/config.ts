@@ -62,7 +62,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const masterKey = Buffer.from(keyB64, 'base64');
   if (masterKey.length !== 32) throw new Error('VAULT_COLAB_MASTER_KEY must decode to 32 bytes');
   return {
-    port: Number(env.PORT ?? 8080),
+    port: whole(env, 'PORT', 8080, 0, 65_535, 'a port from 0 to 65535'),
     dataDir,
     dbFile: join(dataDir, 'vault-colab.sqlite'),
     clonesDir: join(dataDir, 'clones'),
@@ -73,13 +73,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     adminPassword: env.VAULT_COLAB_ADMIN_PASSWORD ?? null,
     allowLocalRemotes: env.VAULT_COLAB_ALLOW_LOCAL_REMOTES === '1',
     privateGitHosts: privateGitHosts(env.VAULT_COLAB_PRIVATE_GIT_HOSTS),
-    fetchIntervalMs: Number(env.VAULT_COLAB_FETCH_INTERVAL_MS ?? 60_000),
-    workBackupMs: Number(env.VAULT_COLAB_WORK_BACKUP_MS ?? 300_000),
-    autosaveHour: autosaveHour(env.VAULT_COLAB_AUTOSAVE_HOUR),
+    fetchIntervalMs: whole(env, 'VAULT_COLAB_FETCH_INTERVAL_MS', 60_000, 0, MAX_TIMER_MS, MILLISECONDS),
+    workBackupMs: whole(env, 'VAULT_COLAB_WORK_BACKUP_MS', 300_000, 0, MAX_TIMER_MS, MILLISECONDS),
+    autosaveHour:
+      env.VAULT_COLAB_AUTOSAVE_HOUR === 'off'
+        ? null
+        : whole(env, 'VAULT_COLAB_AUTOSAVE_HOUR', 3, 0, 23, 'an hour from 0 to 23, or off'),
     backupDir: join(dataDir, 'backup'),
-    backupIntervalMs: Number(env.VAULT_COLAB_BACKUP_INTERVAL_MS ?? 3_600_000),
+    backupIntervalMs: whole(env, 'VAULT_COLAB_BACKUP_INTERVAL_MS', 3_600_000, 0, MAX_TIMER_MS, MILLISECONDS),
     trustProxy: env.VAULT_COLAB_TRUST_PROXY === '1',
-    maxFileBytes: maxFileMb(env.VAULT_COLAB_MAX_FILE_MB) * 1024 * 1024,
+    // The service holds a file in memory a few times over while it commits it (the
+    // JSON body, its base64, the bytes): the container's memory limit has to allow for it.
+    maxFileBytes:
+      whole(env, 'VAULT_COLAB_MAX_FILE_MB', 25, 1, 2048, 'a whole number of MiB from 1 to 2048') * 1024 * 1024,
     accessLog: true,
   };
 }
@@ -130,27 +136,19 @@ export function originOnly(raw: string): string | undefined {
   return url.origin;
 }
 
-/** VAULT_COLAB_AUTOSAVE_HOUR: 0 to 23, 3 by default, or `off`. */
-function autosaveHour(raw: string | undefined): number | null {
-  if (raw === undefined || raw === '') return 3;
-  if (raw === 'off') return null;
-  const hour = Number(raw);
-  if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
-    throw new Error('VAULT_COLAB_AUTOSAVE_HOUR must be an hour from 0 to 23, or off');
-  }
-  return hour;
-}
+/** The longest delay a Node timer takes. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+const MILLISECONDS = `milliseconds from 0 to ${MAX_TIMER_MS}`;
 
 /**
- * VAULT_COLAB_MAX_FILE_MB: a whole number of MiB, 25 by default. The service
- * holds a file in memory a few times over while it commits it (the JSON body,
- * its base64, the bytes), so the container's memory limit has to allow for it.
+ * A whole number from the environment, `fallback` when unset or empty.
+ * Anything else outside min..max stops the service at startup, saying that
+ * `name` must be `what`.
  */
-function maxFileMb(raw: string | undefined): number {
-  if (raw === undefined || raw === '') return 25;
-  const mb = Number(raw);
-  if (!Number.isInteger(mb) || mb < 1 || mb > 2048) {
-    throw new Error('VAULT_COLAB_MAX_FILE_MB must be a whole number of MiB from 1 to 2048');
-  }
-  return mb;
+function whole(env: NodeJS.ProcessEnv, name: string, fallback: number, min: number, max: number, what: string): number {
+  const raw = env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${name} must be ${what}`);
+  return n;
 }

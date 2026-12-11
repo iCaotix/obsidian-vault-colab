@@ -27,7 +27,3 @@ export function toHex(bytes: Uint8Array): string {
 }
 
 export const ZERO_SHA = '0000000000000000000000000000000000000000';
-
-export function isSha(value: unknown): value is string {
-  return typeof value === 'string' && /^[0-9a-f]{40}$/.test(value);
-}

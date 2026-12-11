@@ -57,6 +57,14 @@ export function tn(key: CountKey, count: number, values: Values = {}): string {
   return t(`${key}.${count === 1 ? 'one' : 'other'}` as TextKey, { n: count, ...values });
 }
 
+/** A size in bytes: "512 B", "1.5 KiB", "12.3 MiB", "2.05 GiB". */
+export function sizeText(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KiB`;
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
+  return `${(bytes / 1024 ** 3).toFixed(2)} GiB`;
+}
+
 /** A repo's or a share's state, such as `ok` or `broken`, in words; unknown ones as they are. */
 export function stateText(state: string): string {
   const key = `state.${state}`;

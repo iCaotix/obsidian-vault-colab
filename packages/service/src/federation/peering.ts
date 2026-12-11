@@ -46,7 +46,7 @@ export const PeerRequestBody = z.object({
   name: z.string().regex(SERVER_NAME),
   url: z.string().min(1).max(2000),
   public_key: z.string().min(1).max(100),
-});
+}) satisfies z.ZodType<FederationPeerRequest>;
 
 /** A peer's URL: http or https, scheme, host and port only. */
 export function peerUrl(raw: string): string {

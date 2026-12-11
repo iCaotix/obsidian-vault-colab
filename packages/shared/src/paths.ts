@@ -96,6 +96,16 @@ export function caseCollisions(paths: Iterable<string>): string[][] {
   return [...byKey.values()].filter((group) => group.length > 1);
 }
 
+/** A file's extension in lower case, without the dot; '' for none, and for a name that starts with its only dot. */
+export function extension(path: string): string {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  const dot = name.lastIndexOf('.');
+  return dot <= 0 ? '' : name.slice(dot + 1).toLowerCase();
+}
+
+/** A Markdown note: the only kind of file that goes live (design doc: Live co-editing). */
+export const isMarkdown = (path: string): boolean => extension(path) === 'md';
+
 /**
  * Where the losing side of a conflict goes, next to the file (design doc:
  * Conflict handling): "Notes/Plan.md" -> "Notes/Plan (conflict 2026-11-21 anna).md".

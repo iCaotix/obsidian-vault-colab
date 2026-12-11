@@ -1,12 +1,9 @@
 import type { UnsavedFile } from '@vault-colab/shared';
 import { type App, Notice, Setting } from 'obsidian';
-import { t, tn } from '../../i18n/index.ts';
+import { sizeText, t, tn } from '../../i18n/index.ts';
 import { changedByText, type Preview, type UnsavedAction, type UnsavedGroup } from '../../review.ts';
 import { FormModal } from './form.ts';
 import { messageField } from './save-message.ts';
-
-const sizeText = (n: number) =>
-  n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`;
 
 /**
  * What the next Save commits (TODO: Features): every unsaved file of the

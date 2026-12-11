@@ -98,6 +98,9 @@ export interface InviteResponse {
  */
 export const SETUP_ACTION = 'vault-colab-setup';
 
+/** The plugin version a device sends with every request, kept per session for the admin's status page. */
+export const CLIENT_VERSION_HEADER = 'x-vault-colab-version';
+
 /** A setup link: where the service is, and the one-time code that logs one device in. */
 export function setupLink(serviceUrl: string, code: string): string {
   return `obsidian://${SETUP_ACTION}?service=${encodeURIComponent(serviceUrl)}&code=${encodeURIComponent(code)}`;

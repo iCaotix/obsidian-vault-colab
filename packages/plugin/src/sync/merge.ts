@@ -1,5 +1,4 @@
-import { mergeCanvas } from '@vault-colab/shared';
-import { diff3Merge } from 'node-diff3';
+import { extension, mergeCanvas, mergeClean } from '@vault-colab/shared';
 
 // Design doc: Conflict handling. Text files merge line by line, canvases card
 // by card first; JSON- and YAML-shaped results must still parse, or the caller
@@ -12,12 +11,6 @@ const YAML_EXTENSIONS = new Set(['base']);
 
 /** Throws on text that is not valid YAML; Obsidian's `parseYaml` in the plugin. */
 export type ParseYaml = (text: string) => unknown;
-
-function extension(path: string): string {
-  const name = path.slice(path.lastIndexOf('/') + 1);
-  const dot = name.lastIndexOf('.');
-  return dot <= 0 ? '' : name.slice(dot + 1).toLowerCase();
-}
 
 export function isTextPath(path: string): boolean {
   return TEXT_EXTENSIONS.has(extension(path));
@@ -32,11 +25,6 @@ function decode(bytes: Uint8Array): string | null {
   } catch {
     return null;
   }
-}
-
-/** Split into lines, each keeping its line ending, so joining restores the bytes. */
-function lines(text: string): string[] {
-  return text === '' ? [] : text.split(/(?<=\n)/);
 }
 
 /**
@@ -58,12 +46,8 @@ export function mergeText(
     const merged = mergeCanvas(b, l, r);
     if (merged !== null) return encoder.encode(merged);
   }
-  const regions = diff3Merge(lines(l), lines(b), lines(r), { excludeFalseConflicts: true });
-  let merged = '';
-  for (const region of regions) {
-    if (region.conflict) return null;
-    merged += region.ok.join('');
-  }
+  const merged = mergeClean(b, l, r);
+  if (merged === null) return null;
   const parse = JSON_EXTENSIONS.has(ext) ? JSON.parse : YAML_EXTENSIONS.has(ext) ? parseYaml : null;
   if (parse) {
     try {

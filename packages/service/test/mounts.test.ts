@@ -1,11 +1,11 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { PathError } from '@vault-colab/shared';
+import { isMarkdown, PathError } from '@vault-colab/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Config } from '../src/config.ts';
 import { Db, now } from '../src/db.ts';
-import { isMarkdown, Mounts, mountName, type ResolvedMount } from '../src/domain/mounts.ts';
+import { Mounts, mountName, type ResolvedMount } from '../src/domain/mounts.ts';
 import { HttpError } from '../src/errors.ts';
 import { git } from '../src/git/exec.ts';
 import { RepoManager } from '../src/repos.ts';

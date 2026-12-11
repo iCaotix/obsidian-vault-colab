@@ -1,4 +1,5 @@
 import {
+  isMarkdown,
   normalizeRelPath,
   type ShareMode,
   type TreeFile,
@@ -47,7 +48,6 @@ export function mountName(raw: string): string {
 }
 
 /** Live editing is for Markdown notes only. */
-export const isMarkdown = (path: string) => path.toLowerCase().endsWith('.md');
 
 export class Mounts {
   private readonly db: Db;

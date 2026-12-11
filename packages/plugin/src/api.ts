@@ -1,32 +1,35 @@
-import type {
-  AutosaveMode,
-  CommitRequest,
-  CommitResponse,
-  ErrorResponse,
-  FederationSession,
-  HeadsResponse,
-  InviteResponse,
-  LiveRequest,
-  LiveResponse,
-  LoginResponse,
-  MeResponse,
-  MountInfo,
-  OwnedShareInfo,
-  PeerAssertion,
-  PeerUsersResponse,
-  RegisterRequest,
-  RepoInfo,
-  RevertRequest,
-  RevertResponse,
-  SaveRequest,
-  SaveResponse,
-  SessionInfo,
-  SetupResponse,
-  ShareMode,
-  TreeResponse,
-  UnsavedResponse,
-  UserInfo,
-  VaultInfo,
+import {
+  type AutosaveMode,
+  CLIENT_VERSION_HEADER,
+  type CommitRequest,
+  type CommitResponse,
+  type ErrorResponse,
+  type FederationSession,
+  type HeadsResponse,
+  type InviteResponse,
+  type LiveRequest,
+  type LiveResponse,
+  type LoginRequest,
+  type LoginResponse,
+  type MeResponse,
+  type MountInfo,
+  type OwnedShareInfo,
+  type PeerAssertion,
+  type PeerUsersResponse,
+  type RegisterRequest,
+  type RepoInfo,
+  type RevertRequest,
+  type RevertResponse,
+  type SaveRequest,
+  type SaveResponse,
+  type SessionInfo,
+  type SetupRequest,
+  type SetupResponse,
+  type ShareMode,
+  type TreeResponse,
+  type UnsavedResponse,
+  type UserInfo,
+  type VaultInfo,
 } from '@vault-colab/shared';
 import { t } from './i18n/index.ts';
 import type { SyncApi } from './sync/types.ts';
@@ -95,7 +98,7 @@ export class ApiClient implements SyncApi {
     if (!this.token && this.renew) this.token = await this.renew();
     const headers: Record<string, string> = {};
     if (this.token) headers.authorization = `Bearer ${this.token}`;
-    if (ApiClient.version) headers['x-vault-colab-version'] = ApiClient.version;
+    if (ApiClient.version) headers[CLIENT_VERSION_HEADER] = ApiClient.version;
     const req: HttpRequest = { method, url: `${this.baseUrl}${path}`, headers };
     if (body !== undefined) {
       headers['content-type'] = 'application/json';
@@ -136,7 +139,7 @@ export class ApiClient implements SyncApi {
   // --- accounts ---
 
   login(username: string, password: string, deviceName: string): Promise<LoginResponse> {
-    return this.json('POST', '/login', { username, password, device_name: deviceName });
+    return this.json('POST', '/login', { username, password, device_name: deviceName } satisfies LoginRequest);
   }
 
   logout(): Promise<void> {
@@ -145,7 +148,7 @@ export class ApiClient implements SyncApi {
 
   /** A setup link's one-time code for a session on this device (design doc: Accounts, setup links). */
   setup(code: string, deviceName: string): Promise<SetupResponse> {
-    return this.json('POST', '/setup', { code, device_name: deviceName });
+    return this.json('POST', '/setup', { code, device_name: deviceName } satisfies SetupRequest);
   }
 
   register(input: RegisterRequest): Promise<UserInfo> {

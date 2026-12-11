@@ -1,6 +1,6 @@
 import type { AutosaveMode, RepoInfo } from '@vault-colab/shared';
 import { type App, Setting } from 'obsidian';
-import { stateText, t } from '../../i18n/index.ts';
+import { sizeText, stateText, t } from '../../i18n/index.ts';
 import { FormModal } from './form.ts';
 
 export type RepoAction =
@@ -29,12 +29,7 @@ export class ManageRepoModal extends FormModal<RepoAction> {
   override onOpen(): void {
     const r = this.repo;
     this.titleEl.setText(t('repoDialog.title'));
-    const size =
-      r.size_bytes === null
-        ? t('repoDialog.notMeasured')
-        : r.size_bytes >= 1024 ** 3
-          ? `${(r.size_bytes / 1024 ** 3).toFixed(2)} GiB`
-          : `${(r.size_bytes / 1024 ** 2).toFixed(1)} MiB`;
+    const size = r.size_bytes === null ? t('repoDialog.notMeasured') : sizeText(r.size_bytes);
     this.contentEl.createEl('p', {
       text: t('repoDialog.summary', { url: r.url, branch: r.branch, state: stateText(r.state), size }),
     });

@@ -1131,6 +1131,22 @@ describe('file sizes', () => {
       expect(() => loadConfig({ ...env, VAULT_COLAB_MAX_FILE_MB: bad }), bad).toThrow(/VAULT_COLAB_MAX_FILE_MB/);
     }
   });
+
+  it('refuses any number setting that is not a whole number in its range, instead of running with NaN', () => {
+    const env = { VAULT_COLAB_MASTER_KEY: Buffer.alloc(32).toString('base64') };
+    for (const name of [
+      'PORT',
+      'VAULT_COLAB_FETCH_INTERVAL_MS',
+      'VAULT_COLAB_BACKUP_INTERVAL_MS',
+      'VAULT_COLAB_AUTOSAVE_HOUR',
+    ]) {
+      expect(() => loadConfig({ ...env, [name]: '5 min' }), name).toThrow(new RegExp(`^${name} must be`));
+    }
+    expect(loadConfig({ ...env, PORT: '9000', VAULT_COLAB_AUTOSAVE_HOUR: 'off' })).toMatchObject({
+      port: 9000,
+      autosaveHour: null,
+    });
+  });
 });
 
 describe("paths in the owner's tree", () => {

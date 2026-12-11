@@ -1,5 +1,5 @@
 import type { EditorState } from '@codemirror/state';
-import { gitBlobSha } from '@vault-colab/shared';
+import { gitBlobSha, isMarkdown } from '@vault-colab/shared';
 import { editorInfoField, type MarkdownFileInfo, MarkdownView, Notice, Platform } from 'obsidian';
 import { t } from '../i18n/index.ts';
 import { liveEditor } from '../live/editor.ts';
@@ -96,7 +96,7 @@ export class LiveNotes {
    */
   private async acquire(path: string): Promise<LiveNote | null> {
     const { settings, services } = this.core;
-    if (!settings.live || !settings.token || !path.toLowerCase().endsWith('.md')) return null;
+    if (!settings.live || !settings.token || !isMarkdown(path)) return null;
     if (!this.core.currentVault()) await this.core.refreshMe();
     const mount = this.core.mountOf(path);
     if (!mount) return null;

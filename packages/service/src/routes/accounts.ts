@@ -10,7 +10,7 @@ import {
 import { Hono } from 'hono';
 import { changeOwnAccount, endSession, logIn, logInWithSetupLink, register } from '../domain/accounts.ts';
 import { mountsOf } from '../domain/vaults.ts';
-import { remoteOffersOf } from '../federation/shares.ts';
+import { folderName, remoteOffersOf } from '../federation/shares.ts';
 import { body, type Deps, type Env, param, userInfo } from '../http/context.ts';
 import * as S from '../http/schemas.ts';
 import { reposOwnedBy } from '../store/repos.ts';
@@ -97,7 +97,7 @@ export function accountRoutes(deps: Deps) {
     const offered: OfferedShareInfo[] = sharesOfferedTo(db, user.id).map((s) => ({
       id: s.id,
       shared_by: s.shared_by,
-      folder_name: s.path.slice(0, -1).split('/').pop() ?? s.path,
+      folder_name: folderName(s.path),
       mode: s.mode,
       state: s.state,
     }));

@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { getConnInfo } from '@hono/node-server/conninfo';
-import { PathError } from '@vault-colab/shared';
+import { CLIENT_VERSION_HEADER, PathError } from '@vault-colab/shared';
 import { type Context, Hono } from 'hono';
 import { logger } from 'hono/logger';
 import { secureHeaders } from 'hono/secure-headers';
@@ -28,7 +28,7 @@ import { repoRoutes } from './routes/repos.ts';
 import { shareRoutes } from './routes/shares.ts';
 import { vaultRoutes } from './routes/vaults.ts';
 import { hashPassword } from './security.ts';
-import { CLIENT_VERSION_HEADER, noteClientVersion, sessionUser } from './session.ts';
+import { noteClientVersion, sessionUser } from './session.ts';
 import type { Connections } from './status.ts';
 import { AuditLog } from './store/audit.ts';
 import { insertUser, userCount } from './store/users.ts';
@@ -224,10 +224,11 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   });
 
   // Any request that may have taken access away rechecks the live and event
-  // connections. Commits and live ids take nothing away.
+  // connections. A live id takes nothing away; a device's changes can, when
+  // they empty a shared folder and its share breaks.
   app.use('*', async (c, next) => {
     await next();
-    if (c.req.method === 'GET' || c.res.status >= 400 || /\/(commit|live)$/.test(c.req.path)) return;
+    if (c.req.method === 'GET' || c.res.status >= 400 || c.req.path.endsWith('/live')) return;
     accessChanged();
   });
 

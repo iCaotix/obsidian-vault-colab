@@ -1,8 +1,18 @@
-import { LIMITS } from '@vault-colab/shared';
+import {
+  type CommitRequest,
+  LIMITS,
+  type LiveRequest,
+  type LoginRequest,
+  type RegisterRequest,
+  type RevertRequest,
+  type SaveRequest,
+  type SetupRequest,
+} from '@vault-colab/shared';
 import { z } from 'zod';
 
 // The request bodies the service takes (design doc: Service API), checked
-// before a handler sees them.
+// before a handler sees them. A body the plugin sends has its type in
+// shared/protocol.ts, and its schema here satisfies that type.
 
 export const username = z
   .string()
@@ -17,13 +27,16 @@ export const RegisterBody = z.object({
   password,
   author_name: z.string().min(1).max(200),
   author_email: email.optional(),
-});
+}) satisfies z.ZodType<RegisterRequest>;
 export const LoginBody = z.object({
   username: z.string(),
   password: z.string(),
   device_name: z.string().min(1).max(200),
-});
-export const SetupBody = z.object({ code: z.string().min(1).max(200), device_name: z.string().min(1).max(200) });
+}) satisfies z.ZodType<LoginRequest>;
+export const SetupBody = z.object({
+  code: z.string().min(1).max(200),
+  device_name: z.string().min(1).max(200),
+}) satisfies z.ZodType<SetupRequest>;
 export const authorName = z.string().min(1).max(200);
 export const CreateUserBody = z.object({
   username,
@@ -86,8 +99,11 @@ export const PatchRepoBody = z.object({
 /** accept_history: take a repo whose history does not contain the head the service last saw. */
 export const VerifyBody = z.object({ accept_history: z.boolean().optional() });
 export const mountPaths = z.array(z.string().min(1).max(4096)).max(10_000);
-export const SaveBody = z.object({ paths: mountPaths.optional(), message: z.string().max(10_000).optional() });
-export const RevertBody = z.object({ paths: mountPaths.min(1) });
+export const SaveBody = z.object({
+  paths: mountPaths.optional(),
+  message: z.string().max(10_000).optional(),
+}) satisfies z.ZodType<SaveRequest>;
+export const RevertBody = z.object({ paths: mountPaths.min(1) }) satisfies z.ZodType<RevertRequest>;
 export const OwnerBody = z.object({ username });
 /** A recipient is a username here, or `name@server` for a user of a peer service (federation). */
 export const recipient = z
@@ -108,7 +124,7 @@ export const ChangeBody = z.discriminatedUnion('op', [
     content: z.string().optional(),
   }),
 ]);
-export const LiveBody = z.object({ path: z.string().min(1).max(4096) });
+export const LiveBody = z.object({ path: z.string().min(1).max(4096) }) satisfies z.ZodType<LiveRequest>;
 export const CommitBody = z.object({
   changes: z.array(ChangeBody).min(1).max(LIMITS.maxChangesPerCommit),
-});
+}) satisfies z.ZodType<CommitRequest>;

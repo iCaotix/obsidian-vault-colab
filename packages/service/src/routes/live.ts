@@ -1,6 +1,5 @@
-import { ignoreMatcher, type LiveResponse, normalizeRelPath } from '@vault-colab/shared';
+import { ignoreMatcher, isMarkdown, type LiveResponse, normalizeRelPath } from '@vault-colab/shared';
 import { Hono } from 'hono';
-import { isMarkdown } from '../domain/mounts.ts';
 import { badRequest, conflict } from '../errors.ts';
 import { body, type Deps, type Env, param } from '../http/context.ts';
 import * as S from '../http/schemas.ts';

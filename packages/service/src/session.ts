@@ -28,9 +28,6 @@ export function sessionUser(
   return { user, sessionHash: hash, clientVersion: client_version };
 }
 
-/** The plugin version a device reports in this header, kept per session (design doc: Status). */
-export const CLIENT_VERSION_HEADER = 'x-vault-colab-version';
-
 /** Keep the version a session's device reports, when it is a plausible one and new. */
 export function noteClientVersion(
   db: Db,
