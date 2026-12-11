@@ -47,6 +47,7 @@ export const CreateUserBody = z.object({
   vault: z.string().min(1).max(200).optional(),
 });
 export const SetupLinkBody = z.object({ vault_id: id.nullable().optional(), reset: z.boolean().optional() });
+export const OwnSetupLinkBody = z.object({ vault_id: id.nullable().optional() });
 export const PatchUserBody = z.object({
   author_name: authorName.optional(),
   author_email: email.optional(),

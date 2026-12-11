@@ -44,6 +44,10 @@ export const deleteOpenSetupCode = (db: Db, id: number): boolean =>
 export const deleteOpenSetupCodesOf = (db: Db, userId: number): void =>
   void db.run('DELETE FROM setup_codes WHERE user_id = ? AND used_at IS NULL', userId);
 
+/** Revoke the unused codes a user made for themselves; the admin's for them stay. */
+export const deleteOpenOwnSetupCodesOf = (db: Db, userId: number): void =>
+  void db.run('DELETE FROM setup_codes WHERE user_id = ? AND created_by = ? AND used_at IS NULL', userId, userId);
+
 /** Setup links without their codes, newest first, for the admin page. */
 export const setupCodeList = (db: Db): AdminSetupLinkInfo[] =>
   db.all<AdminSetupLinkInfo>(

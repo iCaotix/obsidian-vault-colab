@@ -130,9 +130,13 @@ export class VaultColabSettingTab extends PluginSettingTab {
         desc: t('settings.devicesDesc'),
         visible: loggedIn,
         render: (row) =>
-          void row.addButton((b) =>
-            b.setButtonText(t('button.show')).onClick(() => void this.parts.account.manageSessions()),
-          ),
+          void row
+            .addButton((b) =>
+              b.setButtonText(t('command.addDevice')).onClick(() => void this.parts.account.addDevice()),
+            )
+            .addButton((b) =>
+              b.setButtonText(t('button.show')).onClick(() => void this.parts.account.manageSessions()),
+            ),
       },
       {
         name: t('settings.invites'),

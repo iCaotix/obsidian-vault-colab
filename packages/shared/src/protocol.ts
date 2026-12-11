@@ -136,7 +136,13 @@ export interface SetupResponse extends LoginResponse {
   vault_id: number | null;
 }
 
-/** A new setup link, in the admin page. The code is shown only here. */
+/** POST /setup-links: a setup link for another device of the caller's own, for 15 minutes. */
+export interface OwnSetupLinkRequest {
+  /** The vault the device takes; null to let it choose. */
+  vault_id: number | null;
+}
+
+/** A new setup link, in the admin page or the plugin's Add a device. The code is shown only here. */
 export interface SetupLinkInfo {
   id: number;
   code: string;

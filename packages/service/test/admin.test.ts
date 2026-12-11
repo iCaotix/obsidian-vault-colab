@@ -155,6 +155,66 @@ describe('accounts the admin creates', () => {
   });
 });
 
+describe('setup links for a device of one’s own', () => {
+  const s = useService({ people: ['dana', 'erik'] });
+  type Session = { device_name: string; current: boolean };
+
+  it('log the device in like a magic link, without the password the account has, and take the vault', async () => {
+    const vault = await s.ok<{ id: number }>('dana', 'POST', '/vaults', { name: 'Notes' });
+    const before = Date.now();
+    const link = await s.ok<SetupLinkInfo>('dana', 'POST', '/setup-links', { vault_id: vault.id });
+    expect(link).toMatchObject({ username: 'dana', vault: 'Notes', service_url: 'https://colab.example' });
+    expect(decodeQr(link.qr)).toBe(link.link);
+    const minutes = (Date.parse(link.expires_at) - before) / 60_000;
+    expect(minutes).toBeGreaterThan(14.9);
+    expect(minutes).toBeLessThanOrEqual(15.1);
+
+    const phone = await setup(s, link.code, 'Dana’s phone');
+    expect(phone.status).toBe(200);
+    expect(phone.json).toMatchObject({ user: { username: 'dana' }, vault_id: vault.id });
+    const devices = await s.ok<Session[]>('dana', 'GET', '/sessions');
+    expect(devices.map((d) => d.device_name)).toContain('Dana’s phone');
+    expect((await setup(s, link.code, 'again')).status).toBe(403);
+
+    const audit = await s.ok<{ actor: string; action: string; target: string; detail: string }[]>(
+      'admin',
+      'GET',
+      '/admin/audit',
+    );
+    expect(audit).toContainEqual(
+      expect.objectContaining({
+        actor: 'dana',
+        action: 'setup_link.created',
+        target: 'dana',
+        detail: 'for a device of their own, the vault Notes',
+      }),
+    );
+    expect(JSON.stringify(audit)).not.toContain(link.code);
+  });
+
+  it('name a vault of the user’s own only, or none, which lets the device choose', async () => {
+    const danas = (await s.ok<{ vaults: { id: number }[] }>('dana', 'GET', '/me')).vaults[0]!.id;
+    expect((await s.call('erik', 'POST', '/setup-links', { vault_id: danas })).status).toBe(404);
+    const link = await s.ok<SetupLinkInfo>('erik', 'POST', '/setup-links');
+    expect(link.vault).toBeNull();
+    expect((await setup(s, link.code)).json).toMatchObject({ user: { username: 'erik' }, vault_id: null });
+  });
+
+  it('work only as the one made last, while the admin’s for the same account stay', async () => {
+    const erikId = await userId(s, 'erik');
+    const admins = await s.ok<SetupLinkInfo>('admin', 'POST', `/admin/users/${erikId}/setup-links`);
+    const first = await s.ok<SetupLinkInfo>('erik', 'POST', '/setup-links');
+    const second = await s.ok<SetupLinkInfo>('erik', 'POST', '/setup-links');
+    expect((await setup(s, first.code)).status).toBe(403);
+    expect((await setup(s, second.code)).status).toBe(200);
+    expect((await setup(s, admins.code)).status).toBe(200);
+  });
+
+  it('need a session', async () => {
+    expect((await s.call(null, 'POST', '/setup-links')).status).toBe(401);
+  });
+});
+
 describe('resetting a login', () => {
   const s = useService({ people: ['carla'] });
 

@@ -14,6 +14,7 @@ import {
   type MeResponse,
   type MountInfo,
   type OwnedShareInfo,
+  type OwnSetupLinkRequest,
   type PeerAssertion,
   type PeerUsersResponse,
   type RegisterRequest,
@@ -23,6 +24,7 @@ import {
   type SaveRequest,
   type SaveResponse,
   type SessionInfo,
+  type SetupLinkInfo,
   type SetupRequest,
   type SetupResponse,
   type ShareMode,
@@ -149,6 +151,11 @@ export class ApiClient implements SyncApi {
   /** A setup link's one-time code for a session on this device (design doc: Accounts, setup links). */
   setup(code: string, deviceName: string): Promise<SetupResponse> {
     return this.json('POST', '/setup', { code, device_name: deviceName } satisfies SetupRequest);
+  }
+
+  /** A setup link for another device of mine, that takes this vault; it stops the one made before. */
+  ownSetupLink(vaultId: number | null): Promise<SetupLinkInfo> {
+    return this.json('POST', '/setup-links', { vault_id: vaultId } satisfies OwnSetupLinkRequest);
   }
 
   register(input: RegisterRequest): Promise<UserInfo> {

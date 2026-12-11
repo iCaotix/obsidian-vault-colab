@@ -66,7 +66,7 @@ repo, which holds the deployment and nothing else.
       `vault-colab-0.4.1` did, and brings the role's README up to date. Merge it, copy
       fiddler's `data/` first, then `ansible-playbook playbooks/fiddler/deploy.yml --tags
       vault_colab`. Left besides the phone: opening a setup link, and scanning its QR code,
-      on a real desktop and phone; the admin page on a real phone, which Chrome showed at
+      on a real desktop and phone, the admin's and the plugin's **Add a device**; the admin page on a real phone, which Chrome showed at
       390 px on 2026-12-11. Tried on desktop on 2026-12-09 with
       the evaluation vaults, Alice and Bob, against the dev server, in a second Obsidian
       1.15.1 driven through its debugging port: the `http://` warning in **Log in**; **Show
@@ -167,8 +167,8 @@ live editing per share, session and invite lifetimes, and a storage quota.
   must support. Files over the maximum file size (`VAULT_COLAB_MAX_FILE_MB`, 25 MiB by
   default) are skipped until then.
 - **Logging in without a password, beyond setup links** (suggested 2026-12-10). A logged-in
-  device approving a new one by a short code or QR code, the plugin's own **Add a
-  device**, and passkeys, which only work in a browser on the service's domain: in the
+  device approving a new one by a short code, for a device without a camera (the
+  plugin's **Add a device** shows a setup link as a QR code since 2026-12-11), and passkeys, which only work in a browser on the service's domain: in the
   admin page directly, and for the plugin through a browser and back by an `obsidian://`
   link carrying a one-time code, never the session token.
 - **Large files without holding them in memory.** A commit carries files as base64 in JSON,

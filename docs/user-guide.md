@@ -7,9 +7,23 @@ is set to Deutsch; this guide names its commands in English. How to run the serv
 
 **Contents**
 
+- [Adding a phone or tablet](#adding-a-phone-or-tablet)
 - [Syncing and saving](#syncing-and-saving)
 - [Commits from other Git clients](#commits-from-other-git-clients)
 - [When something goes wrong](#when-something-goes-wrong)
+
+## Adding a phone or tablet
+
+Install Obsidian and the Vault Colab plugin on the new device first, and open a vault there,
+an empty one will do. Then, on a device that is logged in, run **Add a device**, or click
+it under Devices in the plugin's settings. It shows a QR code: scan it with the new
+device's camera. Obsidian opens and logs the device in as you, without a password, and it
+syncs the same vault as the device that showed the code.
+
+The code works once and for 15 minutes, and showing a new one stops the last. Whoever scans
+it is logged in as you, so show it to no one else. On a device without a camera, copy the
+link instead and paste it under **Log in**, *I have a setup link*. A device you no longer
+have is logged out under **Logged-in devices**.
 
 ## Syncing and saving
 

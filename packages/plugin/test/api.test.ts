@@ -38,6 +38,21 @@ describe('ApiClient', () => {
     expect(sent[0]!.headers).not.toHaveProperty('authorization');
   });
 
+  it('asks for a setup link for another device of mine, with the vault it takes', async () => {
+    const sent: { url: string; method: string; body?: string; headers: Record<string, string> }[] = [];
+    const client = new ApiClient('https://colab.example', 'mine', async (req) => {
+      sent.push(req);
+      return json(201, { id: 1, code: 'c', link: 'obsidian://x', vault: 'Notes' });
+    });
+    expect((await client.ownSetupLink(7)).vault).toBe('Notes');
+    expect(sent[0]).toMatchObject({
+      url: 'https://colab.example/setup-links',
+      method: 'POST',
+      body: JSON.stringify({ vault_id: 7 }),
+      headers: expect.objectContaining({ authorization: 'Bearer mine' }),
+    });
+  });
+
   it('sends the plugin version, once it is known', async () => {
     const headers: Record<string, string>[] = [];
     const client = new ApiClient('http://x', 't', async (req) => {

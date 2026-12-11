@@ -7,11 +7,15 @@ import { insertSetupCode, markSetupCodeUsed, workingSetupCode } from './store/se
 import { userById } from './store/users.ts';
 import { vaultById } from './store/vaults.ts';
 
-// Setup links (design doc: Accounts): the admin makes one for an account, and
-// opening it on a device logs that device in, without a password. A code
-// works once and for SETUP_DAYS, like an invite, and exists only as a hash.
+// Setup links (design doc: Accounts): the admin makes one for an account, or
+// a user for a device of their own, and opening it on a device logs that
+// device in, without a password, like a magic link. A code works once and
+// exists only as a hash: for SETUP_DAYS like an invite, as the admin's goes
+// out on paper or by mail; for OWN_SETUP_MINUTES when the user makes it,
+// with the device to scan it in their hand.
 
 export const SETUP_DAYS = 7;
+export const OWN_SETUP_MINUTES = 15;
 
 /** The link as a QR code: modules a side, and one SVG path of the dark ones, without the quiet zone. */
 export function qrCode(text: string): { size: number; path: string } {
@@ -41,11 +45,12 @@ export function qrCode(text: string): { size: number; path: string } {
 export function createSetupLink(
   db: Db,
   serviceUrl: string,
-  input: { userId: number; vaultId: number | null; createdBy: number },
+  input: { userId: number; vaultId: number | null; createdBy: number; expiresAt?: string },
 ): SetupLinkInfo {
   const code = randomToken(24);
-  const expires = inDays(SETUP_DAYS);
-  const id = insertSetupCode(db, { codeHash: tokenHash(code), ...input, expiresAt: expires });
+  const expires = input.expiresAt ?? inDays(SETUP_DAYS);
+  const { userId, vaultId, createdBy } = input;
+  const id = insertSetupCode(db, { codeHash: tokenHash(code), userId, vaultId, createdBy, expiresAt: expires });
   const user = userById(db, input.userId)!;
   const vault = input.vaultId === null ? null : (vaultById(db, input.vaultId)?.name ?? null);
   const link = setupLink(serviceUrl, code);

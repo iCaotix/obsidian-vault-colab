@@ -1,21 +1,26 @@
 import type { SetupLinkInfo } from '@vault-colab/shared';
 import type { z } from 'zod';
 import type { Config } from '../config.ts';
-import { type Db, inDays, now } from '../db.ts';
+import { type Db, inDays, inMinutes, now } from '../db.ts';
 import { conflict, forbidden, HttpError, notFound } from '../errors.ts';
 import type { Federation } from '../federation/peering.ts';
 import { endSessionsAtPeers } from '../federation/sessions.ts';
 import type * as S from '../http/schemas.ts';
 import { hashPassword, randomToken, tokenHash, verifyPassword } from '../security.ts';
 import { createSession } from '../session.ts';
-import { createSetupLink, takeSetupCode } from '../setup.ts';
+import { createSetupLink, OWN_SETUP_MINUTES, takeSetupCode } from '../setup.ts';
 import type { AuditLog } from '../store/audit.ts';
 import { deleteOpenInvite, insertInvite, inviteByHash, markInviteUsed } from '../store/invites.ts';
 import { openOfferCountTo } from '../store/offers.ts';
 import { soleOwnedCount } from '../store/owners.ts';
 import type { UserRow } from '../store/rows.ts';
 import { deleteSession, deleteSessionsOf, sessionById } from '../store/sessions.ts';
-import { deleteOpenSetupCode, deleteOpenSetupCodesOf, openSetupCodeUser } from '../store/setup-codes.ts';
+import {
+  deleteOpenOwnSetupCodesOf,
+  deleteOpenSetupCode,
+  deleteOpenSetupCodesOf,
+  openSetupCodeUser,
+} from '../store/setup-codes.ts';
 import { openSharesBy } from '../store/shares.ts';
 import {
   activeUserByName,
@@ -160,6 +165,29 @@ export function endSession(p: AccountParts, actor: UserRow, sessionId: number, s
     throw notFound();
   }
   p.audit.record(actor.username, 'session.ended', ended.username, ended.device_name);
+}
+
+/**
+ * A setup link for another device of the user's own, made in the plugin's Add
+ * a device: for OWN_SETUP_MINUTES, and naming the vault the device takes. It
+ * revokes the ones the user made before and did not use, so only the QR code
+ * shown last works.
+ */
+export function ownSetupLink(p: AccountParts, user: UserRow, b: z.infer<typeof S.OwnSetupLinkBody>): SetupLinkInfo {
+  const vaultId = b.vault_id ?? null;
+  if (vaultId !== null && !vaultOf(p.db, vaultId, user.id)) throw notFound('vault_not_found');
+  const link = p.db.tx(() => {
+    deleteOpenOwnSetupCodesOf(p.db, user.id);
+    return createSetupLink(p.db, p.federation.url, {
+      userId: user.id,
+      vaultId,
+      createdBy: user.id,
+      expiresAt: inMinutes(OWN_SETUP_MINUTES),
+    });
+  });
+  const detail = link.vault ? `for a device of their own, the vault ${link.vault}` : 'for a device of their own';
+  p.audit.record(user.username, 'setup_link.created', user.username, detail);
+  return link;
 }
 
 // --- one's own account -----------------------------------------------------------

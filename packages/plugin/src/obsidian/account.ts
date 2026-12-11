@@ -5,6 +5,7 @@ import { t } from '../i18n/index.ts';
 import { obsidianTransport } from './adapters.ts';
 import { type Core, message } from './core.ts';
 import type { EventSockets } from './events.ts';
+import { AddDeviceModal } from './modals/add-device.ts';
 import { confirm } from './modals/confirm.ts';
 import { InviteModal } from './modals/invite.ts';
 import { LoginModal } from './modals/login.ts';
@@ -136,6 +137,24 @@ export class AccountCommands {
       await new InviteModal(this.core.app, invite.token, invite.expires_at).ask();
     } catch (e) {
       new Notice(t('invite.failed', { error: message(e) }));
+    }
+  }
+
+  /**
+   * Design doc: Accounts, setup links. A QR code that logs another device of
+   * this user's in, like a magic link, and takes this vault there.
+   */
+  async addDevice(): Promise<void> {
+    const me = await this.core.refreshMe();
+    if (!me) {
+      new Notice(t('need.login'));
+      return;
+    }
+    try {
+      const link = await this.core.api.ownSetupLink(this.core.currentVault()?.id ?? null);
+      await new AddDeviceModal(this.core.app, link).ask();
+    } catch (e) {
+      new Notice(t('addDevice.failed', { error: message(e) }), 10_000);
     }
   }
 

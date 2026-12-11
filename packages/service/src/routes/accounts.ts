@@ -8,10 +8,10 @@ import {
   type VaultInfo,
 } from '@vault-colab/shared';
 import { Hono } from 'hono';
-import { changeOwnAccount, endSession, logIn, logInWithSetupLink, register } from '../domain/accounts.ts';
+import { changeOwnAccount, endSession, logIn, logInWithSetupLink, ownSetupLink, register } from '../domain/accounts.ts';
 import { mountsOf } from '../domain/vaults.ts';
 import { folderName, remoteOffersOf } from '../federation/shares.ts';
-import { body, type Deps, type Env, param, userInfo } from '../http/context.ts';
+import { body, type Deps, type Env, optionalBody, param, userInfo } from '../http/context.ts';
 import * as S from '../http/schemas.ts';
 import { reposOwnedBy } from '../store/repos.ts';
 import { deleteSessionByHash, sessionsOf } from '../store/sessions.ts';
@@ -76,6 +76,12 @@ export function accountRoutes(deps: Deps) {
   r.delete('/sessions/:id', (c) => {
     endSession(deps, c.get('user'), param(c, 'id'), 'own');
     return c.body(null, 204);
+  });
+
+  /** A setup link for another device of mine, as a QR code to scan with it (design doc: Accounts, setup links). */
+  r.post('/setup-links', async (c) => {
+    const b = await optionalBody(c, S.OwnSetupLinkBody);
+    return c.json(ownSetupLink(deps, c.get('user'), b), 201);
   });
 
   r.get('/me', (c) => {

@@ -23,6 +23,7 @@ export const de: Texts = {
   'command.createInvite': 'Einladung erstellen (Admin)',
   'command.manageShares': 'Freigaben verwalten',
   'command.devices': 'Angemeldete Geräte',
+  'command.addDevice': 'Ein Gerät hinzufügen',
   'command.manageRepo': 'Repo dieses Vaults verwalten',
   'menu.shareFolder': 'Ordner teilen…',
   'live.gone': '{path} wurde anderswo umbenannt oder gelöscht. Die Notiz ist nicht mehr live.',
@@ -53,6 +54,7 @@ export const de: Texts = {
   'need.login': 'Melde dich zuerst bei Vault Colab an.',
   'invite.adminOnly': 'Nur der Admin kann Einladungen erstellen.',
   'invite.failed': 'Die Einladung konnte nicht erstellt werden: {error}',
+  'addDevice.failed': 'Der Code für ein neues Gerät konnte nicht erstellt werden: {error}',
   'sessions.ended': '{device} ist abgemeldet.',
   'sessions.failed': 'Die Sitzungen konnten nicht geändert werden: {error}',
   'vault.noRepo':
@@ -220,7 +222,8 @@ export const de: Texts = {
     'Werden nie von oder zu diesem Gerät synchronisiert, ein Muster pro Zeile. „name“ passt auf eine Datei oder einen Ordner in jeder Tiefe, „ordner/datei“ auf einen Pfad ab der Wurzel des Vaults, „ordner/“ auf einen ganzen Ordner; * und ? passen innerhalb eines Namens, ** über Ordner hinweg. Dateien, die schon im Repo sind, bleiben dort unverändert.',
   'settings.restoreDefault': 'Standardliste wiederherstellen',
   'settings.devices': 'Geräte',
-  'settings.devicesDesc': 'Wo du angemeldet bist. Beende die Sitzung eines Geräts, das du nicht mehr hast.',
+  'settings.devicesDesc':
+    'Wo du angemeldet bist. Füge ein Telefon oder Tablet mit einem QR-Code hinzu, oder beende die Sitzung eines Geräts, das du nicht mehr hast.',
   'button.show': 'Anzeigen',
   'settings.groupVault': 'Vault und Freigaben',
   'settings.thisVault': 'Dieser Vault',
@@ -269,7 +272,17 @@ export const de: Texts = {
   'login.yourNameDesc': 'Erscheint als Autor deiner Änderungen in der Historie der Repos, die du bearbeitest.',
   'invite.title': 'Neue Einladung',
   'invite.validUntil': 'Einmal verwendbar, gültig bis {time}. Der Code wird nur jetzt angezeigt.',
+  'addDevice.title': 'Ein Gerät hinzufügen',
+  'addDevice.intro':
+    'Scanne diesen Code mit der Kamera eines Telefons oder Tablets, auf dem Obsidian und Vault Colab installiert sind. Obsidian öffnet sich und meldet das Gerät als {user} an, ohne Passwort.',
+  'addDevice.vault': 'Das Gerät synchronisiert dann den Vault {vault}, wie dieses.',
+  'addDevice.noVault': 'Das Gerät fragt dann, welchen Vault es synchronisieren soll.',
+  'addDevice.validUntil': 'Einmal verwendbar, bis {time}. Ein neuer Code macht diesen ungültig.',
+  'addDevice.private': 'Wer ihn scannt, ist als du angemeldet: Zeige ihn niemand anderem.',
+  'addDevice.noCamera':
+    'Keine Kamera? Kopiere den Link und füge ihn auf dem Gerät unter „Anmelden“, „Ich habe einen Einrichtungslink“ ein.',
   'button.copy': 'Kopieren',
+  'button.copyLink': 'Link kopieren',
   'button.done': 'Fertig',
   'picker.title': 'Welcher Vault ist das?',
   'picker.mounts.one': '{n} Ordner',

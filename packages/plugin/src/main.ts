@@ -188,6 +188,7 @@ export default class VaultColabPlugin extends Plugin {
       callback: () => void shares.manageShares(),
     });
     this.addCommand({ id: 'devices', name: t('command.devices'), callback: () => void account.manageSessions() });
+    this.addCommand({ id: 'add-device', name: t('command.addDevice'), callback: () => void account.addDevice() });
     this.addCommand({ id: 'manage-repo', name: t('command.manageRepo'), callback: () => void repos.manageRepo() });
 
     this.registerEvent(
