@@ -18,6 +18,7 @@ let servers: { live: LiveServer; events: EventServer } | null = null;
 const {
   app,
   repos,
+  autosave,
   live: liveBackend,
 } = createApp(db, config, {
   connections: () => (servers ? { live: servers.live.stats(), events: servers.events.stats() } : null),
@@ -35,26 +36,10 @@ if (config.backupIntervalMs > 0) {
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`vault-colab service listening on :${info.port}`);
 });
-// Design doc: Saved automatically. A repo's unsaved changes are saved once a
-// night, in the hour config.autosaveHour, service time; or once nobody changed
-// anything for the repo's time; or never, as each repo's owners set it.
-const autosave = async () => {
-  const now = new Date();
-  for (const id of await repos.dueAutosaves(now, config.autosaveHour)) {
-    const row = repos.row(id);
-    if (!row) continue;
-    await repos
-      .save(row, () => true, null)
-      .then((r) => console.log(`repo ${id}: saved ${r.saved} files automatically`))
-      .catch((e: unknown) => {
-        repos.autosaveFailed(id, now);
-        console.error(`repo ${id}: automatic save failed:`, e);
-      });
-  }
-};
-setInterval(() => void autosave(), 60_000).unref();
+// Repos that save by themselves (design doc: Saved automatically), checked every minute.
+setInterval(() => void autosave.run(new Date(), config.autosaveHour), 60_000).unref();
 // Working copies that changed after their last backup, before the service stopped.
-void repos.backupAll();
+void repos.backups.all();
 
 // Live documents share the port: WebSocket upgrades to /live go to Hocuspocus.
 const live = new LiveServer(db, liveBackend);
@@ -81,7 +66,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       .close()
       .then(() => {
         events.close();
-        return repos.flushBackups();
+        return repos.backups.flush();
       })
       .then(() => {
         server.close(() => {

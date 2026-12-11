@@ -20,3 +20,9 @@ export const forbidden = (message?: string) => new HttpError(403, 'forbidden', m
 export const conflict = (code: string, message?: string, extra?: Record<string, unknown>) =>
   new HttpError(409, code, message, extra);
 export const badRequest = (message: string) => new HttpError(400, 'bad_request', message);
+
+/** An error's message for a log line or an owner's note, cut at 500 characters. */
+export function errorText(e: unknown): string {
+  const text = e instanceof Error ? e.message : String(e);
+  return text.length > 500 ? `${text.slice(0, 500)}…` : text;
+}

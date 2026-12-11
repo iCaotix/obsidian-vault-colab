@@ -2,6 +2,7 @@ import { LIMITS, type UserInfo } from '@vault-colab/shared';
 import type { Context, MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { z } from 'zod';
+import type { Autosave } from '../autosave.ts';
 import type { Config } from '../config.ts';
 import type { Db } from '../db.ts';
 import type { Mounts } from '../domain/mounts.ts';
@@ -26,6 +27,7 @@ export interface Deps {
   config: Config;
   repos: RepoManager;
   mounts: Mounts;
+  autosave: Autosave;
   audit: AuditLog;
   federation: Federation;
   directory: Directory;

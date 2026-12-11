@@ -14,7 +14,7 @@ import { vaultOverview } from '../store/vaults.ts';
 
 export function adminServiceRoutes(deps: Deps) {
   const r = new Hono<Env>();
-  const { db, config, repos, audit, federation, connections } = deps;
+  const { db, config, repos, autosave, audit, federation, connections } = deps;
 
   r.get('/admin/sessions', (c) => {
     return c.json(
@@ -68,7 +68,7 @@ export function adminServiceRoutes(deps: Deps) {
           autosave: r.autosave,
           autosave_idle_minutes: r.autosave_idle_minutes,
           last_fetch_at: repos.lastFetchAt(r.id),
-          autosave_failed_at: repos.autosaveFailedAt(r.id),
+          autosave_failed_at: autosave.failedAtOf(r.id),
           unsaved: await repos.unsavedCount(r).catch(() => null),
         })),
       ),

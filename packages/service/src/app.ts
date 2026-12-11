@@ -4,6 +4,7 @@ import { PathError } from '@vault-colab/shared';
 import { type Context, Hono } from 'hono';
 import { logger } from 'hono/logger';
 import { secureHeaders } from 'hono/secure-headers';
+import { Autosave } from './autosave.ts';
 import { type Config, ownUrl } from './config.ts';
 import type { Db } from './db.ts';
 import { liveBackend } from './domain/live.ts';
@@ -59,6 +60,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   const app = new Hono<Env>();
   const repos = new RepoManager(db, config);
   const mounts = new Mounts(db, repos);
+  const autosave = new Autosave(db, repos);
 
   // --- access log --------------------------------------------------------------
 
@@ -147,6 +149,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
     config,
     repos,
     mounts,
+    autosave,
     audit: new AuditLog(db),
     federation,
     directory: new Directory(federation),
@@ -236,7 +239,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   app.route('/', mountRoutes(deps));
   app.route('/', liveRoutes(deps));
 
-  return { app, repos, live: liveBackend({ db, repos, mounts, config }, accessListeners) };
+  return { app, repos, autosave, live: liveBackend({ db, repos, mounts, config }, accessListeners) };
 }
 
 /** Create the first admin when the database has no users (design doc: Accounts). */

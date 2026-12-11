@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { RepoInfo, RepoState, UnsavedChanger } from '@vault-colab/shared';
 import type { Config } from './config.ts';
 import { type Db, now } from './db.ts';
-import { HttpError } from './errors.ts';
+import { errorText, HttpError } from './errors.ts';
 import type { RepoAuth } from './git/auth.ts';
 import { type CheckedChange, KeyedMutex, PushRetriesExhaustedError } from './git/commit.ts';
 import { GitError, git } from './git/exec.ts';
@@ -14,20 +14,11 @@ import { parseSshTarget, scanHostKeys } from './git/ssh.ts';
 import { currentWork, followBranch, revert, save, stage, unsavedChanges, type WorkCopy } from './git/work.ts';
 import { decryptSecret } from './security.ts';
 import { ownerNames } from './store/owners.ts';
-import {
-  allRepos,
-  idleRepos,
-  nightlyRepoIds,
-  repoById,
-  setHostKey,
-  setKnownHead,
-  setRepoDetail,
-  setRepoState,
-  verifiedRepoIds,
-} from './store/repos.ts';
+import { repoById, setHostKey, setKnownHead, setRepoDetail, setRepoState } from './store/repos.ts';
 import type { RepoRow } from './store/rows.ts';
 import { userById } from './store/users.ts';
 import { changeBytes, changedMost, changersOf, forgetChanges, recordChange } from './store/work-changes.ts';
+import { WorkBackups } from './work-backups.ts';
 
 export const PROBE_REF = 'refs/vault-colab/probe';
 
@@ -48,10 +39,13 @@ export class RepoManager {
   private readonly lastFetch = new Map<number, number>();
   private readonly db: Db;
   private readonly config: Config;
+  /** The working copies' backups on their hosts. */
+  readonly backups: WorkBackups;
 
   constructor(db: Db, config: Config) {
     this.db = db;
     this.config = config;
+    this.backups = new WorkBackups(db, config.workBackupMs, this);
   }
 
   row(id: number): RepoRow | undefined {
@@ -189,7 +183,7 @@ export class RepoManager {
         label: (p) => this.changedMost(row.id, p),
         now: new Date(),
       });
-      this.scheduleBackup(row.id);
+      this.backups.schedule(row.id);
     }
     this.noteWork(row.id, work.commit);
     return work;
@@ -349,7 +343,7 @@ export class RepoManager {
         }
       });
       this.noteWork(row.id, work.commit, opts.live);
-      this.scheduleBackup(row.id);
+      this.backups.schedule(row.id);
       return work.commit!;
     });
   }
@@ -421,7 +415,7 @@ export class RepoManager {
         if (this.row(row.id)?.state === 'no_push') this.setState(row.id, 'ok', null);
         await this.recordHead(row.id, repo, saved.commit);
         this.noteWork(row.id, saved.work.commit);
-        this.scheduleBackup(row.id);
+        this.backups.schedule(row.id);
         return { head: saved.work.commit, saved: n, commit: saved.commit };
       }
       throw new PushRetriesExhaustedError();
@@ -446,7 +440,7 @@ export class RepoManager {
         changes.map((c) => c.path),
       );
       this.noteWork(row.id, work.commit);
-      this.scheduleBackup(row.id);
+      this.backups.schedule(row.id);
       return { head: work.commit, reverted: changes.length };
     });
   }
@@ -487,94 +481,11 @@ export class RepoManager {
     });
   }
 
-  /** At startup: back up every working copy that changed after its last backup. */
-  async backupAll(): Promise<void> {
-    for (const { id } of allRepos(this.db)) {
-      await this.backup(id).catch((e: unknown) => console.error(`repo ${id}: backup failed:`, e));
-    }
-  }
-
-  /** The night whose save already ran, as a date string; failed idle saves, by repo, to wait before the next try. */
-  private nightSavedOn = '';
-  private readonly idleFailedAt = new Map<number, number>();
-
-  /**
-   * Repos whose unsaved changes are due to be saved by themselves now
-   * (design doc: Saved automatically): at `nightHour` once a night for those
-   * set to `night`, and for those set to `idle` once nobody changed anything
-   * for their time. The caller saves them, and reports a failed idle save
-   * with `autosaveFailed`, which waits 15 minutes before the next try.
-   */
-  async dueAutosaves(now: Date, nightHour: number | null): Promise<number[]> {
-    const due: number[] = [];
-    const today = now.toDateString();
-    if (nightHour !== null && now.getHours() === nightHour && this.nightSavedOn !== today) {
-      this.nightSavedOn = today;
-      due.push(...(await this.withUnsaved(nightlyRepoIds(this.db))));
-    }
-    const quiet = idleRepos(this.db)
-      .filter((r) => Date.parse(r.last) <= now.getTime() - r.minutes * 60_000)
-      .filter((r) => (this.idleFailedAt.get(r.id) ?? 0) <= now.getTime() - 15 * 60_000)
-      .map((r) => r.id);
-    for (const id of await this.withUnsaved(quiet)) if (!due.includes(id)) due.push(id);
-    return due;
-  }
-
-  autosaveFailed(id: number, now: Date): void {
-    this.idleFailedAt.set(id, now.getTime());
-  }
-
-  /** Repo ids whose working copy has unsaved changes, for the nightly save. */
-  async withUnsaved(among: readonly number[] = verifiedRepoIds(this.db)): Promise<number[]> {
-    const ids: number[] = [];
-    for (const id of among) {
-      const row = this.row(id)!;
-      try {
-        if ((await this.fresh(row)).unsaved.length > 0) ids.push(id);
-      } catch {
-        // Out of reach or paused: the next night tries again.
-      }
-    }
-    return ids;
-  }
-
-  // --- the working copy's backup on the host (design doc: Off the service's disk)
-
-  private readonly backupTimers = new Map<number, NodeJS.Timeout>();
-
-  private scheduleBackup(id: number): void {
-    if (this.config.workBackupMs <= 0 || this.backupTimers.has(id)) return;
-    const timer = setTimeout(() => void this.backup(id), this.config.workBackupMs);
-    timer.unref();
-    this.backupTimers.set(id, timer);
-  }
-
-  /** Push the working copy to the host when it differs from the host's copy. */
-  async backup(id: number): Promise<void> {
-    const timer = this.backupTimers.get(id);
-    if (timer) clearTimeout(timer);
-    this.backupTimers.delete(id);
-    const row = this.row(id);
-    if (!row || row.state === 'unverified') return;
-    await this.mutex.run(String(id), async () => {
-      if (!existsSync(this.dir(id))) return;
-      const repo = await this.open(row);
-      const work = await repo.resolve(WORK_REF);
-      if (!work || work === (await repo.resolve(HOST_WORK_REF))) return;
-      try {
-        await repo.pushWork(work);
-      } catch (e) {
-        const detail = `the backup of unsaved changes on the host failed at ${now()}: ${errorText(e)}`;
-        console.warn(`repo ${id}: ${detail}`);
-        setRepoDetail(this.db, id, detail);
-        this.scheduleBackup(id);
-      }
+  /** Run `fn` on a repo's clone under the repo's lock; nothing happens while there is no clone. */
+  async withClone(row: RepoRow, fn: (repo: BareRepo) => Promise<void>): Promise<void> {
+    await this.mutex.run(String(row.id), async () => {
+      if (existsSync(this.dir(row.id))) await fn(await this.open(row));
     });
-  }
-
-  /** For shutdown: every backup that is due, at once. */
-  async flushBackups(): Promise<void> {
-    await Promise.allSettled([...this.backupTimers.keys()].map((id) => this.backup(id)));
   }
 
   /**
@@ -608,19 +519,13 @@ export class RepoManager {
     }
   }
 
-  /** The next read fetches, as after a new URL or branch. */
   /** When the service last fetched from or pushed to the repo's host, since it started; null before. */
   lastFetchAt(id: number): string | null {
     const at = this.lastFetch.get(id);
     return at === undefined ? null : new Date(at).toISOString();
   }
 
-  /** When the repo's last automatic save after a quiet time failed, if it did since the service started. */
-  autosaveFailedAt(id: number): string | null {
-    const at = this.idleFailedAt.get(id);
-    return at === undefined ? null : new Date(at).toISOString();
-  }
-
+  /** The next read fetches, as after a new URL or branch. */
   forgetFetch(id: number): void {
     this.lastFetch.delete(id);
   }
@@ -629,11 +534,6 @@ export class RepoManager {
     await this.mutex.run(String(id), () => rm(this.dir(id), { recursive: true, force: true }));
     this.lastFetch.delete(id);
   }
-}
-
-function errorText(e: unknown): string {
-  const text = e instanceof Error ? e.message : String(e);
-  return text.length > 500 ? `${text.slice(0, 500)}…` : text;
 }
 
 /** The files a rewritten history dropped, for the owners' note: the first few by name. */
