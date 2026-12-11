@@ -164,9 +164,10 @@ function AdminApp(props: {
   const filter = search.tab === tab ? search.text : '';
   const words = useMemo(() => filter.trim().toLowerCase().split(/\s+/).filter(Boolean), [filter]);
   const content = useRef<HTMLElement>(null);
-  // Another page starts at its top.
+  // Another page starts at its top, and on a narrow screen its name scrolls into the row of pages.
   useLayoutEffect(() => {
     if (content.current) content.current.scrollTop = 0;
+    document.querySelector('.vertical-tab-nav-item.is-active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [tab]);
 
   const a = props.answers;

@@ -597,6 +597,45 @@ button.notice:hover {
     border-right: 0;
     border-bottom: 1px solid var(--background-modifier-border);
   }
+  /* The pages as one row under the search, which scrolls sideways, so a page starts on the first screen. */
+  .vertical-tab-header-scroll,
+  .vertical-tab-header-group.mod-bottom {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .vertical-tab-header-scroll {
+    padding: 8px 0;
+  }
+  .vertical-tab-header-group {
+    display: contents;
+  }
+  .vertical-tab-header-scroll .vertical-tab-header-group-title {
+    display: none;
+  }
+  .vertical-tab-nav-item {
+    flex: none;
+    margin-bottom: 0;
+    white-space: nowrap;
+  }
+  button.vertical-tab-nav-item {
+    width: auto;
+  }
+  /* Who is logged in, their password and logging out: one row too. */
+  .vertical-tab-header-group.mod-bottom {
+    align-items: center;
+    padding: 4px 0;
+  }
+  .vertical-tab-header-group.mod-bottom .vertical-tab-header-group-title {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 8px 4px 0;
+  }
+  /* A text field takes the row, under its name; a toggle or a button stays beside it. */
+  .setting-item-control:has(> input:not([type="checkbox"])) {
+    flex: 1 1 100%;
+  }
   .vertical-tab-content {
     overflow: visible;
     padding: 24px 12px 48px;
@@ -608,7 +647,8 @@ button.notice:hover {
     justify-content: flex-start;
   }
   input:not([type="checkbox"]),
-  input.mod-wide {
+  input.mod-wide,
+  .modal .setting-item-control input:not([type="checkbox"]) {
     width: 100%;
   }
 }
