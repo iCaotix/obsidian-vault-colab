@@ -173,6 +173,7 @@ export const en = {
   'settings.guide': 'Guide',
   'settings.guideDesc': 'Saving, commits from other Git clients, and what to do when something goes wrong.',
   'settings.openGuide': 'Open the guide',
+  'settings.groupDevice': 'This device',
   'settings.deviceName': 'Device name',
   'settings.deviceNameDesc': 'Shown in your session list. Takes effect at the next login.',
   'settings.autoSync': 'Automatic sync',
@@ -185,6 +186,7 @@ export const en = {
   'settings.maxFileDesc':
     "In MiB; larger files stay where they are and are named after a sync. Empty: the service's limit. For a phone that skips videos and big PDFs. Obsidian's settings and plugins sync whatever their size.",
   'settings.maxFilePlaceholder': "the service's",
+  'settings.maxFileInvalid': "A size above 0 MiB, or empty for the service's maximum.",
   'settings.askMessage': 'Ask for a message on Save',
   'settings.askMessageDesc':
     'Save asks for a commit message first. Off: the message says who saved how many files. Show unsaved changes always has the field.',
@@ -198,6 +200,7 @@ export const en = {
   'settings.devices': 'Devices',
   'settings.devicesDesc': 'Where you are logged in. End the session of a device you no longer have.',
   'button.show': 'Show',
+  'settings.groupVault': 'Vault and sharing',
   'settings.thisVault': 'This vault',
   'settings.notChosen': 'Not chosen yet',
   'button.choose': 'Choose',
@@ -302,6 +305,7 @@ export const en = {
     'After a move, the service clones the repo again from here. Verify it afterwards. Another host needs a username and token for it, in the Token fields below.',
   'repoDialog.locationDesc': 'After a move, the service clones the repo again from here. Verify it afterwards.',
   'repoDialog.move': 'Move',
+  'repoDialog.needUrlAndBranch': 'Enter a URL and a branch.',
   'repoDialog.deployKey': 'Deploy key',
   'repoDialog.deployKeyDesc': 'A new key replaces the old one. Syncs pause until it is added on the host and verified.',
   'repoDialog.newKey': 'New key',
@@ -310,6 +314,7 @@ export const en = {
   'repoDialog.usernamePlaceholder': 'username',
   'repoDialog.tokenPlaceholder': 'token',
   'repoDialog.replace': 'Replace',
+  'repoDialog.needUsernameAndToken': 'Enter a username and a token.',
   'repoDialog.autosave': 'Saved by themselves',
   'repoDialog.autosaveDesc':
     'When changes nobody saved are committed by the service: every night, once nobody changed anything for some hours, or never.',
@@ -317,11 +322,13 @@ export const en = {
   'repoDialog.afterQuiet': 'After a quiet time',
   'repoDialog.never': 'Never',
   'repoDialog.hours': 'Hours without changes',
+  'repoDialog.needHours': 'Enter a number of hours above 0.',
   'repoDialog.ignore': 'Ignored in the whole repo',
   'repoDialog.ignoreDesc':
     'Paths no device of anyone syncs, and the service never takes into the repo: one per line, as in the ignore list of a device. Files already in Git stay there.',
   'repoDialog.sizeAlert': 'Size alert',
   'repoDialog.sizeAlertDesc': 'Every owner is warned each time the repo grows past another step of this many GiB.',
+  'repoDialog.needSize': 'Enter a size above 0 GiB.',
   'repoDialog.owners': 'Owners',
   'repoDialog.you': '{owner} (you)',
   'repoDialog.addOwner': 'Add an owner',

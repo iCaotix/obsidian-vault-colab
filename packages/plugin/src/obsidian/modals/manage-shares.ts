@@ -42,7 +42,7 @@ export class ManageSharesModal extends FormModal<ShareAction> {
         .addButton((b) =>
           b
             .setButtonText(t('shares.stop'))
-            .setWarning()
+            .setDestructive()
             .onClick(() => this.finish({ kind: 'stop', shareId: s.id })),
         );
     }
@@ -60,7 +60,7 @@ export class ManageSharesModal extends FormModal<ShareAction> {
         .addButton((b) =>
           b
             .setButtonText(t('shares.leave'))
-            .setWarning()
+            .setDestructive()
             .onClick(() => this.finish({ kind: 'leave', shareId: s.id, remote: s.remote === true })),
         );
     }

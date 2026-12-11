@@ -5,7 +5,7 @@ import { t } from '../i18n/index.ts';
 import { obsidianTransport } from './adapters.ts';
 import { type Core, message } from './core.ts';
 import type { EventSockets } from './events.ts';
-import { ConfirmModal } from './modals/confirm.ts';
+import { confirm } from './modals/confirm.ts';
 import { InviteModal } from './modals/invite.ts';
 import { LoginModal } from './modals/login.ts';
 import { SessionsModal } from './modals/sessions.ts';
@@ -92,7 +92,7 @@ export class AccountCommands {
     }
     if (this.core.settings.token) {
       const text = t('setup.replaceLogin', { user: this.core.settings.username, url: this.core.settings.serviceUrl });
-      if (!(await new ConfirmModal(this.core.app, text, t('setup.logIn')).ask())) return;
+      if (!(await confirm(this.core.app, text, t('setup.logIn')))) return;
     }
     await this.useSetupCode(service, link.code);
   }
@@ -184,7 +184,7 @@ export class AccountCommands {
   private async vaultChosen(): Promise<void> {
     const vault = (await this.core.refreshMe())?.vaults.find((v) => v.id === this.core.settings.vaultId);
     if (vault && !vault.mounts.some((m) => m.kind === 'root')) {
-      const ok = await new ConfirmModal(this.core.app, t('vault.noRepo'), t('vault.connectRepo')).ask();
+      const ok = await confirm(this.core.app, t('vault.noRepo'), t('vault.connectRepo'));
       if (ok) await this.parts.repos.connectRepo();
     }
     // A vault chosen: its first sync need not wait for a timer.

@@ -195,6 +195,7 @@ export const de: Texts = {
   'settings.guideDesc':
     'Speichern, Commits aus anderen Git-Programmen und was zu tun ist, wenn etwas schiefgeht. Die Anleitung ist auf Englisch.',
   'settings.openGuide': 'Anleitung öffnen',
+  'settings.groupDevice': 'Dieses Gerät',
   'settings.deviceName': 'Gerätename',
   'settings.deviceNameDesc': 'Erscheint in deiner Liste der Sitzungen. Gilt ab der nächsten Anmeldung.',
   'settings.autoSync': 'Automatische Synchronisierung',
@@ -207,6 +208,7 @@ export const de: Texts = {
   'settings.maxFileDesc':
     'In MiB; größere Dateien bleiben, wo sie sind, und werden nach einer Synchronisierung genannt. Leer: das Limit des Dienstes. Für ein Telefon, das Videos und große PDFs auslässt. Einstellungen und Erweiterungen von Obsidian werden unabhängig von ihrer Größe synchronisiert.',
   'settings.maxFilePlaceholder': 'wie der Dienst',
+  'settings.maxFileInvalid': 'Eine Größe über 0 MiB, oder leer für das Maximum des Dienstes.',
   'settings.askMessage': 'Beim Speichern nach einer Nachricht fragen',
   'settings.askMessageDesc':
     '„Speichern“ fragt zuerst nach einer Commit-Nachricht. Aus: Die Nachricht nennt, wer wie viele Dateien gespeichert hat. „Ungespeicherte Änderungen anzeigen“ hat das Feld immer.',
@@ -220,6 +222,7 @@ export const de: Texts = {
   'settings.devices': 'Geräte',
   'settings.devicesDesc': 'Wo du angemeldet bist. Beende die Sitzung eines Geräts, das du nicht mehr hast.',
   'button.show': 'Anzeigen',
+  'settings.groupVault': 'Vault und Freigaben',
   'settings.thisVault': 'Dieser Vault',
   'settings.notChosen': 'Noch nicht gewählt',
   'button.choose': 'Wählen',
@@ -325,6 +328,7 @@ export const de: Texts = {
     'Nach einem Umzug klont der Dienst das Repo neu von hier. Verifiziere es danach. Ein anderer Host braucht dafür Benutzername und Token, in den Token-Feldern unten.',
   'repoDialog.locationDesc': 'Nach einem Umzug klont der Dienst das Repo neu von hier. Verifiziere es danach.',
   'repoDialog.move': 'Umziehen',
+  'repoDialog.needUrlAndBranch': 'Gib eine URL und einen Branch ein.',
   'repoDialog.deployKey': 'Deploy-Key',
   'repoDialog.deployKeyDesc':
     'Ein neuer Key ersetzt den alten. Synchronisierungen pausieren, bis er auf dem Host eingetragen und verifiziert ist.',
@@ -334,6 +338,7 @@ export const de: Texts = {
   'repoDialog.usernamePlaceholder': 'Benutzername',
   'repoDialog.tokenPlaceholder': 'Token',
   'repoDialog.replace': 'Ersetzen',
+  'repoDialog.needUsernameAndToken': 'Gib einen Benutzernamen und ein Token ein.',
   'repoDialog.autosave': 'Von selbst gespeichert',
   'repoDialog.autosaveDesc':
     'Wann der Dienst Änderungen committet, die niemand gespeichert hat: jede Nacht, sobald einige Stunden lang niemand etwas geändert hat, oder nie.',
@@ -341,12 +346,14 @@ export const de: Texts = {
   'repoDialog.afterQuiet': 'Nach einer ruhigen Zeit',
   'repoDialog.never': 'Nie',
   'repoDialog.hours': 'Stunden ohne Änderungen',
+  'repoDialog.needHours': 'Gib eine Stundenzahl über 0 ein.',
   'repoDialog.ignore': 'Im ganzen Repo ignoriert',
   'repoDialog.ignoreDesc':
     'Pfade, die kein Gerät von irgendwem synchronisiert und die der Dienst nie ins Repo übernimmt: einer pro Zeile, wie in der Ignorierliste eines Geräts. Dateien, die schon in Git sind, bleiben dort.',
   'repoDialog.sizeAlert': 'Größenwarnung',
   'repoDialog.sizeAlertDesc':
     'Jeder Besitzer wird gewarnt, sobald das Repo eine weitere Stufe dieser Größe in GiB überschreitet.',
+  'repoDialog.needSize': 'Gib eine Größe über 0 GiB ein.',
   'repoDialog.owners': 'Besitzer',
   'repoDialog.you': '{owner} (du)',
   'repoDialog.addOwner': 'Besitzer hinzufügen',

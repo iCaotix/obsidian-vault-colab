@@ -22,7 +22,7 @@ export class SessionsModal extends FormModal<SessionInfo> {
         .addButton((b) =>
           b
             .setButtonText(t(s.current ? 'command.logOut' : 'button.end'))
-            .setWarning()
+            .setDestructive()
             .onClick(() => this.finish(s)),
         );
     }

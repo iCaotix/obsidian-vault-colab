@@ -1,4 +1,4 @@
-import * as obsidian from 'obsidian';
+import { getLanguage } from 'obsidian';
 import { de } from './de.ts';
 import { en } from './en.ts';
 
@@ -16,28 +16,13 @@ const LANGUAGES: Record<string, Texts> = { en, de };
 
 let texts: Texts | null = null;
 
-/** Obsidian's language: getLanguage() since 1.8.7, the stored setting before it. */
-function obsidianLanguage(): string {
-  try {
-    const get = (obsidian as { getLanguage?: () => string }).getLanguage;
-    if (typeof get === 'function') return get();
-  } catch {
-    // an older Obsidian, or a test without it
-  }
-  try {
-    return globalThis.localStorage?.getItem('language') ?? 'en';
-  } catch {
-    return 'en';
-  }
-}
-
 /** Use this language from now on, such as `de` or `en-GB`; for tests, and when Obsidian's changes. */
 export function setLanguage(code: string): void {
   texts = LANGUAGES[code.toLowerCase().split(/[-_]/)[0] ?? 'en'] ?? en;
 }
 
 function current(): Texts {
-  if (!texts) setLanguage(obsidianLanguage());
+  if (!texts) setLanguage(getLanguage());
   return texts!;
 }
 

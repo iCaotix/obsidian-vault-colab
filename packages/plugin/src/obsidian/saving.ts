@@ -3,7 +3,7 @@ import { Notice } from 'obsidian';
 import { t, tn } from '../i18n/index.ts';
 import { preview, revertAllPlan, revertConfirmText, type UnsavedAction, type UnsavedGroup } from '../review.ts';
 import { type Core, message } from './core.ts';
-import { ConfirmModal } from './modals/confirm.ts';
+import { confirm } from './modals/confirm.ts';
 import { SaveMessageModal } from './modals/save-message.ts';
 import { UnsavedModal } from './modals/unsaved.ts';
 import type { Syncing } from './syncing.ts';
@@ -132,7 +132,7 @@ export class Saving {
     const { core } = this;
     if (action.kind === 'revert') {
       const text = revertConfirmText(groups, action.paths, core.settings.username);
-      if (!(await new ConfirmModal(core.app, text, t('review.revert')).ask())) return;
+      if (!(await confirm(core.app, text, t('review.revert'), { destructive: true }))) return;
     }
     let done = 0;
     const errors: string[] = [];

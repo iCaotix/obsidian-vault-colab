@@ -1,4 +1,4 @@
-import type { AutosaveMode, RepoInfo } from '@vault-colab/shared';
+import { type AutosaveMode, ignoreProblems, type RepoInfo } from '@vault-colab/shared';
 import { type App, Setting } from 'obsidian';
 import { sizeText, stateText, t } from '../../i18n/index.ts';
 import { FormModal } from './form.ts';
@@ -40,13 +40,14 @@ export class ManageRepoModal extends FormModal<RepoAction> {
     // HTTPS only: the Token fields below, which a move to another host needs too.
     let username = '';
     let token = '';
-    new Setting(this.contentEl)
+    const location = new Setting(this.contentEl)
       .setName(t('repoDialog.location'))
       .setDesc(r.auth_kind === 'https' ? t('repoDialog.locationHttps') : t('repoDialog.locationDesc'))
       .addText((field) => field.setValue(url).onChange((v) => (url = v.trim())))
       .addText((field) => field.setValue(branch).onChange((v) => (branch = v.trim())))
       .addButton((b) =>
         b.setButtonText(t('repoDialog.move')).onClick(() => {
+          location.setErrorMessage(url && branch ? null : t('repoDialog.needUrlAndBranch'));
           if (!url || !branch || (url === r.url && branch === r.branch)) return;
           const credential = r.auth_kind === 'https' && username && token ? { username, token } : {};
           this.finish({ kind: 'move', url, branch, ...credential });
@@ -62,7 +63,7 @@ export class ManageRepoModal extends FormModal<RepoAction> {
         )
         .addButton((b) => b.setButtonText(t('repoDialog.newKey')).onClick(() => this.finish({ kind: 'rotate-key' })));
     } else if (r.auth_kind === 'https') {
-      new Setting(this.contentEl)
+      const credential = new Setting(this.contentEl)
         .setName(t('repoDialog.token'))
         .setDesc(t('repoDialog.tokenDesc'))
         .addText((field) =>
@@ -74,6 +75,7 @@ export class ManageRepoModal extends FormModal<RepoAction> {
         })
         .addButton((b) =>
           b.setButtonText(t('repoDialog.replace')).onClick(() => {
+            credential.setErrorMessage(username && token ? null : t('repoDialog.needUsernameAndToken'));
             if (username && token) this.finish({ kind: 'token', username, token });
           }),
         );
@@ -96,6 +98,7 @@ export class ManageRepoModal extends FormModal<RepoAction> {
           .onChange((v) => {
             mode = v as AutosaveMode;
             hoursField?.inputEl.toggle(mode === 'idle');
+            auto.setErrorMessage(null);
           }),
       )
       .addText((field) => {
@@ -109,24 +112,30 @@ export class ManageRepoModal extends FormModal<RepoAction> {
       })
       .addButton((b) =>
         b.setButtonText(t('command.save')).onClick(() => {
-          if (mode !== 'idle' || hours > 0) this.finish({ kind: 'autosave', mode, hours });
+          const valid = mode !== 'idle' || hours > 0;
+          auto.setErrorMessage(valid ? null : t('repoDialog.needHours'));
+          if (valid) this.finish({ kind: 'autosave', mode, hours });
         }),
       );
 
     // TODO: Settings, "An ignore list for the whole repo".
     let text = r.ignore;
-    new Setting(this.contentEl)
+    const ignore = new Setting(this.contentEl)
       .setName(t('repoDialog.ignore'))
       .setDesc(t('repoDialog.ignoreDesc'))
       .addTextArea((field) => {
         field.setPlaceholder('.trash/\n*.tmp');
         field.inputEl.rows = 4;
-        field.setValue(text).onChange((v) => (text = v));
+        field.setValue(text).onChange((v) => {
+          text = v;
+          ignore.setErrorMessage(ignoreProblems(v).join('\n'));
+        });
       })
       .addButton((b) => b.setButtonText(t('command.save')).onClick(() => this.finish({ kind: 'ignore', text })));
+    ignore.setErrorMessage(ignoreProblems(text).join('\n'));
 
     let gib = r.size_alert_step / 1024 ** 3;
-    new Setting(this.contentEl)
+    const sizeAlert = new Setting(this.contentEl)
       .setName(t('repoDialog.sizeAlert'))
       .setDesc(t('repoDialog.sizeAlertDesc'))
       .addText((field) => {
@@ -135,6 +144,7 @@ export class ManageRepoModal extends FormModal<RepoAction> {
       })
       .addButton((b) =>
         b.setButtonText(t('command.save')).onClick(() => {
+          sizeAlert.setErrorMessage(gib > 0 ? null : t('repoDialog.needSize'));
           if (gib > 0) this.finish({ kind: 'size-step', gib });
         }),
       );
@@ -146,7 +156,7 @@ export class ManageRepoModal extends FormModal<RepoAction> {
         s.addButton((b) =>
           b
             .setButtonText(t('button.remove'))
-            .setWarning()
+            .setDestructive()
             .onClick(() => this.finish({ kind: 'remove-owner', username: owner })),
         );
       }
@@ -170,7 +180,7 @@ export class ManageRepoModal extends FormModal<RepoAction> {
       .addButton((b) =>
         b
           .setButtonText(t('button.disconnect'))
-          .setWarning()
+          .setDestructive()
           .onClick(() => this.finish({ kind: 'disconnect' })),
       );
   }

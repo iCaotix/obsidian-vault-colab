@@ -57,7 +57,7 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
       .addButton((b) =>
         b
           .setButtonText(t('unsaved.revertTicked'))
-          .setWarning()
+          .setDestructive()
           .onClick(() => this.act('revert')),
       )
       .addButton((b) =>

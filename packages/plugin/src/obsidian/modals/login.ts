@@ -29,11 +29,7 @@ export class LoginModal extends FormModal<LoginInput> {
     const newAccount = this.contentEl.createDiv();
     newAccount.hide();
     const url = new Setting(this.contentEl).setName(t('login.serviceUrl'));
-    const warn = () => {
-      url.descEl.empty();
-      const warning = plainHttpWarning(this.values.serviceUrl);
-      if (warning) url.descEl.createSpan({ cls: 'mod-warning', text: warning });
-    };
+    const warn = () => url.setErrorMessage(plainHttpWarning(this.values.serviceUrl));
     let urlField: { setValue(value: string): unknown } | null = null;
     url.addText((field) => {
       urlField = field;

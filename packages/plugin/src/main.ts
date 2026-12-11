@@ -14,7 +14,7 @@ import { ShareCommands } from './obsidian/sharing.ts';
 import { StatusBar } from './obsidian/status-bar.ts';
 import { Syncing } from './obsidian/syncing.ts';
 import { Services } from './services.ts';
-import { defaultSettings, loadSettings, type Settings } from './settings.ts';
+import { defaultSettings, loadSettings, type Settings, storeSettings } from './settings.ts';
 import { AutoSync } from './sync/auto.ts';
 import { SyncEngine } from './sync/engine.ts';
 
@@ -37,7 +37,8 @@ export default class VaultColabPlugin extends Plugin {
   }
 
   override async onload(): Promise<void> {
-    const settings = loadSettings((await this.loadData()) as Partial<Settings> | null, Platform.isMobile);
+    const secrets = this.app.secretStorage;
+    const settings = loadSettings((await this.loadData()) as Partial<Settings> | null, Platform.isMobile, secrets);
     const adapter = this.app.vault.adapter;
     const files = new AdapterFiles(adapter);
     const state = new AdapterState(adapter, this.pluginDir);
@@ -54,7 +55,7 @@ export default class VaultColabPlugin extends Plugin {
     const core = new Core({
       app: this.app,
       settings,
-      store: (s) => this.saveData(s),
+      store: (s) => this.saveData(storeSettings(s, secrets)),
       api,
       services,
       pluginDir: this.pluginDir,

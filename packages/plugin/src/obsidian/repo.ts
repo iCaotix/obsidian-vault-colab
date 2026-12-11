@@ -4,7 +4,7 @@ import { type ApiClient, ApiError } from '../api.ts';
 import { t } from '../i18n/index.ts';
 import { autosaveNotice, idleMinutes, managedRepo, sizeStepBytes } from '../repos.ts';
 import { type Core, message } from './core.ts';
-import { ConfirmModal } from './modals/confirm.ts';
+import { confirm } from './modals/confirm.ts';
 import { ConnectRepoModal } from './modals/connect-repo.ts';
 import { DeployKeyModal } from './modals/deploy-key.ts';
 import { ManageRepoModal } from './modals/manage-repo.ts';
@@ -57,11 +57,9 @@ export class RepoCommands {
       return true;
     } catch (e) {
       if (!(e instanceof ApiError && e.code === 'history_mismatch')) throw e;
-      const ok = await new ConfirmModal(
-        this.core.app,
-        t('repo.historyMismatch', { error: e.message }),
-        t('repo.takeAsIs'),
-      ).ask();
+      const ok = await confirm(this.core.app, t('repo.historyMismatch', { error: e.message }), t('repo.takeAsIs'), {
+        destructive: true,
+      });
       if (!ok) {
         new Notice(t('repo.staysUnverified'), 10_000);
         await this.core.refreshMe();
@@ -98,7 +96,7 @@ export class RepoCommands {
           break;
         }
         case 'rotate-key': {
-          const ok = await new ConfirmModal(this.core.app, t('repo.rotateConfirm'), t('repo.rotate')).ask();
+          const ok = await confirm(this.core.app, t('repo.rotateConfirm'), t('repo.rotate'), { destructive: true });
           if (!ok) return;
           const rotated = await this.core.api.updateRepo(repo.id, { rotate_key: true });
           if (rotated.public_key && (await new DeployKeyModal(this.core.app, rotated.public_key).ask())) {
@@ -135,11 +133,11 @@ export class RepoCommands {
         }
         case 'add-owner': {
           // Design doc: Co-owners. Full rights include the plugins this vault runs.
-          const ok = await new ConfirmModal(
+          const ok = await confirm(
             this.core.app,
             t('owner.addConfirm', { user: action.username }),
             t('owner.add', { user: action.username }),
-          ).ask();
+          );
           if (!ok) return;
           await this.core.api.addOwner(repo.id, action.username);
           new Notice(t('owner.added', { user: action.username }));
@@ -147,22 +145,24 @@ export class RepoCommands {
         }
         case 'remove-owner': {
           const self = action.username === this.core.me!.user.username;
-          const ok = await new ConfirmModal(
+          const ok = await confirm(
             this.core.app,
             self ? t('owner.removeSelf') : t('owner.removeOther', { user: action.username }),
             t('button.remove'),
-          ).ask();
+            { destructive: true },
+          );
           if (!ok) return;
           await this.core.api.removeOwner(repo.id, action.username);
           new Notice(t('owner.removed', { user: action.username }));
           break;
         }
         case 'disconnect': {
-          const ok = await new ConfirmModal(
+          const ok = await confirm(
             this.core.app,
             t('repo.disconnectConfirm', { url: repo.url }),
             t('button.disconnect'),
-          ).ask();
+            { destructive: true },
+          );
           if (!ok) return;
           await this.core.api.deleteRepo(repo.id);
           new Notice(t('repo.disconnected'));

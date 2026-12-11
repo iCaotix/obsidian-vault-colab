@@ -8,7 +8,7 @@ import { brokenSharesText, deviceLimits, isConflictCopy, noPushText, pausedText,
 import type { MountResult } from '../sync/types.ts';
 import type { AdapterState } from './adapters.ts';
 import { type Core, message } from './core.ts';
-import { ConfirmModal } from './modals/confirm.ts';
+import { confirm } from './modals/confirm.ts';
 import type { StatusBar } from './status-bar.ts';
 
 // Syncing the vault (design doc: Sync algorithm): every mount in turn, one
@@ -148,7 +148,7 @@ export class Syncing {
 
       const configDir = `${core.app.vault.configDir}/`;
       if (results.some((r) => r.changedLocally.some((p) => p.startsWith(configDir)))) {
-        const reload = await new ConfirmModal(core.app, t('sync.configChanged'), t('sync.reload')).ask();
+        const reload = await confirm(core.app, t('sync.configChanged'), t('sync.reload'));
         if (reload)
           (core.app as App & { commands: { executeCommandById(id: string): void } }).commands.executeCommandById(
             'app:reload',
