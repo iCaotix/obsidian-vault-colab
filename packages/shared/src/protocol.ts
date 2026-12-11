@@ -514,3 +514,152 @@ export interface LiveResponse {
   /** `ro`: the connection is read-only, and the editor should be too. */
   mode: ShareMode;
 }
+
+// --- the admin page (design doc: Accounts, admin page) ----------------------
+// Its answers, as the service sends them and admin/*.js reads them. SQLite's
+// booleans arrive as 1 or 0.
+
+/** GET /admin/users: every account, without hashes. */
+export interface AdminUserInfo {
+  id: number;
+  username: string;
+  author_name: string;
+  author_email: string;
+  is_admin: 0 | 1;
+  state: 'active' | 'disabled';
+  created_at: string;
+  /** Whether the account has a password, or logs in with setup links only. */
+  has_password: 0 | 1;
+  /** A user of a peer service (federation). */
+  remote: 0 | 1;
+}
+
+/** GET /admin/invites: invites without their tokens. */
+export interface AdminInviteInfo {
+  id: number;
+  label: string | null;
+  created_by: string;
+  created_at: string;
+  expires_at: string;
+  /** Who registered with it; null when unused, or when that account was deleted. */
+  used_by: string | null;
+  used_at: string | null;
+}
+
+/** GET /admin/setup-links: setup links without their codes. */
+export interface AdminSetupLinkInfo {
+  id: number;
+  username: string;
+  vault: string | null;
+  created_by: string | null;
+  created_at: string;
+  expires_at: string;
+  used_at: string | null;
+  used_device: string | null;
+}
+
+/** GET /admin/sessions: every session that has not expired. */
+export interface AdminSessionInfo {
+  id: number;
+  username: string;
+  device_name: string;
+  /** The plugin version the device last reported; null for the admin page and older devices. */
+  client_version: string | null;
+  created_at: string;
+  last_used_at: string;
+  expires_at: string;
+  /** The session making this request. */
+  current: boolean;
+}
+
+/** The live and event servers' connections, for the status page. */
+export interface ServiceConnections {
+  live: { documents: number; sockets: number };
+  events: { sockets: number };
+}
+
+/** GET /admin/status: how the service runs, and each repo's health. */
+export interface AdminStatus {
+  service: {
+    name: string;
+    url: string;
+    schema_version: number;
+    node: string;
+    started_at: string;
+    memory: {
+      rss: number;
+      heap_used: number;
+      heap_total: number;
+      /** The container's limit and use; null outside a container or without a limit. */
+      container: { limit: number | null; current: number | null };
+    };
+    /** Null where the live and event servers do not run, as in tests. */
+    connections: ServiceConnections | null;
+    /** The last database snapshot; null when snapshots are off. */
+    snapshot: { every_ms: number; at: string | null; bytes: number | null } | null;
+    autosave_hour: number | null;
+  };
+  repos: {
+    id: number;
+    url: string;
+    branch: string;
+    state: RepoState;
+    state_detail: string | null;
+    size_bytes: number | null;
+    size_alert_step: number;
+    autosave: AutosaveMode;
+    autosave_idle_minutes: number;
+    last_fetch_at: string | null;
+    autosave_failed_at: string | null;
+    /** Null when the clone could not be read. */
+    unsaved: number | null;
+  }[];
+}
+
+/** One entry of GET /admin/audit, newest first. */
+export interface AuditEntry {
+  id: number;
+  at: string;
+  /** Username of who did it; null for no one logged in, as a failed login. */
+  actor: string | null;
+  /** What happened, such as `account.created` or `repo.disconnected`. */
+  action: string;
+  /** What it happened to: a username, a vault's name, a repo's URL. */
+  target: string | null;
+  detail: string | null;
+}
+
+/** A vault in GET /admin/overview. */
+export interface AdminVaultInfo {
+  id: number;
+  user_id: number;
+  username: string;
+  remote: 0 | 1;
+  name: string;
+  /** How many mounts it has: its repo, and shared folders. */
+  mounts: number;
+  repo_id: number | null;
+  repo: string | null;
+  shared_folders: number;
+}
+
+/** A share in GET /admin/overview. */
+export interface AdminShareInfo {
+  id: number;
+  repo: string;
+  path: string;
+  shared_by: string;
+  recipient: string;
+  mode: ShareMode;
+  state: ShareState;
+  created_at: string;
+  accepted_at: string | null;
+  revoked_at: string | null;
+}
+
+/** GET /admin/overview: vaults, repos and shares, never note content or credentials. */
+export interface AdminOverview {
+  vaults: AdminVaultInfo[];
+  repos: Omit<RepoInfo, 'public_key'>[];
+  shares: AdminShareInfo[];
+}

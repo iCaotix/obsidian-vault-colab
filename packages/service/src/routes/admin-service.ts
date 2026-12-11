@@ -1,3 +1,4 @@
+import type { AdminOverview, AdminSessionInfo, AdminStatus } from '@vault-colab/shared';
 import { Hono } from 'hono';
 import { endSession } from '../domain/accounts.ts';
 import { badRequest } from '../errors.ts';
@@ -19,10 +20,9 @@ export function adminServiceRoutes(deps: Deps) {
 
   r.get('/admin/sessions', (c) => {
     return c.json(
-      sessionList<{ id: number }>(db).map(({ token_hash, ...s }) => ({
-        ...s,
-        current: token_hash === c.get('sessionHash'),
-      })),
+      sessionList(db).map(
+        ({ token_hash, ...s }): AdminSessionInfo => ({ ...s, current: token_hash === c.get('sessionHash') }),
+      ),
     );
   });
 
@@ -71,7 +71,7 @@ export function adminServiceRoutes(deps: Deps) {
           unsaved: await repos.unsavedCount(r).catch(() => null),
         })),
       ),
-    });
+    } satisfies AdminStatus);
   });
 
   /** The audit log, newest first, 100 at a time: `?before=<id>` for older entries. */
@@ -89,7 +89,7 @@ export function adminServiceRoutes(deps: Deps) {
       const { public_key: _, ...info } = repos.info(r);
       return info;
     });
-    return c.json({ vaults, repos: repoRows, shares: shareList(db) });
+    return c.json({ vaults, repos: repoRows, shares: shareList(db) } satisfies AdminOverview);
   });
 
   return r;

@@ -1,3 +1,4 @@
+import type { AdminVaultInfo } from '@vault-colab/shared';
 import type { Db } from '../db.ts';
 import type { VaultRow } from './rows.ts';
 
@@ -39,8 +40,8 @@ export const renameVault = (db: Db, id: number, name: string): void =>
 export const deleteVault = (db: Db, id: number): void => void db.run('DELETE FROM vaults WHERE id = ?', id);
 
 /** Every vault, with its user, repo and how many mounts and shared folders it holds, for the admin page. */
-export const vaultOverview = (db: Db): unknown[] =>
-  db.all(
+export const vaultOverview = (db: Db): AdminVaultInfo[] =>
+  db.all<AdminVaultInfo>(
     `SELECT v.id, v.user_id, u.username, u.peer_id IS NOT NULL AS remote, v.name,
        (SELECT COUNT(*) FROM mounts m WHERE m.vault_id = v.id) AS mounts,
        (SELECT m.repo_id FROM mounts m WHERE m.vault_id = v.id AND m.kind = 'root') AS repo_id,

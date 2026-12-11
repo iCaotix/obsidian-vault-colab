@@ -1,3 +1,4 @@
+import type { AuditEntry } from '@vault-colab/shared';
 import { type Db, now } from '../db.ts';
 
 // The audit log (design doc: Accounts, admin page): who did what to accounts,
@@ -8,18 +9,6 @@ import { type Db, now } from '../db.ts';
 /** Entries older than this go. */
 export const AUDIT_DAYS = 365;
 const PRUNE_EVERY_MS = 3_600_000;
-
-export interface AuditEntry {
-  id: number;
-  at: string;
-  /** Username of who did it; null for no one logged in, as a failed login. */
-  actor: string | null;
-  /** What happened, such as `account.created` or `repo.disconnected`. */
-  action: string;
-  /** What it happened to: a username, a vault's name, a repo's URL. */
-  target: string | null;
-  detail: string | null;
-}
 
 export class AuditLog {
   private readonly db: Db;

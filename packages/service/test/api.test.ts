@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -978,9 +979,23 @@ describe('admin page', () => {
     expect(page.headers.get('content-type')).toContain('text/html');
     expect(page.headers.get('content-security-policy')).toContain("script-src 'self'");
     expect(page.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
-    expect(await page.text()).toContain('<script src="/admin/admin.js" defer></script>');
-    expect((await app.request('/admin/admin.js')).headers.get('content-type')).toContain('javascript');
+    expect(await page.text()).toContain('<script type="module" src="/admin/main.js"></script>');
     expect((await app.request('/admin/admin.css')).status).toBe(200);
+  });
+
+  it("serves every module of the page, each module's imports among them, and nothing else of the folder", async () => {
+    const dir = new URL('../src/admin/', import.meta.url);
+    const modules = readdirSync(dir).filter((f) => f.endsWith('.js'));
+    expect(modules).toContain('main.js');
+    for (const file of modules) {
+      const res = await app.request(`/admin/${file}`);
+      expect(res.status, file).toBe(200);
+      expect(res.headers.get('content-type'), file).toContain('javascript');
+      for (const [, imported] of (await res.text()).matchAll(/from '\.\/([\w-]+\.js)'/g)) {
+        expect(modules, `${file} imports ${imported}`).toContain(imported);
+      }
+    }
+    expect((await app.request('/admin/tsconfig.json')).status).not.toBe(200);
   });
 
   it('writes one access log line per request, without bodies or headers, and none for health checks', async () => {

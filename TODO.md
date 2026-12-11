@@ -109,9 +109,6 @@ it unit tested). The engines around them (`git/`, `sync/engine.ts`, `live/`, `fe
 it, and it goes in commits of one area each. [federation/routes.ts](packages/service/src/federation/routes.ts)
 is the pattern for route modules.
 
-- [ ] `M` **The admin page in modules.** One ES module per page, `// @ts-check` with JSDoc
-      types from `shared/protocol.ts`, served from the admin folder. Its 1,300-line script
-      had three layout bugs this session that no check could see.
 - [ ] `M` **Tests without order.** `api.test.ts` (1,200 lines) and `admin.test.ts` share one
       database across their `describe` blocks, and later tests rely on earlier ones' state.
       Each block gets its own service and people from a shared fixture.

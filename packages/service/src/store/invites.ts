@@ -1,3 +1,4 @@
+import type { AdminInviteInfo } from '@vault-colab/shared';
 import { type Db, now } from '../db.ts';
 import type { InviteRow } from './rows.ts';
 
@@ -31,8 +32,8 @@ export const deleteOpenInvite = (db: Db, id: number): boolean =>
   db.run('DELETE FROM invites WHERE id = ? AND used_at IS NULL', id).changes > 0;
 
 /** Invites without their tokens, newest first, for the admin page. */
-export const inviteList = (db: Db): unknown[] =>
-  db.all(
+export const inviteList = (db: Db): AdminInviteInfo[] =>
+  db.all<AdminInviteInfo>(
     `SELECT i.id, i.label, c.username AS created_by, i.created_at, i.expires_at, u.username AS used_by, i.used_at
      FROM invites i JOIN users c ON c.id = i.created_by LEFT JOIN users u ON u.id = i.used_by
      ORDER BY i.id DESC`,

@@ -1,4 +1,4 @@
-import type { ShareMode, ShareState } from '@vault-colab/shared';
+import type { AdminShareInfo, ShareMode, ShareState } from '@vault-colab/shared';
 import { type Db, now } from '../db.ts';
 import type { ShareRow } from './rows.ts';
 
@@ -92,8 +92,8 @@ export const sharesOfferedTo = (db: Db, userId: number) =>
   );
 
 /** Every share with its repo and both people, newest first, for the admin page. */
-export const shareList = (db: Db): unknown[] =>
-  db.all(
+export const shareList = (db: Db): AdminShareInfo[] =>
+  db.all<AdminShareInfo>(
     `SELECT s.id, r.url AS repo, s.path, o.username AS shared_by, u.username AS recipient, s.mode, s.state,
        s.created_at, s.accepted_at, s.revoked_at
      FROM shares s JOIN repos r ON r.id = s.repo_id JOIN users o ON o.id = s.created_by

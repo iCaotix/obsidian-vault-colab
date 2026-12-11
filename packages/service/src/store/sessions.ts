@@ -1,3 +1,4 @@
+import type { AdminSessionInfo } from '@vault-colab/shared';
 import { type Db, now } from '../db.ts';
 import type { UserRow } from './rows.ts';
 
@@ -55,9 +56,9 @@ export const sessionsOf = <T>(db: Db, userId: number): (T & { token_hash: string
     now(),
   );
 
-/** Every session that has not expired, with its user, for the admin page. */
-export const sessionList = <T>(db: Db): (T & { token_hash: string })[] =>
-  db.all<T & { token_hash: string }>(
+/** Every session that has not expired, with its user, for the admin page; `current` is the caller's to tell. */
+export const sessionList = (db: Db) =>
+  db.all<Omit<AdminSessionInfo, 'current'> & { token_hash: string }>(
     `SELECT s.id, s.token_hash, u.username, s.device_name, s.client_version, s.created_at, s.last_used_at,
        s.expires_at
      FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.expires_at >= ? ORDER BY s.last_used_at DESC`,

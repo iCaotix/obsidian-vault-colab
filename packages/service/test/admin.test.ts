@@ -110,10 +110,10 @@ describe('the admin routes', () => {
     });
     tokens.nadia = (await login('nadia', 'nadia-password')).json.token;
     // The admin page's own files are served to anyone; everything else under /admin is the admin's.
-    const page = new Set(['/admin', '/admin/', '/admin/admin.js', '/admin/admin.css']);
+    const page = (path: string) => ['/admin', '/admin/'].includes(path) || /^\/admin\/[\w-]+\.(js|css)$/.test(path);
     const guarded = app.routes
       .filter((r) => r.method !== 'ALL' && (r.path.startsWith('/admin') || r.path.startsWith('/invites')))
-      .filter((r) => !page.has(r.path));
+      .filter((r) => !page(r.path));
     expect(guarded.length).toBeGreaterThan(20);
     for (const route of guarded) {
       const path = route.path.replace(/:\w+/g, '1');

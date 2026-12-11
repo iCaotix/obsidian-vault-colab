@@ -11,7 +11,7 @@
   },
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc -p packages/shared && tsc -p packages/service && tsc -p packages/plugin && tsc -p packages/plugin/tsconfig.test.json",
+    "typecheck": "tsc -p packages/shared && tsc -p packages/service && tsc -p packages/service/src/admin && tsc -p packages/plugin && tsc -p packages/plugin/tsconfig.test.json",
     "check": "biome check",
     "fix": "biome check --write",
     "build:plugin": "npm run build -w @vault-colab/plugin",

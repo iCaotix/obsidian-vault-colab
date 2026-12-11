@@ -1,15 +1,13 @@
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { ServiceConnections } from '@vault-colab/shared';
 import { SNAPSHOT_NAME } from './backup.ts';
 import type { Config } from './config.ts';
 
 // The admin page's Status section (design doc: Accounts, admin page): how the
 // service runs. Nothing here is a secret or note content.
 
-export interface Connections {
-  live: { documents: number; sockets: number };
-  events: { sockets: number };
-}
+export type Connections = ServiceConnections;
 
 const readText = async (file: string) => {
   try {

@@ -1,3 +1,4 @@
+import type { AdminUserInfo } from '@vault-colab/shared';
 import { type Db, now } from '../db.ts';
 import type { UserRow } from './rows.ts';
 
@@ -101,8 +102,8 @@ export function deleteUser(db: Db, id: number): void {
 }
 
 /** Every account, for the admin page: no hashes, only whether there is a password. */
-export const userList = (db: Db): unknown[] =>
-  db.all(
+export const userList = (db: Db): AdminUserInfo[] =>
+  db.all<AdminUserInfo>(
     `SELECT id, username, author_name, author_email, is_admin, state, created_at,
        password_hash != '' AS has_password, peer_id IS NOT NULL AS remote
      FROM users ORDER BY id`,

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { PathError } from '@vault-colab/shared';
 import { type Context, Hono } from 'hono';
@@ -181,12 +181,17 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
     xFrameOptions: 'DENY',
     referrerPolicy: 'no-referrer',
   });
-  for (const [path, file, type] of [
+  // The page, its style, and its modules (admin/*.js); never its tsconfig.json.
+  const adminDir = new URL('./admin/', import.meta.url);
+  const adminFiles: [string, string, string][] = [
     ['/admin', 'index.html', 'text/html; charset=utf-8'],
-    ['/admin/admin.js', 'admin.js', 'text/javascript; charset=utf-8'],
     ['/admin/admin.css', 'admin.css', 'text/css; charset=utf-8'],
-  ] as const) {
-    const content = readFileSync(new URL(`./admin/${file}`, import.meta.url));
+    ...readdirSync(adminDir)
+      .filter((f) => f.endsWith('.js'))
+      .map((f): [string, string, string] => [`/admin/${f}`, f, 'text/javascript; charset=utf-8']),
+  ];
+  for (const [path, file, type] of adminFiles) {
+    const content = readFileSync(new URL(file, adminDir));
     app.get(path, adminHeaders, (c) =>
       c.body(new Uint8Array(content), 200, { 'content-type': type, 'cache-control': 'no-store' }),
     );

@@ -1,3 +1,4 @@
+import type { AdminSetupLinkInfo } from '@vault-colab/shared';
 import { type Db, now } from '../db.ts';
 import type { SetupCodeRow } from './rows.ts';
 
@@ -44,8 +45,8 @@ export const deleteOpenSetupCodesOf = (db: Db, userId: number): void =>
   void db.run('DELETE FROM setup_codes WHERE user_id = ? AND used_at IS NULL', userId);
 
 /** Setup links without their codes, newest first, for the admin page. */
-export const setupCodeList = (db: Db): unknown[] =>
-  db.all(
+export const setupCodeList = (db: Db): AdminSetupLinkInfo[] =>
+  db.all<AdminSetupLinkInfo>(
     `SELECT s.id, u.username, v.name AS vault, b.username AS created_by, s.created_at, s.expires_at,
        s.used_at, s.used_device
      FROM setup_codes s JOIN users u ON u.id = s.user_id LEFT JOIN vaults v ON v.id = s.vault_id
