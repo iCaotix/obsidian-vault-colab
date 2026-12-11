@@ -34,8 +34,8 @@ role, with desktop Obsidian and a phone on one account (2026-12-09). P1, P2 and 
 are done (2026-12-09). What is left needs the owner: accounts, devices, or the selfhosted
 repo.
 
-1. [Publish plugin 0.5.0, deploy the service with it](#p3--deployment), and try on a phone
-   what was built from 2026-12-09 to 2026-12-11; desktop is tried, setup links aside.
+1. [Publish plugin 0.6.0, deploy the service with it](#p3--deployment), and try on a phone
+   what was built from 2026-12-09 to 2026-12-11, **Add a device** first; desktop is tried.
 2. [Test against GitHub](#p3--deployment): a throwaway repo, a deploy key and a
    fine-grained token.
 3. [Test on Obsidian mobile](#p3--deployment) on iOS, together with
@@ -43,8 +43,11 @@ repo.
 4. [The service's memory](#live-co-editing) under its limit on fiddler.
 
 The admin page that sets people up (decided 2026-12-10), and the layers and splits for the
-code that grew in two places (decided 2026-12-10), are merged and go out with 0.5.0
+code that grew in two places (decided 2026-12-10), are merged and went out with 0.5.0
 (2026-12-11). The code's layout is in [docs/design.md](docs/design.md#development-and-testing).
+0.6.0 (2026-12-11) needs Obsidian 1.13 and keeps the session tokens in its keychain, so each
+device logs in once after the update; it adds **Add a device**, and a device's first sync
+takes the vault's settings.
 
 ---
 
@@ -53,21 +56,29 @@ code that grew in two places (decided 2026-12-10), are merged and go out with 0.
 Milestone 7 of the design doc. The deploy itself is run by the owner from the selfhosted
 repo, which holds the deployment and nothing else.
 
-- [ ] `M` **Publish plugin 0.5.0, deploy the service with it, and try on a phone what was
-      built from 2026-12-09 to 2026-12-11.** 0.5.0 (2026-12-11) adds the admin page that
+- [ ] `M` **Publish plugin 0.6.0, deploy the service with it, and try on a phone what was
+      built from 2026-12-09 to 2026-12-11.** 0.5.0 (2026-12-11) added the admin page that
       sets people up: accounts with setup links, their QR codes and welcome sheets, status,
       the activity log, vaults and repos; and the plugin opening a setup link
-      (`obsidian://vault-colab-setup`). The tag `plugin-0.5.0` makes a draft release on
-      GitHub; publish it for BRAT. 0.4.1 is published (2026-12-09); its deploy is the one
-      0.5.0 now makes. Deploy the service from the same commit, since plugin and
+      (`obsidian://vault-colab-setup`). 0.6.0 (2026-12-11) needs Obsidian 1.13.0: the
+      session tokens move to Obsidian's keychain, without a migration, so every device logs
+      in once after the update; the settings tab is declared, for Obsidian's settings
+      search; confirmations, destructive buttons and field errors use 1.13's own. It adds
+      **Add a device**, a setup link of the user's own as a QR code (`POST /setup-links`,
+      15 minutes), and a device's first sync takes the vault's settings instead of making
+      conflict copies of them; the reload question no longer stalls syncing. The tag
+      `plugin-0.6.0` makes a draft release on GitHub; publish it for BRAT, and delete
+      0.5.0's draft if it is still one. 0.4.1 is published (2026-12-09); its deploy is the
+      one 0.6.0 now makes. Deploy the service from the same commit, since plugin and
       service ship together in 0.x (design doc: Upgrades), the service migrates to schema
-      version 15, and it bundles its admin page with esbuild when it starts, which the
-      image now carries: a branch of the selfhosted repo pins the commit, as
-      `vault-colab-0.4.1` did, and brings the role's README up to date. Merge it, copy
+      version 15 (0.6.0 adds none), and it bundles its admin page with esbuild when it
+      starts, which the image now carries: a branch of the selfhosted repo pins the commit,
+      as `vault-colab-0.4.1` did, and brings the role's README up to date. Merge it, copy
       fiddler's `data/` first, then `ansible-playbook playbooks/fiddler/deploy.yml --tags
       vault_colab`. Left besides the phone: opening a setup link, and scanning its QR code,
-      on a real desktop and phone, the admin's and the plugin's **Add a device**; the admin page on a real phone, which Chrome showed at
-      390 px on 2026-12-11. Tried on desktop on 2026-12-09 with
+      on a real desktop and phone, the admin's and the plugin's **Add a device**, with the
+      first sync of a phone that has BRAT; the admin page on a real phone, which Chrome
+      showed at 390 px on 2026-12-11. Tried on desktop on 2026-12-09 with
       the evaluation vaults, Alice and Bob, against the dev server, in a second Obsidian
       1.15.1 driven through its debugging port: the `http://` warning in **Log in**; **Show
       unsaved changes** with a note's diff, **Save ticked** with a message (one commit of
