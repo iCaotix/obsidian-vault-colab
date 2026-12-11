@@ -918,7 +918,7 @@ describe('paths from the service', () => {
       await file('back\\slash.md', 'x\n'),
     ];
     const api: SyncApi = {
-      tree: async () => ({ head: 'a'.repeat(40), files }),
+      tree: async () => ({ head: 'a'.repeat(40), files, unsaved: [], ignore: '' }),
       blob: async (_mount, sha) => blobs.get(sha)!,
       changes: async () => {
         throw new Error('nothing to send');

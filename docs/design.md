@@ -277,7 +277,7 @@ The plugin uses a JSON API of about twenty-five endpoints. Everything except reg
 | `GET /mounts/{id}/tree` | vault's user | `{head, files:[{path, sha, size}]}`, paths relative to the mount | `git fetch`, `git ls-tree -r -l <head> -- <path>` |
 | `GET /mounts/{id}/blob/{sha}` | vault's user | Raw content, only if `sha` is in the mount's current subtree | `git cat-file blob <sha>` |
 | `GET /mounts/{id}/tree` also answers `unsaved` | | The mount's paths that differ from the branch (Working copy and Save) | |
-| `POST /mounts/{id}/changes` | vault's user, `rw` for shares | Apply changes to the working copy, returns its new `head`; `POST /mounts/{id}/commit` is the same, for plugins of an earlier version | see below, without the push |
+| `POST /mounts/{id}/changes` | vault's user, `rw` for shares | Apply changes to the working copy, returns its new `head` | see below, without the push |
 | `POST /mounts/{id}/save` | vault's user, `rw` for shares | Commit the mount's unsaved changes to the branch: `{head, saved, commit}`; with `{paths}`, only those | fetch, build, `git push` |
 | `GET /mounts/{id}/unsaved` | vault's user | The mount's unsaved files: `{path, change, old_sha, new_sha, changed_by}` each (Reviewing before a save) | `git diff-tree` |
 | `POST /mounts/{id}/revert` | vault's user, `rw` for shares | `{paths}`: put these unsaved files back as on the branch, for every device: `{head, reverted}` | build the working copy |
@@ -466,7 +466,7 @@ The service is one small container on the owner's server, deployed by its own An
 - **Secrets**, vaulted in the host's Ansible vars: `vault_colab_master_key` (encrypts repo credentials; the vault is its backup, since a database restored without it holds only unreadable credentials) and `vault_colab_admin_password` (the first admin).
 - **Limits:** `mem_limit` 256m to start, since the server has no swap. Fetches of large repos may need more, and so does a maximum file size above the default.
 - **Monitoring:** the image's own `HEALTHCHECK` of `/healthz`, shown in `docker ps`, and the admin page's **Status**, which reads the container's memory from its cgroup. No uptime probe (dropped on 2026-12-09): devices report a service they can't reach.
-- **Logs:** the container log has one line per answered request, `--> POST /mounts/3/commit 200 41ms`: method, path, status and time, never bodies or headers (Hono's `logger`). Health checks are left out.
+- **Logs:** the container log has one line per answered request, `--> POST /mounts/3/changes 200 41ms`: method, path, status and time, never bodies or headers (Hono's `logger`). Health checks are left out.
 - **Plugin releases:** GitHub releases of this repo's push mirror. A tag `plugin-<version>` runs `.github/workflows/release.yml`, which builds with `npm run release:plugin` (no source map) and creates a draft release with `main.js` and `manifest.json`; publishing it makes it visible to BRAT, which devices install and update from. The community catalogue may follow.
 
 ## Working copy and Save
@@ -480,7 +480,7 @@ Ruled on 2026-12-08, after the first test with the service on fiddler, and built
 **Syncing against it.** The sync algorithm stays as it is, with the working copy in place of the branch:
 
 - `GET /mounts/{id}/tree` lists the mount's subtree of the working copy. It answers the working copy's commit as `head`, and the mount's unsaved paths as `unsaved`. A blob read checks the sha against that subtree.
-- `POST /mounts/{id}/changes` replaces `POST /mounts/{id}/commit` and applies a device's changes to the working copy. The request is the same, the expected shas are checked against the working copy, and a mismatch answers `409` as before. The service builds the new working-copy commit with a temporary index as before, and pushes nothing to the branch. `/commit` stays as an alias for plugins of an earlier version, whose syncs then go into the working copy too.
+- `POST /mounts/{id}/changes` replaces `POST /mounts/{id}/commit` and applies a device's changes to the working copy. The request is the same, the expected shas are checked against the working copy, and a mismatch answers `409` as before. The service builds the new working-copy commit with a temporary index as before, and pushes nothing to the branch. The `/commit` alias that kept plugins of an earlier version syncing is gone, as Upgrades rules (2026-12-11).
 - Tree reads no longer fetch every time, since changes made through the service are in the working copy already. The service fetches at most once every 60 seconds per repo, and before every save, to see pushes from other Git clients. A host that can't be reached no longer stops syncing: devices keep syncing against the working copy, and only saves wait. The same goes for a branch deleted on the host: the working copy stays as it was, and saves answer `409 branch_missing` until the branch is back.
 
 **Save.** `POST /mounts/{id}/save` commits the mount's unsaved changes to the branch as one commit:

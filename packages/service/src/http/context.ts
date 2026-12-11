@@ -115,10 +115,9 @@ export const commitBodyLimit = (maxFileBytes: number) => limitBody(maxCommitBody
 
 /** Requests that write: into the working copy, or a save. */
 export const isCommit = (c: Context) =>
-  c.req.method === 'POST' && /^\/mounts\/[^/]+\/(commit|changes|save|revert)$/.test(c.req.path);
+  c.req.method === 'POST' && /^\/mounts\/[^/]+\/(changes|save|revert)$/.test(c.req.path);
 /** Requests whose body carries file content. */
-export const isUpload = (c: Context) =>
-  c.req.method === 'POST' && /^\/mounts\/[^/]+\/(commit|changes)$/.test(c.req.path);
+export const isUpload = (c: Context) => c.req.method === 'POST' && /^\/mounts\/[^/]+\/changes$/.test(c.req.path);
 
 /** A size for a message: 12.5 MiB. */
 export const mib = (bytes: number) => `${Math.round((bytes / 1024 ** 2) * 10) / 10} MiB`;

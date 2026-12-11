@@ -57,7 +57,7 @@ async function userWithNotes(name: string, notes: Record<string, string>) {
   mounts[name] = (
     await api<{ mounts: { id: number }[] }>(name, 'PUT', `/vaults/${vault.id}/root`, { repo_id: repo.id })
   ).mounts[0]!.id;
-  await api(name, 'POST', `/mounts/${mounts[name]}/commit`, {
+  await api(name, 'POST', `/mounts/${mounts[name]}/changes`, {
     changes: Object.entries(notes).map(([path, text]) => ({
       op: 'create',
       path,

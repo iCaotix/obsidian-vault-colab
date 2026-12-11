@@ -28,9 +28,8 @@ export interface SyncLimits {
   maxChangesPerCommit: number;
 }
 
-/** A service's reported limits, or the defaults for a service too old to report them. */
-export function syncLimits(reported: ServiceLimits | undefined): SyncLimits {
-  if (!reported) return { ...LIMITS };
+/** A service's reported limits, as the sync engine names them. */
+export function syncLimits(reported: ServiceLimits): SyncLimits {
   return {
     maxFileBytes: reported.max_file_bytes,
     maxCommitBytes: reported.max_commit_bytes,
@@ -220,15 +219,12 @@ export interface RepoInfo {
   /**
    * When unsaved changes are saved by themselves: every night at the
    * service's hour, once nobody changed anything for `autosave_idle_minutes`,
-   * or never. Missing from services older than the setting.
+   * or never.
    */
-  autosave?: AutosaveMode;
-  autosave_idle_minutes?: number;
-  /**
-   * Repo paths the working copy never takes from anyone, in the syntax of a
-   * device's ignore list. Missing from services older than it.
-   */
-  ignore?: string;
+  autosave: AutosaveMode;
+  autosave_idle_minutes: number;
+  /** Repo paths the working copy never takes from anyone, in the syntax of a device's ignore list. */
+  ignore: string;
   owners: string[];
 }
 
@@ -259,10 +255,9 @@ export interface MeResponse {
   repos: RepoInfo[];
   shares_owned: OwnedShareInfo[];
   shares_offered: OfferedShareInfo[];
-  /** Shares from users of peer services; missing from services without federation. */
-  remote_offers?: RemoteOfferInfo[];
-  /** Missing from services older than this field: then the defaults in LIMITS apply. */
-  limits?: ServiceLimits;
+  /** Shares from users of peer services. */
+  remote_offers: RemoteOfferInfo[];
+  limits: ServiceLimits;
 }
 
 // --- sync -----------------------------------------------------------------
@@ -280,16 +275,14 @@ export interface TreeResponse {
   files: TreeFile[];
   /**
    * Mount paths that differ between the working copy and the branch: synced
-   * but not saved (design doc: Working copy and Save). Missing from services
-   * older than the working copy.
+   * but not saved (design doc: Working copy and Save).
    */
-  unsaved?: string[];
+  unsaved: string[];
   /**
    * The repo's ignore list as it applies to this mount, for mount paths: a
-   * device leaves these out of sync, since the service drops changes to
-   * them. Missing from services older than it.
+   * device leaves these out of sync, since the service drops changes to them.
    */
-  ignore?: string;
+  ignore: string;
 }
 
 /** One change in a commit request. `content` is base64. `sha` is the blob the client expects to replace. */

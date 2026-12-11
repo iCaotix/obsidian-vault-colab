@@ -56,7 +56,7 @@ export class ShareCommands {
     const choice = await new AcceptSharesModal(this.core.app, [
       ...me.shares_offered.filter((s) => s.state !== 'revoked' && !mounted.has(s.id)),
       // From users of peer services; their ids are the offers', not shares'.
-      ...(me.remote_offers ?? []).filter((o) => !mountedOffers.has(o.id)).map((o) => ({ ...o, remote: true })),
+      ...me.remote_offers.filter((o) => !mountedOffers.has(o.id)).map((o) => ({ ...o, remote: true })),
     ]).ask();
     if (!choice) return;
     try {
@@ -80,7 +80,7 @@ export class ShareCommands {
       me.shares_owned.filter((s) => s.state !== 'revoked'),
       [
         ...me.shares_offered.filter((s) => s.state !== 'revoked'),
-        ...(me.remote_offers ?? []).map((o) => ({ ...o, remote: true })),
+        ...me.remote_offers.map((o) => ({ ...o, remote: true })),
       ],
     ).ask();
     if (!action) return;

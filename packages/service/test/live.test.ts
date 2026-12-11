@@ -113,7 +113,7 @@ beforeAll(async () => {
       mounts[`${name}Vault`] = vault.id;
     }
   }
-  await ok('marcel', 'POST', `/mounts/${mounts.marcel}/commit`, {
+  await ok('marcel', 'POST', `/mounts/${mounts.marcel}/changes`, {
     changes: [
       { op: 'create', path: 'Projects/Trip/Packing.md', content: b64('- tent\n') },
       { op: 'create', path: 'Projects/Trip/Route.md', content: b64('north\n') },
@@ -272,7 +272,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
   });
 
   it("load the note from the working copy, write both people's edits into it after a pause, and save them as one commit", async () => {
-    await ok('marcel', 'POST', `/mounts/${mounts.marcel}/commit`, {
+    await ok('marcel', 'POST', `/mounts/${mounts.marcel}/changes`, {
       changes: [{ op: 'create', path: 'Projects/Trip/Plan.md', content: b64('one\ntwo\nthree\n') }],
     });
     const { id } = await liveId('marcel', 'marcel', 'Projects/Trip/Plan.md');
@@ -350,7 +350,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
   });
 
   it('show a Sync now from a device that is not live in the open note', async () => {
-    await ok('marcel', 'POST', `/mounts/${mounts.marcel}/commit`, {
+    await ok('marcel', 'POST', `/mounts/${mounts.marcel}/changes`, {
       changes: [{ op: 'create', path: 'Projects/Trip/Notes.md', content: b64('a\nb\n') }],
     });
     const { id } = await liveId('anna', 'anna', 'Notes.md');
@@ -359,7 +359,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     expect(notes.text.toString()).toBe('a\nb\n');
     const tree = await ok<{ files: { path: string; sha: string }[] }>('marcel', 'GET', `/mounts/${mounts.marcel}/tree`);
     const sha = tree.files.find((f) => f.path === 'Projects/Trip/Notes.md')!.sha;
-    await ok('marcel', 'POST', `/mounts/${mounts.marcel}/commit`, {
+    await ok('marcel', 'POST', `/mounts/${mounts.marcel}/changes`, {
       changes: [{ op: 'update', path: 'Projects/Trip/Notes.md', sha, content: b64('a\nb\nfrom a sync\n') }],
     });
     expect(await until(() => notes.text.toString() === 'a\nb\nfrom a sync\n')).toBe(true);
@@ -418,7 +418,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     );
     const tree = await ok<{ files: { path: string; sha: string }[] }>('marcel', 'GET', `/mounts/${mounts.marcel}/tree`);
     const sha = tree.files.find((f) => f.path === 'Projects/Trip/Notes.md')!.sha;
-    await ok('marcel', 'POST', `/mounts/${mounts.marcel}/commit`, {
+    await ok('marcel', 'POST', `/mounts/${mounts.marcel}/changes`, {
       changes: [{ op: 'delete', path: 'Projects/Trip/Notes.md', sha }],
     });
     expect(JSON.parse(await gone)).toEqual({ event: 'gone' });

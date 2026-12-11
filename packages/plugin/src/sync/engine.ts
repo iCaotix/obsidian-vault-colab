@@ -122,7 +122,7 @@ export class SyncEngine {
         throw e;
       }
       // The repo's ignore list, for this mount: left out like this device's own.
-      const repoIgnored = ignoreMatcher(tree.ignore ?? '');
+      const repoIgnored = ignoreMatcher(tree.ignore);
       m = { ...mount, exclude: (p) => mount.exclude(p) || repoIgnored(p.slice(mount.folder.length)) };
       const local = await this.scan(m, st, result);
       // Every path is checked before it reaches the disk, those from the

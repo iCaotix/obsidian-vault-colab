@@ -222,14 +222,6 @@ describe('repos, vaults and root mounts', () => {
     expect((await call('anna', 'PUT', `/vaults/${travel.id}/root`, { repo_id: repo.id })).status).toBe(404);
   });
 
-  it('refuses paths that differ only in letter case, under the name plugins before the working copy use too', async () => {
-    const r = await call<{ error: string }>('marcel', 'POST', `/mounts/${marcelRoot}/commit`, {
-      changes: [{ op: 'create', path: 'inbox.md', content: b64('x\n') }],
-    });
-    expect(r.status).toBe(409);
-    expect(r.json.error).toBe('case_collision');
-  });
-
   it('takes names git would read as pathspecs literally', async () => {
     const commit = (changes: unknown[]) => ok('marcel', 'POST', `/mounts/${marcelRoot}/changes`, { changes });
     const names = [':magic.md', 'Notes/[draft] *idea?.md'];

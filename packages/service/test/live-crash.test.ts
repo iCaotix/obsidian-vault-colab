@@ -155,7 +155,7 @@ beforeAll(async () => {
   const vault = await api<{ id: number }>('POST', '/vaults', { name: 'Notes' });
   mount = (await api<{ mounts: { id: number }[] }>('PUT', `/vaults/${vault.id}/root`, { repo_id: repo.id })).mounts[0]!
     .id;
-  await api('POST', `/mounts/${mount}/commit`, {
+  await api('POST', `/mounts/${mount}/changes`, {
     changes: [{ op: 'create', path: 'Plan.md', content: Buffer.from('one\ntwo\n').toString('base64') }],
   });
   await api('POST', `/mounts/${mount}/save`);

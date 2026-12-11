@@ -84,55 +84,51 @@ export class ManageRepoModal extends FormModal<RepoAction> {
         );
     }
 
-    // TODO: Settings, "When unsaved changes are saved by themselves". Older services lack it.
-    if (r.autosave) {
-      let mode: AutosaveMode = r.autosave;
-      let hours = (r.autosave_idle_minutes ?? 120) / 60;
-      const auto = new Setting(this.contentEl).setName(t('repoDialog.autosave')).setDesc(t('repoDialog.autosaveDesc'));
-      let hoursField: { inputEl: HTMLInputElement } | null = null;
-      auto
-        .addDropdown((d) =>
-          d
-            .addOptions({
-              night: t('repoDialog.everyNight'),
-              idle: t('repoDialog.afterQuiet'),
-              off: t('repoDialog.never'),
-            })
-            .setValue(mode)
-            .onChange((v) => {
-              mode = v as AutosaveMode;
-              hoursField?.inputEl.toggle(mode === 'idle');
-            }),
-        )
-        .addText((field) => {
-          hoursField = field;
-          field.inputEl.type = 'number';
-          field.inputEl.step = '0.5';
-          field.inputEl.min = '0.5';
-          field.inputEl.title = t('repoDialog.hours');
-          field.inputEl.toggle(mode === 'idle');
-          field.setValue(String(hours)).onChange((v) => (hours = Number(v)));
-        })
-        .addButton((b) =>
-          b.setButtonText(t('command.save')).onClick(() => {
-            if (mode !== 'idle' || hours > 0) this.finish({ kind: 'autosave', mode, hours });
+    // TODO: Settings, "When unsaved changes are saved by themselves".
+    let mode: AutosaveMode = r.autosave;
+    let hours = r.autosave_idle_minutes / 60;
+    const auto = new Setting(this.contentEl).setName(t('repoDialog.autosave')).setDesc(t('repoDialog.autosaveDesc'));
+    let hoursField: { inputEl: HTMLInputElement } | null = null;
+    auto
+      .addDropdown((d) =>
+        d
+          .addOptions({
+            night: t('repoDialog.everyNight'),
+            idle: t('repoDialog.afterQuiet'),
+            off: t('repoDialog.never'),
+          })
+          .setValue(mode)
+          .onChange((v) => {
+            mode = v as AutosaveMode;
+            hoursField?.inputEl.toggle(mode === 'idle');
           }),
-        );
-    }
+      )
+      .addText((field) => {
+        hoursField = field;
+        field.inputEl.type = 'number';
+        field.inputEl.step = '0.5';
+        field.inputEl.min = '0.5';
+        field.inputEl.title = t('repoDialog.hours');
+        field.inputEl.toggle(mode === 'idle');
+        field.setValue(String(hours)).onChange((v) => (hours = Number(v)));
+      })
+      .addButton((b) =>
+        b.setButtonText(t('command.save')).onClick(() => {
+          if (mode !== 'idle' || hours > 0) this.finish({ kind: 'autosave', mode, hours });
+        }),
+      );
 
-    // TODO: Settings, "An ignore list for the whole repo". Older services lack it.
-    if (r.ignore !== undefined) {
-      let text = r.ignore;
-      new Setting(this.contentEl)
-        .setName(t('repoDialog.ignore'))
-        .setDesc(t('repoDialog.ignoreDesc'))
-        .addTextArea((field) => {
-          field.setPlaceholder('.trash/\n*.tmp');
-          field.inputEl.rows = 4;
-          field.setValue(text).onChange((v) => (text = v));
-        })
-        .addButton((b) => b.setButtonText(t('command.save')).onClick(() => this.finish({ kind: 'ignore', text })));
-    }
+    // TODO: Settings, "An ignore list for the whole repo".
+    let text = r.ignore;
+    new Setting(this.contentEl)
+      .setName(t('repoDialog.ignore'))
+      .setDesc(t('repoDialog.ignoreDesc'))
+      .addTextArea((field) => {
+        field.setPlaceholder('.trash/\n*.tmp');
+        field.inputEl.rows = 4;
+        field.setValue(text).onChange((v) => (text = v));
+      })
+      .addButton((b) => b.setButtonText(t('command.save')).onClick(() => this.finish({ kind: 'ignore', text })));
 
     let gib = r.size_alert_step / 1024 ** 3;
     new Setting(this.contentEl)

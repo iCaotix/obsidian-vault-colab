@@ -8,7 +8,7 @@ import {
   type UnsavedFile,
   type UnsavedResponse,
 } from '@vault-colab/shared';
-import { type Context, Hono } from 'hono';
+import { Hono } from 'hono';
 import { applyChanges } from '../domain/changes.ts';
 import { mountName, type ResolvedMount } from '../domain/mounts.ts';
 import { ownVault } from '../domain/ownership.ts';
@@ -146,17 +146,14 @@ export function mountRoutes(deps: Deps) {
     return c.body(new Uint8Array(content), 200, { 'content-type': 'application/octet-stream' });
   });
 
-  // A device's changes go into the working copy (design doc: Syncing against
-  // it). /commit is the name plugins before the working copy use.
-  const changes = async (c: Context<Env>) => {
+  // A device's changes go into the working copy (design doc: Syncing against it).
+  r.post('/mounts/:id/changes', commitBody, async (c) => {
     const user = c.get('user');
     const resolved = mounts.resolve(param(c, 'id'), user.id);
     mounts.requireWritable(resolved);
     const b = await body(c, S.CommitBody);
     return c.json(await applyChanges({ repos, mounts, config }, resolved, b.changes, user.id));
-  };
-  r.post('/mounts/:id/changes', commitBody, changes);
-  r.post('/mounts/:id/commit', commitBody, changes);
+  });
 
   return r;
 }

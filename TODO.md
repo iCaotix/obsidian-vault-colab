@@ -115,11 +115,6 @@ is the pattern for route modules.
 - [ ] `M` **Tests without order.** `api.test.ts` (1,200 lines) and `admin.test.ts` share one
       database across their `describe` blocks, and later tests rely on earlier ones' state.
       Each block gets its own service and people from a shared fixture.
-- [ ] `S` **Compatibility shims out.** Plugin and service always ship together in 0.x, so
-      nothing keeps an older plugin working with a newer service or the reverse (ruled on
-      2026-12-10, design doc: Upgrades): the `/mounts/:id/commit` alias and the protocol's
-      fields marked "missing from services older than…" with the code that allows for them
-      go.
 
 ## Live co-editing
 
