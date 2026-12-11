@@ -1,9 +1,9 @@
-import { readdirSync, readFileSync } from 'node:fs';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { CLIENT_VERSION_HEADER, PathError } from '@vault-colab/shared';
 import { type Context, Hono } from 'hono';
 import { logger } from 'hono/logger';
 import { secureHeaders } from 'hono/secure-headers';
+import { adminPage } from './admin-page.ts';
 import { Autosave } from './autosave.ts';
 import { type Config, ownUrl } from './config.ts';
 import type { Db } from './db.ts';
@@ -181,17 +181,13 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
     xFrameOptions: 'DENY',
     referrerPolicy: 'no-referrer',
   });
-  // The page, its style, and its modules (admin/*.js); never its tsconfig.json.
-  const adminDir = new URL('./admin/', import.meta.url);
-  const adminFiles: [string, string, string][] = [
-    ['/admin', 'index.html', 'text/html; charset=utf-8'],
-    ['/admin/admin.css', 'admin.css', 'text/css; charset=utf-8'],
-    ...readdirSync(adminDir)
-      .filter((f) => f.endsWith('.js'))
-      .map((f): [string, string, string] => [`/admin/${f}`, f, 'text/javascript; charset=utf-8']),
-  ];
-  for (const [path, file, type] of adminFiles) {
-    const content = readFileSync(new URL(file, adminDir));
+  // The page, its style and its one script, bundled from admin/ (admin-page.ts); nothing else of the folder.
+  const page = adminPage();
+  for (const [path, content, type] of [
+    ['/admin', page.html, 'text/html; charset=utf-8'],
+    ['/admin/admin.css', page.css, 'text/css; charset=utf-8'],
+    ['/admin/main.js', page.script, 'text/javascript; charset=utf-8'],
+  ] as const) {
     app.get(path, adminHeaders, (c) =>
       c.body(new Uint8Array(content), 200, { 'content-type': type, 'cache-control': 'no-store' }),
     );

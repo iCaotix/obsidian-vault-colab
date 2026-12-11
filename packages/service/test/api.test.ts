@@ -1,4 +1,3 @@
-import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { stripVTControlCharacters } from 'node:util';
@@ -956,23 +955,21 @@ describe('admin page', () => {
     expect(page.headers.get('content-type')).toContain('text/html');
     expect(page.headers.get('content-security-policy')).toContain("script-src 'self'");
     expect(page.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
-    expect(await page.text()).toContain('<script type="module" src="/admin/main.js"></script>');
+    expect(await page.text()).toContain('<script defer src="/admin/main.js"></script>');
     expect((await s.app.request('/admin/admin.css')).status).toBe(200);
   });
 
-  it("serves every module of the page, each module's imports among them, and nothing else of the folder", async () => {
-    const dir = new URL('../src/admin/', import.meta.url);
-    const modules = readdirSync(dir).filter((f) => f.endsWith('.js'));
-    expect(modules).toContain('main.js');
-    for (const file of modules) {
-      const res = await s.app.request(`/admin/${file}`);
-      expect(res.status, file).toBe(200);
-      expect(res.headers.get('content-type'), file).toContain('javascript');
-      for (const [, imported] of (await res.text()).matchAll(/from '\.\/([\w-]+\.js)'/g)) {
-        expect(modules, `${file} imports ${imported}`).toContain(imported);
-      }
+  it('serves the page as one bundled script, and none of its sources', async () => {
+    const script = await s.app.request('/admin/main.js');
+    expect(script.status).toBe(200);
+    expect(script.headers.get('content-type')).toContain('javascript');
+    // A classic script with Preact in it: nothing left to import.
+    const text = await script.text();
+    expect(text).not.toMatch(/^\s*import\s|\bimport\(/m);
+    expect(text.length).toBeGreaterThan(20_000);
+    for (const path of ['/admin/main.tsx', '/admin/api.ts', '/admin/tsconfig.json', '/admin/pages/status.tsx']) {
+      expect((await s.app.request(path)).status, path).not.toBe(200);
     }
-    expect((await s.app.request('/admin/tsconfig.json')).status).not.toBe(200);
   });
 
   it('writes one access log line per request, without bodies or headers, and none for health checks', async () => {

@@ -47,6 +47,12 @@ for tool in git ssh ssh-keygen ssh-keyscan; do
   docker exec "$name" sh -c "command -v $tool" >/dev/null || fail "$tool missing"
 done
 
+step 'the admin page, bundled at startup'
+# esbuild runs in the image without its install script (npm ci --ignore-scripts).
+curl -fsS "$base/admin" | grep -q '/admin/main.js' || fail 'admin page'
+size=$(curl -fsS "$base/admin/main.js" | wc -c)
+(( size > 20000 )) || fail "admin script of $size bytes"
+
 step 'accounts'
 admin=$(api POST /login '' '{"username":"admin","password":"smoke-admin-password","device_name":"smoke"}' | json .token)
 invite=$(api POST /invites "$admin" | json .token)
