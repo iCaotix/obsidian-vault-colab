@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Readable } from 'node:stream';
+import { Readable } from 'node:stream';
 import { isValidRelPath, ZERO_SHA } from '@vault-colab/shared';
 import { type RepoAuth, withAuth } from './auth.ts';
 import { GitError, git, gitStream } from './exec.ts';
@@ -271,13 +271,18 @@ export class BareRepo {
     return stdout;
   }
 
-  /** A blob's content as a stream, never whole in memory, with its size: for a device's download. */
-  async streamBlob(sha: string): Promise<{ size: number; stream: Readable }> {
+  /**
+   * A blob's content as a stream, never whole in memory, with its size: for a
+   * device's download. With `part`, only that much of it, cut at its end.
+   */
+  async streamBlob(
+    sha: string,
+    part?: { offset: number; length: number },
+  ): Promise<{ size: number; stream: Readable }> {
     const { stdout } = await git(['cat-file', '-s', sha], { cwd: this.dir });
-    return {
-      size: Number(stdout.toString('utf8').trim()),
-      stream: gitStream(['cat-file', 'blob', sha], { cwd: this.dir }),
-    };
+    const size = Number(stdout.toString('utf8').trim());
+    const open = () => gitStream(['cat-file', 'blob', sha], { cwd: this.dir });
+    return { size, stream: part ? partOf(open, part.offset, part.length) : open() };
   }
 
   async writeBlob(content: Uint8Array): Promise<string> {
@@ -447,4 +452,23 @@ function parseLsTree(out: Buffer): TreeEntry[] {
     entries.push({ path, mode, sha, size: Number(size) });
   }
   return entries;
+}
+
+/**
+ * Bytes `offset` to `offset + length` of a stream. Git cannot seek in a blob,
+ * so what comes before is read and dropped, and what comes after never read:
+ * leaving the loop ends git. Git starts with the first read, so a stream that
+ * nobody reads leaves no process behind.
+ */
+function partOf(open: () => Readable, offset: number, length: number): Readable {
+  async function* bytes() {
+    let at = 0;
+    for await (const chunk of open() as AsyncIterable<Buffer>) {
+      const part = chunk.subarray(Math.max(0, offset - at), Math.max(0, offset + length - at));
+      if (part.length > 0) yield part;
+      at += chunk.length;
+      if (at >= offset + length) return;
+    }
+  }
+  return Readable.from(bytes(), { objectMode: false });
 }

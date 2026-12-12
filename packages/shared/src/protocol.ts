@@ -18,6 +18,12 @@ export const LIMITS = {
    * so the service streams it to disk instead of holding it in memory.
    */
   maxInlineBytes: 1024 * 1024,
+  /**
+   * A larger file is uploaded, and downloaded, in pieces of this size: on
+   * phones and tablets, Obsidian's requestUrl runs out of memory somewhere
+   * between 16 and 50 MiB in one request (docs/large-files-plan.md).
+   */
+  pieceBytes: 4 * 1024 * 1024,
 } as const;
 
 /** The limits a service runs with, as it reports them in GET /me. */
@@ -25,6 +31,7 @@ export interface ServiceLimits {
   max_file_bytes: number;
   max_commit_bytes: number;
   max_inline_bytes: number;
+  max_piece_bytes: number;
   max_changes_per_commit: number;
 }
 
@@ -33,6 +40,7 @@ export interface SyncLimits {
   maxFileBytes: number;
   maxCommitBytes: number;
   maxInlineBytes: number;
+  pieceBytes: number;
   maxChangesPerCommit: number;
 }
 
@@ -42,6 +50,7 @@ export function syncLimits(reported: ServiceLimits): SyncLimits {
     maxFileBytes: reported.max_file_bytes,
     maxCommitBytes: reported.max_commit_bytes,
     maxInlineBytes: reported.max_inline_bytes,
+    pieceBytes: reported.max_piece_bytes,
     maxChangesPerCommit: reported.max_changes_per_commit,
   };
 }
@@ -314,6 +323,11 @@ export type ChangeOp =
   | { op: 'update'; path: string; sha: string; content?: string; blob?: string }
   | { op: 'delete'; path: string; sha: string }
   | { op: 'rename'; from_path: string; path: string; sha: string; content?: string; blob?: string };
+
+/** A piece of an upload the service holds now; the next one starts at `received`. */
+export interface PieceResponse {
+  received: number;
+}
 
 /** An uploaded file (POST /mounts/{id}/blobs): its sha as a Git blob, for a change to name. */
 export interface UploadResponse {

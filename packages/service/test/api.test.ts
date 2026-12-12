@@ -1066,6 +1066,7 @@ describe('file sizes', () => {
       max_file_bytes: 25 * 1024 * 1024,
       max_commit_bytes: 8 * 1024 * 1024,
       max_inline_bytes: 1024 * 1024,
+      max_piece_bytes: 4 * 1024 * 1024,
       max_changes_per_commit: 50,
     });
     const mib = (n: number, fill: number) => Buffer.alloc(Math.round(n * 1024 * 1024), fill).toString('base64');

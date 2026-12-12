@@ -64,6 +64,7 @@ describe('deviceLimits', () => {
       max_file_bytes: 25 * MIB,
       max_commit_bytes: 50 * MIB,
       max_inline_bytes: MIB,
+      max_piece_bytes: 4 * MIB,
       max_changes_per_commit: 500,
     };
     expect(deviceLimits(service, null).maxFileBytes).toBe(25 * MIB);

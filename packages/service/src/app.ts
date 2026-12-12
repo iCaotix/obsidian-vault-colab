@@ -15,7 +15,16 @@ import { Directory } from './federation/directory.ts';
 import { serviceIdentity } from './federation/identity.ts';
 import type { Federation } from './federation/peering.ts';
 import { federationRoutes } from './federation/routes.ts';
-import { adminOnly, type Deps, type Env, isCommit, isUpload, limitBody, MAX_BODY_BYTES } from './http/context.ts';
+import {
+  adminOnly,
+  type Deps,
+  type Env,
+  isBlobUpload,
+  isCommit,
+  isUpload,
+  limitBody,
+  MAX_BODY_BYTES,
+} from './http/context.ts';
 import { DEFAULT_RATE_LIMITS, RateLimiter } from './ratelimit.ts';
 import { RepoManager } from './repos.ts';
 import { accountRoutes, publicAccountRoutes } from './routes/accounts.ts';
@@ -52,6 +61,7 @@ const REMOTE_USER_ROUTES: [string, RegExp][] = [
   ['GET', /^\/mounts\/\d+\/(tree|unsaved)$/],
   ['GET', /^\/mounts\/\d+\/blob\/[0-9a-f]{40}$/],
   ['POST', /^\/mounts\/\d+\/(changes|commit|blobs|save|revert|live)$/],
+  ['POST', /^\/mounts\/\d+\/blobs\/[0-9a-f]{40}$/],
 ];
 
 /** Errors whose message tells about a repo's host (repos.ts). */
@@ -261,11 +271,11 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   });
 
   // Any request that may have taken access away rechecks the live and event
-  // connections. A live id takes nothing away; a device's changes can, when
-  // they empty a shared folder and its share breaks.
+  // connections. A live id and an upload take nothing away; a device's changes
+  // can, when they empty a shared folder and its share breaks.
   app.use('*', async (c, next) => {
     await next();
-    if (c.req.method === 'GET' || c.res.status >= 400 || c.req.path.endsWith('/live')) return;
+    if (c.req.method === 'GET' || c.res.status >= 400 || c.req.path.endsWith('/live') || isBlobUpload(c)) return;
     accessChanged();
   });
 

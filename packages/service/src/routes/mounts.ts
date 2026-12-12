@@ -2,6 +2,7 @@ import { Readable } from 'node:stream';
 import {
   type HeadsResponse,
   mountIgnore,
+  type PieceResponse,
   type RevertResponse,
   type SaveResponse,
   type TreeResponse,
@@ -15,7 +16,7 @@ import { applyChanges } from '../domain/changes.ts';
 import { mountName, type ResolvedMount } from '../domain/mounts.ts';
 import { ownVault } from '../domain/ownership.ts';
 import { badRequest, notFound } from '../errors.ts';
-import { body, commitBodyLimit, type Deps, type Env, optionalBody, param } from '../http/context.ts';
+import { body, commitBodyLimit, type Deps, type Env, optionalBody, param, query } from '../http/context.ts';
 import * as S from '../http/schemas.ts';
 import { deleteMount, mountsInVault, renameMount } from '../store/mounts.ts';
 
@@ -145,8 +146,14 @@ export function mountRoutes(deps: Deps) {
       throw notFound('blob_not_in_mount');
     }
     // Streamed from git as it reads it: a large file never sits in memory whole.
-    const { size, stream } = await repo.streamBlob(sha);
-    const headers = { 'content-type': 'application/octet-stream', 'content-length': String(size) };
+    const part = c.req.query('offset') === undefined ? undefined : query(c, S.BlobPart);
+    const { size, stream } = await repo.streamBlob(sha, part);
+    if (part && part.offset >= size) {
+      stream.destroy();
+      throw badRequest(`the file has ${size} bytes`);
+    }
+    const bytes = part ? Math.min(part.length, size - part.offset) : size;
+    const headers = { 'content-type': 'application/octet-stream', 'content-length': String(bytes) };
     if (c.req.method === 'HEAD') {
       // Hono answers HEAD with this route and drops the body: git would wait for a reader forever.
       stream.destroy();
@@ -164,6 +171,19 @@ export function mountRoutes(deps: Deps) {
     const declared = c.req.header('content-length');
     const result = await uploads.receive(resolved.repo, user.id, c.req.raw.body, declared, config.maxFileBytes);
     return c.json(result satisfies UploadResponse, 201);
+  });
+
+  // The same in pieces, each a request of its own, under the sha the whole will have.
+  r.post('/mounts/:id/blobs/:sha', async (c) => {
+    const user = c.get('user');
+    const resolved = mounts.resolve(param(c, 'id'), user.id);
+    mounts.requireWritable(resolved);
+    const sha = c.req.param('sha');
+    if (!/^[0-9a-f]{40}$/.test(sha)) throw badRequest('the sha is not a Git blob sha');
+    const { size, offset } = query(c, S.UploadPiece);
+    const piece = { sha, size, offset, body: c.req.raw.body };
+    const result = await uploads.receivePiece(resolved.repo, user.id, piece, config.maxFileBytes);
+    return c.json(result satisfies PieceResponse | UploadResponse, 'sha' in result ? 201 : 200);
   });
 
   // A device's changes go into the working copy (design doc: Syncing against it).

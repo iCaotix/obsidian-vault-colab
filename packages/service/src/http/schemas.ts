@@ -144,3 +144,12 @@ export const LiveBody = z.object({ path: z.string().min(1).max(4096) }) satisfie
 export const CommitBody = z.object({
   changes: z.array(ChangeBody).min(1).max(LIMITS.maxChangesPerCommit),
 }) satisfies z.ZodType<CommitRequest>;
+/** A whole number in a URL's query. */
+const whole = z
+  .string()
+  .regex(/^\d{1,15}$/, 'a whole number')
+  .transform(Number);
+/** Which part of a blob to send (design doc: Large files). */
+export const BlobPart = z.object({ offset: whole, length: whole.pipe(z.number().min(1).max(LIMITS.pieceBytes)) });
+/** Where a piece belongs in the file it is part of, and how long that is. */
+export const UploadPiece = z.object({ offset: whole, size: whole.pipe(z.number().min(1)) });

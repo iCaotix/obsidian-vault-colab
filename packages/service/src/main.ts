@@ -50,6 +50,10 @@ setInterval(() => {
     .run(new Date(), config.autosaveHour)
     .catch((e: unknown) => console.error('the round of automatic saves failed:', e));
 }, 60_000).unref();
+// Uploads nobody named or went on with.
+setInterval(() => {
+  uploads.sweep().catch((e: unknown) => console.error('clearing old uploads failed:', e));
+}, 10 * 60_000).unref();
 // Working copies that changed after their last backup, before the service stopped.
 void repos.backups.all();
 
