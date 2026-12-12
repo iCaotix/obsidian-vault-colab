@@ -46,7 +46,6 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
   const shareFolders = shares.map((m) => m.name!);
   const inShare = (p: string) => shareFolders.some((f) => isInFolder(f, p));
   const ownState = (p: string) => p === `${opts.pluginDir}/data.json` || isInFolder(`${opts.pluginDir}/state`, p);
-  const incoming = (mountId: number) => `${opts.pluginDir}/state/incoming/${mountId}/`;
   const ignored = opts.ignored ?? (() => false);
   const workspace = new Set([`${opts.configDir}/workspace.json`, `${opts.configDir}/workspace-mobile.json`]);
   const service = (opts.limits ?? LIMITS).maxFileBytes;
@@ -54,12 +53,23 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
   // The device's limit spares the config folder: without its plugins and settings the vault breaks.
   const maxFileBytes = (p: string) => (isInFolder(opts.configDir, p) ? service : own);
 
+  /** What every mount has alike. */
+  const common = (id: number) => ({
+    id,
+    username: opts.username,
+    limits: opts.limits ?? { ...LIMITS },
+    maxFileBytes,
+    incoming: `${opts.pluginDir}/state/incoming/${id}/`,
+    progress: opts.progress,
+    replacing: opts.replacing,
+  });
+
   const contexts: MountContext[] = [];
   const root = vault.mounts.find((m) => m.kind === 'root');
   if (root) {
     const ownsRename = (a: string, b: string) => !inShare(a) && !inShare(b);
     contexts.push({
-      id: root.id,
+      ...common(root.id),
       folder: '',
       readOnly: false,
       exclude: (p) => inShare(p) || ownState(p) || hasGitSegment(p) || ignored(p),
@@ -69,19 +79,13 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
       liveBase: (p) => opts.liveBase?.(p) ?? null,
       renames: opts.renames.filter(([a, b]) => ownsRename(a, b)),
       ownsRename,
-      username: opts.username,
-      limits: opts.limits ?? { ...LIMITS },
-      maxFileBytes,
-      incoming: incoming(root.id),
-      progress: opts.progress,
-      replacing: opts.replacing,
     });
   }
   for (const m of shares) {
     const folder = `${m.name}/`;
     const ownsRename = (a: string, b: string) => a.startsWith(folder) && b.startsWith(folder);
     contexts.push({
-      id: m.id,
+      ...common(m.id),
       folder,
       readOnly: m.mode === 'ro',
       exclude: (p) => hasGitSegment(p) || ignored(p),
@@ -93,12 +97,6 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
         .filter(([a, b]) => ownsRename(a, b))
         .map(([a, b]) => [a.slice(folder.length), b.slice(folder.length)] as const),
       ownsRename,
-      username: opts.username,
-      limits: opts.limits ?? { ...LIMITS },
-      maxFileBytes,
-      incoming: incoming(m.id),
-      progress: opts.progress,
-      replacing: opts.replacing,
     });
   }
   return contexts;

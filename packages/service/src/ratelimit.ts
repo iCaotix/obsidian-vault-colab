@@ -40,6 +40,33 @@ export class RateLimiter {
   }
 }
 
+/** Things of one kind under way at once: so many for a key, and so many for all of them together. */
+export class Slots<K> {
+  private readonly perKey: number;
+  private readonly total: number;
+  private readonly held = new Map<K, number>();
+  private underWay = 0;
+
+  constructor(perKey: number, total = Number.POSITIVE_INFINITY) {
+    this.perKey = perKey;
+    this.total = total;
+  }
+
+  /** Takes a slot and answers how to give it back, to be called once; null when none is free. */
+  take(key: K): (() => void) | null {
+    const mine = this.held.get(key) ?? 0;
+    if (mine >= this.perKey || this.underWay >= this.total) return null;
+    this.held.set(key, mine + 1);
+    this.underWay++;
+    return () => {
+      this.underWay--;
+      const left = this.held.get(key)! - 1;
+      if (left > 0) this.held.set(key, left);
+      else this.held.delete(key);
+    };
+  }
+}
+
 export interface RateLimits {
   /** Commit requests per user and minute. */
   commitsPerMinute: number;

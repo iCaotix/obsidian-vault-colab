@@ -132,7 +132,7 @@ export class SyncEngine {
     const st: MountState = (await this.state.load(m.id)) ?? { head: null, files: {} };
     /** Nothing synced on this device yet: no head and no base. */
     const firstSync = st.head === null && Object.keys(st.files).length === 0;
-    const incoming = new Incoming(this.fs, m.incoming, m.folder);
+    const incoming = this.incoming(m);
     await incoming.recover(this.recordPlaced(m, st));
     let renames = [...m.renames];
     /** Mount paths the service refused as case collisions; left alone for this run. */
@@ -333,19 +333,8 @@ export class SyncEngine {
         delete st.files[path];
         return;
       case 'pull': {
-        if (isLarge(m, rem!.size)) {
-          await this.download(m, path, rem!);
-          await this.place(m, st, path, loc, rem!);
-          result.pulled++;
-          result.changedLocally.push(vaultPath);
-          return;
-        }
-        // Checked after the download, which may take long enough to type in.
-        const content = await this.api.blob(m.id, rem!.sha);
-        await this.mustBeUnchanged(vaultPath, loc);
-        const stat = await this.fs.write(vaultPath, content);
-        st.files[path] = { sha: rem!.sha, size: stat.size, mtime: stat.mtime };
-        await this.keepBase(m, path, rem!.sha, async () => content);
+        const content = await this.fetch(m, path, rem!);
+        await this.replace(m, st, path, loc, rem!, content);
         result.pulled++;
         result.changedLocally.push(vaultPath);
         return;
@@ -401,7 +390,7 @@ export class SyncEngine {
     const vaultPath = m.folder + path;
     // Null for a large file: it stays on disk, and is never merged.
     const localBytes = isLarge(m, loc.size) ? null : await this.fs.read(vaultPath);
-    const remoteBytes = isLarge(m, rem.size) ? null : await this.api.blob(m.id, rem.sha);
+    const remoteBytes = await this.fetch(m, path, rem);
     const baseBytes = base ? await this.state.readBase(base.sha) : new Uint8Array();
 
     if (!m.readOnly && isTextPath(path) && baseBytes && localBytes && remoteBytes) {
@@ -424,7 +413,6 @@ export class SyncEngine {
 
     // Overlapping edits, binary files, read-only shares: the remote version
     // stays at the path and the local one becomes a conflict copy.
-    if (!remoteBytes) await this.download(m, path, rem);
     await this.mustBeUnchanged(vaultPath, loc);
     let copy = conflictPath(path, m.username, this.now());
     for (let i = 1; (await this.fs.exists(m.folder + copy)) || st.files[copy]; i++) {
@@ -433,13 +421,8 @@ export class SyncEngine {
     const copyPath = m.folder + copy;
     const copyStat = localBytes ? await this.fs.write(copyPath, localBytes) : await this.fs.copy(vaultPath, copyPath);
     try {
-      // Again, since a large copy takes a while: one that is out of date already goes.
-      await this.mustBeUnchanged(vaultPath, loc);
-      if (remoteBytes) {
-        const stat = await this.fs.write(vaultPath, remoteBytes);
-        st.files[path] = { sha: rem.sha, size: stat.size, mtime: stat.mtime };
-        await this.keepBase(m, path, rem.sha, async () => remoteBytes);
-      } else await this.place(m, st, path, loc, rem);
+      // Checks again, since a large copy takes a while: one that is out of date already goes.
+      await this.replace(m, st, path, loc, rem, remoteBytes);
     } catch (e) {
       if (e instanceof LocalChangedError) await this.fs.remove(copyPath);
       throw e;
@@ -454,26 +437,42 @@ export class SyncEngine {
     });
   }
 
-  /** A large file from the service, in pieces, into the mount's folder for those. */
-  private async download(m: MountContext, path: string, rem: TreeFile): Promise<void> {
+  private incoming(m: MountContext): Incoming {
+    return new Incoming(this.fs, m.incoming, m.folder);
+  }
+
+  /** A file from the service; null for a large one, which waits in pieces in the mount's folder for those. */
+  private async fetch(m: MountContext, path: string, rem: TreeFile): Promise<Uint8Array | null> {
     const { sha, size } = rem;
-    await new Incoming(this.fs, m.incoming, m.folder).download(sha, size, (offset) => {
+    if (!isLarge(m, size)) return this.api.blob(m.id, sha);
+    await this.incoming(m).download(sha, size, (offset) => {
       m.progress?.({ direction: 'receive', vaultPath: m.folder + path, done: offset, size });
       return this.api.blobPart(m.id, sha, offset, Math.min(m.limits.pieceBytes, size - offset));
     });
+    return null;
   }
 
-  /** The downloaded file in the place of the one the scan found, or of none, and its base. */
-  private async place(
+  /** What `fetch` answered in the place of the file the scan found, or of none, and its base. */
+  private async replace(
     m: MountContext,
     st: MountState,
     path: string,
     loc: ScannedFile | null,
     rem: TreeFile,
+    content: Uint8Array | null,
   ): Promise<void> {
-    const check = () => this.mustBeUnchanged(m.folder + path, loc);
-    const replaced = loc && m.replacing?.(m.folder + path);
-    await new Incoming(this.fs, m.incoming, m.folder).place(rem.sha, path, check, this.recordPlaced(m, st));
+    const vaultPath = m.folder + path;
+    // After the download, which may take long enough to type in.
+    const check = () => this.mustBeUnchanged(vaultPath, loc);
+    if (content) {
+      await check();
+      const stat = await this.fs.write(vaultPath, content);
+      st.files[path] = { sha: rem.sha, size: stat.size, mtime: stat.mtime };
+      await this.keepBase(m, path, rem.sha, async () => content);
+      return;
+    }
+    const replaced = loc && m.replacing?.(vaultPath);
+    await this.incoming(m).place(rem.sha, path, check, this.recordPlaced(m, st));
     replaced?.();
   }
 
@@ -562,20 +561,14 @@ export class SyncEngine {
       }
       result.changedLocally.push(folder);
     }
-    await new Incoming(this.fs, m.incoming, m.folder).clear();
+    await this.incoming(m).clear();
     await this.state.clear(m.id);
   }
 
   /** Right before overwriting or deleting a file, with no download in between: ends this attempt at it if it changed. */
   private async mustBeUnchanged(vaultPath: string, scanned: ScannedFile | null): Promise<void> {
-    if (!(await this.unchanged(vaultPath, scanned))) throw new LocalChangedError();
-  }
-
-  /** Whether the file is as the scan found it. */
-  private async unchanged(vaultPath: string, scanned: ScannedFile | null): Promise<boolean> {
     const now = await this.fs.stat(vaultPath);
-    if (scanned === null) return now === null;
-    return now !== null && now.size === scanned.size && now.mtime === scanned.mtime;
+    if (now?.size !== scanned?.size || now?.mtime !== scanned?.mtime) throw new LocalChangedError();
   }
 
   private async keepBase(

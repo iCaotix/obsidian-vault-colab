@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
 import net from 'node:net';
 import { join } from 'node:path';
@@ -12,7 +12,7 @@ import * as Y from 'yjs';
 import type { Db } from '../src/db.ts';
 import { sendStream } from '../src/http/transfers.ts';
 import { WorkBackups } from '../src/work-backups.ts';
-import { b64, until, useService } from './service.ts';
+import { b64, gitSha, sendPiece, until, useService } from './service.ts';
 
 // What a client sends, or a failure behind it, must never end the process.
 // Vitest fails a run with an uncaught exception or an unhandled rejection, so
@@ -24,6 +24,8 @@ afterEach(() => vi.restoreAllMocks());
 const upgradeRequest = (path: string, host = 'x') =>
   `GET ${path} HTTP/1.1\r\nHost: ${host}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n` +
   'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n';
+
+const noGitLeft = () => until(() => !process.getActiveResourcesInfo().includes('ProcessWrap'));
 
 /** A raw connection to the service; what it answered, once it is closed. */
 function connect(url = s.url) {
@@ -164,20 +166,22 @@ describe('requests', () => {
     });
     expect(res.status).toBe(200);
     expect(res.headers.get('content-length')).toBe(String(content.length));
-    expect(await until(() => !process.getActiveResourcesInfo().includes('ProcessWrap'))).toBe(true);
+    expect(await noGitLeft()).toBe(true);
   });
 
   it('take only so many unfinished bodies from one address, and more once those are gone', async () => {
     const start = '/login HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n';
-    const held = Array.from({ length: 100 }, (_, i) => {
+    const held = Array.from({ length: 101 }, (_, i) => {
       const c = connect();
       // Half of them with a length, half without: they are read in different places.
       c.socket.write(`POST ${start}${i % 2 ? 'Content-Length: 5000' : 'Transfer-Encoding: chunked'}\r\n\r\n`);
       c.socket.write(i % 2 ? '{' : '1\r\n{\r\n');
       return c;
     });
+    // One too many is refused, so every place is taken: a login before that could take one itself.
+    expect(await until(() => held.some((c) => c.answer().startsWith('HTTP/1.1 429')))).toBe(true);
     const status = async () => (await s.login('nobody', 'whatever-password')).status;
-    expect(await until(async () => (await status()) === 429)).toBe(true);
+    expect(await status()).toBe(429);
     for (const { socket } of held) socket.resetAndDestroy();
     expect(await until(async () => (await status()) === 401)).toBe(true);
   });
@@ -192,9 +196,7 @@ describe('requests', () => {
 describe('files on their way', () => {
   const MIB = 1024 * 1024;
   const t = useService({ serve: {}, config: { stallMs: 400 } });
-  const gitSha = (data: Uint8Array) => createHash('sha1').update(`blob ${data.length}\0`).update(data).digest('hex');
   const waiting = () => readdir(join(t.root, 'uploads')).catch(() => []);
-  const noGitLeft = () => until(() => !process.getActiveResourcesInfo().includes('ProcessWrap'));
 
   /** The head of a request as a device sends it, for a connection that does not go on as a device would. */
   const request = (method: string, path: string, length = 0) =>
@@ -202,11 +204,8 @@ describe('files on their way', () => {
   const open = () => connect(t.url);
 
   const send = async (mount: number, data: Uint8Array, offset = 0, end = data.length) => {
-    const res = await fetch(`${t.url}/mounts/${mount}/blobs/${gitSha(data)}?size=${data.length}&offset=${offset}`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${t.tokens.admin}` },
-      body: data.slice(offset, end),
-    });
+    const part = { sha: gitSha(data), size: data.length, offset };
+    const res = await sendPiece(t, 'admin', mount, part, data.slice(offset, end));
     await res.arrayBuffer();
     return res.status;
   };

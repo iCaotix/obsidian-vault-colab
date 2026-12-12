@@ -124,13 +124,12 @@ export const ShareBody = z.object({
 });
 export const PatchShareBody = z.object({ mode: z.enum(['rw', 'ro']) });
 export const MountBody = z.object({ vault_id: id, name: z.string().min(1).max(200) });
+/** A blob's sha, as Git writes it. */
+export const BLOB_SHA = /^[0-9a-f]{40}$/;
 /** New content: base64 inline, or the sha of an upload (domain/changes.ts checks there is one, not both). */
 const content = {
   content: z.string().optional(),
-  blob: z
-    .string()
-    .regex(/^[0-9a-f]{40}$/)
-    .optional(),
+  blob: z.string().regex(BLOB_SHA).optional(),
 };
 /** Longer than any file system takes; the path check (shared/paths.ts) does the rest. */
 const changePath = z.string().max(4096);

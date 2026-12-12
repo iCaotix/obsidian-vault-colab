@@ -1,5 +1,10 @@
 // In-memory stand-ins for a device's vault and plugin state.
+import { randomBytes } from 'node:crypto';
 import type { FileStore, LocalFile, MountState, StateStore } from '../src/sync/types.ts';
+
+export const random = (size: number) => new Uint8Array(randomBytes(size));
+export const same = (a: Uint8Array | undefined, b: Uint8Array) =>
+  a !== undefined && Buffer.from(a).equals(Buffer.from(b));
 
 let clock = 1_000;
 

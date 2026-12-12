@@ -539,6 +539,7 @@ describe('blob reads', () => {
           headers: { authorization: `Bearer ${s.tokens.marcel}` },
         });
         expect(res.status).toBe(200);
+        await res.arrayBuffer();
       }
       expect(listTree).not.toHaveBeenCalled();
     } finally {

@@ -26,7 +26,7 @@ import {
   MAX_BODY_BYTES,
 } from './http/context.ts';
 import { isCutOff } from './http/transfers.ts';
-import { DEFAULT_RATE_LIMITS, RateLimiter } from './ratelimit.ts';
+import { DEFAULT_RATE_LIMITS, RateLimiter, Slots } from './ratelimit.ts';
 import { RepoManager } from './repos.ts';
 import { accountRoutes, publicAccountRoutes } from './routes/accounts.ts';
 import { adminAccountRoutes } from './routes/admin-accounts.ts';
@@ -61,7 +61,7 @@ const REMOTE_USER_ROUTES: [string, RegExp][] = [
   ['GET', /^\/vaults\/\d+\/heads$/],
   ['GET', /^\/mounts\/\d+\/(tree|unsaved)$/],
   ['GET', /^\/mounts\/\d+\/blob\/[0-9a-f]{40}$/],
-  ['POST', /^\/mounts\/\d+\/(changes|commit|save|revert|live)$/],
+  ['POST', /^\/mounts\/\d+\/(changes|save|revert|live)$/],
   ['POST', /^\/mounts\/\d+\/blobs\/[0-9a-f]{40}$/],
 ];
 
@@ -82,7 +82,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   const repos = new RepoManager(db, config);
   const mounts = new Mounts(db, repos);
   const autosave = new Autosave(db, repos);
-  const uploads = new Uploads(join(config.dataDir, 'uploads'), repos, Date.now, config.stallMs);
+  const uploads = new Uploads(join(config.dataDir, 'uploads'), repos);
 
   // --- access log --------------------------------------------------------------
 
@@ -162,21 +162,15 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   const smallBody = limitBody(MAX_BODY_BYTES);
   // Nor more than a few of them at once: a client that sends most of a body
   // and then waits holds its memory for minutes.
-  const bodies = new Map<string, number>();
+  const bodies = new Slots<string>(BODIES_PER_ADDRESS);
   app.use('*', async (c, next) => {
     if (isUpload(c) || c.req.method === 'GET' || c.req.method === 'HEAD') return next();
-    const address = clientAddress(c);
-    const count = bodies.get(address) ?? 0;
-    if (count >= BODIES_PER_ADDRESS) {
-      throw new HttpError(429, 'rate_limited', 'too many requests at once', { retry_after: 10 });
-    }
-    bodies.set(address, count + 1);
+    const done = bodies.take(clientAddress(c));
+    if (!done) throw new HttpError(429, 'rate_limited', 'too many requests at once', { retry_after: 10 });
     try {
       return await smallBody(c, next);
     } finally {
-      const left = (bodies.get(address) ?? 1) - 1;
-      if (left > 0) bodies.set(address, left);
-      else bodies.delete(address);
+      done();
     }
   });
 

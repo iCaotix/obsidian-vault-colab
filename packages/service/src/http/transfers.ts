@@ -1,4 +1,5 @@
 import { Readable } from 'node:stream';
+import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { HttpError } from '../errors.ts';
 
 // File content on its way to or from a device (design doc: Large files). Each
@@ -9,38 +10,6 @@ import { HttpError } from '../errors.ts';
 
 /** How long a transfer may stand still: at 64 KiB a step, a device that gets 3 KB a second still gets through. */
 export const STALL_MS = 30_000;
-
-/** Requests of one kind under way at once: so many for a user, and so many for all of them together. */
-export class Slots {
-  private readonly perUser: number;
-  private readonly total: number;
-  private readonly held = new Map<number, number>();
-  private underWay = 0;
-
-  constructor(perUser: number, total: number) {
-    this.perUser = perUser;
-    this.total = total;
-  }
-
-  /** Takes a slot and answers how to give it back, which counts once. Without a free one 429, which the plugin waits out. */
-  take(userId: number): () => void {
-    const mine = this.held.get(userId) ?? 0;
-    if (mine >= this.perUser || this.underWay >= this.total) {
-      throw new HttpError(429, 'rate_limited', 'too many files on their way at once', { retry_after: 5 });
-    }
-    this.held.set(userId, mine + 1);
-    this.underWay++;
-    let given = false;
-    return () => {
-      if (given) return;
-      given = true;
-      this.underWay--;
-      const left = this.held.get(userId)! - 1;
-      if (left > 0) this.held.set(userId, left);
-      else this.held.delete(userId);
-    };
-  }
-}
 
 /**
  * A stream as a response's body. It ends with an error, and the connection with
@@ -57,6 +26,27 @@ export function sendStream(stream: Readable, stallMs: number): ReadableStream<Ui
   });
   stream.once('close', () => clearTimeout(timer));
   return body;
+}
+
+/**
+ * A request's body as it arrives. A phone that lost its network often closes
+ * no connection: a body of which nothing more comes ends. The time counts
+ * from the first read, so a piece may wait for the one before it.
+ */
+export async function* receiveStream(body: ReadableStream<Uint8Array>, stallMs: number): AsyncGenerator<Uint8Array> {
+  const source = Readable.fromWeb(body as NodeReadableStream);
+  const timer = setTimeout(
+    () => source.destroy(new HttpError(408, 'upload_stalled', 'nothing more of the piece arrived')),
+    stallMs,
+  );
+  try {
+    for await (const chunk of source) {
+      timer.refresh();
+      yield chunk;
+    }
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** A request whose connection ended before its body did, as Node tells of it. */

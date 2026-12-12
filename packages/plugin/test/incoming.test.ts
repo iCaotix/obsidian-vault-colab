@@ -1,10 +1,9 @@
-import { randomBytes } from 'node:crypto';
 import { gitBlobSha, LIMITS, type VaultInfo } from '@vault-colab/shared';
 import { describe, expect, it } from 'vitest';
 import { mountContexts } from '../src/sync/contexts.ts';
 import { SyncEngine } from '../src/sync/engine.ts';
 import type { SyncApi } from '../src/sync/types.ts';
-import { MemoryFiles, MemoryState } from './memory.ts';
+import { MemoryFiles, MemoryState, random, same } from './memory.ts';
 
 // A large download replaces a file in several steps, and Obsidian may close
 // after any of them (sync/incoming.ts). Each test here lets a sync go one
@@ -14,7 +13,6 @@ import { MemoryFiles, MemoryState } from './memory.ts';
 
 const PIECE = 1000;
 const STATE = '.obsidian/plugins/vault-colab/state/';
-const random = (size: number) => new Uint8Array(randomBytes(size));
 
 /** A service with one mount, and every change a device sent it. */
 class Service implements SyncApi {
@@ -125,8 +123,6 @@ class Phone {
 async function everyStep(attempt: (steps: number) => Promise<boolean>): Promise<number> {
   for (let steps = 0; ; steps++) if (!(await attempt(steps))) return steps;
 }
-
-const same = (a: Uint8Array | undefined, b: Uint8Array) => a !== undefined && Buffer.from(a).equals(Buffer.from(b));
 
 describe('a large download that Obsidian closes on', () => {
   const start = async (old: Uint8Array | null) => {

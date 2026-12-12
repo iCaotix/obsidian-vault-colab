@@ -9,7 +9,7 @@ import type { FileStore, LocalFile } from './types.ts';
 // moment. Obsidian closed right then, the next scan would see a deleted file,
 // and delete it on every device. So a note says what is under way, and
 // `recover` finishes or undoes it before any scan. Every step below may be
-// the last one; sync.test.ts stops after each.
+// the last one; incoming.test.ts stops after each.
 
 /** What the note says, written before anything in the vault is touched. */
 interface Move {

@@ -1,6 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { limitKey } from './addresses.ts';
+import { Slots } from './ratelimit.ts';
 
 // WebSockets on the service's own port: Hono's node-server answers HTTP, and
 // the server's upgrade requests go by path to the live documents (/live) or
@@ -67,7 +68,7 @@ export function routeUpgrades(
   routes: Record<string, UpgradeHandler>,
   limit?: UpgradeLimit,
 ): void {
-  const open = new Map<string, number>();
+  const open = limit && new Slots<string>(limit.perAddress);
   server.on('upgrade', (req, socket, head) => {
     // Node takes its own error listener off a socket it hands over, and an
     // 'error' nobody listens to ends the process: a client that resets the
@@ -81,24 +82,19 @@ export function routeUpgrades(
       refuse(socket, '404 Not Found');
       return;
     }
-    if (limit) {
+    if (limit && open) {
       const forwarded = req.headers['x-forwarded-for'];
       const address = clientAddressOf(
         Array.isArray(forwarded) ? forwarded.join(',') : forwarded,
         req.socket?.remoteAddress,
         limit.trustProxy,
       );
-      const count = open.get(address) ?? 0;
-      if (count >= limit.perAddress) {
+      const done = open.take(address);
+      if (!done) {
         refuse(socket, '429 Too Many Requests');
         return;
       }
-      open.set(address, count + 1);
-      socket.once('close', () => {
-        const left = (open.get(address) ?? 1) - 1;
-        if (left > 0) open.set(address, left);
-        else open.delete(address);
-      });
+      socket.once('close', done);
     }
     try {
       route(req, socket, head);

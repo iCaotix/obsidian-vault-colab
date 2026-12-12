@@ -286,12 +286,12 @@ export class BareRepo {
    */
   async streamBlob(
     sha: string,
-    part?: { offset: number; length: number },
+    part = { offset: 0, length: Number.POSITIVE_INFINITY },
   ): Promise<{ size: number; stream: Readable }> {
     const { stdout } = await git(['cat-file', '-s', sha], { cwd: this.dir });
     const size = Number(stdout.toString('utf8').trim());
     const open = () => gitStream(['cat-file', 'blob', sha], { cwd: this.dir });
-    return { size, stream: part ? partOf(open, part.offset, part.length) : open() };
+    return { size, stream: partOf(open, part.offset, part.length) };
   }
 
   async writeBlob(content: Uint8Array): Promise<string> {

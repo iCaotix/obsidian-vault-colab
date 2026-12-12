@@ -2,15 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir, rm, truncate } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { LIMITS, type PieceResponse, type UploadResponse } from '@vault-colab/shared';
 import { badRequest, conflict, HttpError } from './errors.ts';
 import { KeyedMutex } from './git/commit.ts';
 import type { StoredBlob } from './git/repo.ts';
 import { mib } from './http/context.ts';
-import { STALL_MS } from './http/transfers.ts';
 import type { RepoManager } from './repos.ts';
 import type { RepoRow } from './store/rows.ts';
 
@@ -33,18 +30,17 @@ interface Transfer {
 }
 
 /** A piece as a device sends it: where in the file it belongs, of how many bytes in all. */
-export interface Piece {
+interface Piece {
   sha: string;
   size: number;
   offset: number;
-  body: ReadableStream<Uint8Array> | null;
+  body: AsyncIterable<Uint8Array> | null;
 }
 
 export class Uploads {
   private readonly dir: string;
   private readonly repos: RepoManager;
   private readonly now: () => number;
-  private readonly stallMs: number;
   /** `user:repo:sha` to the blob and when its upload ends being usable. In memory: a restart asks for the file again. */
   private readonly held = new Map<string, { blob: StoredBlob; until: number }>();
   /** Uploads under way, under the same keys. */
@@ -52,11 +48,10 @@ export class Uploads {
   /** One piece of a transfer at a time: two devices of a user may send the same file. */
   private readonly mutex = new KeyedMutex();
 
-  constructor(dir: string, repos: RepoManager, now: () => number = Date.now, stallMs = STALL_MS) {
+  constructor(dir: string, repos: RepoManager, now: () => number = Date.now) {
     this.dir = dir;
     this.repos = repos;
     this.now = now;
-    this.stallMs = stallMs;
   }
 
   /** Files left over from a run that stopped mid-upload. */
@@ -93,15 +88,15 @@ export class Uploads {
     maxBytes: number,
   ): Promise<PieceResponse | UploadResponse> {
     if (size > maxBytes) {
-      await discard(body, this.stallMs);
+      await discard(body);
       throw new HttpError(413, 'file_too_large', `the file is larger than ${mib(maxBytes)}`);
     }
     const k = key(userId, row.id, sha);
     return this.mutex.run(k, async () => {
       const done = this.uploaded(userId, row.id, sha);
       if (done) {
-        await discard(body, this.stallMs);
-        return { ...done };
+        await discard(body);
+        return done;
       }
       let transfer = this.transfers.get(k);
       if (transfer && (transfer.size !== size || transfer.until < this.now())) {
@@ -110,7 +105,7 @@ export class Uploads {
       }
       const received = transfer?.received ?? 0;
       if (offset !== received) {
-        await discard(body, this.stallMs);
+        await discard(body);
         throw conflict('upload_offset', `the next piece starts at ${received}`, { received });
       }
       if (!transfer) {
@@ -121,13 +116,7 @@ export class Uploads {
       transfer.until = this.now() + UPLOAD_TTL_MS;
       const room = Math.min(LIMITS.pieceBytes, size - received);
       try {
-        const bytes = await append(
-          transfer.file,
-          body,
-          room,
-          this.stallMs,
-          () => new HttpError(413, 'piece_too_large', `this piece may have ${room} bytes`),
-        );
+        const bytes = await append(transfer.file, body, room);
         if (bytes === 0) throw badRequest('the piece is empty');
         transfer.received += bytes;
       } catch (e) {
@@ -136,14 +125,13 @@ export class Uploads {
         else await truncate(transfer.file, received);
         throw e;
       }
-      transfer.until = this.now() + UPLOAD_TTL_MS;
       if (transfer.received < size) return { received: transfer.received };
       try {
         const stored = await this.repos.storeFile(row, transfer.file);
         if (stored !== sha) throw conflict('upload_mismatch', 'the file that arrived has another sha');
         const blob = { sha, size };
-        this.remember(userId, row.id, blob);
-        return { ...blob };
+        this.held.set(k, { blob, until: this.now() + UPLOAD_TTL_MS });
+        return blob;
       } finally {
         await this.drop(k, transfer);
       }
@@ -161,12 +149,6 @@ export class Uploads {
     return entry.blob;
   }
 
-  private remember(userId: number, repoId: number, blob: StoredBlob): void {
-    const t = this.now();
-    for (const [k, v] of this.held) if (v.until < t) this.held.delete(k);
-    this.held.set(key(userId, repoId, blob.sha), { blob, until: t + UPLOAD_TTL_MS });
-  }
-
   private async drop(k: string, transfer: Transfer): Promise<void> {
     this.transfers.delete(k);
     await rm(transfer.file, { force: true });
@@ -176,63 +158,38 @@ export class Uploads {
 const key = (userId: number, repoId: number, sha: string) => `${userId}:${repoId}:${sha}`;
 
 /**
- * Add a request's body to a file: how many bytes. Throws `tooLarge` as soon as
+ * Add a request's body to a file: how many bytes. Refuses the body as soon as
  * it passes `max`; Hono's bodyLimit is no use here, since it holds a body
  * without a Content-Length in memory to count it.
  */
-async function append(
-  file: string,
-  body: ReadableStream<Uint8Array> | null,
-  max: number,
-  stallMs: number,
-  tooLarge: () => HttpError,
-): Promise<number> {
+async function append(file: string, body: AsyncIterable<Uint8Array> | null, max: number): Promise<number> {
   if (!body) throw badRequest('the request has no body');
   let size = 0;
-  const source = Readable.fromWeb(body as NodeReadableStream);
-  const timer = endStalled(source, stallMs);
-  const count = new Transform({
-    transform(chunk: Buffer, _encoding, done) {
-      timer.refresh();
+  async function* counted(chunks: AsyncIterable<Uint8Array>) {
+    for await (const chunk of chunks) {
       size += chunk.byteLength;
-      done(size > max ? tooLarge() : null, chunk);
-    },
-  });
-  try {
-    await pipeline(source, count, createWriteStream(file, { flags: 'a' }));
-  } finally {
-    clearTimeout(timer);
+      if (size > max) throw new HttpError(413, 'piece_too_large', `this piece may have ${max} bytes`);
+      yield chunk;
+    }
   }
+  await pipeline(body, counted, createWriteStream(file, { flags: 'a' }));
   return size;
 }
-
-/**
- * Ends a body of which nothing more arrives; refresh the timer with each
- * chunk. A phone that lost its network often closes no connection, and its
- * next try waits for this piece to be over.
- */
-const endStalled = (source: Readable, stallMs: number) =>
-  setTimeout(() => source.destroy(new HttpError(408, 'upload_stalled', 'nothing more of the piece arrived')), stallMs);
 
 /**
  * Read a piece that is not wanted to its end. Answered before that, the
  * connection is cut while the device still sends, and it sees a network error
  * in place of the answer. More than a piece is not worth the wait.
  */
-async function discard(body: ReadableStream<Uint8Array> | null, stallMs: number): Promise<void> {
+async function discard(body: AsyncIterable<Uint8Array> | null): Promise<void> {
   if (!body) return;
   let size = 0;
-  const source = Readable.fromWeb(body as NodeReadableStream);
-  const timer = endStalled(source, stallMs);
   try {
-    for await (const chunk of source) {
-      timer.refresh();
-      size += (chunk as Uint8Array).byteLength;
+    for await (const chunk of body) {
+      size += chunk.byteLength;
       if (size > LIMITS.pieceBytes) return;
     }
   } catch {
     // The device went away: nobody waits for the answer either.
-  } finally {
-    clearTimeout(timer);
   }
 }

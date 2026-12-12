@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,7 +14,7 @@ import { SyncEngine } from '../src/sync/engine.ts';
 import { ignoreMatcher } from '../src/sync/ignore.ts';
 import { mergeText } from '../src/sync/merge.ts';
 import type { MountResult, SyncApi, Transfer } from '../src/sync/types.ts';
-import { MemoryFiles, MemoryState } from './memory.ts';
+import { MemoryFiles, MemoryState, random, same } from './memory.ts';
 
 let root: string;
 let db: Db;
@@ -1052,7 +1051,6 @@ describe('large files, uploaded raw', () => {
     for (let i = 0; i < size; i++) data[i] = (i * seed) % 256;
     return data;
   };
-  const same = (a: Uint8Array | undefined, b: Uint8Array) => a !== undefined && Buffer.from(a).equals(Buffer.from(b));
   const remoteBytes = async (path: string) => {
     const clone = join(root, 'clones', `${repoIds.marcel}.git`);
     return new Uint8Array((await git(['show', `refs/vault-colab/work:${path}`], { cwd: clone })).stdout);
@@ -1142,7 +1140,6 @@ describe('large files, uploaded raw', () => {
 });
 
 describe('large files, sent in pieces', () => {
-  const random = (size: number) => new Uint8Array(randomBytes(size));
   const inWork = async (owner: string, path: string) => {
     const clone = join(root, 'clones', `${repoIds[owner]}.git`);
     return (await git(['show', `refs/vault-colab/work:${path}`], { cwd: clone })).stdout;
@@ -1223,8 +1220,6 @@ describe('large files, sent in pieces', () => {
 
 describe('large files, downloaded in pieces', () => {
   const PIECE = 10_000;
-  const random = (size: number) => new Uint8Array(randomBytes(size));
-  const same = (a: Uint8Array | undefined, b: Uint8Array) => a !== undefined && Buffer.from(a).equals(Buffer.from(b));
   const INCOMING = '.obsidian/plugins/vault-colab/state/incoming/';
   const incoming = (d: Device) => d.files.paths().filter((p) => p.startsWith(INCOMING));
 

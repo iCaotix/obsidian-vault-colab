@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -51,6 +52,25 @@ export async function until(check: () => boolean | Promise<boolean>, ms = 5000):
   }
   return check();
 }
+
+/** The sha Git gives a file's content. */
+export const gitSha = (data: Uint8Array) =>
+  createHash('sha1').update(`blob ${data.length}\0`).update(data).digest('hex');
+
+/** A piece of a large file as a device sends it, to a service that listens. */
+export const sendPiece = (
+  s: Service,
+  who: string,
+  mount: number,
+  o: { sha: string; size: number; offset: number },
+  body: BodyInit | null,
+) =>
+  fetch(`${s.url}/mounts/${mount}/blobs/${o.sha}?size=${o.size}&offset=${o.offset}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${s.tokens[who]}`, 'content-type': 'application/octet-stream' },
+    body,
+    duplex: 'half',
+  } as RequestInit);
 
 export interface Answer<T> {
   status: number;

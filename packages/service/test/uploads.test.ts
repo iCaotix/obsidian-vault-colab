@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { readdir, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,13 +13,12 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { RepoManager } from '../src/repos.ts';
 import type { RepoRow } from '../src/store/rows.ts';
 import { UPLOAD_TTL_MS, Uploads } from '../src/uploads.ts';
-import { b64, useService } from './service.ts';
+import { b64, gitSha, sendPiece, useService } from './service.ts';
 
 // Large files (design doc: Commit request): uploaded raw, streamed to disk
 // and into the clone, then named by a change; and read back as a stream.
 
 const MIB = 1024 * 1024;
-const gitSha = (data: Uint8Array) => createHash('sha1').update(`blob ${data.byteLength}\0`).update(data).digest('hex');
 
 describe('uploads', () => {
   const s = useService({ people: ['marcel', 'anna'], serve: {}, config: { maxFileBytes: 40 * MIB } });
@@ -31,12 +30,8 @@ describe('uploads', () => {
 
   const upload = async (who: string, mount: number, data: Uint8Array) => {
     for (let offset = 0; ; ) {
-      const query = `size=${data.length}&offset=${offset}`;
-      const res = await fetch(`${s.url}/mounts/${mount}/blobs/${gitSha(data)}?${query}`, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${s.tokens[who]}`, 'content-type': 'application/octet-stream' },
-        body: data.slice(offset, offset + LIMITS.pieceBytes),
-      });
+      const part = { sha: gitSha(data), size: data.length, offset };
+      const res = await sendPiece(s, who, mount, part, data.slice(offset, offset + LIMITS.pieceBytes));
       const json = (await res.json()) as UploadResponse & { error: string; received: number };
       if (res.status !== 200) return { status: res.status, json };
       offset = json.received;
@@ -175,12 +170,7 @@ describe('uploads in pieces', () => {
     offset: number,
     body: BodyInit | null,
   ) => {
-    const res = await fetch(`${s.url}/mounts/${mount}/blobs/${sha}?size=${size}&offset=${offset}`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${s.tokens[who]}`, 'content-type': 'application/octet-stream' },
-      body,
-      duplex: 'half',
-    } as RequestInit);
+    const res = await sendPiece(s, who, mount, { sha, size, offset }, body);
     const json = (await res.json()) as { error?: string; received?: number; sha?: string; size?: number };
     return { status: res.status, ...json };
   };

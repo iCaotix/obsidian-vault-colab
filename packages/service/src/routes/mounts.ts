@@ -14,10 +14,11 @@ import { Hono } from 'hono';
 import { applyChanges } from '../domain/changes.ts';
 import { mountName, type ResolvedMount } from '../domain/mounts.ts';
 import { ownVault } from '../domain/ownership.ts';
-import { badRequest, notFound } from '../errors.ts';
+import { badRequest, HttpError, notFound } from '../errors.ts';
 import { body, commitBodyLimit, type Deps, type Env, optionalBody, param, query } from '../http/context.ts';
 import * as S from '../http/schemas.ts';
-import { Slots, STALL_MS, sendStream } from '../http/transfers.ts';
+import { receiveStream, STALL_MS, sendStream } from '../http/transfers.ts';
+import { Slots } from '../ratelimit.ts';
 import { deleteMount, mountsInVault, renameMount } from '../store/mounts.ts';
 
 // Mounts and their sync (design doc: Sync algorithm, Working copy and Save):
@@ -33,13 +34,20 @@ import { deleteMount, mountsInVault, renameMount } from '../store/mounts.ts';
 const DOWNLOADS = [6, 12] as const;
 const UPLOADS = [16, 32] as const;
 
+/** A slot for a user's file, and how to give it back; without a free one 429, which the plugin waits out. */
+function slot(slots: Slots<number>, userId: number): () => void {
+  const done = slots.take(userId);
+  if (!done) throw new HttpError(429, 'rate_limited', 'too many files on their way at once', { retry_after: 5 });
+  return done;
+}
+
 export function mountRoutes(deps: Deps) {
   const r = new Hono<Env>();
   // Only a commit gets the larger limit, and only after the session check (app.ts).
   const commitBody = commitBodyLimit();
   const { db, config, repos, mounts, uploads } = deps;
-  const downloadSlots = new Slots(...DOWNLOADS);
-  const uploadSlots = new Slots(...UPLOADS);
+  const downloadSlots = new Slots<number>(...DOWNLOADS);
+  const uploadSlots = new Slots<number>(...UPLOADS);
 
   r.patch('/mounts/:id', async (c) => {
     const m = mounts.own(param(c, 'id'), c.get('user').id);
@@ -156,7 +164,7 @@ export function mountRoutes(deps: Deps) {
     const user = c.get('user');
     const r = mounts.resolve(param(c, 'id'), user.id);
     const sha = c.req.param('sha');
-    if (!/^[0-9a-f]{40}$/.test(sha)) throw notFound();
+    if (!S.BLOB_SHA.test(sha)) throw notFound();
     const { repo, shas } = await mounts.shas(r);
     // Also the branch's version of an unsaved file, for its diff.
     if (!shas.has(sha) && !(await mounts.unsaved(r)).some((ch) => ch.oldSha === sha)) {
@@ -164,23 +172,13 @@ export function mountRoutes(deps: Deps) {
     }
     // Streamed from git as it reads it: a large file never sits in memory whole.
     const part = c.req.query('offset') === undefined ? undefined : query(c, S.BlobPart);
-    const done = downloadSlots.take(user.id);
-    const { size, stream } = await repo.streamBlob(sha, part).catch((e: unknown) => {
-      done();
-      throw e;
-    });
-    stream.once('close', done);
-    if (part && part.offset >= size) {
-      stream.destroy();
-      throw badRequest(`the file has ${size} bytes`);
-    }
+    const { size, stream } = await repo.streamBlob(sha, part);
+    if (part && part.offset >= size) throw badRequest(`the file has ${size} bytes`);
     const bytes = part ? Math.min(part.length, size - part.offset) : size;
     const headers = { 'content-type': 'application/octet-stream', 'content-length': String(bytes) };
-    if (c.req.method === 'HEAD') {
-      // Hono answers HEAD with this route and drops the body: git would wait for a reader forever.
-      stream.destroy();
-      return c.body(null, 200, headers);
-    }
+    // Hono answers HEAD with this route and drops the body.
+    if (c.req.method === 'HEAD') return c.body(null, 200, headers);
+    stream.once('close', slot(downloadSlots, user.id));
     return c.body(sendStream(stream, config.stallMs ?? STALL_MS), 200, headers);
   });
 
@@ -192,10 +190,11 @@ export function mountRoutes(deps: Deps) {
     const resolved = mounts.resolve(param(c, 'id'), user.id);
     mounts.requireWritable(resolved);
     const sha = c.req.param('sha');
-    if (!/^[0-9a-f]{40}$/.test(sha)) throw badRequest('the sha is not a Git blob sha');
+    if (!S.BLOB_SHA.test(sha)) throw badRequest('the sha is not a Git blob sha');
     const { size, offset } = query(c, S.UploadPiece);
-    const piece = { sha, size, offset, body: c.req.raw.body };
-    const done = uploadSlots.take(user.id);
+    const raw = c.req.raw.body;
+    const piece = { sha, size, offset, body: raw && receiveStream(raw, config.stallMs ?? STALL_MS) };
+    const done = slot(uploadSlots, user.id);
     try {
       const result = await uploads.receivePiece(resolved.repo, user.id, piece, config.maxFileBytes);
       return c.json(result satisfies PieceResponse | UploadResponse, 'sha' in result ? 201 : 200);
