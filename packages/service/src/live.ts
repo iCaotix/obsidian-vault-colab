@@ -171,6 +171,15 @@ export class LiveServer {
       maxDebounce: options.maxDebounceMs ?? 10_000,
       // A socket that has not authenticated within this time is closed.
       authenticationTimeout: 10_000,
+      // What a socket sends for documents that are not open yet waits in
+      // memory, before login too. Hocuspocus allows 5 MiB of it per socket;
+      // with the sockets one address may have, that is more than the
+      // container's memory. A device sends little: a sync step and its cursor
+      // right behind each document's token, for every open note at once after
+      // a reconnect. Past either limit the whole socket closes, so the count
+      // leaves room for more documents than a socket may keep.
+      maxUnauthenticatedQueueSize: 128 * 1024,
+      maxUnauthenticatedQueueMessages: limits.documentsPerSocket * 5,
 
       // Design doc: Access over the WebSocket. Every document a connection opens
       // is authenticated on its own: the session token from Hocuspocus's first

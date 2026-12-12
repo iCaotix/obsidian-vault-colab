@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import type { IncomingMessage } from 'node:http';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
-import { clientAddressOf, routeUpgrades } from '../src/upgrades.ts';
+import { clientAddressOf, routeUpgrades, upgradePath } from '../src/upgrades.ts';
 
 // WebSocket upgrades: routed by path, and at most so many open at once per
 // client address, whether they have logged in or not.
@@ -60,6 +60,31 @@ describe('routeUpgrades', () => {
     const other = upgrade('127.0.0.1', '/nothing', '192.0.2.1');
     await new Promise((r) => setImmediate(r));
     expect(other.answer()).toMatch(/^HTTP\/1.1 404 /);
+  });
+
+  // A throw in the raw upgrade listener has no handler and ends the process:
+  // a malformed target must 404, never reach `new URL` unguarded.
+  it('answers 404 to a malformed upgrade target instead of throwing', async () => {
+    const { routed, upgrade } = setup();
+    for (const target of ['//', '//evil.example', 'http://x/y', '', 'not-a-path']) {
+      const { answer } = upgrade('203.0.113.5', target);
+      await new Promise((r) => setImmediate(r));
+      expect(answer(), target).toMatch(/^HTTP\/1.1 404 /);
+    }
+    expect(routed).toHaveLength(0);
+  });
+});
+
+describe('upgradePath', () => {
+  it('takes the path of a well-formed origin-form target', () => {
+    expect(upgradePath('/live')).toBe('/live');
+    expect(upgradePath('/events?token=x#y')).toBe('/events');
+    expect(upgradePath('/a/../b')).toBe('/b');
+  });
+
+  it('is null for anything that is not an origin-form path', () => {
+    for (const target of [undefined, '', '//', '//host/p', 'http://x/y', 'events', '*'])
+      expect(upgradePath(target), String(target)).toBeNull();
   });
 });
 

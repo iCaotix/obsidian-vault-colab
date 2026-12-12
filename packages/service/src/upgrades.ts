@@ -29,6 +29,23 @@ export function clientAddressOf(
   return remote ?? 'unknown';
 }
 
+/**
+ * The path of an upgrade request's target, without its query, or null when
+ * it is not a plain path (`http://…`, `//…`, `*`) or no URL can be made of it.
+ * Never throws.
+ */
+export function upgradePath(target: string | undefined): string | null {
+  // `//host/path` would resolve to another host's path.
+  if (!target?.startsWith('/') || target.startsWith('//')) return null;
+  const end = target.search(/[?#]/);
+  const path = end === -1 ? target : target.slice(0, end);
+  try {
+    return new URL(path, 'http://localhost').pathname;
+  } catch {
+    return null;
+  }
+}
+
 export interface UpgradeLimit {
   /** Most WebSockets open at once from one client address, logged in or not. */
   perAddress: number;
@@ -51,8 +68,10 @@ export function routeUpgrades(
 ): void {
   const open = new Map<string, number>();
   server.on('upgrade', (req, socket, head) => {
-    const path = new URL(req.url ?? '/', 'http://localhost').pathname;
-    const route = Object.hasOwn(routes, path) ? routes[path] : undefined;
+    // Nothing catches a throw in this listener, and it would end the process:
+    // `new URL` throws for a target such as `//`.
+    const path = upgradePath(req.url);
+    const route = path !== null && Object.hasOwn(routes, path) ? routes[path] : undefined;
     if (!route) {
       socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
       return;

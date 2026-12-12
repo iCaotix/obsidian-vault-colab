@@ -1,0 +1,52 @@
+import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
+import type { LiveResponse } from '@vault-colab/shared';
+import { expect, it } from 'vitest';
+import * as Y from 'yjs';
+import { DEFAULT_LIVE_LIMITS } from '../src/live.ts';
+import { b64, useService } from './service.ts';
+
+const s = useService({ serve: { live: {} } });
+
+// After a lost connection every open note binds again at once, on one new
+// socket. Each sends its sync step and its cursor right behind the token,
+// before the service has answered, and all of that waits in one queue. Notes
+// past the limit may be refused; they must not close the socket for the rest.
+it('keeps the socket when more notes than it may have open at once', async () => {
+  const { mount } = await s.vaultWithRepo('admin', 'Notes');
+  const paths = Array.from({ length: DEFAULT_LIVE_LIMITS.documentsPerSocket + 5 }, (_, i) => `${i}.md`);
+  for (let i = 0; i < paths.length; i += 40) {
+    await s.ok('admin', 'POST', `/mounts/${mount}/changes`, {
+      changes: paths.slice(i, i + 40).map((path) => ({ op: 'create', path, content: b64(path) })),
+    });
+  }
+  const ids: string[] = [];
+  for (const path of paths) ids.push((await s.ok<LiveResponse>('admin', 'POST', `/mounts/${mount}/live`, { path })).id);
+
+  const ws = new HocuspocusProviderWebsocket({ url: `${s.url.replace(/^http/, 'ws')}/live`, maxAttempts: 1 });
+  try {
+    const outcomes = await Promise.all(
+      ids.map(
+        (name) =>
+          new Promise<string>((resolve) => {
+            const provider = new HocuspocusProvider({
+              websocketProvider: ws,
+              name,
+              document: new Y.Doc(),
+              token: s.tokens.admin!,
+              onSynced: () => resolve('synced'),
+              onAuthenticationFailed: ({ reason }) => resolve(reason),
+              onClose: ({ event }) => resolve(`closed: ${event.reason}`),
+            });
+            provider.awareness!.setLocalStateField('user', { name: 'admin' });
+            provider.attach();
+          }),
+      ),
+    );
+    expect(outcomes.filter((o) => o !== 'synced' && o !== 'too_many_documents')).toEqual([]);
+    expect(outcomes.filter((o) => o === 'synced').length).toBeGreaterThanOrEqual(
+      DEFAULT_LIVE_LIMITS.documentsPerSocket,
+    );
+  } finally {
+    ws.destroy();
+  }
+}, 30_000);
