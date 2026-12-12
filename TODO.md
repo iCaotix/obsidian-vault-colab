@@ -75,9 +75,9 @@ a test with two devices on disk, the last one on an Android phone.
 - [ ] `! L` **Send and download large files in pieces.** Obsidian's `requestUrl` runs out
       of memory on phones and tablets: 50 MiB closed it on Android when downloading and on an
       iPad when sending, 100 MiB on Android when sending, again at every start (tried
-      2026-12-12). 16 MiB work both ways. The plan is in
-      [docs/large-files-plan.md](docs/large-files-plan.md). **Next:** the last tests of its
-      step 1, for the size of a piece, then step 3. Until it is built, the README
+      2026-12-12). 100 MiB in pieces of 4 work on both, both ways. The
+      plan is in [docs/large-files-plan.md](docs/large-files-plan.md). **Next:** its step 3, the
+      service. Until it is built, the README
       warns at `VAULT_COLAB_MAX_FILE_MB`. `!` because half a file must never sync as an edit.
 
 ## P3 — Deployment

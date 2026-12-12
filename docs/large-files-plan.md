@@ -29,6 +29,8 @@ Tried on 2026-12-12 with the plugin of step 1, on a Galaxy S23 (Android 17), an 
 | Read 100 MiB whole and hash it | works, 0.8 s | works, 0.4 s | works |
 | Write 100 MiB in pieces | works, 4 s | works, 5 s | works |
 | Read 100 MiB as a stream | works, 1,477 chunks | works, but in one chunk | works, 51 chunks |
+| **Send 100 MiB in pieces of 4** | **works, 11 s** | **works, 8 s** | works |
+| **Download 100 MiB in pieces of 4 and write them** | **works, 23 s** | **works, 12 s** | works |
 
 So only `requestUrl` is in the way, each system in its own direction. Reading, hashing and
 writing are not: the phone that crashed at every start did so while sending.
@@ -45,9 +47,9 @@ Obsidian's own business.
 - **Large means above 5 MiB**, the size above which the engine already keeps no base content
   (`MAX_BASE_BYTES`). So a file that can be merged is never large, and merging stays as it is.
   Smaller files are read and downloaded whole, as today.
-- **A piece is 4 MiB**, or more for downloads if step 1 says so: the plugin asks for the length
-  it wants. 16 MiB in one request worked on every device. 100 MiB are 25 requests, far below the
-  600 a minute a user has.
+- **A piece is 4 MiB**, both ways. Pieces of 16 download 100 MiB only 2 s sooner on both
+  devices, for four times the memory and a progress that moves in jumps. 100 MiB are 25
+  requests, far below the 600 a minute a user has.
 - **The sha names the transfer**, both ways. The scan has hashed the file before it is sent,
   and the tree names the sha of a file to download. So there are no transfer ids, and one that
   broke off goes on where it stopped, also after Obsidian was closed.
@@ -115,9 +117,9 @@ which never syncs, and go at the end.
   file: within 0.1 s on Android and the Mac, 0.8 s on the iPad. It refuses to replace a file.
 - A tab that shows the old file goes empty when the file is moved away and a new one comes,
   on all three.
-- Downloads on Android were slow for small sizes: 4 MiB took 4 s, 16 MiB 3 s, where sending
-  4 MiB took 0.3 s. Whether each piece costs that, or only the first ones, decides the size of
-  a piece. **Left to run:** 100 MiB in pieces of 4, 8 and 16, added to the plugin since.
+- Many pieces in a row stay within memory, and the last takes no longer than the first. Android
+  downloads at about 6 MiB/s and the iPad at 15; a single slow download of 4 MiB in the first
+  run did not come back.
 
 **2. A hash that takes pieces:** left out since step 1. All three devices read and hashed
 100 MiB whole. It comes back with reading as a stream, should files above 100 MiB, or phones
@@ -125,7 +127,7 @@ with less memory, need it: `sha1` of `@noble/hashes` took 0.2 to 0.5 s for 100 M
 
 **3. The service takes and gives pieces** (`M`, `uploads.ts`, `routes/mounts.ts`, `git/repo.ts`)
 
-- `LIMITS.maxPieceBytes` (16 MiB), reported in `/me` as `max_piece_bytes`; the plugin may use less. A larger body is
+- `LIMITS.pieceBytes` (4 MiB), reported in `/me` as `max_piece_bytes`. A larger body is
   refused as it streams in, as `receive` does today.
 - `Uploads` keeps open transfers beside the finished ones: the file under `uploads/`, its size,
   and a lock. The last piece runs `storeFile` and compares the sha.
