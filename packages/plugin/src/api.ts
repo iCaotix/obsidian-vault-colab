@@ -17,6 +17,7 @@ import {
   type OwnSetupLinkRequest,
   type PeerAssertion,
   type PeerUsersResponse,
+  type PieceResponse,
   type RegisterRequest,
   type RepoInfo,
   type RevertRequest,
@@ -36,7 +37,7 @@ import {
   type VaultInfo,
 } from '@vault-colab/shared';
 import { t } from './i18n/index.ts';
-import type { SyncApi } from './sync/types.ts';
+import type { PieceOptions, SyncApi } from './sync/types.ts';
 
 export interface HttpRequest {
   method: string;
@@ -58,6 +59,8 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly paths: string[];
+  /** On `upload_offset`: where the next piece starts. */
+  readonly received: number | null;
 
   constructor(status: number, body: ErrorResponse | null) {
     super(body?.message ?? body?.error ?? `HTTP ${status}`);
@@ -65,6 +68,7 @@ export class ApiError extends Error {
     this.status = status;
     this.code = body?.error ?? `http_${status}`;
     this.paths = body?.paths ?? [];
+    this.received = body?.received ?? null;
   }
 }
 
@@ -72,6 +76,11 @@ const decoder = new TextDecoder();
 
 /** How often one request waits out a 429 before it gives up. */
 const RATE_LIMIT_RETRIES = 5;
+
+/** How often a piece of an upload or download is sent again when the network fails, before the sync does. */
+const PIECE_RETRIES = 2;
+/** How often an upload is told to go on elsewhere, without a piece taken in between, before it gives up. */
+const MAX_OFFSET_ANSWERS = 5;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -311,9 +320,42 @@ export class ApiClient implements SyncApi {
     return (await this.request('GET', `/mounts/${mountId}/blob/${sha}`)).bytes;
   }
 
-  /** A file too large to send inline, raw: a change names it by the sha this answers (design doc: Commit request). */
-  upload(mountId: number, content: Uint8Array): Promise<UploadResponse> {
-    return this.json('POST', `/mounts/${mountId}/blobs`, content);
+  /**
+   * A file too large to send inline, raw and in pieces, under the sha it has:
+   * a change then names it by that (design doc: Commit request, large files).
+   * Goes on where an upload that broke off ended, as the service says where.
+   */
+  async upload(mountId: number, sha: string, content: Uint8Array, o: PieceOptions): Promise<void> {
+    const size = content.byteLength;
+    let offset = 0;
+    let moved = 0;
+    for (;;) {
+      o.progress?.(offset);
+      const path = `/mounts/${mountId}/blobs/${sha}?size=${size}&offset=${offset}`;
+      const piece = content.subarray(offset, offset + o.pieceBytes);
+      try {
+        const answer = await this.patiently(() => this.json<PieceResponse | UploadResponse>('POST', path, piece));
+        if ('sha' in answer) return;
+        offset = answer.received;
+        moved = 0;
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.code !== 'upload_offset' || e.received === null) throw e;
+        if (++moved > MAX_OFFSET_ANSWERS) throw e;
+        offset = e.received;
+      }
+    }
+  }
+
+  /** Once more when there was no answer at all, as on a phone that changes networks. */
+  private async patiently<T>(send: () => Promise<T>): Promise<T> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await send();
+      } catch (e) {
+        if (e instanceof ApiError || attempt > PIECE_RETRIES) throw e;
+        await this.wait(attempt * 1000);
+      }
+    }
   }
 
   /** A device's changes, into the service's working copy (design doc: Working copy and Save). */

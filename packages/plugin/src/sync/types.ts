@@ -1,4 +1,4 @@
-import type { CommitRequest, CommitResponse, SyncLimits, TreeResponse, UploadResponse } from '@vault-colab/shared';
+import type { CommitRequest, CommitResponse, SyncLimits, TreeResponse } from '@vault-colab/shared';
 
 // The sync engine talks to the outside world only through these interfaces,
 // so it runs the same inside Obsidian and in tests against the real service.
@@ -49,11 +49,18 @@ export interface StateStore {
   gcBase(keep: ReadonlySet<string>): Promise<void>;
 }
 
+/** How a large file goes to the service or comes from it. */
+export interface PieceOptions {
+  pieceBytes: number;
+  /** Bytes there already, before each piece. */
+  progress?: (done: number) => void;
+}
+
 export interface SyncApi {
   tree(mountId: number): Promise<TreeResponse>;
   blob(mountId: number, sha: string): Promise<Uint8Array>;
-  /** A file larger than the inline limit, raw, before the change that names it by sha. */
-  upload(mountId: number, content: Uint8Array): Promise<UploadResponse>;
+  /** A file larger than the inline limit, raw and in pieces, before the change that names it by sha. */
+  upload(mountId: number, sha: string, content: Uint8Array, options: PieceOptions): Promise<void>;
   /** Into the service's working copy. */
   changes(mountId: number, request: CommitRequest): Promise<CommitResponse>;
 }
@@ -102,6 +109,16 @@ export interface MountContext {
    * settings and plugins every device needs. Larger files are skipped.
    */
   maxFileBytes: (vaultPath: string) => number;
+  /** Told how far a large file has come, for the status bar. */
+  progress?: (transfer: Transfer) => void;
+}
+
+/** A large file on its way. */
+export interface Transfer {
+  direction: 'send' | 'receive';
+  vaultPath: string;
+  done: number;
+  size: number;
 }
 
 export interface MountResult {

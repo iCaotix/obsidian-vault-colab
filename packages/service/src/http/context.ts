@@ -148,9 +148,9 @@ export function commitBodyLimit(): MiddlewareHandler {
 /** Requests that write: into the working copy, or a save. */
 export const isCommit = (c: Context) =>
   c.req.method === 'POST' && /^\/mounts\/[^/]+\/(changes|save|revert)$/.test(c.req.path);
-/** An upload, or a piece of one. */
+/** A piece of an upload. */
 export const isBlobUpload = (c: Context) =>
-  c.req.method === 'POST' && /^\/mounts\/[^/]+\/blobs(\/[^/]+)?$/.test(c.req.path);
+  c.req.method === 'POST' && /^\/mounts\/[^/]+\/blobs\/[^/]+$/.test(c.req.path);
 /**
  * Requests whose body carries file content: a commit, whose limit is its
  * own, and an upload, which is counted as it streams to disk (uploads.ts).

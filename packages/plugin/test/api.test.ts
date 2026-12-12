@@ -22,6 +22,48 @@ describe('ApiClient', () => {
     expect(waits).toEqual([2000, 1000]);
   });
 
+  it('sends a piece again when there was no answer, and goes on where the service says', async () => {
+    const offsets: number[] = [];
+    const waits: number[] = [];
+    let drop = 1;
+    const sha = 'a'.repeat(40);
+    const client = new ApiClient(
+      'http://x',
+      't',
+      async (req) => {
+        const offset = Number(new URL(req.url).searchParams.get('offset'));
+        offsets.push(offset);
+        // Half of it is there from an earlier sync.
+        if (offset === 0) return json(409, { error: 'upload_offset', received: 5 });
+        if (drop-- > 0) throw new Error('network changed');
+        return offset === 5 ? json(200, { received: 9 }) : json(201, { sha, size: 10 });
+      },
+      async (ms) => {
+        waits.push(ms);
+      },
+    );
+    await client.upload(1, sha, new Uint8Array(10), { pieceBytes: 4 });
+    expect(offsets).toEqual([0, 5, 5, 9]);
+    expect(waits).toEqual([1000]);
+  });
+
+  it('gives up on a piece after three tries, and on a service that never takes one', async () => {
+    let sent = 0;
+    const offline = new ApiClient(
+      'http://x',
+      't',
+      async () => {
+        sent++;
+        throw new Error('offline');
+      },
+      async () => {},
+    );
+    await expect(offline.upload(1, 'a', new Uint8Array(10), { pieceBytes: 4 })).rejects.toThrow('offline');
+    expect(sent).toBe(3);
+    const confused = new ApiClient('http://x', 't', async () => json(409, { error: 'upload_offset', received: 4 }));
+    await expect(confused.upload(1, 'a', new Uint8Array(10), { pieceBytes: 4 })).rejects.toThrow(ApiError);
+  });
+
   it('trades a setup code for a session, sending no token of its own', async () => {
     const sent: HttpRequest[] = [];
     const client = new ApiClient('https://colab.example/', null, async (req) => {

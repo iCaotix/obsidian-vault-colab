@@ -41,8 +41,14 @@ interface PlannedPush {
   base: Record<string, BaseEntry | null>;
 }
 
-/** Base content above this size is not kept; such files end in a conflict copy instead of a merge. */
+/**
+ * Base content above this size is not kept: such files end in a conflict copy
+ * instead of a merge. They are the large ones, which are downloaded in pieces.
+ */
 const MAX_BASE_BYTES = 5 * 1024 * 1024;
+
+/** The bytes of new content a planned change will send. */
+const weight = (p: PlannedPush): number => (p.content ? (p.base[p.op.path]?.size ?? 0) : 0);
 const MAX_ATTEMPTS = 4;
 
 function emptyResult(): MountResult {
@@ -99,6 +105,11 @@ export class SyncEngine {
   private readonly state: StateStore;
   private readonly parseYaml: ParseYaml;
   private readonly now: () => Date;
+  /**
+   * Large files as last hashed, by vault path. One that waits to be sent is in
+   * no base yet, and would be read and hashed again at every sync.
+   */
+  private readonly hashed = new Map<string, BaseEntry>();
 
   constructor(
     fs: FileStore,
@@ -253,10 +264,9 @@ export class SyncEngine {
         continue;
       }
       const base = st.files[mountPath];
-      const sha =
-        base && base.size === f.size && base.mtime === f.mtime
-          ? base.sha
-          : await gitBlobSha(await this.fs.read(f.path));
+      const known = [base, this.hashed.get(f.path)].find((k) => k && k.size === f.size && k.mtime === f.mtime);
+      const sha = known?.sha ?? (await gitBlobSha(await this.fs.read(f.path)));
+      if (f.size > MAX_BASE_BYTES && !known) this.hashed.set(f.path, { sha, size: f.size, mtime: f.mtime });
       if (base && sha === base.sha && base.mtime !== f.mtime)
         st.files[mountPath] = { sha, size: f.size, mtime: f.mtime };
       files.set(mountPath, { ...f, mountPath, sha });
@@ -444,15 +454,19 @@ export class SyncEngine {
       chunk = [];
       bytes = 0;
     };
-    for (const p of pushes) {
-      const inline = await this.attach(m, p);
-      if (inline === null) continue;
+    // Small changes first, so that a note does not wait for a video.
+    const large = pushes.filter((p) => weight(p) > m.limits.maxInlineBytes);
+    const small = pushes.filter((p) => !large.includes(p));
+    for (const p of [...small, ...large]) {
+      const size = weight(p);
       const full = chunk.length >= m.limits.maxChangesPerCommit;
-      if (full || (chunk.length > 0 && bytes + inline > m.limits.maxCommitBytes)) {
-        await flush();
-      }
+      // Deletions wait for what comes next: sent alone, they may empty a shared folder, which the service refuses.
+      const heavy = bytes > 0 && bytes + size > m.limits.maxCommitBytes;
+      const firstLarge = p === large[0] && chunk.some((c) => c.op.op !== 'delete');
+      if (full || heavy || firstLarge) await flush();
+      if (!(await this.attach(m, p))) continue;
       chunk.push(p);
-      bytes += inline;
+      bytes += size;
     }
     await flush();
   }
@@ -460,22 +474,27 @@ export class SyncEngine {
   /**
    * Put a change's content on it: inline as base64, or, above the inline
    * limit, uploaded first and named by its sha (design doc: Commit request).
-   * Answers the bytes it adds inline, or null when the file changed since the
-   * scan: the change is left for the next sync, which the change starts.
+   * False when the file changed since the scan: the change is left for the
+   * next sync, which the change starts.
    */
-  private async attach(m: MountContext, p: PlannedPush): Promise<number | null> {
+  private async attach(m: MountContext, p: PlannedPush): Promise<boolean> {
     const c = p.content;
-    if (!c || p.op.op === 'delete') return 0;
+    if (!c || p.op.op === 'delete') return true;
     delete p.content;
     const bytes = c instanceof Uint8Array ? c : await this.fs.read(c.from);
     if (bytes.byteLength <= m.limits.maxInlineBytes) {
       p.op = { ...p.op, content: toBase64(bytes) };
-      return bytes.byteLength;
+      return true;
     }
-    const { sha } = await this.api.upload(m.id, bytes);
-    if (!(c instanceof Uint8Array) && sha !== c.sha) return null;
+    const sha = await gitBlobSha(bytes);
+    if (!(c instanceof Uint8Array) && sha !== c.sha) return false;
+    const vaultPath = m.folder + p.op.path;
+    await this.api.upload(m.id, sha, bytes, {
+      pieceBytes: m.limits.pieceBytes,
+      progress: (done) => m.progress?.({ direction: 'send', vaultPath, done, size: bytes.byteLength }),
+    });
     p.op = { ...p.op, blob: sha };
-    return 0;
+    return true;
   }
 
   /** The share is gone (design doc: Share revoked or left). */

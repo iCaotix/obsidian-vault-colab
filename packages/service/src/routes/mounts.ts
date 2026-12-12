@@ -162,18 +162,9 @@ export function mountRoutes(deps: Deps) {
     return c.body(Readable.toWeb(stream) as ReadableStream<Uint8Array>, 200, headers);
   });
 
-  // A file larger than an inline change takes, raw, into the repo's clone; a
-  // change then names it by its sha (design doc: Commit request).
-  r.post('/mounts/:id/blobs', async (c) => {
-    const user = c.get('user');
-    const resolved = mounts.resolve(param(c, 'id'), user.id);
-    mounts.requireWritable(resolved);
-    const declared = c.req.header('content-length');
-    const result = await uploads.receive(resolved.repo, user.id, c.req.raw.body, declared, config.maxFileBytes);
-    return c.json(result satisfies UploadResponse, 201);
-  });
-
-  // The same in pieces, each a request of its own, under the sha the whole will have.
+  // A file larger than an inline change takes, raw and in pieces, into the
+  // repo's clone under the sha the whole will have; a change then names it by
+  // that (design doc: Commit request).
   r.post('/mounts/:id/blobs/:sha', async (c) => {
     const user = c.get('user');
     const resolved = mounts.resolve(param(c, 'id'), user.id);

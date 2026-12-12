@@ -1,5 +1,5 @@
 import { isInFolder, LIMITS, type SyncLimits, type VaultInfo } from '@vault-colab/shared';
-import type { MountContext } from './types.ts';
+import type { MountContext, Transfer } from './types.ts';
 
 export interface ContextOptions {
   /** Obsidian's config folder, normally ".obsidian". */
@@ -19,6 +19,8 @@ export interface ContextOptions {
   ignored?: (vaultPath: string) => boolean;
   /** Per vault path, the blob a note last had in common with its live document, when it left live. */
   liveBase?: (vaultPath: string) => string | null;
+  /** Told how far a large file has come. */
+  progress?: (transfer: Transfer) => void;
 }
 
 /**
@@ -67,6 +69,7 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
       username: opts.username,
       limits: opts.limits ?? { ...LIMITS },
       maxFileBytes,
+      progress: opts.progress,
     });
   }
   for (const m of shares) {
@@ -88,6 +91,7 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
       username: opts.username,
       limits: opts.limits ?? { ...LIMITS },
       maxFileBytes,
+      progress: opts.progress,
     });
   }
   return contexts;

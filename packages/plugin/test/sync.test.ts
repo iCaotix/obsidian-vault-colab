@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,12 +14,13 @@ import { mountContexts, recordRename, renamesToKeep } from '../src/sync/contexts
 import { SyncEngine } from '../src/sync/engine.ts';
 import { ignoreMatcher } from '../src/sync/ignore.ts';
 import { mergeText } from '../src/sync/merge.ts';
-import type { MountResult, SyncApi } from '../src/sync/types.ts';
+import type { MountResult, SyncApi, Transfer } from '../src/sync/types.ts';
 import { MemoryFiles, MemoryState } from './memory.ts';
 
 let root: string;
 let db: Db;
 let transport: Transport;
+let service: ReturnType<typeof createApp>;
 const remotes: Record<string, string> = {};
 /** Repo ids on the service, by the name of their remote. */
 const repoIds: Record<string, number> = {};
@@ -37,6 +39,12 @@ class Device {
   changeRequests = 0;
   /** Files this device uploaded raw, before the changes that name them. */
   uploads = 0;
+  /** Bytes of each piece this device sent of them. */
+  pieces: number[] = [];
+  /** Fails every piece after this many in all, as if the device went offline. */
+  offlineAfterPieces: number | null = null;
+  /** The size of a piece, in place of the service's 4 MiB. */
+  pieceBytes: number | null = null;
   /** Runs once before this device's next upload. */
   beforeUpload: (() => void) | null = null;
   /** The largest file sent inline, in place of the service's 1 MiB, so small files test uploads. */
@@ -47,6 +55,8 @@ class Device {
   readonly live = new Set<string>();
   /** This device's own limit, below the service's (the setting "Largest file this device syncs"). */
   maxFileBytes: number | null = null;
+  /** Told how far a large file is. */
+  progress: ((t: Transfer) => void) | null = null;
   /** The ignore list in the settings. */
   ignore = '';
   /** Per vault path, the blob a note last had in common with its live document (the plugin's liveBases). */
@@ -54,23 +64,31 @@ class Device {
 
   constructor(username: string) {
     this.username = username;
-    this.api = new ApiClient('http://vault-colab.test', null, async (req) => {
-      if (req.url.includes('/blob/') && this.beforeBlob) {
-        const hook = this.beforeBlob;
-        this.beforeBlob = null;
-        await hook();
-      }
-      if (req.url.endsWith('/blobs')) {
-        this.uploads++;
-        const hook = this.beforeUpload;
-        this.beforeUpload = null;
-        hook?.();
-      }
-      if (!req.url.endsWith('/changes')) return transport(req);
-      if (this.offlineForCommits) return Promise.reject(new Error('offline'));
-      this.changeRequests++;
-      return transport(req);
-    });
+    this.api = new ApiClient(
+      'http://vault-colab.test',
+      null,
+      async (req) => {
+        if (req.url.includes('/blob/') && this.beforeBlob) {
+          const hook = this.beforeBlob;
+          this.beforeBlob = null;
+          await hook();
+        }
+        if (req.url.includes('/blobs/')) {
+          this.pieces.push(req.body!.length);
+          if (this.offlineAfterPieces !== null && this.pieces.length > this.offlineAfterPieces)
+            return Promise.reject(new Error('offline'));
+          if (/offset=0$/.test(req.url)) this.uploads++;
+          const hook = this.beforeUpload;
+          this.beforeUpload = null;
+          hook?.();
+        }
+        if (!req.url.endsWith('/changes')) return transport(req);
+        if (this.offlineForCommits) return Promise.reject(new Error('offline'));
+        this.changeRequests++;
+        return transport(req);
+      },
+      async () => {},
+    );
     this.engine = new SyncEngine(this.files, this.api, this.state, parseYaml, () => new Date('2026-11-21T12:00:00Z'));
   }
 
@@ -100,6 +118,7 @@ class Device {
     const synced = this.renames.length;
     const limits = syncLimits(me.limits);
     if (this.maxInlineBytes !== null) limits.maxInlineBytes = this.maxInlineBytes;
+    if (this.pieceBytes !== null) limits.pieceBytes = this.pieceBytes;
     const contexts = mountContexts(vault, {
       limits,
       deviceMaxFileBytes: this.maxFileBytes,
@@ -110,6 +129,7 @@ class Device {
       live: (p) => this.live.has(p),
       ignored: ignoreMatcher(this.ignore),
       liveBase: (p) => this.liveBases.get(p) ?? null,
+      progress: (t) => this.progress?.(t),
     });
     const results: MountResult[] = [];
     const unfinished = new Set<number>();
@@ -180,7 +200,8 @@ beforeAll(async () => {
   };
   db = new Db(config.dbFile);
   await bootstrapAdmin(db, config);
-  const { app } = createApp(db, config);
+  service = createApp(db, config);
+  const { app } = service;
   transport = async (req) => {
     const init: RequestInit = { method: req.method, headers: req.headers };
     if (req.body !== undefined) init.body = req.body;
@@ -1038,14 +1059,14 @@ describe('large files, uploaded raw', () => {
     phone.maxInlineBytes = null;
   });
 
-  it('uploads a file above the inline limit and sends a small one inline, in one request', async () => {
+  it('uploads a file above the inline limit, after a small one that goes inline', async () => {
     const photo = binary(50_000, 7);
     marcel.files.write('Large/photo.jpg', photo);
     marcel.files.set('Large/Caption.md', 'a photo\n');
     const [uploads, requests] = [marcel.uploads, marcel.changeRequests];
     await marcel.sync();
     expect(marcel.uploads - uploads).toBe(1);
-    expect(marcel.changeRequests - requests).toBe(1);
+    expect(marcel.changeRequests - requests).toBe(2);
     expect(same(await remoteBytes('Large/photo.jpg'), photo)).toBe(true);
     expect(await remoteFile('marcel', 'Large/Caption.md')).toBe('a photo\n');
     await phone.sync();
@@ -1107,6 +1128,86 @@ describe('large files, uploaded raw', () => {
     }
     expect(marcel.uploads - uploads).toBe(2);
     expect(same(await remoteBytes('Large/video.mp4'), video)).toBe(true);
+  });
+});
+
+describe('large files, sent in pieces', () => {
+  const random = (size: number) => new Uint8Array(randomBytes(size));
+  const inWork = async (owner: string, path: string) => {
+    const clone = join(root, 'clones', `${repoIds[owner]}.git`);
+    return (await git(['show', `refs/vault-colab/work:${path}`], { cwd: clone })).stdout;
+  };
+
+  beforeAll(async () => {
+    await marcel.sync();
+    for (const d of [marcel, anna]) {
+      d.maxInlineBytes = 1000;
+      d.pieceBytes = 10_000;
+    }
+  });
+  afterAll(() => {
+    for (const d of [marcel, anna]) {
+      d.maxInlineBytes = null;
+      d.pieceBytes = null;
+    }
+  });
+
+  it('sends no more than a piece in a request, and tells how far it is', async () => {
+    const film = random(34_567);
+    marcel.files.write('Pieces/film.mp4', film);
+    marcel.pieces = [];
+    const told: Transfer[] = [];
+    marcel.progress = (t) => told.push(t);
+    await marcel.sync();
+    marcel.progress = null;
+    expect(marcel.pieces).toEqual([10_000, 10_000, 10_000, 4_567]);
+    expect(told.map((t) => t.done)).toEqual([0, 10_000, 20_000, 30_000]);
+    expect(told[0]).toMatchObject({ direction: 'send', vaultPath: 'Pieces/film.mp4', size: 34_567 });
+    expect(Buffer.from(film).equals(await inWork('marcel', 'Pieces/film.mp4'))).toBe(true);
+  });
+
+  it('goes on where it stopped, at the next sync, with the notes there already', async () => {
+    const film = random(50_000);
+    marcel.files.write('Pieces/long.mp4', film);
+    marcel.files.set('Pieces/Note.md', 'typed just now\n');
+    marcel.pieces = [];
+    marcel.offlineAfterPieces = 2;
+    await expect(marcel.sync()).rejects.toThrow('offline');
+    marcel.offlineAfterPieces = null;
+    expect(await remoteFile('marcel', 'Pieces/Note.md')).toBe('typed just now\n');
+    expect(await remoteFile('marcel', 'Pieces/long.mp4')).toBeNull();
+    marcel.pieces = [];
+    await marcel.sync();
+    // The first one asks where to go on; three were left.
+    expect(marcel.pieces).toHaveLength(4);
+    expect(Buffer.from(film).equals(await inWork('marcel', 'Pieces/long.mp4'))).toBe(true);
+  });
+
+  it('starts over when the service lost its part, as after a restart', async () => {
+    const film = random(45_000);
+    marcel.files.write('Pieces/again.mp4', film);
+    const before = marcel.pieces.length;
+    marcel.offlineAfterPieces = before + 3;
+    await expect(marcel.sync()).rejects.toThrow('offline');
+    marcel.offlineAfterPieces = null;
+    await service.uploads.clear();
+    await marcel.sync();
+    expect(Buffer.from(film).equals(await inWork('marcel', 'Pieces/again.mp4'))).toBe(true);
+  });
+
+  it('replaces the only file of a shared folder by a large one under another name', async () => {
+    marcel.files.set('Single/only.md', 'one\n');
+    await marcel.sync();
+    const me = await marcel.api.me();
+    const share = await marcel.api.createShare(me.repos[0]!.id, 'Single', 'anna', 'rw');
+    await anna.api.mountShare(share.id, anna.vaultId, 'Single');
+    await anna.sync();
+    const photo = random(25_000);
+    await anna.files.remove('Single/only.md');
+    anna.files.write('Single/photo.jpg', photo);
+    await anna.sync();
+    expect(Buffer.from(photo).equals(await inWork('marcel', 'Single/photo.jpg'))).toBe(true);
+    expect(await remoteFile('marcel', 'Single/only.md')).toBeNull();
   });
 });
 

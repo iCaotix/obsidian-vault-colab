@@ -14,7 +14,7 @@ export const LIMITS = {
   maxCommitBytes: 8 * 1024 * 1024,
   /**
    * The largest file sent inline in a commit request. A larger one is uploaded
-   * first, raw (POST /mounts/{id}/blobs), and the change names it by its sha,
+   * first, raw (POST /mounts/{id}/blobs/{sha}), and the change names it by its sha,
    * so the service streams it to disk instead of holding it in memory.
    */
   maxInlineBytes: 1024 * 1024,
@@ -315,7 +315,7 @@ export interface TreeResponse {
 /**
  * One change in a commit request. `sha` is the blob the client expects to
  * replace. New content comes as exactly one of `content`, base64, or `blob`,
- * the sha of a file this user uploaded to the repo (POST /mounts/{id}/blobs)
+ * the sha of a file this user uploaded to the repo (POST /mounts/{id}/blobs/{sha})
  * within the last hour. A rename carries new content only when it changed.
  */
 export type ChangeOp =
@@ -329,7 +329,7 @@ export interface PieceResponse {
   received: number;
 }
 
-/** An uploaded file (POST /mounts/{id}/blobs): its sha as a Git blob, for a change to name. */
+/** An uploaded file (POST /mounts/{id}/blobs/{sha}): its sha as a Git blob, for a change to name. */
 export interface UploadResponse {
   sha: string;
   size: number;
@@ -421,6 +421,8 @@ export interface ErrorResponse {
   paths?: string[];
   /** For `rate_limited` (429): seconds until the next request is accepted. */
   retry_after?: number;
+  /** For `upload_offset`: where the next piece of the upload starts. */
+  received?: number;
 }
 
 // --- federation -------------------------------------------------------------

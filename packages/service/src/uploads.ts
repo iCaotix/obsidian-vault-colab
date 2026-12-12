@@ -14,8 +14,8 @@ import type { RepoManager } from './repos.ts';
 import type { RepoRow } from './store/rows.ts';
 
 // Files a device uploads raw before the change that names them (design doc:
-// Commit request, large files), whole or in pieces. The bytes go to a file
-// under the data folder as they arrive and from there into the clone, so the
+// Commit request, large files), in pieces. The bytes go to a file under the
+// data folder as they arrive and from there into the clone, so the
 // service never holds them in memory; a change by the same user may then name
 // the blob by its sha.
 
@@ -71,33 +71,6 @@ export class Uploads {
         const transfer = this.transfers.get(k);
         if (transfer && transfer.until < this.now()) await this.drop(k, transfer);
       });
-    }
-  }
-
-  /**
-   * Take a request body into a repo's clone as a blob: its sha and size.
-   * Refused with 413 as soon as it passes `maxBytes`, or at once when its
-   * Content-Length says so; Hono's bodyLimit is no use here, since it holds
-   * a body without a Content-Length in memory to count it.
-   */
-  async receive(
-    row: RepoRow,
-    userId: number,
-    body: ReadableStream<Uint8Array> | null,
-    declared: string | undefined,
-    maxBytes: number,
-  ): Promise<UploadResponse> {
-    const tooLarge = () => new HttpError(413, 'file_too_large', `the file is larger than ${mib(maxBytes)}`);
-    if (declared !== undefined && Number(declared) > maxBytes) throw tooLarge();
-    await mkdir(this.dir, { recursive: true });
-    const file = join(this.dir, randomUUID());
-    try {
-      const size = await append(file, body, maxBytes, tooLarge);
-      const sha = await this.repos.storeFile(row, file);
-      this.remember(userId, row.id, { sha, size });
-      return { sha, size };
-    } finally {
-      await rm(file, { force: true });
     }
   }
 
@@ -198,7 +171,11 @@ export class Uploads {
 
 const key = (userId: number, repoId: number, sha: string) => `${userId}:${repoId}:${sha}`;
 
-/** Add a request's body to a file: how many bytes. Throws `tooLarge` as soon as it passes `max`. */
+/**
+ * Add a request's body to a file: how many bytes. Throws `tooLarge` as soon as
+ * it passes `max`; Hono's bodyLimit is no use here, since it holds a body
+ * without a Content-Length in memory to count it.
+ */
 async function append(
   file: string,
   body: ReadableStream<Uint8Array> | null,

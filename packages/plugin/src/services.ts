@@ -10,11 +10,10 @@ import type {
   SaveResponse,
   TreeResponse,
   UnsavedResponse,
-  UploadResponse,
   VaultInfo,
 } from '@vault-colab/shared';
 import { ApiClient, ApiError, type Transport } from './api.ts';
-import type { SyncApi } from './sync/types.ts';
+import type { PieceOptions, SyncApi } from './sync/types.ts';
 
 // Federation on the device (design doc: Federation between services, The
 // plugin). The user logs in at her own service only. A folder shared with
@@ -161,9 +160,9 @@ export class Services implements SyncApi {
     return client.blob(id, sha);
   }
 
-  upload(mountId: number, content: Uint8Array): Promise<UploadResponse> {
+  upload(mountId: number, sha: string, content: Uint8Array, options: PieceOptions): Promise<void> {
     const { client, id } = this.route(mountId);
-    return client.upload(id, content);
+    return client.upload(id, sha, content, options);
   }
 
   changes(mountId: number, request: CommitRequest): Promise<CommitResponse> {

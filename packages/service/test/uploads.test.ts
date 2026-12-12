@@ -2,7 +2,13 @@ import { createHash, randomBytes } from 'node:crypto';
 import { readdir, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { OwnedShareInfo, TreeResponse, UploadResponse, VaultInfo } from '@vault-colab/shared';
+import {
+  LIMITS,
+  type OwnedShareInfo,
+  type TreeResponse,
+  type UploadResponse,
+  type VaultInfo,
+} from '@vault-colab/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { RepoManager } from '../src/repos.ts';
 import type { RepoRow } from '../src/store/rows.ts';
@@ -15,21 +21,6 @@ import { b64, useService } from './service.ts';
 const MIB = 1024 * 1024;
 const gitSha = (data: Uint8Array) => createHash('sha1').update(`blob ${data.byteLength}\0`).update(data).digest('hex');
 
-/** A body of `size` bytes sent in 64 KiB chunks with no Content-Length, counting what was read of it. */
-function chunked(size: number, fill: number) {
-  const counter = { sent: 0 };
-  const chunk = new Uint8Array(64 * 1024).fill(fill);
-  const stream = new ReadableStream<Uint8Array>({
-    pull(controller) {
-      if (counter.sent >= size) return controller.close();
-      const part = chunk.subarray(0, Math.min(chunk.length, size - counter.sent));
-      counter.sent += part.length;
-      controller.enqueue(part);
-    },
-  });
-  return { stream, counter };
-}
-
 describe('uploads', () => {
   const s = useService({ people: ['marcel', 'anna'], serve: {}, config: { maxFileBytes: 40 * MIB } });
   let root: number;
@@ -38,14 +29,18 @@ describe('uploads', () => {
   let annaVault: VaultInfo;
   let shareId: number;
 
-  const upload = async (who: string, mount: number, body: BodyInit, headers: Record<string, string> = {}) => {
-    const res = await fetch(`${s.url}/mounts/${mount}/blobs`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${s.tokens[who]}`, 'content-type': 'application/octet-stream', ...headers },
-      body,
-      duplex: 'half',
-    } as RequestInit);
-    return { status: res.status, json: (await res.json()) as UploadResponse & { error: string } };
+  const upload = async (who: string, mount: number, data: Uint8Array) => {
+    for (let offset = 0; ; ) {
+      const query = `size=${data.length}&offset=${offset}`;
+      const res = await fetch(`${s.url}/mounts/${mount}/blobs/${gitSha(data)}?${query}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${s.tokens[who]}`, 'content-type': 'application/octet-stream' },
+        body: data.slice(offset, offset + LIMITS.pieceBytes),
+      });
+      const json = (await res.json()) as UploadResponse & { error: string; received: number };
+      if (res.status !== 200) return { status: res.status, json };
+      offset = json.received;
+    }
   };
 
   beforeAll(async () => {
@@ -103,11 +98,9 @@ describe('uploads', () => {
     expect(unsaved.files.find((f) => f.path === 'Media/video.mp4')?.changed_by[0]?.bytes).toBe(data.length);
   });
 
-  it('takes a body of unknown length too, and an upload into an update and a rename', async () => {
-    const { stream } = chunked(3 * MIB, 7);
-    const sent = await upload('marcel', root, stream);
+  it('takes an upload into an update and a rename', async () => {
+    const sent = await upload('marcel', root, new Uint8Array(3 * MIB).fill(7));
     expect(sent.status).toBe(201);
-    expect(sent.json.size).toBe(3 * MIB);
     const old = await s.sha('marcel', root, 'Media/video.mp4');
     await s.ok('marcel', 'POST', `/mounts/${root}/changes`, {
       changes: [{ op: 'update', path: 'Media/video.mp4', sha: old, blob: sent.json.sha }],
@@ -127,17 +120,6 @@ describe('uploads', () => {
       ],
     });
     expect(await s.sha('marcel', root, 'Media/clip.mp4')).toBe(again.json.sha);
-  });
-
-  it('refuses a file over the maximum at once by its length, and partway when the length is not given', async () => {
-    const declared = await upload('marcel', root, new Uint8Array(41 * MIB));
-    expect([declared.status, declared.json.error]).toEqual([413, 'file_too_large']);
-
-    const { stream, counter } = chunked(200 * MIB, 1);
-    const streamed = await upload('marcel', root, stream);
-    expect([streamed.status, streamed.json.error]).toEqual([413, 'file_too_large']);
-    expect(counter.sent).toBeLessThan(60 * MIB);
-    expect(await readdir(join(s.root, 'uploads'))).toEqual([]);
   });
 
   it("names only a blob its user uploaded: never one already in the clone, nor someone else's upload", async () => {
@@ -376,11 +358,12 @@ describe('Uploads', () => {
 
   it('forgets an upload after an hour, and keeps it per user and repo', async () => {
     let t = 0;
-    const repos = { storeFile: async () => 'a'.repeat(40) } as unknown as RepoManager;
+    const sha = 'a'.repeat(40);
+    const repos = { storeFile: async () => sha } as unknown as RepoManager;
     const dir = join(tmpdir(), `vault-colab-uploads-${process.pid}`);
     const uploads = new Uploads(dir, repos, () => t);
     const body = new Blob([new Uint8Array(10)]).stream();
-    await uploads.receive({ id: 1 } as RepoRow, 7, body, undefined, 100);
+    await uploads.receivePiece({ id: 1 } as RepoRow, 7, { sha, size: 10, offset: 0, body }, 100);
     expect(uploads.uploaded(7, 1, 'a'.repeat(40))).toEqual({ sha: 'a'.repeat(40), size: 10 });
     expect(uploads.uploaded(8, 1, 'a'.repeat(40))).toBeUndefined();
     expect(uploads.uploaded(7, 2, 'a'.repeat(40))).toBeUndefined();
