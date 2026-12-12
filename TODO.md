@@ -45,8 +45,8 @@ left needs the owner: accounts, devices, or the deployment repo.
 
 ## P1 — Wrong today
 
-Found on 2026-12-12: the first and the last in a review of the code for large files, the
-others in a look at Remotely Save and Obsidian Git.
+Found on 2026-12-12 in a look at Remotely Save and Obsidian Git, in a review of the code for
+large files, and in the smoke test of 0.11.0.
 
 - [ ] `S` **Look for renames without loading large files.** `BareRepo.renames` runs
       `diff-tree -M`, for **Show unsaved changes**, a revert and a save of chosen files. Where
@@ -86,6 +86,18 @@ others in a look at Remotely Save and Obsidian Git.
       Android phone sent 250 MiB and took 100, and a Mac and an iPad took both (2026-12-12). Left for
       the owner: 100 MiB **from** the iPad, closing Obsidian halfway, and the rest of the list in
       [docs/large-files-plan.md](docs/large-files-plan.md#order-sizes-and-checks).
+- [ ] `S` **Let a note that two people had open stay deleted** (found on 2026-12-12 in the
+      smoke test of 0.11.0; 0.10.0 does it too). Alice and Bob have a note live, both close
+      it, and Alice deletes it: seconds later it is back for both. Bob's device never synced
+      since the typing, so its base is older than the text on its disk, and it seems to take
+      that text for an edit of Bob's and send it again. `liveBase` in `SyncEngine.syncMount`
+      spares the device that deletes from this mistake (no local file, a remote one), not the
+      others. Instead: the same for a local file without a remote one, when its sha is the
+      live base. **Check:** a test beside "right after typing in it live" in `sync.test.ts`,
+      then both dev vaults.
+- [ ] `S` **Keep the session when a new login fails.** `AccountCommands.logIn` drops the token
+      before it asks the service, so a mistyped password in **Log in** logs out a device that
+      was logged in. `useSetupCode` puts the old login back; do the same here.
 - [ ] `S` **Send uploaded files together in one change request.** `SyncEngine.push` counts an
       uploaded file toward the 8 MiB of a request, though the design doc says it counts toward
       neither limit: 100 photos of 5 MiB make 100 requests instead of 2, each with its own new
