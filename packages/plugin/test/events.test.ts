@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +11,7 @@ import { Db } from '../../service/src/db.ts';
 import { EventServer } from '../../service/src/events.ts';
 import { git } from '../../service/src/git/exec.ts';
 import { routeUpgrades } from '../../service/src/upgrades.ts';
+import { removeRoot } from '../../service/test/service.ts';
 import { ApiClient, type Transport } from '../src/api.ts';
 import { EventsClient, eventsUrl } from '../src/sync/events.ts';
 
@@ -116,7 +117,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await stopService();
   db.close();
-  await rm(root, { recursive: true, force: true });
+  await removeRoot(root);
 });
 
 describe('the events client', () => {

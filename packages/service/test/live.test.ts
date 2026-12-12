@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
 import type { LiveResponse, TreeResponse, UnsavedResponse } from '@vault-colab/shared';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { git } from '../src/git/exec.ts';
 import { b64, until, useService } from './service.ts';
@@ -460,7 +460,11 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     await marcel.synced;
     marcel.text.insert(marcel.text.length, 'last words\n');
     await new Promise((r) => setTimeout(r, 200));
+    // The last commit moves the head, which no document follows any more: nothing runs git after close().
+    const load = vi.spyOn(s.parts.live, 'load');
     await s.live!.close();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(load).not.toHaveBeenCalled();
     expect(await inWork('Inbox.md')).toBe('private\nlast words\n');
   });
 

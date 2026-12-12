@@ -146,7 +146,9 @@ export class LiveServer {
   /** Recoveries under way, by document, so one is never run twice. */
   private readonly recovering = new Map<string, Promise<void>>();
   private readonly poll: NodeJS.Timeout;
-  /** Set by close(): no more work that would reach Git or the database. */
+  /** Set when close() starts: documents no longer follow Git, which its own last commits would set off. */
+  private stopping = false;
+  /** Set once close() has committed what was pending: no more work that would reach Git or the database. */
   private closed = false;
   /** Open WebSockets: their user and the documents they have open, for the limits. */
   private readonly sockets = new Map<string, { userId: number; documents: Set<string> }>();
@@ -255,8 +257,9 @@ export class LiveServer {
       afterUnloadDocument: async ({ documentName }) => {
         const doc = this.open.get(documentName);
         this.open.delete(documentName);
-        // Committed: nothing left to keep. Otherwise the kept state is recovered at the next start.
-        if (doc && !doc.dirty) this.store.clear(documentName);
+        // Committed: nothing left to keep. Otherwise the kept state is recovered at the next start,
+        // as is what close() leaves: the database may be closed by now, and there is nothing to save in it.
+        if (doc && !doc.dirty && !this.closed) this.store.clear(documentName);
       },
     });
 
@@ -363,8 +366,9 @@ export class LiveServer {
 
   /** After the repo's head moved: bring each open document of it up to date with Git. */
   private async followGit(repoId: number): Promise<void> {
-    if (this.closed) return;
     for (const [name, doc] of this.open) {
+      // A commit on an older base finds out by itself that Git moved, and is rebased.
+      if (this.stopping) return;
       const document = this.hocuspocus.documents.get(name);
       if (doc.repoId !== repoId || !document) continue;
       try {
@@ -476,6 +480,7 @@ export class LiveServer {
   async close(): Promise<void> {
     clearInterval(this.poll);
     if (this.closed) return;
+    this.stopping = true;
     for (const document of this.hocuspocus.documents.values()) {
       const pending = this.hocuspocus.debouncer.executeNow(`onStoreDocument-${document.name}`);
       if (pending) this.storing.add(Promise.resolve(pending).then(() => {}));

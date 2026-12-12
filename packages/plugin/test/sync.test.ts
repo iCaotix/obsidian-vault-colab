@@ -175,6 +175,8 @@ beforeAll(async () => {
     backupDir: join(root, 'backup'),
     backupIntervalMs: 0,
     maxFileBytes: 1024 * 1024,
+    // This file sends far more than a minute's 60 changes; a 429, sent again, would count as a request too.
+    rateLimits: { commitsPerMinute: 10_000, readsPerMinute: 100_000 },
   };
   db = new Db(config.dbFile);
   await bootstrapAdmin(db, config);

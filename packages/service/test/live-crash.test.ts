@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,6 +8,7 @@ import { conflictPath, type LiveResponse } from '@vault-colab/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { git } from '../src/git/exec.ts';
+import { removeRoot } from './service.ts';
 
 // Design doc: Live co-editing, crash safety. The service runs as its own
 // process, as in production, and is killed with SIGKILL in the middle of an
@@ -163,7 +164,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (service) await kill();
-  await rm(root, { recursive: true, force: true });
+  await removeRoot(root);
 });
 
 describe('a service killed in the middle of a live edit', () => {

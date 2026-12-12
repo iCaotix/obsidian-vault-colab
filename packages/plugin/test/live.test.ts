@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +9,7 @@ import type { Config } from '../../service/src/config.ts';
 import { Db } from '../../service/src/db.ts';
 import { git } from '../../service/src/git/exec.ts';
 import { LiveServer } from '../../service/src/live.ts';
+import { removeRoot } from '../../service/test/service.ts';
 import { ApiClient, type Transport } from '../src/api.ts';
 import { bringIn } from '../src/live/bring-in.ts';
 import { type EndReason, LiveManager, type LiveNote } from '../src/live/manager.ts';
@@ -131,7 +132,7 @@ afterAll(async () => {
   bob.manager.closeAll();
   await stopService();
   db.close();
-  await rm(root, { recursive: true, force: true });
+  await removeRoot(root);
 });
 
 describe('live notes on the device', () => {

@@ -29,6 +29,12 @@ import { routeUpgrades, type UpgradeHandler } from '../src/upgrades.ts';
 
 export const ADMIN_PASSWORD = 'admin-password-123';
 
+/**
+ * Removes a service's folder once it stopped. A fetch it had begun may still
+ * write into a clone for a moment, so a folder that is not empty is tried again.
+ */
+export const removeRoot = (root: string) => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+
 /** The password a person of the fixture registers with. */
 export const passwordOf = (username: string) => `${username}-password`;
 
@@ -246,7 +252,7 @@ export async function startService(options: ServiceOptions = {}): Promise<Servic
       });
     }
     db.close();
-    await rm(root, { recursive: true, force: true });
+    await removeRoot(root);
   }
 
   await session('admin', ADMIN_PASSWORD);
