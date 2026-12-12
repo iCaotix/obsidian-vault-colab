@@ -35,7 +35,7 @@ Plugin 0.8.1 and its service are tried by the owner, on iOS, Android and desktop
 deploy key and with a token, setup links, and sharing on one service. After P1, what is
 left needs the owner: accounts, devices, or the deployment repo.
 
-1. [What is wrong today](#p1--wrong-today): deletions first.
+1. [What is wrong today](#p1--wrong-today): what can end the service first, then deletions.
 2. [Put the service on the public internet](#p3--deployment): the deployment, then a scan
    from outside.
 3. [Federation between machines](#federation).
@@ -45,9 +45,18 @@ left needs the owner: accounts, devices, or the deployment repo.
 
 ## P1 — Wrong today
 
-Found on 2026-12-12 in a look at Remotely Save and Obsidian Git. The first two were seen in
-a test with two devices on disk, the last one on an Android phone.
+Found on 2026-12-12: the first and the last in a review of the code for large files, the
+others in a look at Remotely Save and Obsidian Git.
 
+- [ ] `S` **Look for renames without loading large files.** `BareRepo.renames` runs
+      `diff-tree -M`, for **Show unsaved changes**, a revert and a save of chosen files. Where
+      one large file was deleted and another of a similar size added, such as a video replaced
+      under a new name, git loads both to compare them; `core.bigFileThreshold` does not stop
+      it. For 100 and 90 MiB of random data that took 286 MiB on a Mac, and the container has
+      256, so it may end the service for everyone. Git also called the two a rename, `R080`,
+      which they are not. `-M100%` compares shas only and took 6 MiB. Instead: use it when an
+      added or deleted file is above 1 MiB, so a large file that only moved is still found.
+      **Check:** the same two files, in the image with 256 MiB.
 - [ ] `! M` **Ask before many files are deleted, and keep them in the trash.** A folder of
       100 notes emptied on one device was gone from the other at its next sync, without a
       question. **Revert all unsaved changes** helps only until the next save, the nightly
@@ -77,6 +86,13 @@ a test with two devices on disk, the last one on an Android phone.
       Android phone sent 250 MiB and took 100, and a Mac and an iPad took both (2026-12-12). Left for
       the owner: 100 MiB **from** the iPad, closing Obsidian halfway, and the rest of the list in
       [docs/large-files-plan.md](docs/large-files-plan.md#order-sizes-and-checks).
+- [ ] `S` **Send uploaded files together in one change request.** `SyncEngine.push` counts an
+      uploaded file toward the 8 MiB of a request, though the design doc says it counts toward
+      neither limit: 100 photos of 5 MiB make 100 requests instead of 2, each with its own new
+      state of the working copy and its own event to every device, and 60 a minute are
+      allowed. Instead: count inline content only. Open: whether large files get a larger
+      budget of their own, so that the first ones arrive before the last is sent, and none
+      waits longer than the hour an upload is kept.
 
 ## P3 — Deployment
 
@@ -250,3 +266,24 @@ on a phone, a hack that users report broken.
 - **Unsaved lines marked in the editor** (suggested 2026-12-12). **Show unsaved changes**
   reverts whole files only. Instead: a mark in the margin at every line that differs from
   Git, a click to see what it was, and **Revert this change**.
+
+**From a review of the code for large files** (2026-12-12). All four only make it faster:
+
+- **Reading a blob without the repo's lock** (suggested 2026-12-12). Every downloaded piece
+  goes through `repos.fresh`: it waits for the lock, so for another device's file being
+  stored, a push or a fetch, and runs four gits before the two that read the blob. Instead:
+  while the cached tree is of the last known working copy, answer from it without the lock,
+  and keep the files' sizes there too, which leaves one git per piece.
+- **Storing an upload without the repo's lock** (suggested 2026-12-12). `storeFile` holds it
+  until git has stored the file, 55 s for 250 MiB on `fiddler`, and every sync of the repo
+  waits. `hash-object` only adds an object. Only what replaces or removes the clone must not
+  run meanwhile.
+- **Not compressing what does not shrink** (suggested 2026-12-12). Git compresses a video or a
+  photo as it stores it, for nothing: 90 MiB of random data took 1.5 s on a Mac, and 0.5 s
+  with `core.compression=0`. Instead: try it on the first 64 KiB, and switch it off for a file
+  that hardly shrinks. It also shortens the wait for the last piece's answer, an
+  [open question](docs/large-files-plan.md#open-questions) of the plan. Not measured on
+  `fiddler`, where the disk may be what takes the time.
+- **Asking for the next piece while one is written** (suggested 2026-12-12). A download writes
+  each piece before it asks for the next. Writing 100 MiB took 4 to 5 s on the phone and the
+  iPad, of 23 and 12 in all, so one piece ahead may save that, for 4 MiB more in memory.
