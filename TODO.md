@@ -29,17 +29,15 @@ is hard to see or hard to undo. `!` is about blast radius, not difficulty.
 
 ## Order of work
 
-Plugin 0.7.0 and its service run on the home server, tried by the owner on iOS, Android and
-desktop on 2026-12-12: syncing, a file over 15 MiB, three devices live in one note, GitHub
-with a deploy key, setup links, and sharing on one service. What is left needs the owner:
-accounts, devices, or the deployment repo.
+Plugin 0.8.1 and its service are tried by the owner, on iOS, Android and desktop, as of
+2026-12-12: syncing, a file over 15 MiB, three devices live in one note, GitHub with a
+deploy key and with a token, setup links, and sharing on one service. What is left needs
+the owner: accounts, devices, or the deployment repo.
 
-1. [Deploy the service, then publish plugin 0.8.1](#p3--deployment), in that order.
-2. [A GitHub token](#p3--deployment), which the service refused on 2026-12-12.
-3. [Check how safe the service is on the public internet](#p3--deployment), before it gets
-   a public name.
-4. [Federation between machines](#federation).
-5. [Git LFS per repo](#features), one switch per repo (decided 2026-12-11).
+1. [Check the rest of how safe the service is on the public internet](#p3--deployment),
+   before it gets a public name.
+2. [Federation between machines](#federation).
+3. [Git LFS per repo](#features), one switch per repo (decided 2026-12-11).
 
 ---
 
@@ -48,33 +46,17 @@ accounts, devices, or the deployment repo.
 Milestone 7 of the design doc. The deploy itself is run by the owner from the deployment
 repo, which holds the deployment and nothing else.
 
-- [ ] `S` **Deploy the service, then publish plugin 0.8.1** (2026-12-12): shares in the
-      settings, in a folder's menu and marked in the file explorer, and the share dialog's
-      suggestions (design doc: Where shares are managed). The service goes first: it has the
-      new `GET /users`, without which the dialog suggests only users of peers. The schema
-      stays at version 15. The tag `plugin-0.8.1` makes a draft release on GitHub; publish
-      it for BRAT once the service runs. 0.8.0 has a tag but no release: its job failed on
-      a race in a test, and 0.8.1 is the same plugin.
-      Tried in Obsidian 1.16.1 on macOS, and in its mobile emulation. Left: a phone.
-
-- [ ] `S` **A GitHub token over HTTPS.** On 2026-12-12 the service answered `502` to all
-      three verifies of a GitHub repo connected with a token, the last two after the token
-      was replaced; the same repo then worked with a deploy key. The log and the audit log
-      do not say why, only the notice did. Try again with a fine-grained token limited to
-      the one repo, with **Contents: Read and write**, and keep the notice's text. HTTPS
-      tokens are proven against a Gitea.
-
-- [ ] `! M` **Check how safe the service is on the public internet** (asked on 2026-12-11).
+- [ ] `! M` **Check the rest of how safe the service is on the public internet** (asked on
+      2026-12-11). Done on 2026-12-12: malformed, aborted and unfinished requests and
+      upgrades no longer end the service or fill its memory before a login.
       Today it runs on the LAN, and on the home server `/live` and `/events` go straight to
       the port with no proxy. Before it gets a public name behind Caddy, review it as an
       attacker on the internet would, against [Access rules and
       security](docs/design.md#access-rules-and-security) and the code, and write down
       what holds, what to fix, and what is accepted. **What to check:**
-      **Surface:** every route that needs no session (`/login`, `/register`, `/setup`,
-      `/admin`'s files, `/healthz`, the federation routes), and the WebSocket upgrades of
-      `/live` and `/events`, which take the token as their first message; what Caddy should
-      forward, and whether `/admin` should be reachable from outside at all or only from
-      the LAN or a VPN. The service's own port must not be reachable around Caddy: with
+      **Surface:** what Caddy should forward, and whether `/admin` should be reachable
+      from outside at all or only from the LAN or a VPN. The service's own port must not be
+      reachable around Caddy: with
       `VAULT_COLAB_TRUST_PROXY=1` anyone who reaches it directly picks their own
       `X-Forwarded-For` and escapes the login limit.
       **Accounts:** Argon2id's parameters, comparisons of tokens and codes in constant
@@ -83,10 +65,9 @@ repo, which holds the deployment and nothing else.
       lifetimes), sessions ended at peers.
       **Admin page:** its CSP, `frame-ancestors`, where its token lives, that every value is
       rendered as text; the API sends no permissive CORS.
-      **Exhaustion** under the 256 MiB limit: open WebSockets and live documents per user
-      and in all, slow clients (Node's `headersTimeout` and `requestTimeout`), body limits
-      before the session check, big fetches, a disk filled through commits now that a
-      storage quota is dropped, the rate limit buckets themselves in memory.
+      **Exhaustion** under the 256 MiB limit, after a login: live documents per user and in
+      all, big fetches, a disk filled through commits now that a storage quota is dropped.
+      Before one: many addresses at once, as the limits are per address.
       **Git:** repo URLs that are options or other transports (`-o…`, `ext::`,
       `file://`; `auth_kind: none` only with `allowLocalRemotes`), `protocol.allow`,
       hooks and config of hostile repos, SSH options, the private address check and the
