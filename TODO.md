@@ -74,7 +74,7 @@ a test with two devices on disk, the last one on an Android phone.
       be taken over, such as `!`.
 - [ ] `S` **Check large files in pieces on the devices.** In 0.10.0, files go both ways in pieces
       of 4 MiB and resume; before, one of 50 MiB closed Obsidian on phones and tablets. An
-      Android phone sent and took 100 MiB, and a Mac and an iPad took it (2026-12-12). Left for
+      Android phone sent 250 MiB and took 100, and a Mac and an iPad took both (2026-12-12). Left for
       the owner: 100 MiB **from** the iPad, closing Obsidian halfway, and the rest of the list in
       [docs/large-files-plan.md](docs/large-files-plan.md#order-sizes-and-checks).
 

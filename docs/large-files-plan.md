@@ -186,6 +186,7 @@ of 180 MiB, which fetched the other 34 pieces at the next start.
 | Add 100 MiB on the Android phone | It arrives on the Mac with the same sha | **works**, 2026-12-12: sent in 43 s, 18 of them storing it after the last piece |
 | The same file, on the iPad | It arrives | **works**, 2026-12-12, at the same time as on the Mac, 52 s for both |
 | 100 and 50 MiB from another device | They arrive on the Android phone | **works**, 2026-12-12: in 26 and 11 s, after a move of both to another folder |
+| Add 250 MiB on the Android phone | It arrives on the Mac and the iPad with the same sha | **works**, 2026-12-12: sent in 2 minutes, 55 s of them storing it after the last piece; taken by both at once in 4 and a half |
 | Add 100 MiB on the iPad | It arrives on the Mac | left |
 | Close Obsidian on the phone halfway, both ways | The next start goes on where it stopped | left; works on the Mac |
 | Type in a note on the phone before a large file goes out | The note arrives first | left |
@@ -204,9 +205,8 @@ of 180 MiB, which fetched the other 34 pieces at the next start.
 
 ## Open questions
 
-- Does `requestUrl` wait for the last piece's answer when the service stores a larger file?
-  Storing 100 MiB took 18 s on `fiddler`, which Android waited for; 500 MiB would take a minute
-  and a half. If it gives up, the last piece answers `received`, and the plugin asks again until
-  the file is stored.
+- How long does `requestUrl` wait for the last piece's answer, while the service stores the file?
+  Android waited 55 s for 250 MiB on `fiddler`. If it gives up on a larger one, the last piece
+  answers `received`, and the plugin asks again until the file is stored.
 - Should the plugin stop a large transfer between two pieces when a note has changed? It could,
   since every transfer resumes. Not planned until it is missed.
