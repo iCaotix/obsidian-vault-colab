@@ -85,9 +85,13 @@ handles already: the file is skipped, and the run starts over with a new tree.
 
 **1. Find out what the phone can do** (`S`, needs the owner's Android phone; an iPhone after)
 
-A throwaway plugin in `packages/plugin/scripts/spike-large/`, as `spike-gitea` was for Git. It
-makes its own test file, writes each result to a note before the next test starts, so a crash
-names its cause, and deletes the file at the end.
+A throwaway plugin in `packages/plugin/scripts/spike-large/`, as `spike-gitea` was for Git;
+built on 2026-12-12 and run on desktop, where every test passes. `npm run spike:large -- <vault
+folder>` builds it, puts it into a vault on this Mac, from where Vault Colab takes it to the
+phone, and then waits: the phone sends and downloads test data there, and its results go to
+`dev/spike-large/`. It writes down which test runs before it starts, so one that closes Obsidian
+names itself, and the next run goes on after it. Its large files lie in Vault Colab's `state/`,
+which never syncs, and go at the end.
 
 | Test | What depends on it |
 | --- | --- |
@@ -235,8 +239,9 @@ About four to five days in all.
 
 ## Open questions
 
-- Does a tab that shows the old file close, when an update moves it away for a moment?
-  Step 1 can tell.
+- A tab that shows the old file goes empty when an update moves it away, even for 2 ms (desktop,
+  step 1), and `rename` refuses to replace a file. Open the new file in that tab afterwards,
+  or find a way without the gap?
 - How long does storing 500 MB take on `fiddler`, and does `requestUrl` wait that long for the
   last piece's answer? Hashing 50 MiB took it under a second, without storing. If it is too
   slow, the last piece answers `received`, and the plugin asks again until it is stored.
