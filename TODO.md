@@ -75,8 +75,9 @@ a test with two devices on disk, the last one on an Android phone.
 - [ ] `S` **Release large files in pieces, and check them on the devices.** Obsidian ran out of
       memory on phones and tablets with a file of 50 MiB in one request, again at every start.
       Built on 2026-12-12: files go both ways in pieces of 4 MiB, and resume. Left for the
-      owner: release the plugin together with the service, as an older plugin can't send a file
-      above 1 MiB to the new one, on peered services at the same time; then the list in
+      owner: release plugin 0.10.0 and deploy the service at the same commit, on peered services
+      at the same time. The service goes first: until a device has 0.10.0 too, it can't send
+      files above 1 MiB, but it can take the new plugin. Then the list in
       [docs/large-files-plan.md](docs/large-files-plan.md#order-sizes-and-checks), on the Android
       phone and the iPad.
 
