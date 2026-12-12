@@ -76,6 +76,11 @@ const isCaseCollision = (e: unknown) =>
  */
 const isStaleBlob = (e: unknown) => e instanceof ApiError && e.status === 404 && e.code === 'blob_not_in_mount';
 /**
+ * A local file changed after the scan, as while its new version was
+ * downloaded: nothing is written over it, and the next attempt scans again.
+ */
+class LocalChangedError extends Error {}
+/**
  * A file changed on the remote meanwhile, or an upload the service no longer
  * holds, as after its restart: the run starts over, and uploads again.
  */
@@ -152,7 +157,10 @@ export class SyncEngine {
       const paths = new Set([...Object.keys(st.files), ...local.keys(), ...remote.keys()]);
       for (const path of paths) if (!isValidRelPath(path)) refused.add(path);
       result.refusedPaths = [...refused].map((p) => m.folder + p);
-      /** A pull found its blob gone: the working copy moved meanwhile, and the next attempt reads it again. */
+      /**
+       * A blob was gone, as the working copy moved meanwhile, or a local file
+       * changed under its download: the next attempt reads both sides again.
+       */
       let stale = false;
       for (const path of paths) {
         if (refused.has(path)) continue;
@@ -187,7 +195,7 @@ export class SyncEngine {
           await this.apply(m, st, result, pushes, path, action, base, loc, rem);
           if (replacing && result.changedLocally.includes(m.folder + path)) result.replaced.push(m.folder + path);
         } catch (e) {
-          if (!isStaleBlob(e)) throw e;
+          if (!isStaleBlob(e) && !(e instanceof LocalChangedError)) throw e;
           stale = true;
         }
       }
@@ -310,8 +318,9 @@ export class SyncEngine {
         delete st.files[path];
         return;
       case 'pull': {
-        if (!(await this.unchanged(vaultPath, loc))) return;
+        // Checked after the download, which may take long enough to type in.
         const content = await this.api.blob(m.id, rem!.sha);
+        await this.mustBeUnchanged(vaultPath, loc);
         const stat = await this.fs.write(vaultPath, content);
         st.files[path] = { sha: rem!.sha, size: stat.size, mtime: stat.mtime };
         await this.keepBase(path, rem!.sha, async () => content);
@@ -320,7 +329,7 @@ export class SyncEngine {
         return;
       }
       case 'delete-local': {
-        if (!(await this.unchanged(vaultPath, loc))) return;
+        await this.mustBeUnchanged(vaultPath, loc);
         await this.fs.remove(vaultPath);
         delete st.files[path];
         result.deletedLocally++;
@@ -375,6 +384,7 @@ export class SyncEngine {
     if (!m.readOnly && isTextPath(path) && baseBytes) {
       const merged = mergeText(path, baseBytes, localBytes, remoteBytes, this.parseYaml);
       if (merged) {
+        await this.mustBeUnchanged(vaultPath, loc);
         const stat = await this.fs.write(vaultPath, merged);
         const sha = await gitBlobSha(merged);
         pushes.push({
@@ -391,11 +401,17 @@ export class SyncEngine {
 
     // Overlapping edits, binary files, read-only shares: the remote version
     // stays at the path and the local one becomes a conflict copy.
+    await this.mustBeUnchanged(vaultPath, loc);
     let copy = conflictPath(path, m.username, this.now());
     for (let i = 1; (await this.fs.exists(m.folder + copy)) || st.files[copy]; i++) {
       copy = conflictPath(path, m.username, this.now(), i);
     }
     const copyStat = await this.fs.write(m.folder + copy, localBytes);
+    // Again, since a large copy takes a while: one that is out of date already goes.
+    if (!(await this.unchanged(vaultPath, loc))) {
+      await this.fs.remove(m.folder + copy);
+      throw new LocalChangedError();
+    }
     const remoteStat = await this.fs.write(vaultPath, remoteBytes);
     st.files[path] = { sha: rem.sha, size: remoteStat.size, mtime: remoteStat.mtime };
     await this.keepBase(path, rem.sha, async () => remoteBytes);
@@ -481,7 +497,12 @@ export class SyncEngine {
     await this.state.clear(m.id);
   }
 
-  /** Before overwriting or deleting, check the file did not change since the scan. */
+  /** Right before overwriting or deleting a file, with no download in between: ends this attempt at it if it changed. */
+  private async mustBeUnchanged(vaultPath: string, scanned: ScannedFile | null): Promise<void> {
+    if (!(await this.unchanged(vaultPath, scanned))) throw new LocalChangedError();
+  }
+
+  /** Whether the file is as the scan found it. */
   private async unchanged(vaultPath: string, scanned: ScannedFile | null): Promise<boolean> {
     const now = await this.fs.stat(vaultPath);
     if (scanned === null) return now === null;

@@ -693,6 +693,106 @@ describe('cases beyond the walkthrough', () => {
     expect(await remoteFile('marcel', 'Tasks.base')).toBe(merged);
   });
 
+  describe('a file changed on the device while a sync runs', () => {
+    /** Both devices have the note, then the laptop's version of it goes up. */
+    const remoteChange = async (path: string, before: string, after: string) => {
+      marcel.files.set(path, before);
+      await marcel.sync();
+      await phone.sync();
+      marcel.files.set(path, after);
+      await marcel.sync();
+    };
+    const typedDuringDownload = (path: string, text: string) => {
+      phone.beforeBlob = async () => phone.files.set(path, text);
+    };
+
+    it('merges what was typed while a newer version downloaded', async () => {
+      await remoteChange('Typed 1.md', '1\n2\n3\n', '1\n2\n3\nlaptop\n');
+      typedDuringDownload('Typed 1.md', 'phone\n1\n2\n3\n');
+      const [r] = await phone.sync();
+      expect([r!.pulled, r!.merged, r!.conflicts]).toEqual([0, 1, []]);
+      expect(phone.files.text('Typed 1.md')).toBe('phone\n1\n2\n3\nlaptop\n');
+      expect(await remoteFile('marcel', 'Typed 1.md')).toBe('phone\n1\n2\n3\nlaptop\n');
+    });
+
+    it('merges what was typed while the version to merge with downloaded', async () => {
+      await remoteChange('Typed 2.md', '1\n2\n3\n4\n5\n', '1\n2\n3\n4\n5\nlaptop\n');
+      phone.files.set('Typed 2.md', 'phone\n1\n2\n3\n4\n5\n');
+      typedDuringDownload('Typed 2.md', 'phone\n1\n2\nmore\n3\n4\n5\n');
+      const [r] = await phone.sync();
+      expect([r!.merged, r!.conflicts]).toEqual([1, []]);
+      const merged = 'phone\n1\n2\nmore\n3\n4\n5\nlaptop\n';
+      expect(phone.files.text('Typed 2.md')).toBe(merged);
+      expect(await remoteFile('marcel', 'Typed 2.md')).toBe(merged);
+    });
+
+    it('keeps it in a conflict copy where it overlaps', async () => {
+      await remoteChange('Typed 3.md', 'one\n', 'laptop\n');
+      typedDuringDownload('Typed 3.md', 'phone\n');
+      const [r] = await phone.sync();
+      const copy = conflictPath('Typed 3.md', 'marcel', new Date('2026-11-21T12:00:00Z'));
+      expect(r!.conflicts).toEqual([copy]);
+      expect(phone.files.text('Typed 3.md')).toBe('laptop\n');
+      expect(phone.files.text(copy)).toBe('phone\n');
+    });
+
+    it('keeps a note created under the name of one that was downloading', async () => {
+      marcel.files.set('Typed 4.md', 'laptop\n');
+      await marcel.sync();
+      typedDuringDownload('Typed 4.md', 'phone\n');
+      const [r] = await phone.sync();
+      expect(r!.conflicts).toHaveLength(1);
+      expect(phone.files.text(r!.conflicts[0]!)).toBe('phone\n');
+    });
+
+    it('leaves no out-of-date conflict copy when it changed while the copy was written', async () => {
+      await remoteChange('Typed 5.md', 'one\n', 'laptop\n');
+      phone.files.set('Typed 5.md', 'phone\n');
+      const write = phone.files.write.bind(phone.files);
+      phone.files.write = async (path, data) => {
+        phone.files.write = write;
+        const st = await write(path, data);
+        phone.files.set('Typed 5.md', 'phone, and more\n');
+        return st;
+      };
+      const [r] = await phone.sync();
+      expect(r!.conflicts).toHaveLength(1);
+      expect(phone.files.text(r!.conflicts[0]!)).toBe('phone, and more\n');
+      expect(phone.files.paths().filter((p) => p.startsWith('Typed 5 (conflict'))).toEqual(r!.conflicts);
+    });
+
+    it('does not delete a file edited after the scan', async () => {
+      // The first file is in the base before the second, so its download comes before the delete.
+      await remoteChange('Typed 6a.md', 'one\n', 'one\n');
+      await remoteChange('Typed 6b.md', 'one\n', 'one\n');
+      marcel.files.set('Typed 6a.md', 'laptop\n');
+      await marcel.files.remove('Typed 6b.md');
+      await marcel.sync();
+      typedDuringDownload('Typed 6b.md', 'phone\n');
+      const [r] = await phone.sync();
+      expect([r!.pulled, r!.deletedLocally]).toEqual([1, 0]);
+      expect(phone.files.text('Typed 6b.md')).toBe('phone\n');
+      expect(await remoteFile('marcel', 'Typed 6b.md')).toBe('phone\n');
+    });
+
+    it('gives up without an error on one that never rests, and takes it at the next sync', async () => {
+      await remoteChange('Typed 7.md', '1\n2\n3\n', '1\n2\n3\nlaptop\n');
+      let n = 0;
+      const typing = async () => {
+        phone.files.set('Typed 7.md', `phone ${++n}\n1\n2\n3\n`);
+        phone.beforeBlob = typing;
+      };
+      phone.beforeBlob = typing;
+      const [r] = await phone.sync();
+      phone.beforeBlob = null;
+      expect(n).toBeGreaterThan(1);
+      expect([r!.merged, r!.conflicts]).toEqual([0, []]);
+      expect(phone.files.text('Typed 7.md')).toBe(`phone ${n}\n1\n2\n3\n`);
+      await phone.sync();
+      expect(phone.files.text('Typed 7.md')).toBe(`phone ${n}\n1\n2\n3\nlaptop\n`);
+    });
+  });
+
   it('leaves a live note to the service, and records its base once file and Git agree', async () => {
     marcel.files.set('Live note.md', 'a\n');
     await marcel.sync();
