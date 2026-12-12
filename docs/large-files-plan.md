@@ -2,7 +2,7 @@
 
 The steps to send and download large files a few MiB at a time, in order, each one committed
 with its tests before the next. Written on 2026-12-12 against the code at `7fa7b1e`, and built the
-same day: steps 1 to 7 are done, the release and the check on the devices are left. How it works
+same day: steps 1 to 7 are done, and part of the check on the devices. How it works
 now is under *Large files* in the [design doc](design.md#service-api).
 
 **Contents**
@@ -179,16 +179,18 @@ of 180 MiB, which fetched the other 34 pieces at the next start.
 
 ## Order, sizes and checks
 
-**Left, on the devices**, in a throwaway vault and repo, with the service's maximum raised to 100:
+**On the devices**, plugin 0.10.0 with the service on `fiddler`, its maximum raised for it:
 
-| Do | Expect |
-| --- | --- |
-| Add 100 MB on the Android phone | It arrives on the Mac with the same sha |
-| Add 100 MB on the Mac | It arrives on the phone, and opens |
-| Close Obsidian on the phone halfway, both ways | The next start goes on where it stopped |
-| Type in a note on the phone before a large file goes out | The note arrives first |
-| Replace the 100 MB file on the Mac, and close the phone's Obsidian as it arrives | The phone has the old or the new one, and the Mac never loses it |
-| The same on an iPhone, and in a folder from a peer | The same |
+| Do | Expect | |
+| --- | --- | --- |
+| Add 100 MiB on the Android phone | It arrives on the Mac with the same sha | **works**, 2026-12-12: sent in 43 s, 18 of them storing it after the last piece |
+| The same file, on the iPad | It arrives | **works**, 2026-12-12, at the same time as on the Mac, 52 s for both |
+| Add 100 MiB on the Mac or the iPad | It arrives on the Android phone, and opens | left: what Android could do least before |
+| Add 100 MiB on the iPad | It arrives on the Mac | left |
+| Close Obsidian on the phone halfway, both ways | The next start goes on where it stopped | left; works on the Mac |
+| Type in a note on the phone before a large file goes out | The note arrives first | left |
+| Replace the 100 MiB file on the Mac, and close the phone's Obsidian as it arrives | The phone has the old or the new one, and the Mac never loses it | left |
+| A large file in a folder from a peer | It arrives | left |
 
 ## Decided against
 
@@ -202,8 +204,9 @@ of 180 MiB, which fetched the other 34 pieces at the next start.
 
 ## Open questions
 
-- How long does storing 500 MB take on `fiddler`, and does `requestUrl` wait that long for the
-  last piece's answer? Hashing 50 MiB took it under a second, without storing. If it is too
-  slow, the last piece answers `received`, and the plugin asks again until it is stored.
+- Does `requestUrl` wait for the last piece's answer when the service stores a larger file?
+  Storing 100 MiB took 18 s on `fiddler`, which Android waited for; 500 MiB would take a minute
+  and a half. If it gives up, the last piece answers `received`, and the plugin asks again until
+  the file is stored.
 - Should the plugin stop a large transfer between two pieces when a note has changed? It could,
   since every transfer resumes. Not planned until it is missed.

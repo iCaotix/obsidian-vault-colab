@@ -72,14 +72,11 @@ a test with two devices on disk, the last one on an Android phone.
       hold API keys. Instead: connecting a repo that has a `.gitignore` offers to put its
       patterns on the repo's ignore list before the first upload, and names those that can't
       be taken over, such as `!`.
-- [ ] `S` **Release large files in pieces, and check them on the devices.** Obsidian ran out of
-      memory on phones and tablets with a file of 50 MiB in one request, again at every start.
-      Built on 2026-12-12: files go both ways in pieces of 4 MiB, and resume. Left for the
-      owner: release plugin 0.10.0 and deploy the service at the same commit, on peered services
-      at the same time. The service goes first: until a device has 0.10.0 too, it can't send
-      files above 1 MiB, but it can take the new plugin. Then the list in
-      [docs/large-files-plan.md](docs/large-files-plan.md#order-sizes-and-checks), on the Android
-      phone and the iPad.
+- [ ] `S` **Check large files in pieces on the devices.** In 0.10.0, files go both ways in pieces
+      of 4 MiB and resume; before, one of 50 MiB closed Obsidian on phones and tablets. An
+      Android phone sent 100 MiB, and the Mac and the iPad took it (2026-12-12). Left for the
+      owner: above all 100 MiB **to** the Android phone, then the rest of the list in
+      [docs/large-files-plan.md](docs/large-files-plan.md#order-sizes-and-checks).
 
 ## P3 — Deployment
 
