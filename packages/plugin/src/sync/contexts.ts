@@ -44,6 +44,7 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
   const shareFolders = shares.map((m) => m.name!);
   const inShare = (p: string) => shareFolders.some((f) => isInFolder(f, p));
   const ownState = (p: string) => p === `${opts.pluginDir}/data.json` || isInFolder(`${opts.pluginDir}/state`, p);
+  const incoming = (mountId: number) => `${opts.pluginDir}/state/incoming/${mountId}/`;
   const ignored = opts.ignored ?? (() => false);
   const workspace = new Set([`${opts.configDir}/workspace.json`, `${opts.configDir}/workspace-mobile.json`]);
   const service = (opts.limits ?? LIMITS).maxFileBytes;
@@ -69,6 +70,7 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
       username: opts.username,
       limits: opts.limits ?? { ...LIMITS },
       maxFileBytes,
+      incoming: incoming(root.id),
       progress: opts.progress,
     });
   }
@@ -91,6 +93,7 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
       username: opts.username,
       limits: opts.limits ?? { ...LIMITS },
       maxFileBytes,
+      incoming: incoming(m.id),
       progress: opts.progress,
     });
   }

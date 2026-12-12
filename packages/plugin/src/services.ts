@@ -160,6 +160,11 @@ export class Services implements SyncApi {
     return client.blob(id, sha);
   }
 
+  blobPart(mountId: number, sha: string, offset: number, length: number): Promise<Uint8Array> {
+    const { client, id } = this.route(mountId);
+    return client.blobPart(id, sha, offset, length);
+  }
+
   upload(mountId: number, sha: string, content: Uint8Array, options: PieceOptions): Promise<void> {
     const { client, id } = this.route(mountId);
     return client.upload(id, sha, content, options);

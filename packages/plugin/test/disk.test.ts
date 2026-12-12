@@ -1,5 +1,6 @@
+import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -174,6 +175,33 @@ describe('the plugin file layer on disk', () => {
       .toString()
       .trim();
     expect(log).toBe('bob|Vault Colab');
+  });
+
+  it('sends and takes a large file in pieces, replaces it, and keeps both of two new versions', async () => {
+    const laptop = new DiskVault('alice', join(root, 'vaults', 'alice-laptop'));
+    await mkdir(laptop.dir, { recursive: true });
+    laptop.api.token = alice.api.token;
+    laptop.vaultId = alice.vaultId;
+    const film = join('Films', '2026', 'talk.mp4');
+    const random = () => randomBytes(9 * 1024 * 1024 + 5);
+    for (const data of [random(), random()]) {
+      await alice.put('Films/2026/x.md', 'x');
+      await writeFile(join(alice.dir, film), data);
+      await alice.sync();
+      await laptop.sync();
+      expect((await readFile(join(laptop.dir, film))).equals(data)).toBe(true);
+    }
+    const [here, there] = [random(), random()];
+    await writeFile(join(alice.dir, film), here);
+    await writeFile(join(laptop.dir, film), there);
+    await alice.sync();
+    const [r] = await laptop.sync();
+    expect((await readFile(join(laptop.dir, film))).equals(here)).toBe(true);
+    expect((await readFile(join(laptop.dir, r!.conflicts[0]!))).equals(there)).toBe(true);
+    expect(existsSync(join(laptop.dir, PLUGIN_DIR, 'state/incoming'))).toBe(true);
+    for (const id of await readdir(join(laptop.dir, PLUGIN_DIR, 'state/incoming'))) {
+      expect(await readdir(join(laptop.dir, PLUGIN_DIR, 'state/incoming', id))).toEqual([]);
+    }
   });
 
   it('removes a revoked mount folder from disk', async () => {

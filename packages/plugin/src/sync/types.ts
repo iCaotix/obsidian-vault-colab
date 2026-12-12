@@ -17,8 +17,12 @@ export interface FileStore {
   read(path: string): Promise<Uint8Array>;
   /** Creates parent folders as needed; returns the file's stat after writing. */
   write(path: string, data: Uint8Array): Promise<LocalFile>;
+  /** Adds to the end of a file, which it makes when there is none. */
+  append(path: string, data: Uint8Array): Promise<void>;
+  /** Copies a file; refused when there is one at `to`. Answers the copy's stat. */
+  copy(from: string, to: string): Promise<LocalFile>;
   remove(path: string): Promise<void>;
-  /** Rename a folder or file. */
+  /** Rename a folder or file; refused when there is one at `to`. */
   rename(from: string, to: string): Promise<void>;
   /** Remove `folder` and everything in it. */
   removeFolder(folder: string): Promise<void>;
@@ -59,6 +63,8 @@ export interface PieceOptions {
 export interface SyncApi {
   tree(mountId: number): Promise<TreeResponse>;
   blob(mountId: number, sha: string): Promise<Uint8Array>;
+  /** A part of a blob too large for one answer. */
+  blobPart(mountId: number, sha: string, offset: number, length: number): Promise<Uint8Array>;
   /** A file larger than the inline limit, raw and in pieces, before the change that names it by sha. */
   upload(mountId: number, sha: string, content: Uint8Array, options: PieceOptions): Promise<void>;
   /** Into the service's working copy. */
@@ -109,6 +115,8 @@ export interface MountContext {
    * settings and plugins every device needs. Larger files are skipped.
    */
   maxFileBytes: (vaultPath: string) => number;
+  /** Where large downloads wait until they are whole: a folder of this mount's own that never syncs, with a slash. */
+  incoming: string;
   /** Told how far a large file has come, for the status bar. */
   progress?: (transfer: Transfer) => void;
 }

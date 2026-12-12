@@ -320,6 +320,11 @@ export class ApiClient implements SyncApi {
     return (await this.request('GET', `/mounts/${mountId}/blob/${sha}`)).bytes;
   }
 
+  async blobPart(mountId: number, sha: string, offset: number, length: number): Promise<Uint8Array> {
+    const path = `/mounts/${mountId}/blob/${sha}?offset=${offset}&length=${length}`;
+    return (await this.patiently(() => this.request('GET', path))).bytes;
+  }
+
   /**
    * A file too large to send inline, raw and in pieces, under the sha it has:
    * a change then names it by that (design doc: Commit request, large files).

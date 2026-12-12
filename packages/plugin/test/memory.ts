@@ -46,7 +46,18 @@ export class MemoryFiles implements FileStore {
     this.files.delete(path);
   }
 
+  async append(path: string, data: Uint8Array): Promise<void> {
+    await this.write(path, Buffer.concat([this.files.get(path)?.data ?? new Uint8Array(), data]));
+  }
+
+  async copy(from: string, to: string): Promise<LocalFile> {
+    if (this.files.has(to)) throw new Error('Destination file already exists!');
+    return this.write(to, await this.read(from));
+  }
+
   async rename(from: string, to: string): Promise<void> {
+    // As Obsidian's adapter does on every platform.
+    if (this.files.has(to)) throw new Error('Destination file already exists!');
     for (const [p, f] of [...this.files.entries()]) {
       if (p === from || p.startsWith(`${from}/`)) {
         this.files.delete(p);

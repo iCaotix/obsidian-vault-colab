@@ -1,8 +1,8 @@
 // A DataAdapter on real disk with the semantics the plugin relies on from
 // Obsidian's desktop adapter: vault paths without a leading slash, "/" for
 // the root, hidden folders listed, and a mkdir that does NOT create parents.
-import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { constants, existsSync } from 'node:fs';
+import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { DataAdapter } from 'obsidian';
 
@@ -57,7 +57,14 @@ export function diskAdapter(root: string): DataAdapter {
       await rm(abs(path), { recursive });
     },
     async rename(from: string, to: string) {
+      if (existsSync(abs(to))) throw new Error('Destination file already exists!');
       await rename(abs(from), abs(to));
+    },
+    async copy(from: string, to: string) {
+      await copyFile(abs(from), abs(to), constants.COPYFILE_EXCL);
+    },
+    async appendBinary(path: string, data: ArrayBuffer) {
+      await appendFile(abs(path), new Uint8Array(data));
     },
   };
   return adapter as unknown as DataAdapter;

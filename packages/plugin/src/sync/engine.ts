@@ -9,6 +9,7 @@ import {
   type TreeFile,
 } from '@vault-colab/shared';
 import { ApiError, toBase64 } from '../api.ts';
+import { Incoming } from './incoming.ts';
 import { isTextPath, mergeText, type ParseYaml } from './merge.ts';
 import type {
   BaseEntry,
@@ -42,10 +43,10 @@ interface PlannedPush {
 }
 
 /**
- * Base content above this size is not kept: such files end in a conflict copy
- * instead of a merge. They are the large ones, which are downloaded in pieces.
+ * Larger than one piece: downloaded in several, never merged, so without base
+ * content, and kept out of memory where that is possible.
  */
-const MAX_BASE_BYTES = 5 * 1024 * 1024;
+const isLarge = (m: MountContext, size: number) => size > m.limits.pieceBytes;
 
 /** The bytes of new content a planned change will send. */
 const weight = (p: PlannedPush): number => (p.content ? (p.base[p.op.path]?.size ?? 0) : 0);
@@ -131,6 +132,8 @@ export class SyncEngine {
     const st: MountState = (await this.state.load(m.id)) ?? { head: null, files: {} };
     /** Nothing synced on this device yet: no head and no base. */
     const firstSync = st.head === null && Object.keys(st.files).length === 0;
+    const incoming = new Incoming(this.fs, m.incoming, m.folder);
+    await incoming.recover(this.recordPlaced(m, st));
     let renames = [...m.renames];
     /** Mount paths the service refused as case collisions; left alone for this run. */
     const blocked = new Set<string>();
@@ -218,6 +221,7 @@ export class SyncEngine {
         if (!stale) st.head = tree.head;
         await this.state.save(m.id, st);
         if (again) continue;
+        if (!stale) await incoming.clear();
         return result;
       }
       const pushedBefore = result.pushed;
@@ -227,6 +231,7 @@ export class SyncEngine {
         if (stale) st.head = null;
         await this.state.save(m.id, st);
         if (again) continue;
+        if (!stale) await incoming.clear();
         return result;
       } catch (e) {
         await this.state.save(m.id, st);
@@ -266,7 +271,7 @@ export class SyncEngine {
       const base = st.files[mountPath];
       const known = [base, this.hashed.get(f.path)].find((k) => k && k.size === f.size && k.mtime === f.mtime);
       const sha = known?.sha ?? (await gitBlobSha(await this.fs.read(f.path)));
-      if (f.size > MAX_BASE_BYTES && !known) this.hashed.set(f.path, { sha, size: f.size, mtime: f.mtime });
+      if (isLarge(m, f.size) && !known) this.hashed.set(f.path, { sha, size: f.size, mtime: f.mtime });
       if (base && sha === base.sha && base.mtime !== f.mtime)
         st.files[mountPath] = { sha, size: f.size, mtime: f.mtime };
       files.set(mountPath, { ...f, mountPath, sha });
@@ -322,18 +327,25 @@ export class SyncEngine {
         return;
       case 'record-base':
         st.files[path] = { sha: loc!.sha, size: loc!.size, mtime: loc!.mtime };
-        await this.keepBase(path, loc!.sha, () => this.fs.read(vaultPath));
+        await this.keepBase(m, path, loc!.sha, () => this.fs.read(vaultPath));
         return;
       case 'drop-base':
         delete st.files[path];
         return;
       case 'pull': {
+        if (isLarge(m, rem!.size)) {
+          await this.download(m, path, rem!);
+          await this.place(m, st, path, loc, rem!);
+          result.pulled++;
+          result.changedLocally.push(vaultPath);
+          return;
+        }
         // Checked after the download, which may take long enough to type in.
         const content = await this.api.blob(m.id, rem!.sha);
         await this.mustBeUnchanged(vaultPath, loc);
         const stat = await this.fs.write(vaultPath, content);
         st.files[path] = { sha: rem!.sha, size: stat.size, mtime: stat.mtime };
-        await this.keepBase(path, rem!.sha, async () => content);
+        await this.keepBase(m, path, rem!.sha, async () => content);
         result.pulled++;
         result.changedLocally.push(vaultPath);
         return;
@@ -362,12 +374,12 @@ export class SyncEngine {
         if (loc!.size > m.limits.maxInlineBytes) {
           // Uploaded when sent, read from disk only then.
           pushes.push({ op, content: { from: vaultPath, sha: loc!.sha }, base: { [path]: entry } });
-          await this.keepBase(path, loc!.sha, () => this.fs.read(vaultPath));
+          await this.keepBase(m, path, loc!.sha, () => this.fs.read(vaultPath));
           return;
         }
         const content = await this.fs.read(vaultPath);
         pushes.push({ op, content, base: { [path]: entry } });
-        await this.keepBase(path, loc!.sha, async () => content);
+        await this.keepBase(m, path, loc!.sha, async () => content);
         return;
       }
       case 'merge':
@@ -387,11 +399,12 @@ export class SyncEngine {
     rem: TreeFile,
   ): Promise<void> {
     const vaultPath = m.folder + path;
-    const localBytes = await this.fs.read(vaultPath);
-    const remoteBytes = await this.api.blob(m.id, rem.sha);
+    // Null for a large file: it stays on disk, and is never merged.
+    const localBytes = isLarge(m, loc.size) ? null : await this.fs.read(vaultPath);
+    const remoteBytes = isLarge(m, rem.size) ? null : await this.api.blob(m.id, rem.sha);
     const baseBytes = base ? await this.state.readBase(base.sha) : new Uint8Array();
 
-    if (!m.readOnly && isTextPath(path) && baseBytes) {
+    if (!m.readOnly && isTextPath(path) && baseBytes && localBytes && remoteBytes) {
       const merged = mergeText(path, baseBytes, localBytes, remoteBytes, this.parseYaml);
       if (merged) {
         await this.mustBeUnchanged(vaultPath, loc);
@@ -402,7 +415,7 @@ export class SyncEngine {
           content: merged,
           base: { [path]: { sha, size: stat.size, mtime: stat.mtime } },
         });
-        await this.keepBase(path, sha, async () => merged);
+        await this.keepBase(m, path, sha, async () => merged);
         result.merged++;
         result.changedLocally.push(vaultPath);
         return;
@@ -411,29 +424,63 @@ export class SyncEngine {
 
     // Overlapping edits, binary files, read-only shares: the remote version
     // stays at the path and the local one becomes a conflict copy.
+    if (!remoteBytes) await this.download(m, path, rem);
     await this.mustBeUnchanged(vaultPath, loc);
     let copy = conflictPath(path, m.username, this.now());
     for (let i = 1; (await this.fs.exists(m.folder + copy)) || st.files[copy]; i++) {
       copy = conflictPath(path, m.username, this.now(), i);
     }
-    const copyStat = await this.fs.write(m.folder + copy, localBytes);
-    // Again, since a large copy takes a while: one that is out of date already goes.
-    if (!(await this.unchanged(vaultPath, loc))) {
-      await this.fs.remove(m.folder + copy);
-      throw new LocalChangedError();
+    const copyPath = m.folder + copy;
+    const copyStat = localBytes ? await this.fs.write(copyPath, localBytes) : await this.fs.copy(vaultPath, copyPath);
+    try {
+      // Again, since a large copy takes a while: one that is out of date already goes.
+      await this.mustBeUnchanged(vaultPath, loc);
+      if (remoteBytes) {
+        const stat = await this.fs.write(vaultPath, remoteBytes);
+        st.files[path] = { sha: rem.sha, size: stat.size, mtime: stat.mtime };
+        await this.keepBase(m, path, rem.sha, async () => remoteBytes);
+      } else await this.place(m, st, path, loc, rem);
+    } catch (e) {
+      if (e instanceof LocalChangedError) await this.fs.remove(copyPath);
+      throw e;
     }
-    const remoteStat = await this.fs.write(vaultPath, remoteBytes);
-    st.files[path] = { sha: rem.sha, size: remoteStat.size, mtime: remoteStat.mtime };
-    await this.keepBase(path, rem.sha, async () => remoteBytes);
-    result.conflicts.push(m.folder + copy);
-    result.changedLocally.push(vaultPath, m.folder + copy);
+    result.conflicts.push(copyPath);
+    result.changedLocally.push(vaultPath, copyPath);
     if (m.readOnly) return;
-    const large = localBytes.byteLength > m.limits.maxInlineBytes;
     pushes.push({
       op: { op: 'create', path: copy },
-      content: large ? { from: m.folder + copy, sha: loc.sha } : localBytes,
+      content: localBytes && loc.size <= m.limits.maxInlineBytes ? localBytes : { from: copyPath, sha: loc.sha },
       base: { [copy]: { sha: loc.sha, size: copyStat.size, mtime: copyStat.mtime } },
     });
+  }
+
+  /** A large file from the service, in pieces, into the mount's folder for those. */
+  private async download(m: MountContext, path: string, rem: TreeFile): Promise<void> {
+    const { sha, size } = rem;
+    await new Incoming(this.fs, m.incoming, m.folder).download(sha, size, (offset) => {
+      m.progress?.({ direction: 'receive', vaultPath: m.folder + path, done: offset, size });
+      return this.api.blobPart(m.id, sha, offset, Math.min(m.limits.pieceBytes, size - offset));
+    });
+  }
+
+  /** The downloaded file in the place of the one the scan found, or of none, and its base. */
+  private async place(
+    m: MountContext,
+    st: MountState,
+    path: string,
+    loc: ScannedFile | null,
+    rem: TreeFile,
+  ): Promise<void> {
+    const check = () => this.mustBeUnchanged(m.folder + path, loc);
+    await new Incoming(this.fs, m.incoming, m.folder).place(rem.sha, path, check, this.recordPlaced(m, st));
+  }
+
+  /** The base of a downloaded file, on disk at once: what is recorded later than the file looks like an edit. */
+  private recordPlaced(m: MountContext, st: MountState) {
+    return async (path: string, sha: string, stat: LocalFile): Promise<void> => {
+      st.files[path] = { sha, size: stat.size, mtime: stat.mtime };
+      await this.state.save(m.id, st);
+    };
   }
 
   /** Steps 5 and 7: send the changes in chunks within the limits, recording each accepted chunk. */
@@ -513,6 +560,7 @@ export class SyncEngine {
       }
       result.changedLocally.push(folder);
     }
+    await new Incoming(this.fs, m.incoming, m.folder).clear();
     await this.state.clear(m.id);
   }
 
@@ -528,9 +576,14 @@ export class SyncEngine {
     return now !== null && now.size === scanned.size && now.mtime === scanned.mtime;
   }
 
-  private async keepBase(path: string, sha: string, content: () => Promise<Uint8Array>): Promise<void> {
+  private async keepBase(
+    m: MountContext,
+    path: string,
+    sha: string,
+    content: () => Promise<Uint8Array>,
+  ): Promise<void> {
     if (!isTextPath(path)) return;
     const bytes = await content();
-    if (bytes.byteLength <= MAX_BASE_BYTES) await this.state.writeBase(sha, bytes);
+    if (!isLarge(m, bytes.byteLength)) await this.state.writeBase(sha, bytes);
   }
 }

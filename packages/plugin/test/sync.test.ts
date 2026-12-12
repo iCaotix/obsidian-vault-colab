@@ -43,6 +43,10 @@ class Device {
   pieces: number[] = [];
   /** Fails every piece after this many in all, as if the device went offline. */
   offlineAfterPieces: number | null = null;
+  /** Bytes of each piece this device asked for, of files it downloads. */
+  parts: number[] = [];
+  /** Fails every further piece after this many, as if the device went offline. */
+  offlineAfterParts: number | null = null;
   /** The size of a piece, in place of the service's 4 MiB. */
   pieceBytes: number | null = null;
   /** Runs once before this device's next upload. */
@@ -68,6 +72,12 @@ class Device {
       'http://vault-colab.test',
       null,
       async (req) => {
+        const part = /[?&]length=(\d+)/.exec(req.url);
+        if (part) {
+          if (this.offlineAfterParts !== null && this.parts.length >= this.offlineAfterParts)
+            return Promise.reject(new Error('offline'));
+          this.parts.push(Number(part[1]));
+        }
         if (req.url.includes('/blob/') && this.beforeBlob) {
           const hook = this.beforeBlob;
           this.beforeBlob = null;
@@ -1211,6 +1221,135 @@ describe('large files, sent in pieces', () => {
   });
 });
 
+describe('large files, downloaded in pieces', () => {
+  const PIECE = 10_000;
+  const random = (size: number) => new Uint8Array(randomBytes(size));
+  const same = (a: Uint8Array | undefined, b: Uint8Array) => a !== undefined && Buffer.from(a).equals(Buffer.from(b));
+  const INCOMING = '.obsidian/plugins/vault-colab/state/incoming/';
+  const incoming = (d: Device) => d.files.paths().filter((p) => p.startsWith(INCOMING));
+
+  beforeAll(async () => {
+    for (const d of [marcel, phone]) {
+      d.maxInlineBytes = 1000;
+      d.pieceBytes = PIECE;
+    }
+    await marcel.sync();
+    await phone.sync();
+  });
+  afterAll(() => {
+    for (const d of [marcel, phone]) {
+      d.maxInlineBytes = null;
+      d.pieceBytes = null;
+    }
+  });
+
+  it('takes a new file and a new version of it, a piece at a time, and leaves nothing behind', async () => {
+    const told: Transfer[] = [];
+    phone.progress = (t) => told.push(t);
+    for (const size of [34_567, 2 * PIECE]) {
+      const film = random(size);
+      marcel.files.write('Down/film.mp4', film);
+      await marcel.sync();
+      phone.parts = [];
+      const [r] = await phone.sync();
+      expect(r!.pulled).toBe(1);
+      expect(r!.conflicts).toEqual([]);
+      expect(Math.max(...phone.parts)).toBe(PIECE);
+      expect(phone.parts.reduce((a, b) => a + b, 0)).toBe(size);
+      expect(same(phone.files.files.get('Down/film.mp4')?.data, film)).toBe(true);
+      expect(incoming(phone)).toEqual([]);
+    }
+    phone.progress = null;
+    expect(told[1]).toEqual({ direction: 'receive', vaultPath: 'Down/film.mp4', done: PIECE, size: 34_567 });
+    // Both sides agree: nothing goes either way.
+    expect((await phone.sync())[0]).toMatchObject({ pulled: 0, pushed: 0 });
+  });
+
+  it('goes on where it stopped, at the next sync', async () => {
+    const film = random(5 * PIECE);
+    marcel.files.write('Down/long.mp4', film);
+    await marcel.sync();
+    phone.parts = [];
+    phone.offlineAfterParts = 3;
+    await expect(phone.sync()).rejects.toThrow('offline');
+    phone.offlineAfterParts = null;
+    expect(phone.files.files.has('Down/long.mp4')).toBe(false);
+    phone.parts = [];
+    await phone.sync();
+    expect(phone.parts).toEqual([PIECE, PIECE]);
+    expect(same(phone.files.files.get('Down/long.mp4')?.data, film)).toBe(true);
+  });
+
+  it('fetches a file again that was written wrong, and never lets a damaged one into the vault', async () => {
+    const film = random(3 * PIECE);
+    marcel.files.write('Down/damaged.mp4', film);
+    await marcel.sync();
+    const append = phone.files.append.bind(phone.files);
+    let left = 1;
+    phone.files.append = async (path, data) => append(path, left-- > 0 ? random(data.byteLength) : data);
+    await phone.sync();
+    expect(same(phone.files.files.get('Down/damaged.mp4')?.data, film)).toBe(true);
+
+    marcel.files.write('Down/hopeless.mp4', random(3 * PIECE));
+    await marcel.sync();
+    phone.files.append = async (path, data) => append(path, random(data.byteLength));
+    await expect(phone.sync()).rejects.toThrow('damaged');
+    expect(phone.files.files.has('Down/hopeless.mp4')).toBe(false);
+    phone.files.append = append;
+    await phone.sync();
+    expect(phone.files.files.has('Down/hopeless.mp4')).toBe(true);
+  });
+
+  it('keeps both versions when two devices replaced the same large file', async () => {
+    marcel.files.write('Down/both.mp4', random(2 * PIECE + 1));
+    await marcel.sync();
+    await phone.sync();
+    const [laptop, mine] = [random(3 * PIECE), random(4 * PIECE)];
+    marcel.files.write('Down/both.mp4', laptop);
+    phone.files.write('Down/both.mp4', mine);
+    await marcel.sync();
+    const [r] = await phone.sync();
+    expect(r!.conflicts).toHaveLength(1);
+    expect(same(phone.files.files.get('Down/both.mp4')?.data, laptop)).toBe(true);
+    expect(same(phone.files.files.get(r!.conflicts[0]!)?.data, mine)).toBe(true);
+    await marcel.sync();
+    expect(same(marcel.files.files.get(r!.conflicts[0]!)?.data, mine)).toBe(true);
+    expect(incoming(phone)).toEqual([]);
+  });
+
+  it('takes nothing from a file that changed while its new version came', async () => {
+    marcel.files.write('Down/busy.mp4', random(2 * PIECE + 1));
+    await marcel.sync();
+    await phone.sync();
+    const [laptop, mine] = [random(3 * PIECE), random(3 * PIECE)];
+    marcel.files.write('Down/busy.mp4', laptop);
+    await marcel.sync();
+    phone.beforeBlob = async () => void (await phone.files.write('Down/busy.mp4', mine));
+    const [r] = await phone.sync();
+    expect(same(phone.files.files.get('Down/busy.mp4')?.data, laptop)).toBe(true);
+    expect(same(phone.files.files.get(r!.conflicts[0]!)?.data, mine)).toBe(true);
+  });
+
+  it('puts the old file back when the new one cannot take its place', async () => {
+    const before = random(2 * PIECE + 1);
+    marcel.files.write('Down/refused.mp4', before);
+    await marcel.sync();
+    await phone.sync();
+    marcel.files.write('Down/refused.mp4', random(3 * PIECE));
+    await marcel.sync();
+    const rename = phone.files.rename.bind(phone.files);
+    phone.files.rename = async (from, to) => {
+      if (to === 'Down/refused.mp4' && !from.endsWith('.old')) throw new Error('not allowed');
+      return rename(from, to);
+    };
+    await expect(phone.sync()).rejects.toThrow('not allowed');
+    expect(same(phone.files.files.get('Down/refused.mp4')?.data, before)).toBe(true);
+    phone.files.rename = rename;
+    await phone.sync();
+    expect((await marcel.sync())[0]).toMatchObject({ deletedLocally: 0, conflicts: [] });
+  });
+});
+
 describe("the service's maximum file size", () => {
   it('skips a larger file and syncs the rest', async () => {
     marcel.files.set('Media/big.bin', 'x'.repeat(1024 * 1024 + 1));
@@ -1272,6 +1411,7 @@ describe('paths from the service', () => {
     const api: SyncApi = {
       tree: async () => ({ head: 'a'.repeat(40), files, unsaved: [], ignore: '' }),
       blob: async (_mount, sha) => blobs.get(sha)!,
+      blobPart: async (_mount, sha, offset, length) => blobs.get(sha)!.slice(offset, offset + length),
       upload: async () => {
         throw new Error('nothing to send');
       },
