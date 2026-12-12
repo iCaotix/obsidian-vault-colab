@@ -1,4 +1,3 @@
-import { Readable } from 'node:stream';
 import {
   type HeadsResponse,
   mountIgnore,
@@ -18,6 +17,7 @@ import { ownVault } from '../domain/ownership.ts';
 import { badRequest, notFound } from '../errors.ts';
 import { body, commitBodyLimit, type Deps, type Env, optionalBody, param, query } from '../http/context.ts';
 import * as S from '../http/schemas.ts';
+import { Slots, STALL_MS, sendStream } from '../http/transfers.ts';
 import { deleteMount, mountsInVault, renameMount } from '../store/mounts.ts';
 
 // Mounts and their sync (design doc: Sync algorithm, Working copy and Save):
@@ -25,11 +25,21 @@ import { deleteMount, mountsInVault, renameMount } from '../store/mounts.ts';
 // heads automatic sync checks, a device's changes, saving and reverting.
 // Every route resolves the mount under the access rules first (domain/mounts.ts).
 
+/**
+ * Files on their way at once, per user and in all. A device sends and fetches
+ * one at a time. A download that waits for its device holds about 4 MiB of the
+ * container's 256, git's share included; an upload next to nothing.
+ */
+const DOWNLOADS = [6, 12] as const;
+const UPLOADS = [16, 32] as const;
+
 export function mountRoutes(deps: Deps) {
   const r = new Hono<Env>();
   // Only a commit gets the larger limit, and only after the session check (app.ts).
   const commitBody = commitBodyLimit();
   const { db, config, repos, mounts, uploads } = deps;
+  const downloadSlots = new Slots(...DOWNLOADS);
+  const uploadSlots = new Slots(...UPLOADS);
 
   r.patch('/mounts/:id', async (c) => {
     const m = mounts.own(param(c, 'id'), c.get('user').id);
@@ -143,7 +153,8 @@ export function mountRoutes(deps: Deps) {
   });
 
   r.get('/mounts/:id/blob/:sha', async (c) => {
-    const r = mounts.resolve(param(c, 'id'), c.get('user').id);
+    const user = c.get('user');
+    const r = mounts.resolve(param(c, 'id'), user.id);
     const sha = c.req.param('sha');
     if (!/^[0-9a-f]{40}$/.test(sha)) throw notFound();
     const { repo, shas } = await mounts.shas(r);
@@ -153,7 +164,12 @@ export function mountRoutes(deps: Deps) {
     }
     // Streamed from git as it reads it: a large file never sits in memory whole.
     const part = c.req.query('offset') === undefined ? undefined : query(c, S.BlobPart);
-    const { size, stream } = await repo.streamBlob(sha, part);
+    const done = downloadSlots.take(user.id);
+    const { size, stream } = await repo.streamBlob(sha, part).catch((e: unknown) => {
+      done();
+      throw e;
+    });
+    stream.once('close', done);
     if (part && part.offset >= size) {
       stream.destroy();
       throw badRequest(`the file has ${size} bytes`);
@@ -165,7 +181,7 @@ export function mountRoutes(deps: Deps) {
       stream.destroy();
       return c.body(null, 200, headers);
     }
-    return c.body(Readable.toWeb(stream) as ReadableStream<Uint8Array>, 200, headers);
+    return c.body(sendStream(stream, config.stallMs ?? STALL_MS), 200, headers);
   });
 
   // A file larger than an inline change takes, raw and in pieces, into the
@@ -179,8 +195,13 @@ export function mountRoutes(deps: Deps) {
     if (!/^[0-9a-f]{40}$/.test(sha)) throw badRequest('the sha is not a Git blob sha');
     const { size, offset } = query(c, S.UploadPiece);
     const piece = { sha, size, offset, body: c.req.raw.body };
-    const result = await uploads.receivePiece(resolved.repo, user.id, piece, config.maxFileBytes);
-    return c.json(result satisfies PieceResponse | UploadResponse, 'sha' in result ? 201 : 200);
+    const done = uploadSlots.take(user.id);
+    try {
+      const result = await uploads.receivePiece(resolved.repo, user.id, piece, config.maxFileBytes);
+      return c.json(result satisfies PieceResponse | UploadResponse, 'sha' in result ? 201 : 200);
+    } finally {
+      done();
+    }
   });
 
   // A device's changes go into the working copy (design doc: Syncing against it).

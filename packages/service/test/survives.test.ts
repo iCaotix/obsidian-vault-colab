@@ -1,4 +1,9 @@
+import { execFile } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
+import { readdir } from 'node:fs/promises';
 import net from 'node:net';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
 import type { LiveResponse, TreeResponse } from '@vault-colab/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -19,8 +24,8 @@ const upgradeRequest = (path: string, host = 'x') =>
   'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n';
 
 /** A raw connection to the service; what it answered, once it is closed. */
-function connect() {
-  const socket = net.connect(Number(new URL(s.url).port), '127.0.0.1');
+function connect(url = s.url) {
+  const socket = net.connect(Number(new URL(url).port), '127.0.0.1');
   socket.on('error', () => {});
   let text = '';
   socket.on('data', (d) => {
@@ -179,5 +184,136 @@ describe('requests', () => {
     const assertion = `${Buffer.from('null').toString('base64url')}.x`;
     expect((await s.call(null, 'POST', '/federation/v1/session', { assertion, device_name: 'd' })).status).toBe(401);
     expect((await s.login('x'.repeat(201), 'whatever-password')).status).toBe(400);
+  });
+});
+
+describe('files on their way', () => {
+  const MIB = 1024 * 1024;
+  const t = useService({ serve: {}, config: { stallMs: 400 } });
+  const gitSha = (data: Uint8Array) => createHash('sha1').update(`blob ${data.length}\0`).update(data).digest('hex');
+  const waiting = () => readdir(join(t.root, 'uploads')).catch(() => []);
+  const noGitLeft = () => until(() => !process.getActiveResourcesInfo().includes('ProcessWrap'));
+
+  /** The head of a request as a device sends it, for a connection that does not go on as a device would. */
+  const request = (method: string, path: string, length = 0) =>
+    `${method} ${path} HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer ${t.tokens.admin}\r\nContent-Length: ${length}\r\n\r\n`;
+  const open = () => connect(t.url);
+
+  const send = async (mount: number, data: Uint8Array, offset = 0, end = data.length) => {
+    const res = await fetch(`${t.url}/mounts/${mount}/blobs/${gitSha(data)}?size=${data.length}&offset=${offset}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${t.tokens.admin}` },
+      body: data.slice(offset, end),
+    });
+    await res.arrayBuffer();
+    return res.status;
+  };
+
+  async function largeFile(name: string) {
+    const { mount } = await t.vaultWithRepo('admin', name);
+    const data = new Uint8Array(randomBytes(20 * MIB));
+    for (let offset = 0; offset < data.length; offset += 4 * MIB) await send(mount, data, offset, offset + 4 * MIB);
+    const blob = gitSha(data);
+    await t.ok('admin', 'POST', `/mounts/${mount}/changes`, { changes: [{ op: 'create', path: 'film.mp4', blob }] });
+    return `/mounts/${mount}/blob/${blob}`;
+  }
+
+  it('leave nothing behind when uploads are cut off, and are no error of the service', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { mount } = await t.vaultWithRepo('admin', 'Cut');
+    await Promise.all(
+      Array.from({ length: 12 }, async (_, i) => {
+        const { socket, closed } = open();
+        const sha = randomBytes(20).toString('hex');
+        socket.write(request('POST', `/mounts/${mount}/blobs/${sha}?size=${MIB}&offset=0`, MIB));
+        socket.write(Buffer.alloc(i * 10_000));
+        await new Promise((r) => setTimeout(r, i * 10));
+        if (i % 2) socket.resetAndDestroy();
+        else socket.end();
+        await closed;
+      }),
+    );
+    expect(await until(async () => (await waiting()).length === 0)).toBe(true);
+    expect((await t.call(null, 'GET', '/healthz')).status).toBe(200);
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it('take a piece again after a device vanished in the middle of it', async () => {
+    const { mount } = await t.vaultWithRepo('admin', 'Vanished');
+    const data = new Uint8Array(randomBytes(5 * MIB));
+    expect(await send(mount, data, 0, 4 * MIB)).toBe(200);
+    // Its connection stays open, as that of a phone without a network does.
+    const { socket } = open();
+    const path = `/mounts/${mount}/blobs/${gitSha(data)}?size=${data.length}&offset=${4 * MIB}`;
+    socket.write(request('POST', path, MIB));
+    socket.write(data.subarray(4 * MIB, 4 * MIB + 1000));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(await send(mount, data, 4 * MIB)).toBe(201);
+    socket.destroy();
+  });
+
+  it('refuse more downloads than a user may have under way, and end those nobody reads', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const path = await largeFile('Unread');
+    // Each request waits its turn at the repo, so the first must not end before the seventh comes.
+    t.config.stallMs = 3000;
+    const status = async () => {
+      const res = await fetch(`${t.url}${path}?offset=0&length=10`, {
+        headers: { authorization: `Bearer ${t.tokens.admin}` },
+      });
+      await res.arrayBuffer();
+      return res.status;
+    };
+    const held = Array.from({ length: 12 }, (_, i) => {
+      const c = open();
+      c.socket.pause();
+      c.socket.write(request('GET', i % 2 ? path : `${path}?offset=0&length=${4 * MIB}`));
+      return c;
+    });
+    expect(await until(async () => (await status()) === 429)).toBe(true);
+    expect(await until(async () => (await status()) === 200)).toBe(true);
+    expect(await noGitLeft()).toBe(true);
+    for (const { socket } of held) socket.destroy();
+  });
+
+  it('give their place back when downloads are cut off', async () => {
+    const path = await largeFile('Hung up');
+    // Longer than the test: what ends a download here is the device.
+    t.config.stallMs = 60_000;
+    for (let i = 0; i < 30; i++) {
+      const { socket, closed } = open();
+      socket.write(request('GET', i % 2 ? path : `${path}?offset=${16 * MIB}&length=${4 * MIB}`));
+      await new Promise((r) => setTimeout(r, i * 3));
+      socket.resetAndDestroy();
+      await closed;
+    }
+    expect(await noGitLeft()).toBe(true);
+    const held = await Promise.all(
+      Array.from({ length: 6 }, () =>
+        fetch(`${t.url}${path}?offset=0&length=10`, { headers: { authorization: `Bearer ${t.tokens.admin}` } }),
+      ),
+    );
+    expect(held.map((r) => r.status)).toEqual(Array(6).fill(200));
+  });
+});
+
+describe('git', () => {
+  it('fails its caller, not the process, when no file descriptor is left for it', async () => {
+    const script = `
+      import { openSync } from 'node:fs';
+      const { git, gitStream } = await import(${JSON.stringify(new URL('../src/git/exec.ts', import.meta.url).href)});
+      console.log('start'); // opens stdout while it still can
+      try { for (;;) openSync('/dev/null'); } catch {}
+      gitStream(['version']); // nobody reads this one
+      const read = async () => { for await (const _ of gitStream(['version'])); };
+      const failed = await Promise.allSettled([git(['version']), read()]);
+      console.log(failed.map((f) => f.reason?.code).join());`;
+    const { stdout } = await promisify(execFile)('sh', [
+      '-c',
+      'ulimit -n 64; exec "$0" --input-type=module -e "$1"',
+      process.execPath,
+      script,
+    ]);
+    expect(stdout.trim()).toBe('start\nEMFILE,EMFILE');
   });
 });

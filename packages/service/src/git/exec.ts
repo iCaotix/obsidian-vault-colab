@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { devNull } from 'node:os';
-import type { Readable } from 'node:stream';
+import { Readable } from 'node:stream';
 
 export class GitError extends Error {
   readonly code: number | null;
@@ -50,6 +50,10 @@ export function git(args: readonly string[], opts: GitRunOptions = {}): Promise<
       env: { ...baseEnv(), ...opts.env },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
+    // First of all: out of file descriptors, spawn gives a child without
+    // streams, and its 'error' without a listener would end the process.
+    child.on('error', reject);
+    if (!child.stdout) return;
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     child.stdout.on('data', (d: Buffer) => out.push(d));
@@ -57,7 +61,6 @@ export function git(args: readonly string[], opts: GitRunOptions = {}): Promise<
     child.stdin.on('error', () => {
       // git may exit before reading all of stdin; the exit code reports the failure.
     });
-    child.on('error', reject);
     child.on('close', (code) => {
       const stdout = Buffer.concat(out);
       const stderr = Buffer.concat(err).toString('utf8');
@@ -92,22 +95,25 @@ export function gitStream(args: readonly string[], opts: Pick<GitRunOptions, 'cw
     env: baseEnv(),
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  // As in git(): a child that did not start may have no streams.
+  const stdout: Readable = child.stdout ?? new Readable({ read() {} });
+  child.on('error', (e) => stdout.destroy(e));
+  // A reader hears of an error in its own way; one nobody reads any more must not end the process.
+  stdout.on('error', () => {});
+  if (!child.stdout) return stdout;
   const err: Buffer[] = [];
   child.stderr.on('data', (d: Buffer) => err.push(d));
-  child.on('error', (e) => child.stdout.destroy(e));
   // 'close' comes after stdout ended; a failure then still reaches a reader that waits for it.
   child.on('close', (code) => {
     if (code === 0) return;
     const stderr = Buffer.concat(err).toString('utf8');
-    child.stdout.destroy(
-      new GitError(`git ${args[0] ?? ''} failed (${code}): ${stderr.trim()}`, code, '', stderr, args),
-    );
+    stdout.destroy(new GitError(`git ${args[0] ?? ''} failed (${code}): ${stderr.trim()}`, code, '', stderr, args));
   });
   // A reader that stops before the end, such as a device that hung up, ends git too.
-  child.stdout.on('close', () => {
-    if (!child.stdout.readableEnded && child.exitCode === null) child.kill();
+  stdout.on('close', () => {
+    if (!stdout.readableEnded && child.exitCode === null) child.kill();
   });
-  return child.stdout;
+  return stdout;
 }
 
 function baseEnv(): Record<string, string> {

@@ -10,6 +10,7 @@ import { badRequest, conflict, HttpError } from './errors.ts';
 import { KeyedMutex } from './git/commit.ts';
 import type { StoredBlob } from './git/repo.ts';
 import { mib } from './http/context.ts';
+import { STALL_MS } from './http/transfers.ts';
 import type { RepoManager } from './repos.ts';
 import type { RepoRow } from './store/rows.ts';
 
@@ -43,6 +44,7 @@ export class Uploads {
   private readonly dir: string;
   private readonly repos: RepoManager;
   private readonly now: () => number;
+  private readonly stallMs: number;
   /** `user:repo:sha` to the blob and when its upload ends being usable. In memory: a restart asks for the file again. */
   private readonly held = new Map<string, { blob: StoredBlob; until: number }>();
   /** Uploads under way, under the same keys. */
@@ -50,10 +52,11 @@ export class Uploads {
   /** One piece of a transfer at a time: two devices of a user may send the same file. */
   private readonly mutex = new KeyedMutex();
 
-  constructor(dir: string, repos: RepoManager, now: () => number = Date.now) {
+  constructor(dir: string, repos: RepoManager, now: () => number = Date.now, stallMs = STALL_MS) {
     this.dir = dir;
     this.repos = repos;
     this.now = now;
+    this.stallMs = stallMs;
   }
 
   /** Files left over from a run that stopped mid-upload. */
@@ -90,14 +93,14 @@ export class Uploads {
     maxBytes: number,
   ): Promise<PieceResponse | UploadResponse> {
     if (size > maxBytes) {
-      await discard(body);
+      await discard(body, this.stallMs);
       throw new HttpError(413, 'file_too_large', `the file is larger than ${mib(maxBytes)}`);
     }
     const k = key(userId, row.id, sha);
     return this.mutex.run(k, async () => {
       const done = this.uploaded(userId, row.id, sha);
       if (done) {
-        await discard(body);
+        await discard(body, this.stallMs);
         return { ...done };
       }
       let transfer = this.transfers.get(k);
@@ -107,7 +110,7 @@ export class Uploads {
       }
       const received = transfer?.received ?? 0;
       if (offset !== received) {
-        await discard(body);
+        await discard(body, this.stallMs);
         throw conflict('upload_offset', `the next piece starts at ${received}`, { received });
       }
       if (!transfer) {
@@ -122,6 +125,7 @@ export class Uploads {
           transfer.file,
           body,
           room,
+          this.stallMs,
           () => new HttpError(413, 'piece_too_large', `this piece may have ${room} bytes`),
         );
         if (bytes === 0) throw badRequest('the piece is empty');
@@ -180,34 +184,55 @@ async function append(
   file: string,
   body: ReadableStream<Uint8Array> | null,
   max: number,
+  stallMs: number,
   tooLarge: () => HttpError,
 ): Promise<number> {
   if (!body) throw badRequest('the request has no body');
   let size = 0;
+  const source = Readable.fromWeb(body as NodeReadableStream);
+  const timer = endStalled(source, stallMs);
   const count = new Transform({
     transform(chunk: Buffer, _encoding, done) {
+      timer.refresh();
       size += chunk.byteLength;
       done(size > max ? tooLarge() : null, chunk);
     },
   });
-  await pipeline(Readable.fromWeb(body as NodeReadableStream), count, createWriteStream(file, { flags: 'a' }));
+  try {
+    await pipeline(source, count, createWriteStream(file, { flags: 'a' }));
+  } finally {
+    clearTimeout(timer);
+  }
   return size;
 }
+
+/**
+ * Ends a body of which nothing more arrives; refresh the timer with each
+ * chunk. A phone that lost its network often closes no connection, and its
+ * next try waits for this piece to be over.
+ */
+const endStalled = (source: Readable, stallMs: number) =>
+  setTimeout(() => source.destroy(new HttpError(408, 'upload_stalled', 'nothing more of the piece arrived')), stallMs);
 
 /**
  * Read a piece that is not wanted to its end. Answered before that, the
  * connection is cut while the device still sends, and it sees a network error
  * in place of the answer. More than a piece is not worth the wait.
  */
-async function discard(body: ReadableStream<Uint8Array> | null): Promise<void> {
+async function discard(body: ReadableStream<Uint8Array> | null, stallMs: number): Promise<void> {
   if (!body) return;
   let size = 0;
+  const source = Readable.fromWeb(body as NodeReadableStream);
+  const timer = endStalled(source, stallMs);
   try {
-    for await (const chunk of Readable.fromWeb(body as NodeReadableStream)) {
+    for await (const chunk of source) {
+      timer.refresh();
       size += (chunk as Uint8Array).byteLength;
       if (size > LIMITS.pieceBytes) return;
     }
   } catch {
     // The device went away: nobody waits for the answer either.
+  } finally {
+    clearTimeout(timer);
   }
 }

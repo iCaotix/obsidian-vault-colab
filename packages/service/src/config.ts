@@ -53,6 +53,8 @@ export interface Config {
   accessLog?: boolean;
   /** Overrides of the design doc's limits; tests use small ones. */
   rateLimits?: Partial<RateLimits>;
+  /** How long a file's transfer may stand still (http/transfers.ts); tests use less. */
+  stallMs?: number;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {

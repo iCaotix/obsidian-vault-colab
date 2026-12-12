@@ -25,6 +25,7 @@ import {
   limitBody,
   MAX_BODY_BYTES,
 } from './http/context.ts';
+import { isCutOff } from './http/transfers.ts';
 import { DEFAULT_RATE_LIMITS, RateLimiter } from './ratelimit.ts';
 import { RepoManager } from './repos.ts';
 import { accountRoutes, publicAccountRoutes } from './routes/accounts.ts';
@@ -81,7 +82,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   const repos = new RepoManager(db, config);
   const mounts = new Mounts(db, repos);
   const autosave = new Autosave(db, repos);
-  const uploads = new Uploads(join(config.dataDir, 'uploads'), repos);
+  const uploads = new Uploads(join(config.dataDir, 'uploads'), repos, Date.now, config.stallMs);
 
   // --- access log --------------------------------------------------------------
 
@@ -148,6 +149,8 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
       return c.json({ error: err.code, message: err.message, ...err.extra }, err.status);
     }
     if (err instanceof PathError) return c.json({ error: 'bad_path', message: err.message, path: err.path }, 400);
+    // Nobody is left to read this, and it is no fault of the service.
+    if (isCutOff(err)) return c.json({ error: 'cut_off', message: 'the request ended early' }, 400);
     console.error(err);
     return c.json({ error: 'internal', message: 'internal error' }, 500);
   });
