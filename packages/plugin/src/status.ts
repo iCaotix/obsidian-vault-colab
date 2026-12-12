@@ -1,4 +1,5 @@
 import { t } from './i18n/index.ts';
+import type { Transfer } from './sync/types.ts';
 
 // The status bar's text (TODO: Settings, "Pause automatic sync"): logged in
 // or not, when the vault last synced, how many files are unsaved, and
@@ -43,3 +44,10 @@ export function liveStatusText(note: { others(): string[]; mode: 'rw' | 'ro' } |
 /** Files synced but not saved, in every mount of the vault. */
 export const unsavedTotal = (mounts: readonly { unsaved: number }[]): number =>
   mounts.reduce((n, m) => n + m.unsaved, 0);
+
+/** "sending talk.mp4, 40%": a large file on its way. */
+export function transferText({ direction, vaultPath, done, size }: Transfer): string {
+  const file = vaultPath.slice(vaultPath.lastIndexOf('/') + 1);
+  const percent = Math.floor((done / size) * 100);
+  return t(direction === 'send' ? 'sync.sending' : 'sync.receiving', { file, percent });
+}

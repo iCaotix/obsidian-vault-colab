@@ -158,6 +158,8 @@ export const en = {
   'sync.loggedOut': 'This device was logged out of Vault Colab. Log in again, or open a new setup link from the admin.',
   'sync.vaultLabel': 'vault',
   'sync.runningMount': 'syncing {label}…',
+  'sync.sending': 'sending {file}, {percent}%',
+  'sync.receiving': 'receiving {file}, {percent}%',
   'sync.noLongerShared': '{label} is no longer shared with you.',
   'sync.mountError': '{label}: {error}',
   'sync.brokenShares':

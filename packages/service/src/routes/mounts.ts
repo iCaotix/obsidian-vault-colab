@@ -94,14 +94,19 @@ export function mountRoutes(deps: Deps) {
   // What a save of the mount would commit, and who changed each file.
   r.get('/mounts/:id/unsaved', async (c) => {
     const r = mounts.resolve(param(c, 'id'), c.get('user').id);
-    const { head } = await repos.fresh(r.repo);
+    const { repo, head } = await repos.fresh(r.repo);
     const changers = repos.changers(r.repo.id);
-    const listed = (await mounts.unsaved(r)).map(
+    const unsaved = await mounts.unsaved(r);
+    const sizes = await repo.blobSizes(unsaved.flatMap((ch) => [ch.oldSha, ch.newSha]).filter((sha) => sha !== null));
+    const sizeOf = (sha: string | null) => (sha === null ? null : (sizes.get(sha) ?? null));
+    const listed = unsaved.map(
       (ch): UnsavedFile => ({
         path: toMountPath(r.prefix, ch.path)!,
         change: ch.oldSha === null ? 'added' : ch.newSha === null ? 'deleted' : 'changed',
         old_sha: ch.oldSha,
         new_sha: ch.newSha,
+        old_size: sizeOf(ch.oldSha),
+        new_size: sizeOf(ch.newSha),
         changed_by: changers.get(ch.path) ?? [],
       }),
     );
@@ -116,7 +121,8 @@ export function mountRoutes(deps: Deps) {
       const changedBy = [...added.changed_by, ...deleted.changed_by].filter(
         (c) => !names.has(c.username) && names.add(c.username),
       );
-      byPath.set(to, { ...added, change: 'renamed', old_path: from, old_sha: deleted.old_sha, changed_by: changedBy });
+      const { old_sha, old_size } = deleted;
+      byPath.set(to, { ...added, change: 'renamed', old_path: from, old_sha, old_size, changed_by: changedBy });
       folded.add(from);
     }
     const files = [...byPath.values()]

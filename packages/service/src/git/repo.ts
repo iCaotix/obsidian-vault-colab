@@ -271,6 +271,15 @@ export class BareRepo {
     return stdout;
   }
 
+  /** The sizes of blobs, by sha; one git for all of them. */
+  async blobSizes(shas: readonly string[]): Promise<Map<string, number>> {
+    if (shas.length === 0) return new Map();
+    const input = `${[...new Set(shas)].join('\n')}\n`;
+    const { stdout } = await git(['cat-file', '--batch-check=%(objectname) %(objectsize)'], { cwd: this.dir, input });
+    const lines = stdout.toString('utf8').trim().split('\n');
+    return new Map(lines.map((l) => l.split(' ')).map(([sha, size]) => [sha!, Number(size)]));
+  }
+
   /**
    * A blob's content as a stream, never whole in memory, with its size: for a
    * device's download. With `part`, only that much of it, cut at its end.

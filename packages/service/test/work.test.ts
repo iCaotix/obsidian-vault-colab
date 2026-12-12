@@ -294,6 +294,8 @@ describe('what the next save commits', () => {
     ]);
     const a = list.files.find((f) => f.path === 'Trip/a.md')!;
     expect(a.old_sha).toBe(oldA);
+    expect(a.old_size).toBeGreaterThan(0);
+    expect(a.new_size).toBeGreaterThan(0);
     expect(a.changed_by[0]).toMatchObject({ author_name: 'Anna', bytes: 20 });
     expect(list.files.find((f) => f.path === 'Trip/c.md')!.old_sha).toBeNull();
 

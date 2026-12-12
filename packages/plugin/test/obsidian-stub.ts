@@ -12,6 +12,7 @@ export class Notice {}
 export class TFile {}
 export class TFolder {}
 export class MarkdownView {}
+export class FileView {}
 export const Platform = { isMobile: false };
 export const getLanguage = () => 'en';
 export { parse as parseYaml } from 'yaml';

@@ -21,6 +21,8 @@ export interface ContextOptions {
   liveBase?: (vaultPath: string) => string | null;
   /** Told how far a large file has come. */
   progress?: (transfer: Transfer) => void;
+  /** Told before a large file is replaced by moving another into its place; the answer is called afterwards. */
+  replacing?: (vaultPath: string) => () => void;
 }
 
 /**
@@ -72,6 +74,7 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
       maxFileBytes,
       incoming: incoming(root.id),
       progress: opts.progress,
+      replacing: opts.replacing,
     });
   }
   for (const m of shares) {
@@ -95,6 +98,7 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
       maxFileBytes,
       incoming: incoming(m.id),
       progress: opts.progress,
+      replacing: opts.replacing,
     });
   }
   return contexts;

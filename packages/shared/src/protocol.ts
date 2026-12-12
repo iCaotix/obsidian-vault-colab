@@ -368,6 +368,9 @@ export interface UnsavedFile {
   old_sha: string | null;
   /** The working copy's blob, null for a deleted file. */
   new_sha: string | null;
+  /** The two blobs' sizes in bytes, so that a device reads only what it can show. */
+  old_size: number | null;
+  new_size: number | null;
   changed_by: UnsavedChanger[];
 }
 

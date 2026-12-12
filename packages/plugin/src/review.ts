@@ -88,19 +88,27 @@ export function textOf(path: string, bytes: Uint8Array): string | null {
   return isShownAsText(path) ? text(bytes) : null;
 }
 
-/** What a file's change looks like, from its two blobs as `blob` reads them. */
+/**
+ * The largest version of a file that is read to show it, in one request: on
+ * phones and tablets, Obsidian's requestUrl takes 16 MiB, and closes the app
+ * somewhere below 50 (docs/large-files-plan.md).
+ */
+const MAX_PREVIEW_BYTES = 16 * 1024 * 1024;
+
+/**
+ * What a file's change looks like. Only what can be shown is read, through
+ * `blob`, one version after the other; for the rest the sizes do.
+ */
 export async function preview(file: UnsavedFile, blob: (sha: string) => Promise<Uint8Array>): Promise<Preview> {
-  const [before, after] = await Promise.all([
-    file.old_sha ? blob(file.old_sha) : null,
-    file.new_sha ? blob(file.new_sha) : null,
-  ]);
+  const sizes: Preview = { kind: 'other', before: file.old_size, after: file.new_size };
   const type = imageType(file.path);
+  if (!type && !isShownAsText(file.path)) return sizes;
+  if (Math.max(file.old_size ?? 0, file.new_size ?? 0) > MAX_PREVIEW_BYTES) return sizes;
+  const before = file.old_sha ? await blob(file.old_sha) : null;
+  const after = file.new_sha ? await blob(file.new_sha) : null;
   if (type) return { kind: 'image', before, after, type };
-  if (isShownAsText(file.path)) {
-    const [a, b] = [text(before), text(after)];
-    if (a !== null && b !== null) return { kind: 'text', lines: withContext(lineDiff(a, b)) };
-  }
-  return { kind: 'other', before: before?.length ?? null, after: after?.length ?? null };
+  const [a, b] = [text(before), text(after)];
+  return a !== null && b !== null ? { kind: 'text', lines: withContext(lineDiff(a, b)) } : sizes;
 }
 
 /** "anna and marcel", most changed first; empty when nobody is on record. */

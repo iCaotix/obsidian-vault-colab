@@ -119,6 +119,8 @@ export interface MountContext {
   incoming: string;
   /** Told how far a large file has come, for the status bar. */
   progress?: (transfer: Transfer) => void;
+  /** Told before a large file is replaced by moving another into its place; the answer is called afterwards. */
+  replacing?: (vaultPath: string) => () => void;
 }
 
 /** A large file on its way. */

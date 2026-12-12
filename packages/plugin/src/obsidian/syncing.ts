@@ -1,14 +1,16 @@
-import { type MeResponse, syncLimits } from '@vault-colab/shared';
-import { type App, Notice } from 'obsidian';
+import { LIMITS, type MeResponse, syncLimits } from '@vault-colab/shared';
+import { type App, Notice, Platform } from 'obsidian';
 import { historyAlerts, sizeAlerts } from '../alerts.ts';
 import { t } from '../i18n/index.ts';
+import { transferText } from '../status.ts';
 import { mountContexts, renamesToKeep } from '../sync/contexts.ts';
 import type { SyncEngine } from '../sync/engine.ts';
 import { brokenSharesText, deviceLimits, noPushText, pausedText, syncReport } from '../sync/report.ts';
-import type { MountResult } from '../sync/types.ts';
+import type { MountResult, Transfer } from '../sync/types.ts';
 import type { AdapterState } from './adapters.ts';
 import { type Core, message } from './core.ts';
 import { confirm } from './modals/confirm.ts';
+import { keepTabs } from './open-tabs.ts';
 import type { StatusBar } from './status-bar.ts';
 
 // Syncing the vault (design doc: Sync algorithm): every mount in turn, one
@@ -33,6 +35,8 @@ export class Syncing {
   private reloadOffered = false;
   /** Notices of a quiet sync that were shown already, so that each shows once. */
   private readonly shownQuietly = new Set<string>();
+  /** On a phone or tablet, while a large file is on its way. */
+  private transferNotice: Notice | null = null;
 
   constructor(core: Core, parts: SyncingParts) {
     this.core = core;
@@ -98,6 +102,8 @@ export class Syncing {
         live: (path) => this.parts.isLive(path),
         ignored: (p) => core.ignored(p),
         liveBase: (p) => settings.liveBases[p] ?? null,
+        progress: (transfer) => this.showTransfer(transfer),
+        replacing: (path) => keepTabs(core.app, path),
       });
 
       const results: MountResult[] = [];
@@ -155,8 +161,21 @@ export class Syncing {
       this.notify(quiet, t('sync.failed', { error: message(e) }), 10_000);
       return null;
     } finally {
+      this.transferNotice?.hide();
+      this.transferNotice = null;
       status.render(ok || !quiet ? undefined : t('sync.failedStatus'));
     }
+  }
+
+  /** How far a large file is: in the status bar, and where there is none, in a notice that stays until the sync ends. */
+  private showTransfer(transfer: Transfer): void {
+    // One piece is over before anyone has read it.
+    if (transfer.size <= LIMITS.pieceBytes) return;
+    const text = transferText(transfer);
+    this.parts.status.render(text);
+    if (!Platform.isMobile) return;
+    this.transferNotice ??= new Notice('', 0);
+    this.transferNotice.setMessage(t('status.text', { text }));
   }
 
   /**

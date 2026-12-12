@@ -472,7 +472,9 @@ export class SyncEngine {
     rem: TreeFile,
   ): Promise<void> {
     const check = () => this.mustBeUnchanged(m.folder + path, loc);
+    const replaced = loc && m.replacing?.(m.folder + path);
     await new Incoming(this.fs, m.incoming, m.folder).place(rem.sha, path, check, this.recordPlaced(m, st));
+    replaced?.();
   }
 
   /** The base of a downloaded file, on disk at once: what is recorded later than the file looks like an edit. */

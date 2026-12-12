@@ -1,4 +1,4 @@
-import { parseConflictPath } from '@vault-colab/shared';
+import { gitBlobSha, LIMITS, parseConflictPath } from '@vault-colab/shared';
 import {
   type App,
   ButtonComponent,
@@ -88,7 +88,6 @@ class MovedError extends Error {}
 
 const withoutBom = (text: string) => text.replace(/^﻿/, '');
 const stampOf = (f: TFile | null) => (f ? `${f.path} ${f.stat.mtime} ${f.stat.size}` : '');
-const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 export class ConflictView extends ItemView {
   private readonly core: Core;
@@ -101,6 +100,8 @@ export class ConflictView extends ItemView {
   /** Bumped by every read, so that a slow one for an earlier state is dropped. */
   private generation = 0;
   private busy = false;
+  /** Whether two files chosen whole are the same, as last compared. */
+  private compared: { stamp: string; same: boolean } | null = null;
   /** What the view was last drawn from. */
   private look = '';
   /** Draws what depends on the choices anew: the buttons, the chosen sides and the bar with Done. */
@@ -191,14 +192,20 @@ export class ConflictView extends ItemView {
     }
     const stamp = `${stampOf(original)} ${stampOf(copy)}`;
     const bytes = async (f: TFile) => new Uint8Array(await vault.readBinary(f));
-    const [a, b] = [await bytes(original), await bytes(copy)];
-    const small = a.length <= MAX_TEXT_BYTES && b.length <= MAX_TEXT_BYTES;
-    const [ta, tb] =
-      small && !imageType(originalPath) ? [textOf(originalPath, a), textOf(originalPath, b)] : [null, null];
-    if (ta !== null && tb !== null) {
-      return { ...base, original, text: { original: ta, copy: tb }, parts: conflictParts(ta, tb), stamp };
+    if (Math.max(original.stat.size, copy.stat.size) <= MAX_TEXT_BYTES && !imageType(originalPath)) {
+      const [ta, tb] = [textOf(originalPath, await bytes(original)), textOf(originalPath, await bytes(copy))];
+      if (ta !== null && tb !== null) {
+        return { ...base, original, text: { original: ta, copy: tb }, parts: conflictParts(ta, tb), stamp };
+      }
     }
-    return { ...base, original, text: null, parts: sameBytes(a, b) ? [] : [WHOLE], stamp };
+    // Read only when they may be the same, one at a time, and once for each version: they may be videos.
+    if (this.compared?.stamp !== stamp) {
+      const same =
+        original.stat.size === copy.stat.size &&
+        (await gitBlobSha(await bytes(original))) === (await gitBlobSha(await bytes(copy)));
+      this.compared = { stamp, same };
+    }
+    return { ...base, original, text: null, parts: this.compared.same ? [] : [WHOLE], stamp };
   }
 
   /** Show what was read, with the choices that still apply. */
@@ -304,6 +311,12 @@ export class ConflictView extends ItemView {
         });
       }
     } else if (this.choices[0] === 'copy') {
+      if (c.copy.stat.size > LIMITS.pieceBytes) {
+        // Not through memory: the copy takes the name. The service has the original, should this stop in between.
+        await vault.delete(c.original);
+        await fileManager.renameFile(c.copy, c.originalPath);
+        return;
+      }
       await vault.modifyBinary(c.original, await vault.readBinary(c.copy));
     }
     await fileManager.trashFile(c.copy);

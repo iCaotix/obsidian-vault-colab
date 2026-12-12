@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setLanguage } from '../src/i18n/index.ts';
-import { activePause, liveStatusText, statusText, unsavedTotal } from '../src/status.ts';
+import { activePause, liveStatusText, statusText, transferText, unsavedTotal } from '../src/status.ts';
 
 // The status bar's texts (status.ts).
 
@@ -46,5 +46,13 @@ describe('unsavedTotal', () => {
   it("adds every mount's unsaved files", () => {
     expect(unsavedTotal([{ unsaved: 2 }, { unsaved: 0 }, { unsaved: 5 }])).toBe(7);
     expect(unsavedTotal([])).toBe(0);
+  });
+});
+
+describe('transferText', () => {
+  it('names the file, the direction and how far it is', () => {
+    const t = { vaultPath: 'Films/2026/talk.mp4', done: 4, size: 10 };
+    expect(transferText({ ...t, direction: 'send' })).toBe('sending talk.mp4, 40%');
+    expect(transferText({ ...t, direction: 'receive', done: 0 })).toBe('receiving talk.mp4, 0%');
   });
 });
