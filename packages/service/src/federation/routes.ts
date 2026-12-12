@@ -62,7 +62,7 @@ export function federationRoutes(f: Federation) {
 
   // --- signed by an active peer ----------------------------------------------
 
-  fed.use('*', requirePeer(db));
+  fed.use('*', requirePeer(db, identity.name));
 
   // That the peering works both ways: each side knows the other's name and key.
   fed.get('/ping', (c) => c.json({ name: identity.name, peer: c.get('peer').name } satisfies FederationPing));

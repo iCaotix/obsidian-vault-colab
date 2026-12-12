@@ -19,6 +19,10 @@ export type RepoAuth =
  * call and removed afterwards, so no key lives on disk unencrypted between
  * operations. HTTPS tokens travel in GIT_CONFIG_* variables, which keeps them
  * out of the process list.
+ *
+ * Git uses the repo's own protocol and no other, and gives up on a host that
+ * stops answering: an operation holds the repo's lock, and the nightly save
+ * goes from repo to repo.
  */
 export async function withAuth<T>(auth: RepoAuth, fn: (env: Record<string, string>) => Promise<T>): Promise<T> {
   if (auth.kind === 'none') return fn({});
@@ -28,11 +32,18 @@ export async function withAuth<T>(auth: RepoAuth, fn: (env: Record<string, strin
     // No redirects: one could lead past the check of private hosts, and git
     // would send the token's header along to wherever it points.
     return fn({
-      GIT_CONFIG_COUNT: '2',
+      // Not only https: the tests serve plain HTTP. A repo's URL is always https:// (git/hosts.ts).
+      GIT_ALLOW_PROTOCOL: 'http:https',
+      GIT_CONFIG_COUNT: '4',
       GIT_CONFIG_KEY_0: 'http.extraHeader',
       GIT_CONFIG_VALUE_0: `Authorization: Basic ${basic}`,
       GIT_CONFIG_KEY_1: 'http.followRedirects',
       GIT_CONFIG_VALUE_1: 'false',
+      // Less than a byte a second for two minutes; git hosts send a sign of life every few seconds.
+      GIT_CONFIG_KEY_2: 'http.lowSpeedLimit',
+      GIT_CONFIG_VALUE_2: '1',
+      GIT_CONFIG_KEY_3: 'http.lowSpeedTime',
+      GIT_CONFIG_VALUE_3: '120',
     });
   }
 
@@ -61,8 +72,14 @@ export async function withAuth<T>(auth: RepoAuth, fn: (env: Record<string, strin
       `UserKnownHostsFile=${shellQuote(knownHostsFile)}`,
       '-o',
       'GlobalKnownHostsFile=/dev/null',
+      '-o',
+      'ConnectTimeout=30',
+      '-o',
+      'ServerAliveInterval=30',
+      '-o',
+      'ServerAliveCountMax=4',
     ].join(' ');
-    return await fn({ GIT_SSH_COMMAND: sshCommand });
+    return await fn({ GIT_ALLOW_PROTOCOL: 'ssh', GIT_SSH_COMMAND: sshCommand });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

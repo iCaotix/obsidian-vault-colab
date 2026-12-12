@@ -1,5 +1,6 @@
 import { lookup } from 'node:dns/promises';
 import { BlockList, isIP } from 'node:net';
+import { embeddedIpv4 } from '../addresses.ts';
 import { parseSshTarget } from './ssh.ts';
 
 // A repo URL makes the service connect to its host: ssh-keyscan, git over SSH
@@ -15,17 +16,21 @@ for (const [net, prefix] of [
   ['127.0.0.0', 8],
   ['169.254.0.0', 16],
   ['172.16.0.0', 12],
+  ['192.0.0.0', 24],
   ['192.168.0.0', 16],
+  ['198.18.0.0', 15],
   ['224.0.0.0', 4],
   ['240.0.0.0', 4],
 ] as const) {
   PRIVATE.addSubnet(net, prefix, 'ipv4');
 }
 for (const [net, prefix] of [
-  ['::', 128],
-  ['::1', 128],
+  // Loopback, unspecified and the old IPv4-compatible addresses; 6to4, which carries an IPv4 address.
+  ['::', 96],
+  ['2002::', 16],
   ['fc00::', 7],
   ['fe80::', 10],
+  ['fec0::', 10],
   ['ff00::', 8],
 ] as const) {
   PRIVATE.addSubnet(net, prefix, 'ipv6');
@@ -61,10 +66,10 @@ export function allowedHosts(entries: readonly string[] = []): AllowedHosts {
   return allowed;
 }
 
-/** An address and its family; an IPv4 address written as IPv6 (::ffff:10.0.0.1) is that IPv4 address. */
+/** An address and its family; an IPv6 address that stands for an IPv4 one (::ffff:10.0.0.1) is that IPv4 address. */
 function plain(address: string): [string, 'ipv4' | 'ipv6'] | null {
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
-  if (mapped?.[1] && isIP(mapped[1]) === 4) return [mapped[1], 'ipv4'];
+  const v4 = embeddedIpv4(address);
+  if (v4) return [v4, 'ipv4'];
   const family = isIP(address);
   if (family === 0) return null;
   return [address, family === 4 ? 'ipv4' : 'ipv6'];
@@ -87,6 +92,27 @@ export function repoHost(url: string, authKind: 'ssh' | 'https' | 'none'): strin
     }
   }
   return null;
+}
+
+/**
+ * Why a repo URL is refused whatever its host, or null. Git and this service
+ * must read the same host out of it: in `https://a\\@10.0.0.1/` a URL parser
+ * finds `a`, and git connects to 10.0.0.1. A password in an HTTPS URL would
+ * be stored as it is, and shown to co-owners and in the audit log.
+ */
+export function repoUrlProblem(url: string, authKind: 'ssh' | 'https' | 'none'): string | null {
+  if (authKind === 'none') return null;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: these are what it looks for
+  if (/[\\\s\x00-\x1f\x7f]/.test(url)) return 'a repo URL has no spaces, backslashes or control characters';
+  if (authKind === 'ssh') {
+    return parseSshTarget(url) ? null : 'an SSH repo needs an ssh:// or user@host:path URL';
+  }
+  if (!url.startsWith('https://') || !URL.canParse(url)) return 'an HTTPS repo needs an https:// URL';
+  const u = new URL(url);
+  if (u.username || u.password || url.slice('https://'.length).split('/')[0]!.includes('@')) {
+    return 'the username and token go into their own fields, not into the URL';
+  }
+  return u.search || u.hash || /[?#]/.test(url) ? 'a repo URL has no ? or #' : null;
 }
 
 export type Resolve = (host: string) => Promise<string[]>;

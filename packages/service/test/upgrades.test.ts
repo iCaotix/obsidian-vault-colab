@@ -94,4 +94,12 @@ describe('clientAddressOf', () => {
     expect(clientAddressOf('203.0.113.5', '127.0.0.1', false)).toBe('127.0.0.1');
     expect(clientAddressOf(undefined, undefined, true)).toBe('unknown');
   });
+
+  it('counts an IPv6 network as one client, and an IPv4 address written as IPv6 as itself', () => {
+    expect(clientAddressOf(undefined, '2001:db8:1:2::5', false)).toBe('2001:db8:1:2::/64');
+    expect(clientAddressOf(undefined, '2001:db8:1:2:ffff:1:2:3', false)).toBe('2001:db8:1:2::/64');
+    expect(clientAddressOf(undefined, '2001:db8:1:3::5', false)).toBe('2001:db8:1:3::/64');
+    expect(clientAddressOf(undefined, '::ffff:203.0.113.5', false)).toBe('203.0.113.5');
+    expect(clientAddressOf(undefined, '::ffff:cb00:7105', false)).toBe('203.0.113.5');
+  });
 });

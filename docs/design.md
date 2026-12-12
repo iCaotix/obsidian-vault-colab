@@ -393,7 +393,7 @@ The service enforces every access rule itself and holds the only credentials. Re
 2. Resolve the mount. It must belong to one of the caller's vaults. A root mount also requires the caller to be an owner of its repo. A share mount requires the share to be `active` with the caller as recipient. Anything else gives `404`, so nobody can probe other mounts or shares.
 3. Writes on an `ro` share give `403`.
 4. **Path check** on every `path` and `from_path`:
-    - reject empty segments, `.` or `..`, a leading `/`, a backslash, NUL, and any segment named `.git`;
+    - reject empty segments, `.` or `..`, a leading `/`, a backslash, NUL, and any segment named `.git`, or that HFS+ or Windows takes for it (invisible characters in it, dots or spaces after it, `.git::…`, `git~1`);
     - normalise to NFC;
     - prefix with the share path, and confirm the result still starts with it;
     - for a root mount, reject paths inside the vault's share-mount folders.
@@ -418,19 +418,48 @@ The service enforces every access rule itself and holds the only credentials. Re
 - SSH deploy keys are the default because each one opens a single repo. An HTTPS token reaches whatever its owner allowed, so the plugin asks for one limited to that repo.
 - A credential never follows a repo to another host on its own. Any owner can change the URL, so moving an HTTPS repo to another scheme, host or port needs a username and token in the same request; otherwise a co-owner could collect a token another owner pasted. An SSH deploy key may follow, since authenticating with it does not reveal it.
 - The service pins each host's SSH key on first connect, and stops with `unreachable` if it changes.
+- A repo URL is refused when git could read it in another way than the service: with a backslash, spaces, `?` or `#`, as `helper::address`, or with a username in an HTTPS URL, whose token would be stored and logged as it is. Git may use only the repo's own protocol.
+- What went wrong with a repo's host names the host and the repo, so a share's recipient gets only the error's code.
 - The service never force-pushes, so it can't erase history, even with a credential that would allow it.
 - A recipient's edit uses the owner's credential, but only through a commit the service built and path-checked. The recipient can't run arbitrary Git commands with it.
 
 **Trust boundaries**
 
 - TLS ends at Caddy. Connections to Git hosts use SSH or HTTPS.
-- A repo's host may not be a private address (loopback, private ranges, link-local, unique local), unless the admin lists it in `VAULT_COLAB_PRIVATE_GIT_HOSTS`: an owner could otherwise make the service connect to what only it reaches, and read the error back. Adding a repo or changing its URL checks what the URL says; a verify also checks every address the name resolves to. Git follows no HTTPS redirects. Not covered: a name that resolves differently after the verify.
+- A repo's host may not be a private address (loopback, private ranges, link-local, unique local), unless the admin lists it in `VAULT_COLAB_PRIVATE_GIT_HOSTS`: an owner could otherwise make the service connect to what only it reaches, and read the error back. Adding a repo or changing its URL checks what the URL says; a verify also checks every address the name resolves to. An IPv6 address that stands for an IPv4 one counts as that one. Git follows no HTTPS redirects. Not covered: a name that resolves differently after the verify.
 - The service operator can read every connected vault. This is accepted (Non-goals).
 - Revoking a share takes effect on the recipient's next request, since every call checks the share state.
-- Rate limits, as token buckets that allow a burst up to the limit and refill over a minute: 60 commit requests and 600 other requests, uploads among them, per user and minute; `/login`, `/register` and `/setup` 10 attempts per minute per client address, and `/login` 10 per username. Over a limit the answer is `429 rate_limited` with `Retry-After`. The plugin waits and retries, so a large first sync slows down instead of failing. Behind Caddy the client address is the last `X-Forwarded-For` entry (`VAULT_COLAB_TRUST_PROXY=1`). The buckets live in memory.
-- What a client can make the service hold in memory before it has logged in is limited, since the container has 256 MiB: 100 WebSockets and 100 unfinished request bodies of at most 64 KiB per client address, and 256 KiB per `/live` socket until its first document is authenticated. The limits are per address, so many addresses together can still exceed the memory; the container then restarts.
+- Rate limits, as token buckets that allow a burst up to the limit and refill over a minute: 60 commit requests and 600 other requests, uploads among them, per user and minute; `/login`, `/register` and `/setup` 10 attempts per minute per client address, and `/login` 10 per username, as does changing one's password. An IPv6 client counts by its /64 network, since one connection has at least that many addresses. Over a limit the answer is `429 rate_limited` with `Retry-After`. The plugin waits and retries, so a large first sync slows down instead of failing. Behind Caddy the client address is the last `X-Forwarded-For` entry (`VAULT_COLAB_TRUST_PROXY=1`). The buckets live in memory.
+- What a client can make the service hold in memory before it has logged in is limited, since the container has 256 MiB: 100 WebSockets and 100 unfinished request bodies of at most 64 KiB per client address, and 256 KiB per `/live` socket until its first document is authenticated. The limits are per address, so many addresses together can still exceed the memory; the container then restarts. After a login, changes under way hold at most two of the largest bodies at once, for all users together; the plugin waits out the `429`.
 - Maximum file size: 25 MiB by default, set with `VAULT_COLAB_MAX_FILE_MB` (1 to 2048). The service holds no file larger than 1 MiB whole in memory ([Large files](#large-files)), and every git it runs gets `core.bigFileThreshold` at 1 MiB, so git stores, packs and pushes such a file as a stream instead of holding it about twice over to look for deltas. Measured on 2026-12-11 in the image: a 100 MiB file's upload added 15 MiB over idle, its read 26 MiB, and its save next to nothing in the service's own processes; a 700 MiB file's upload, read and save went through within the 256 MiB limit, each under 30 MiB over an idle 97 MiB. On the home server, a Raspberry Pi, 75 minutes of testing on 2026-12-12 (three devices live, uploads, GitHub) peaked at 133 MiB and ended at 89 MiB. The devices bound the maximum now: the plugin holds a file whole while it sends or receives it (Obsidian's `requestUrl`).
 - Request bodies: 64 KB, except for a commit, whose limit is 8 MiB as base64 plus 1 MiB for the JSON around it, and an upload, whose limit is the maximum file size. Both get their limit only after the session check, so a client without a session can't make the service buffer more than 64 KB. A larger body is refused with `413 body_too_large` as soon as it passes the limit, or at once when its `Content-Length` says so (Hono's `bodyLimit`). An upload is counted as it streams to disk instead (`413 file_too_large`), since Hono's `bodyLimit` holds a body without a `Content-Length` in memory to count it.
+
+### On the public internet
+
+Reviewed on 2026-12-12 as an attacker from outside, a user who means harm, a hostile peer and a hostile Git host would try it, against the code and throwaway instances. What was wrong is fixed and has a test, most of them in `test/survives.test.ts` and `test/security.test.ts`.
+
+**What holds**
+
+- Without a session a client reaches the login, `/register`, `/setup`, the admin page's files, `/healthz` and the federation routes, and nothing else; every request of the admin page needs an admin.
+- Passwords are Argon2id with OWASP's minimum profile, and a login takes as long for an unknown name or an account without a password as for any other. Session tokens have 256 random bits, invites and setup codes 192; the database holds only their SHA-256, looks them up by it, and a code works once.
+- A new password, or ending a device's session, also ends the setup links the user made, so a lost device can't use one to come back.
+- The admin page runs only its own script (`default-src 'none'`), can't be framed, renders every value as text, and keeps its token in `sessionStorage`. The API sends no CORS headers.
+- No token or code is ever in a URL the service is asked for, so none is in an access log.
+- The service's clones are bare, so nothing of a repo is checked out or run.
+
+**What the deployment has to do**
+
+- Caddy forwards everything except `/admin` and `/admin/*`, which answer only from the LAN or a VPN. The plugin uses none of them.
+- `VAULT_COLAB_TRUST_PROXY=1`, and the service's own port reachable by Caddy only. Whoever reaches it directly picks their own `X-Forwarded-For`, and with it a way around every limit per address.
+- The container as `compose.yaml` has it: read-only, `/tmp` in memory, no capabilities, `no-new-privileges`, a limit of processes. The smoke test runs it so.
+
+**What is accepted**
+
+- Someone who knows a username can use up its 10 logins a minute and keep its owner from logging in with the password. Devices already logged in are not affected, and a setup link still works.
+- Invited users are trusted not to fill the disk or the memory on purpose: there is no storage quota, and one may have 20 sockets with 50 live notes each.
+- A failed login is an entry in the audit log, kept for a year: about 15,000 a day from one address at most.
+- Whoever administers the Docker host reads the master key from the container's environment.
+- A name that resolves to a private address only after the verify (above).
 
 ## Rules for edge cases
 
@@ -649,7 +678,7 @@ Proposed and its open questions ruled on 2026-12-08 (Decisions, below); built as
 
 - **Service names.** Each service has a name its admin sets, `VAULT_COLAB_SERVER_NAME`: lower-case letters, digits, dots and dashes, such as `jennys-server` or `notes.example.org`. It is not a domain and needs none, so two containers, or a server and a laptop on one LAN, can peer. A remote user's address is `username@server-name`; users of one's own service go by their username alone.
 - **Peering.** An admin creates a peer invite on one service: its URL, its name, its public key and a single-use code. The other admin redeems it, the two services exchange names and Ed25519 public keys, and each keeps a `peers` row: URL, name, public key, state. A peering whose name equals the service's own or an existing peer's is refused, saying which name clashes, so one admin renames their service first; a service's name is fixed while it has peers, since addresses carry it. Either side can end a peering. The URL can be plain HTTP, for a LAN or a test: requests are signed either way, but content and session tokens then cross that network unencrypted, which the invite page says.
-- **Server-to-server requests** at `/federation/v1/…`, signed with the sending service's Ed25519 key over method, path, a timestamp and the body's hash, and checked against the key stored for that peer; a request more than five minutes old is refused. A peer acts only for its own users: a request it makes for `jenny` is mapped to the remote user `jenny@jennys-server` and to nobody else.
+- **Server-to-server requests** at `/federation/v1/…`, signed with the sending service's Ed25519 key over the receiver's name, method, path, a timestamp and the body's hash, and checked against the key stored for that peer; a request more than five minutes old is refused. The receiver's name keeps a hostile peer from passing a request it got on to a third service as the sender's, such as one that ends a peering (2026-12-12; services from before and after this change refuse each other's requests). An answer from a peer is read up to 4 MiB. A peer acts only for its own users: a request it makes for `jenny` is mapped to the remote user `jenny@jennys-server` and to nobody else.
 - **Directory.** Each service answers `GET /federation/v1/users` to its peers with the username, author name and author email of every active user, as Nextcloud's federation does; the share dialog suggests `name@server-name` from it. A service keeps the remote users it shares with in `remote_users` (peer, username, author name and email, refreshed from the directory), for commit authors, the share list and the admin page.
 - **Shares to remote users.** A share's recipient is a local or a remote user. Offering one sends it to the recipient's service (`POST /federation/v1/offers`), which lists it among her offered shares as a local offer would be. Mounting it stores a mount of kind `remote` in her vault on her service: the peer, the owning service's share id and the folder name. Her service tells the owning one, and the share becomes `active`. Stopping, leaving and making read-only travel the same way, and act on open connections at once, as today.
 - **Sessions for remote users.** The plugin asks its home service for an assertion for a peer (`POST /peers/{id}/assertion`): a token of a minute's validity, signed by the home service, naming the user and that peer. It presents it to the owning service (`POST /federation/v1/session`), which checks signature, audience and expiry and answers a session limited to that remote user's share mounts. Such sessions show in the owner's admin page, and end with the share, with the peering, or when the home service says the account was disabled.

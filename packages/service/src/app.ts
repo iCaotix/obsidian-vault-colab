@@ -32,6 +32,7 @@ import { hashPassword } from './security.ts';
 import { noteClientVersion, sessionUser } from './session.ts';
 import type { Connections } from './status.ts';
 import { AuditLog } from './store/audit.ts';
+import { mountWithUser } from './store/mounts.ts';
 import { insertUser, userCount } from './store/users.ts';
 import { clientAddressOf } from './upgrades.ts';
 import { Uploads } from './uploads.ts';
@@ -52,6 +53,10 @@ const REMOTE_USER_ROUTES: [string, RegExp][] = [
   ['GET', /^\/mounts\/\d+\/blob\/[0-9a-f]{40}$/],
   ['POST', /^\/mounts\/\d+\/(changes|commit|blobs|save|revert|live)$/],
 ];
+
+/** Errors whose message tells about a repo's host (repos.ts). */
+const HOST_ERRORS = new Set(['unreachable', 'no_push', 'branch_missing', 'repo_unverified']);
+const HOST_ERROR_FOR_RECIPIENTS = "the owner's repo cannot be used right now; its owner sees why";
 
 /** Requests with a body, uploads aside, that one client address may have under way: far above a household's. */
 const BODIES_PER_ADDRESS = 100;
@@ -116,8 +121,19 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
     return clientAddressOf(c.req.header('x-forwarded-for'), remote, config.trustProxy === true);
   };
 
+  /**
+   * What went wrong with a repo's host names the host, its URL or its branch.
+   * That is for the repo's owners: through a share, only the code goes out.
+   */
+  const aboutHost = (err: HttpError, c: Context): boolean => {
+    if (!HOST_ERRORS.has(err.code)) return false;
+    const id = /^\/mounts\/(\d{1,15})\//.exec(c.req.path)?.[1];
+    return id !== undefined && mountWithUser(db, Number(id))?.kind !== 'root';
+  };
+
   app.onError((err, c) => {
     if (err instanceof HttpError) {
+      if (aboutHost(err, c)) return c.json({ error: err.code, message: HOST_ERROR_FOR_RECIPIENTS }, err.status);
       if (err.status === 429) c.header('retry-after', String(err.extra.retry_after));
       return c.json({ error: err.code, message: err.message, ...err.extra }, err.status);
     }

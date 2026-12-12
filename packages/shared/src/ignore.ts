@@ -28,34 +28,104 @@ function patterns(text: string): string[] {
     .filter((l) => l !== '' && !l.startsWith('#'));
 }
 
-function globToRegExp(glob: string): string {
-  let out = '';
+/** One step of a glob: a character, or what a wildcard stands for. */
+type Step =
+  | { kind: 'char'; char: string }
+  /** `?`: one character but /. */
+  | { kind: 'one' }
+  /** `*`: any characters but /. */
+  | { kind: 'segment' }
+  /** `**`: any characters. */
+  | { kind: 'any' }
+  /** `**` and a slash: nothing, or anything that ends in one. */
+  | { kind: 'folders' };
+
+function steps(glob: string): Step[] {
+  const out: Step[] = [];
   for (let i = 0; i < glob.length; i++) {
     const c = glob[i]!;
-    if (c === '*') {
-      if (glob[i + 1] === '*') {
-        // "**/" matches zero or more folders; "**" elsewhere matches anything.
-        if (glob[i + 2] === '/') {
-          out += '(?:.*/)?';
-          i += 2;
-        } else {
-          out += '.*';
-          i += 1;
-        }
-      } else {
-        out += '[^/]*';
-      }
-    } else if (c === '?') {
-      out += '[^/]';
+    if (c === '?') out.push({ kind: 'one' });
+    else if (c !== '*') out.push({ kind: 'char', char: c.toLowerCase() });
+    else if (glob[i + 1] !== '*') out.push({ kind: 'segment' });
+    else if (glob[i + 2] === '/') {
+      out.push({ kind: 'folders' });
+      i += 2;
     } else {
-      out += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+      out.push({ kind: 'any' });
+      i += 1;
     }
   }
   return out;
 }
 
+/**
+ * Whether a glob matches a path from its start up to a place where `ends`
+ * holds. Follows every way to match at once, so the time grows with the
+ * lengths of glob and path and no further. As a regular expression, a
+ * pattern with ten wildcards could keep the service busy for minutes.
+ */
+function matches(glob: readonly Step[], path: string, ends: (next: string | undefined) => boolean): boolean {
+  // Where a match may be: before step i, or inside the folders of step i.
+  let at = new Set<number>();
+  let inside = new Set<number>();
+  const enter = (set: Set<number>, from: number) => {
+    for (let i = from; !set.has(i); i++) {
+      set.add(i);
+      const kind = glob[i]?.kind;
+      if (kind !== 'segment' && kind !== 'any' && kind !== 'folders') return;
+    }
+  };
+  enter(at, 0);
+  for (let n = 0; ; n++) {
+    const c = path[n];
+    if (at.has(glob.length) && ends(c)) return true;
+    if (c === undefined || (at.size === 0 && inside.size === 0)) return false;
+    const lower = c.toLowerCase();
+    const next = new Set<number>();
+    const nextInside = new Set<number>();
+    for (const i of at) {
+      const step = glob[i];
+      if (step === undefined) continue;
+      if (step.kind === 'char') {
+        if (step.char === lower) enter(next, i + 1);
+      } else if (step.kind === 'one') {
+        if (c !== '/') enter(next, i + 1);
+      } else if (step.kind === 'segment') {
+        if (c !== '/') enter(next, i);
+      } else if (step.kind === 'any') enter(next, i);
+      else {
+        nextInside.add(i);
+        if (c === '/') enter(next, i + 1);
+      }
+    }
+    for (const i of inside) {
+      nextInside.add(i);
+      if (c === '/') enter(next, i + 1);
+    }
+    at = next;
+    inside = nextInside;
+  }
+}
+
+/**
+ * A pattern with at most one `*` and no `**`, as most are, as a regular
+ * expression, which is many times faster: a device checks every file of the
+ * vault. With one wildcard it cannot take long. Null for any other pattern.
+ */
+function simplePattern(glob: string, anchored: boolean, folder: boolean): RegExp | null {
+  if (glob.split('*').length > 2) return null;
+  const body = glob
+    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace('*', '[^/]*')
+    .replaceAll('?', '[^/]');
+  return new RegExp(`${anchored ? '^' : '^(?:.*/)?'}${body}${folder ? '/' : '(?:/|$)'}`, 'is');
+}
+
+/** Whether a glob without a slash matches a whole name. */
+const matchesName = (glob: string, name: string): boolean => matches(steps(glob), name, (c) => c === undefined);
+
 export function ignoreMatcher(text: string): IgnoreMatcher {
-  const res: RegExp[] = [];
+  const matchers: IgnoreMatcher[] = [];
   for (const raw of patterns(text)) {
     if (raw.startsWith('!')) continue;
     const folder = raw.endsWith('/');
@@ -63,14 +133,18 @@ export function ignoreMatcher(text: string): IgnoreMatcher {
     if (p === '' || p === '/') continue;
     const anchored = p.includes('/');
     if (p.startsWith('/')) p = p.slice(1);
-    const body = globToRegExp(p);
+    const simple = simplePattern(p, anchored, folder);
+    if (simple) {
+      matchers.push((path) => simple.test(path));
+      continue;
+    }
+    const glob: Step[] = anchored ? steps(p) : [{ kind: 'folders' }, ...steps(p)];
     // A match of a folder covers everything below it; a file pattern also matches a folder of that name.
-    const prefix = anchored ? '^' : '^(?:.*/)?';
-    const tail = folder ? '/' : '(?:/|$)';
-    res.push(new RegExp(`${prefix}${body}${tail}`, 'i'));
+    const ends = (next: string | undefined) => next === '/' || (!folder && next === undefined);
+    matchers.push((path) => matches(glob, path, ends));
   }
-  if (res.length === 0) return () => false;
-  return (vaultPath) => res.some((re) => re.test(vaultPath));
+  if (matchers.length === 0) return () => false;
+  return (vaultPath) => matchers.some((m) => m(vaultPath));
 }
 
 /** Every pattern matches a path inside it: the whole mount is ignored. */
@@ -100,8 +174,8 @@ export function mountIgnore(text: string, prefix: string): string {
     if (p === '') continue;
     if (!p.includes('/')) {
       // At any depth: also on a folder above the mount, which then ignores all of it.
-      const matches = ignoreMatcher(p);
-      out.push(ancestors.some((a) => matches(a)) ? EVERYTHING : raw);
+      const ignored = ignoreMatcher(p);
+      out.push(ancestors.some((a) => ignored(a)) ? EVERYTHING : raw);
       continue;
     }
     const segments = p.split('/');
@@ -119,7 +193,7 @@ export function mountIgnore(text: string, prefix: string): string {
         translated = `${rest.startsWith('**') ? '' : '**/'}${rest}${folder ? '/' : ''}`;
         break;
       }
-      if (!new RegExp(`^${globToRegExp(seg)}$`, 'i').test(folders[i]!)) break;
+      if (!matchesName(seg, folders[i]!)) break;
     }
     if (translated !== null) out.push(translated);
     else if (i === folders.length) {

@@ -124,7 +124,8 @@ export async function logIn(
   const found = activeUserByName(p.db, b.username);
   const user = found && found.peer_id === null ? found : undefined;
   // Verify against a dummy hash for unknown users so timing does not reveal them.
-  const ok = await verifyPassword(b.password, user?.password_hash ?? DUMMY_HASH);
+  // An account without a password (setup links only) has no hash to verify either.
+  const ok = await verifyPassword(b.password, user?.password_hash || DUMMY_HASH);
   if (!user || !ok) {
     // An unknown name is left out: it may be a password typed into the wrong field.
     if (user) p.audit.record(null, 'login.failed', user.username, 'wrong password');
@@ -164,6 +165,8 @@ export function endSession(p: AccountParts, actor: UserRow, sessionId: number, s
   if (!ended || (scope === 'own' && ended.user_id !== actor.id) || !deleteSession(p.db, sessionId)) {
     throw notFound();
   }
+  // The device may have made a setup link, which would log it in again.
+  deleteOpenOwnSetupCodesOf(p.db, ended.user_id);
   p.audit.record(actor.username, 'session.ended', ended.username, ended.device_name);
 }
 
@@ -212,6 +215,8 @@ export async function changeOwnAccount(
     p.db.tx(() => {
       setPassword(p.db, user.id, hash);
       deleteSessionsOf(p.db, user.id, sessionHash);
+      // Nor does a link the lost device made just before log it in again.
+      deleteOpenOwnSetupCodesOf(p.db, user.id);
     });
     if (user.peer_id === null) await endSessionsAtPeers(p.federation, user.username);
     p.audit.record(user.username, 'account.password_changed', user.username, 'every other session ended');

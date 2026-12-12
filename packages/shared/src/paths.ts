@@ -11,12 +11,29 @@ export class PathError extends Error {
   }
 }
 
+/** Characters that HFS+ leaves out when it compares names, as Git lists them. */
+const HFS_IGNORED = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g;
+
+/**
+ * Whether a file system could open the name as `.git`, in which Git finds
+ * commands to run: in any letter case; on macOS with invisible characters in
+ * it; on Windows with dots or spaces after it, as a stream (`.git::…`), or by
+ * its short name `git~1`.
+ */
+function isDotGit(segment: string): boolean {
+  const name = segment
+    .replace(HFS_IGNORED, '')
+    .replace(/:.*$/s, '')
+    .replace(/[. ]+$/, '')
+    .toLowerCase();
+  return name === '.git' || name === 'git~1';
+}
+
 /**
  * Validate and normalise a relative file path.
  *
  * Rejects empty segments, "." and "..", a leading "/", backslashes, NUL and
- * any segment named ".git" (in any letter case, since macOS and Windows
- * treat ".GIT" as the same folder).
+ * any segment that some file system takes for ".git" (isDotGit).
  */
 export function normalizeRelPath(path: string): string {
   if (typeof path !== 'string' || path.length === 0) throw new PathError('empty path', String(path));
@@ -27,7 +44,7 @@ export function normalizeRelPath(path: string): string {
   for (const segment of normalized.split('/')) {
     if (segment === '') throw new PathError('empty segment', path);
     if (segment === '.' || segment === '..') throw new PathError('dot segment', path);
-    if (segment.toLowerCase() === '.git') throw new PathError('.git segment', path);
+    if (isDotGit(segment)) throw new PathError('.git segment', path);
   }
   return normalized;
 }

@@ -8,7 +8,7 @@ import { errorText, HttpError } from './errors.ts';
 import type { RepoAuth } from './git/auth.ts';
 import { type CheckedChange, KeyedMutex, PushRetriesExhaustedError } from './git/commit.ts';
 import { GitError, git } from './git/exec.ts';
-import { allowedHosts, privateHostProblem, repoHost } from './git/hosts.ts';
+import { allowedHosts, privateHostProblem, repoHost, repoUrlProblem } from './git/hosts.ts';
 import {
   BareRepo,
   contentSize,
@@ -203,6 +203,11 @@ export class RepoManager {
    */
   async verify(row: RepoRow, acceptHistory = false): Promise<RepoRow> {
     return this.mutex.run(String(row.id), async () => {
+      const bad = repoUrlProblem(row.url, row.auth_kind);
+      if (bad) {
+        this.setState(row.id, 'unverified', bad);
+        throw new HttpError(400, 'bad_request', bad);
+      }
       const host = repoHost(row.url, row.auth_kind);
       const problem = host && (await privateHostProblem(host, allowedHosts(this.config.privateGitHosts)));
       if (problem) {

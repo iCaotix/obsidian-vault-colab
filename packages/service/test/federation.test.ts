@@ -231,7 +231,7 @@ describe('signed requests', () => {
       body: init.body,
     });
   const signed = (method: string, path: string, body = '', created?: number) =>
-    signRequest(marcels, method, path, encode(body), created);
+    signRequest(marcels, 'jennys-server', method, path, encode(body), created);
   const error = async (res: Response) => ((await res.json()) as { error: string }).error;
 
   it('pass with the peer’s key, and tell each side the other’s name', async () => {
@@ -270,8 +270,15 @@ describe('signed requests', () => {
   });
 
   it('are refused when signed with another key under the peer’s name', async () => {
-    const headers = signRequest(stranger, 'GET', '/federation/v1/ping', encode(''));
+    const headers = signRequest(stranger, 'jennys-server', 'GET', '/federation/v1/ping', encode(''));
     const res = await send('/federation/v1/ping', { headers });
+    expect(res.status).toBe(401);
+    expect(await error(res)).toBe('bad_signature');
+  });
+
+  it('are refused when the peer signed them for another service', async () => {
+    const headers = signRequest(marcels, 'third-server', 'DELETE', '/federation/v1/peer', encode(''));
+    const res = await send('/federation/v1/peer', { method: 'DELETE', headers });
     expect(res.status).toBe(401);
     expect(await error(res)).toBe('bad_signature');
   });
@@ -305,7 +312,7 @@ describe('signed requests', () => {
       at,
     );
     const res = await send('/federation/v1/ping', {
-      headers: signRequest(other, 'GET', '/federation/v1/ping', encode('')),
+      headers: signRequest(other, 'jennys-server', 'GET', '/federation/v1/ping', encode('')),
     });
     expect(res.status).toBe(401);
     expect(await error(res)).toBe('unknown_peer');

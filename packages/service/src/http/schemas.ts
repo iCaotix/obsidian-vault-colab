@@ -19,13 +19,19 @@ export const username = z
   .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{1,38}$/, 'letters, digits, . _ -, 2 to 39 characters');
 export const password = z.string().min(10).max(1024);
 export const email = z.email().max(254);
+/** A name that goes into commits: one line, 1 to 200 characters. */
+export const authorName = z
+  .string()
+  .min(1)
+  .max(200)
+  .regex(/^\P{Cc}+$/u, 'no line breaks or control characters');
 export const id = z.coerce.number().int().positive();
 
 export const RegisterBody = z.object({
   invite: z.string().min(1),
   username,
   password,
-  author_name: z.string().min(1).max(200),
+  author_name: authorName,
   author_email: email.optional(),
 }) satisfies z.ZodType<RegisterRequest>;
 export const LoginBody = z.object({
@@ -38,7 +44,6 @@ export const SetupBody = z.object({
   code: z.string().min(1).max(200),
   device_name: z.string().min(1).max(200),
 }) satisfies z.ZodType<SetupRequest>;
-export const authorName = z.string().min(1).max(200);
 export const CreateUserBody = z.object({
   username,
   author_name: authorName,
@@ -56,7 +61,7 @@ export const PatchUserBody = z.object({
 });
 export const InviteBody = z.object({ label: z.string().trim().max(200).optional() });
 export const PatchMeBody = z.object({
-  author_name: z.string().min(1).max(200).optional(),
+  author_name: authorName.optional(),
   author_email: email.optional(),
   password: z.object({ current: z.string(), new: password }).optional(),
 });
@@ -111,7 +116,12 @@ export const OwnerBody = z.object({ username });
 export const recipient = z
   .string()
   .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{1,38}(@[A-Za-z0-9][A-Za-z0-9.-]{0,62})?$/, 'a username, or name@server');
-export const ShareBody = z.object({ repo_id: id, path: z.string().min(1), recipient, mode: z.enum(['rw', 'ro']) });
+export const ShareBody = z.object({
+  repo_id: id,
+  path: z.string().min(1).max(4096),
+  recipient,
+  mode: z.enum(['rw', 'ro']),
+});
 export const PatchShareBody = z.object({ mode: z.enum(['rw', 'ro']) });
 export const MountBody = z.object({ vault_id: id, name: z.string().min(1).max(200) });
 /** New content: base64 inline, or the sha of an upload (domain/changes.ts checks there is one, not both). */
@@ -122,11 +132,13 @@ const content = {
     .regex(/^[0-9a-f]{40}$/)
     .optional(),
 };
+/** Longer than any file system takes; the path check (shared/paths.ts) does the rest. */
+const changePath = z.string().max(4096);
 export const ChangeBody = z.discriminatedUnion('op', [
-  z.object({ op: z.literal('create'), path: z.string(), ...content }),
-  z.object({ op: z.literal('update'), path: z.string(), sha: z.string(), ...content }),
-  z.object({ op: z.literal('delete'), path: z.string(), sha: z.string() }),
-  z.object({ op: z.literal('rename'), from_path: z.string(), path: z.string(), sha: z.string(), ...content }),
+  z.object({ op: z.literal('create'), path: changePath, ...content }),
+  z.object({ op: z.literal('update'), path: changePath, sha: z.string(), ...content }),
+  z.object({ op: z.literal('delete'), path: changePath, sha: z.string() }),
+  z.object({ op: z.literal('rename'), from_path: changePath, path: changePath, sha: z.string(), ...content }),
 ]);
 export const LiveBody = z.object({ path: z.string().min(1).max(4096) }) satisfies z.ZodType<LiveRequest>;
 export const CommitBody = z.object({

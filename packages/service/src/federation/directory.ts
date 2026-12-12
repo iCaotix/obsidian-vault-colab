@@ -30,6 +30,7 @@ function checked(answer: unknown): FederationUser[] {
         USERNAME.test(u.username) &&
         typeof u.author_name === 'string' &&
         u.author_name.length <= 200 &&
+        /^\P{Cc}*$/u.test(u.author_name + u.author_email) &&
         typeof u.author_email === 'string' &&
         u.author_email.length <= 254,
     )

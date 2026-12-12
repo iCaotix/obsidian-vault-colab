@@ -50,8 +50,9 @@ export function parseSshTarget(url: string): SshTarget | null {
     if (host === '' || host.startsWith('-') || decodeURIComponent(u.username).startsWith('-')) return null;
     return { host, port: u.port ? Number(u.port) : 22 };
   }
+  // Not `ext::…` or any other `helper::address`, which git hands to a program of that name.
   // scp-like, the host in brackets when it has colons: `[::1]:path`, `[host:2222]:path`.
-  const scp = /^(?:([^@/[\]]+)@)?(?:\[([^\]]+)\]|([^:/[\]]+)):(?!\/)/.exec(url);
+  const scp = /^(?:([^@/[\]]+)@)?(?:\[([^\]]+)\]|([^:/[\]]+)):(?![/:])/.exec(url);
   if (!scp || scp[1]?.startsWith('-')) return null;
   let host = scp[3] ?? '';
   let port = 22;

@@ -3,7 +3,6 @@ import { Hono } from 'hono';
 import { ownedRepo } from '../domain/ownership.ts';
 import { checkHost, credential, origin } from '../domain/repo-credentials.ts';
 import { badRequest, conflict, notFound } from '../errors.ts';
-import { parseSshTarget } from '../git/ssh.ts';
 import { body, type Deps, type Env, optionalBody, param } from '../http/context.ts';
 import * as S from '../http/schemas.ts';
 import { deleteRootMountsOf } from '../store/mounts.ts';
@@ -24,7 +23,7 @@ export function repoRoutes(deps: Deps) {
     const user = c.get('user');
     const b = await body(c, S.RepoBody);
     await checkHost(config, b.auth_kind, b.url);
-    const cred = await credential(config, b.auth_kind, b.url, b);
+    const cred = await credential(config, b.auth_kind, b);
     const repoId = db.tx(() => {
       const newId = insertRepo(db, {
         url: b.url,
@@ -66,29 +65,23 @@ export function repoRoutes(deps: Deps) {
     });
     const url = b.url ?? row.url;
     const moved = b.url !== undefined || b.branch !== undefined;
-    if (b.url !== undefined && row.auth_kind === 'ssh' && !parseSshTarget(url)) {
-      throw badRequest('an SSH repo needs an ssh:// or user@host:path URL');
-    }
     // A repo without a credential takes local paths, another repo's clone
     // included: only where local remotes are allowed now, never in production.
     if (b.url !== undefined && row.auth_kind === 'none' && !config.allowLocalRemotes) {
       throw badRequest('auth_kind none is only for local test remotes');
     }
-    if (b.url !== undefined && row.auth_kind === 'https' && !url.startsWith('https://')) {
-      throw badRequest('an HTTPS repo needs an https:// URL');
-    }
+    if (b.url !== undefined) await checkHost(config, row.auth_kind, url);
     // The token goes to whatever host the URL names. Any owner can change the
     // URL, so a token another owner pasted never follows it to a new host.
     if (b.url !== undefined && row.auth_kind === 'https' && origin(url) !== origin(row.url) && b.token === undefined) {
       throw badRequest('a repo on another host needs its username and token again');
     }
-    if (b.url !== undefined) await checkHost(config, row.auth_kind, url);
     // A moved SSH repo keeps its deploy key: the owner adds the same key on the new host.
     const newCred =
       row.auth_kind !== 'none' && (b.rotate_key === true || b.username !== undefined || b.token !== undefined);
     if (moved || newCred) {
       const cred = newCred
-        ? await credential(config, row.auth_kind, url, b)
+        ? await credential(config, row.auth_kind, b)
         : { secret: row.secret_enc, publicKey: row.public_key };
       moveRepo(db, row.id, { url, branch: b.branch ?? row.branch, secret: cred.secret, publicKey: cred.publicKey });
       // The clone stays: it holds the working copy, which verify carries over

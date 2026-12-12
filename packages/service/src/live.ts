@@ -164,7 +164,11 @@ export class LiveServer {
   private closed = false;
   /** Sockets on which nobody has logged in yet, by SOCKET_HEADER: lifts the limit on what they may send. */
   private readonly beforeLogin = new Map<string, () => void>();
-  /** Open WebSockets: their user and the documents they have open, for the limits. */
+  /**
+   * WebSockets someone logged in on, by SOCKET_HEADER: their user and the
+   * documents they have open or are opening, for the limits. A document counts
+   * from its login, not from when it has loaded: many at once would all pass.
+   */
   private readonly sockets = new Map<string, { userId: number; documents: Set<string> }>();
 
   /** For the admin page's status: documents loaded, and WebSockets with a document open. */
@@ -199,17 +203,12 @@ export class LiveServer {
       // is authenticated on its own: the session token from Hocuspocus's first
       // message, never the URL; an id issued to this user through a mount that
       // still reaches the file; read-only for a read-only share.
-      onAuthenticate: async ({
-        token,
-        documentName,
-        connectionConfig,
-        socketId,
-        requestHeaders,
-      }): Promise<LiveContext> => {
+      onAuthenticate: async ({ token, documentName, connectionConfig, requestHeaders }): Promise<LiveContext> => {
         const session = sessionUser(db, token);
         if (!session) throw refused('unauthenticated');
         const granted = backend.access(session.user.id, documentName);
         if (!granted) throw refused('forbidden');
+        const socketId = requestHeaders.get(SOCKET_HEADER) ?? '';
         const socket = this.sockets.get(socketId);
         if (socket && !socket.documents.has(documentName) && socket.documents.size >= limits.documentsPerSocket) {
           throw refused('too_many_documents');
@@ -217,7 +216,9 @@ export class LiveServer {
         const userSockets = [...this.sockets.values()].filter((s) => s.userId === session.user.id).length;
         if (!socket && userSockets >= limits.socketsPerUser) throw refused('too_many_connections');
         if (granted.mode === 'ro') connectionConfig.readOnly = true;
-        this.beforeLogin.get(requestHeaders.get(SOCKET_HEADER) ?? '')?.();
+        if (socket) socket.documents.add(documentName);
+        else this.sockets.set(socketId, { userId: session.user.id, documents: new Set([documentName]) });
+        this.beforeLogin.get(socketId)?.();
         return {
           userId: session.user.id,
           username: session.user.username,
@@ -226,17 +227,7 @@ export class LiveServer {
         };
       },
 
-      connected: async ({ socketId, documentName, context }) => {
-        const socket = this.sockets.get(socketId) ?? { userId: (context as LiveContext).userId, documents: new Set() };
-        socket.documents.add(documentName);
-        this.sockets.set(socketId, socket);
-      },
-
-      onDisconnect: async ({ socketId, documentName }) => {
-        const socket = this.sockets.get(socketId);
-        socket?.documents.delete(documentName);
-        if (socket?.documents.size === 0) this.sockets.delete(socketId);
-      },
+      onDisconnect: async ({ requestHeaders, documentName }) => this.forgetDocument(requestHeaders, documentName),
 
       beforeHandleMessage: async ({ socketId, document }) => {
         if (messages.take(socketId) > 0) throw closing(4429, 'rate_limited');
@@ -245,11 +236,18 @@ export class LiveServer {
 
       // Load: the file's blob at the head, noted as the document's base. What
       // a crash left of the document is saved to Git first.
-      onLoadDocument: async ({ documentName, document, context }) => {
+      onLoadDocument: async ({ documentName, document, context, requestHeaders }) => {
         const { repoId, path } = context as LiveContext;
-        await this.recoverOne(documentName);
-        const base = await backend.load(repoId, path);
-        if (base.text.length > limits.maxDocumentChars) throw closing(4413, 'too_large');
+        let base: LiveBase;
+        try {
+          await this.recoverOne(documentName);
+          base = await backend.load(repoId, path);
+          if (base.text.length > limits.maxDocumentChars) throw closing(4413, 'too_large');
+        } catch (e) {
+          // It never opens, so it never disconnects either.
+          this.forgetDocument(requestHeaders, documentName);
+          throw e;
+        }
         document.getText(LIVE_TEXT).insert(0, base.text);
         const doc: OpenDocument = { repoId, path, base, typed: new Map(), dirty: false };
         this.open.set(documentName, doc);
@@ -522,6 +520,14 @@ export class LiveServer {
       });
   };
 
+  /** A document is no longer open on a socket. */
+  private forgetDocument(requestHeaders: Headers, documentName: string): void {
+    const socketId = requestHeaders.get(SOCKET_HEADER) ?? '';
+    const socket = this.sockets.get(socketId);
+    socket?.documents.delete(documentName);
+    if (socket?.documents.size === 0) this.sockets.delete(socketId);
+  }
+
   /** Cut a socket off that sends more than MAX_BYTES_BEFORE_LOGIN before anyone logged in on it. */
   private limitUntilLogin(id: string, socket: Duplex): void {
     if (socket.destroyed) return;
@@ -536,7 +542,10 @@ export class LiveServer {
     };
     this.beforeLogin.set(id, lift);
     socket.on('data', count);
-    socket.once('close', lift);
+    socket.once('close', () => {
+      lift();
+      this.sockets.delete(id);
+    });
   }
 
   /** Take the server's WebSocket upgrades with /live only; main.ts routes /events too. */

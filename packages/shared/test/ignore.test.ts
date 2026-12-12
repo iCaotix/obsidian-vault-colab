@@ -72,3 +72,26 @@ describe('mountIgnore', () => {
     expect(device('secret.md')).toBe(false);
   });
 });
+
+describe('a pattern with many wildcards', () => {
+  it('matches as one with few, and cannot keep the service busy', () => {
+    const matcher = ignoreMatcher(`${'*a'.repeat(200)}b`);
+    const started = performance.now();
+    expect(matcher('a'.repeat(4000))).toBe(false);
+    expect(matcher(`folder/${'xa'.repeat(250)}b`)).toBe(true);
+    // As a regular expression, eight wildcards already took ten seconds.
+    expect(performance.now() - started).toBeLessThan(5000);
+  });
+
+  it.each([
+    ['a*b*.md', 'x/aXbY.md', true],
+    ['a*b*.md', 'a/b.md', false],
+    ['/a/**/b?.md', 'a/b1.md', true],
+    ['/a/**/b?.md', 'a/x/y/B2.md', true],
+    ['/a/**/b?.md', 'x/a/b1.md', false],
+    ['**/c*d*/', 'x/cYd/note.md', true],
+    ['**/c*d*/', 'x/cYd', false],
+  ])('%s on %s', (pattern, path, expected) => {
+    expect(ignoreMatcher(pattern)(path)).toBe(expected);
+  });
+});

@@ -34,7 +34,9 @@ docker build -q -t "$image" . >/dev/null
 step 'start'
 # Local remotes are allowed only here, so a bare repo inside the container can
 # stand in for a Git host. Production never sets VAULT_COLAB_ALLOW_LOCAL_REMOTES.
+# As locked down as compose.yaml: everything below has to work so.
 docker run -d --name "$name" -p "127.0.0.1:$port:8080" -v "$name:/data" \
+  --read-only --tmpfs /tmp:size=64m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 \
   -e VAULT_COLAB_MASTER_KEY="$(openssl rand -base64 32)" \
   -e VAULT_COLAB_ADMIN_PASSWORD=smoke-admin-password \
   -e VAULT_COLAB_PUBLIC_HOST=smoke.example \

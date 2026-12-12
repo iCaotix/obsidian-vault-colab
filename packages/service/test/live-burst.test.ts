@@ -10,7 +10,7 @@ const s = useService({ serve: { live: {} } });
 // After a lost connection every open note binds again at once, on one new
 // socket. Each sends its sync step and its cursor right behind the token,
 // before the service has answered, and all of that waits in one queue. Notes
-// past the limit may be refused; they must not close the socket for the rest.
+// past the limit are refused, and do not close the socket for the rest.
 it('keeps the socket when more notes than it may have open at once', async () => {
   const { mount } = await s.vaultWithRepo('admin', 'Notes');
   const paths = Array.from({ length: DEFAULT_LIVE_LIMITS.documentsPerSocket + 5 }, (_, i) => `${i}.md`);
@@ -42,10 +42,11 @@ it('keeps the socket when more notes than it may have open at once', async () =>
           }),
       ),
     );
-    expect(outcomes.filter((o) => o !== 'synced' && o !== 'too_many_documents')).toEqual([]);
-    expect(outcomes.filter((o) => o === 'synced').length).toBeGreaterThanOrEqual(
-      DEFAULT_LIVE_LIMITS.documentsPerSocket,
-    );
+    const count = (what: string) => outcomes.filter((o) => o === what).length;
+    expect({ synced: count('synced'), refused: count('too_many_documents') }).toEqual({
+      synced: DEFAULT_LIVE_LIMITS.documentsPerSocket,
+      refused: 5,
+    });
   } finally {
     ws.destroy();
   }

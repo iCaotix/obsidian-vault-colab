@@ -61,7 +61,7 @@ export function publicAccountRoutes(deps: Deps) {
 /** After it: the user's own account, sessions and vaults. */
 export function accountRoutes(deps: Deps) {
   const r = new Hono<Env>();
-  const { db, config, repos } = deps;
+  const { db, config, repos, rate } = deps;
 
   r.post('/logout', (c) => {
     deleteSessionByHash(db, c.get('sessionHash'));
@@ -135,6 +135,8 @@ export function accountRoutes(deps: Deps) {
 
   r.patch('/me', async (c) => {
     const b = await body(c, S.PatchMeBody);
+    // A stolen session must not try passwords at the rate of other requests.
+    if (b.password) rate.byName(`password of ${c.get('user').username}`);
     return c.json(userInfo(await changeOwnAccount(deps, c.get('user'), c.get('sessionHash'), b)));
   });
 

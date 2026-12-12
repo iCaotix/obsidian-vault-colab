@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allowedHosts, isPrivateAddress, privateHostProblem, repoHost } from '../src/git/hosts.ts';
+import { allowedHosts, isPrivateAddress, privateHostProblem, repoHost, repoUrlProblem } from '../src/git/hosts.ts';
 
 // Repo hosts on private addresses are refused unless the admin lists them
 // (VAULT_COLAB_PRIVATE_GIT_HOSTS).
@@ -21,6 +21,11 @@ describe('isPrivateAddress', () => {
     ['fd12:3456::1', true],
     ['fe80::1', true],
     ['::ffff:10.0.0.1', true],
+    ['::ffff:a00:1', true],
+    ['64:ff9b::a00:1', true],
+    ['64:ff9b::8c52:7903', false],
+    ['2002:a00:1::', true],
+    ['::10.0.0.1', true],
     ['::ffff:140.82.121.3', false],
     ['140.82.121.3', false],
     ['2606:50c0:8000::153', false],
@@ -40,6 +45,37 @@ describe('repoHost', () => {
     ['/srv/test.git', 'none', null],
   ] as const)('%s', (url, kind, expected) => {
     expect(repoHost(url, kind)).toBe(expected);
+  });
+});
+
+describe('repoUrlProblem', () => {
+  it.each([
+    ['git@github.com:anna/vault.git', 'ssh'],
+    ['ssh://git@git.example:2222/anna/vault.git', 'ssh'],
+    ['git@[::1]:x.git', 'ssh'],
+    ['https://github.com/anna/vault.git', 'https'],
+    ['https://git.example:3000/@anna/vault.git', 'https'],
+    ['/srv/a test.git', 'none'],
+  ] as const)('takes %s', (url, kind) => {
+    expect(repoUrlProblem(url, kind)).toBeNull();
+  });
+
+  // Git would connect elsewhere than the check of private hosts looked, run a
+  // helper program, or the URL would hold a password.
+  it.each([
+    ['https://public.example\\@192.168.1.1/x', 'https'],
+    ['https://anna:token@github.com/x', 'https'],
+    ['https://@github.com/x', 'https'],
+    ['https://public.example#@192.168.1.1/x', 'https'],
+    ['https://public.example?x', 'https'],
+    ['https://github.com/x\n', 'https'],
+    ['http://github.com/x', 'https'],
+    ['ext::sh -c id', 'ssh'],
+    ['http::https://192.168.1.1/x', 'ssh'],
+    ['fd::3', 'ssh'],
+    ['-oProxyCommand=id@host:x', 'ssh'],
+  ] as const)('refuses %s', (url, kind) => {
+    expect(repoUrlProblem(url, kind)).not.toBeNull();
   });
 });
 

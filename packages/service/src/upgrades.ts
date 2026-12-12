@@ -1,5 +1,6 @@
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
+import { limitKey } from './addresses.ts';
 
 // WebSockets on the service's own port: Hono's node-server answers HTTP, and
 // the server's upgrade requests go by path to the live documents (/live) or
@@ -13,7 +14,7 @@ export interface UpgradeSource {
 }
 
 /**
- * A client's address: the last X-Forwarded-For entry behind a proxy that sets
+ * A client's address, as the limits count it (limitKey): the last X-Forwarded-For entry behind a proxy that sets
  * it (VAULT_COLAB_TRUST_PROXY; Caddy replaces the header from untrusted
  * clients, so its last entry is the client), else the connection's own.
  */
@@ -24,9 +25,9 @@ export function clientAddressOf(
 ): string {
   if (trustProxy) {
     const last = forwardedFor?.split(',').pop()?.trim();
-    if (last) return last;
+    if (last) return limitKey(last);
   }
-  return remote ?? 'unknown';
+  return remote ? limitKey(remote) : 'unknown';
 }
 
 /**

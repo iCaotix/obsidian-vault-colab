@@ -45,12 +45,26 @@ describe('normalizeRelPath', () => {
     expect(normalizeRelPath(nfd)).toBe('München.md');
   });
 
-  it.each(['', '/etc/passwd', 'a//b', 'a/', './a', 'a/../b', '..', 'a\\b', 'a\0b', '.git/config', 'x/.GIT/config'])(
-    'rejects %j',
-    (p) => {
-      expect(() => normalizeRelPath(p)).toThrow(PathError);
-    },
-  );
+  it.each([
+    '',
+    '/etc/passwd',
+    'a//b',
+    'a/',
+    './a',
+    'a/../b',
+    '..',
+    'a\\b',
+    'a\0b',
+    '.git/config',
+    'x/.GIT/config',
+    '.git./config',
+    '.git /hooks/x',
+    '.g‌it/config',
+    'x/GIT~1/config',
+    '.git::$INDEX_ALLOCATION/config',
+  ])('rejects %j', (p) => {
+    expect(() => normalizeRelPath(p)).toThrow(PathError);
+  });
 });
 
 describe('mount path mapping', () => {

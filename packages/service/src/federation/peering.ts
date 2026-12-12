@@ -139,7 +139,7 @@ export async function acceptPeering(
   req: SignedRequest,
   body: FederationPeerRequest,
 ): Promise<FederationPeerAnswer> {
-  const signedAs = checkSignature(body.public_key, req);
+  const signedAs = checkSignature(f.identity.name, body.public_key, req);
   if (signedAs.toLowerCase() !== body.name.toLowerCase()) {
     throw new HttpError(401, 'bad_signature', 'the request is signed under another name than it gives');
   }

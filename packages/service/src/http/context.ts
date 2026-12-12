@@ -112,8 +112,35 @@ export const limitBody = (maxSize: number): MiddlewareHandler =>
     },
   });
 
-/** The limit a commit's body gets, after the session check. */
-export const commitBodyLimit = () => limitBody(MAX_COMMIT_BODY_BYTES);
+/**
+ * Commit bodies under way at once, in bytes: two of the largest, or thousands
+ * of ordinary ones. The service holds each a few times over while it parses
+ * and stores it, and ten large ones took more than the container's 256 MiB.
+ */
+const MAX_COMMIT_BYTES_AT_ONCE = 2 * MAX_COMMIT_BODY_BYTES;
+
+/**
+ * The limit a commit's body gets, after the session check. One that does not
+ * fit beside those under way is answered 429, which the plugin waits out.
+ */
+export function commitBodyLimit(): MiddlewareHandler {
+  const limit = limitBody(MAX_COMMIT_BODY_BYTES);
+  let underWay = 0;
+  return async (c, next) => {
+    const declared = Number(c.req.header('content-length') ?? Number.NaN);
+    // Without a length it may be as large as any.
+    const bytes = Number.isNaN(declared) ? MAX_COMMIT_BODY_BYTES : Math.min(declared, MAX_COMMIT_BODY_BYTES);
+    if (underWay + bytes > MAX_COMMIT_BYTES_AT_ONCE) {
+      throw new HttpError(429, 'rate_limited', 'too many large changes at once', { retry_after: 3 });
+    }
+    underWay += bytes;
+    try {
+      return await limit(c, next);
+    } finally {
+      underWay -= bytes;
+    }
+  };
+}
 
 /** Requests that write: into the working copy, or a save. */
 export const isCommit = (c: Context) =>
