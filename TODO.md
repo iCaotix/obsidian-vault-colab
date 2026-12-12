@@ -46,7 +46,7 @@ left needs the owner: accounts, devices, or the deployment repo.
 ## P1 — Wrong today
 
 Found on 2026-12-12 in a look at Remotely Save and Obsidian Git. The first two were seen in
-a test with two devices on disk, the last one follows from others' crash logs.
+a test with two devices on disk, the last one on an Android phone.
 
 - [ ] `! M` **Ask before many files are deleted, and keep them in the trash.** A folder of
       100 notes emptied on one device was gone from the other at its next sync, without a
@@ -72,19 +72,12 @@ a test with two devices on disk, the last one follows from others' crash logs.
       hold API keys. Instead: connecting a repo that has a `.gitignore` offers to put its
       patterns on the repo's ignore list before the first upload, and names those that can't
       be taken over, such as `!`.
-- [ ] `! M` **Download large files in pieces.** On Android, Obsidian's `requestUrl` turns a
-      whole response into base64 text, about five times its size in all, and the app may use
-      256 MB. Two users' crash logs, [one](https://github.com/Vinzent03/obsidian-git/issues/877)
-      with Obsidian Git and [one](https://forum-zh.obsidian.md/t/topic/52302) from Obsidian's
-      forum, work out at responses of about 58 and 42 MB. The default maximum of 25 MiB should
-      be safe, and a file over 15 MiB is tried; `VAULT_COLAB_MAX_FILE_MB` goes up to 2048, and
-      the README warns about it until this is built. Instead: the service answers a byte range
-      of a blob, and the plugin fetches a large one a few MiB at a time and adds each piece to
-      a file with `appendBinary` (Obsidian 1.12.3, below our minimum). `!` because half a file
-      must never sync as an edit: write it outside of what syncs, check its sha, and only then
-      move it into place, after `mustBeUnchanged`. Open: sending a large file from a phone,
-      which crosses the same bridge whole and is not measured.
-      **Check:** on an Android phone, with the maximum raised, a file of 100 MB from the Mac.
+- [ ] `! L` **Send and download large files in pieces.** A phone on Android sent 50 MB, and
+      crashed on 100 MB, again at every start (tried 2026-12-12): the plugin holds a file
+      whole, and Obsidian's `requestUrl` adds copies of its own. The plan, in eight steps, is in
+      [docs/large-files-plan.md](docs/large-files-plan.md). **Next:** its step 1, which needs
+      the owner's phone, and shows whether the rest can work. Until it is built, the README
+      warns at `VAULT_COLAB_MAX_FILE_MB`. `!` because half a file must never sync as an edit.
 
 ## P3 — Deployment
 
@@ -147,7 +140,8 @@ later. Dropped on 2026-12-09: an uptime probe of `/healthz`, live editing of can
 bases, login through an identity provider (OIDC), and these suggested settings: reloading
 after settings or plugins changed elsewhere, notices, others' names at their cursors, one
 folder for conflict copies, who may save, a commit message template, a share's end date,
-live editing per share, session and invite lifetimes, and a storage quota.
+live editing per share, session and invite lifetimes, and a storage quota. Dropped on
+2026-12-12: skipping a file that crashed Obsidian.
 
 - **Logging in without a password, beyond setup links** (suggested 2026-12-10). A logged-in
   device approving a new one by a short code, for a device without a camera (the
