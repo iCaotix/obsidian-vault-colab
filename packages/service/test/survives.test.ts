@@ -3,12 +3,14 @@ import { createHash, randomBytes } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
 import net from 'node:net';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import { promisify } from 'node:util';
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
 import type { LiveResponse, TreeResponse } from '@vault-colab/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import type { Db } from '../src/db.ts';
+import { sendStream } from '../src/http/transfers.ts';
 import { WorkBackups } from '../src/work-backups.ts';
 import { b64, until, useService } from './service.ts';
 
@@ -274,6 +276,15 @@ describe('files on their way', () => {
     expect(await until(async () => (await status()) === 200)).toBe(true);
     expect(await noGitLeft()).toBe(true);
     for (const { socket } of held) socket.destroy();
+  });
+
+  it('wait for git to reach a part far into a file, however long it takes', async () => {
+    async function* part() {
+      await new Promise((r) => setTimeout(r, 300));
+      yield Buffer.from('part');
+    }
+    const body = sendStream(Readable.from(part(), { objectMode: false }), 50);
+    expect(await new Response(body).text()).toBe('part');
   });
 
   it('give their place back when downloads are cut off', async () => {

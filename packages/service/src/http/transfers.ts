@@ -42,12 +42,19 @@ export class Slots {
   }
 }
 
-/** A stream as a response's body. It ends with an error, and the connection with it, when the device stops reading. */
+/**
+ * A stream as a response's body. It ends with an error, and the connection with
+ * it, when the device stops reading. The time counts from the first bytes: git
+ * cannot seek, and before a part far into a large file it may read for longer.
+ */
 export function sendStream(stream: Readable, stallMs: number): ReadableStream<Uint8Array> {
   const body = Readable.toWeb(stream) as ReadableStream<Uint8Array>;
-  const timer = setTimeout(() => stream.destroy(new Error('a download stood still')), stallMs);
+  let timer: NodeJS.Timeout | undefined;
   // After toWeb, which paused the stream: this listener alone would start it.
-  stream.on('data', () => timer.refresh());
+  stream.on('data', () => {
+    timer ??= setTimeout(() => stream.destroy(new Error('a download stood still')), stallMs);
+    timer.refresh();
+  });
   stream.once('close', () => clearTimeout(timer));
   return body;
 }
