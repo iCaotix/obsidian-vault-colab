@@ -1,8 +1,8 @@
 # Large files in pieces: implementation plan
 
 The steps to send and download large files a few MiB at a time, in order, each one committed
-with its tests before the next. Written on 2026-12-12 against the code at `7fa7b1e`; nothing
-is built yet. It replaces the raw upload described under *Large files* in the
+with its tests before the next. Written on 2026-12-12 against the code at `7fa7b1e`. Step 1 is
+done, nothing else is built yet. It replaces the raw upload described under *Large files* in the
 [design doc](design.md#service-api), which takes the built parts over as they land.
 
 **Contents**
@@ -20,17 +20,21 @@ is built yet. It replaces the raw upload described under *Large files* in the
 The service streams a large file, but the plugin holds it whole, and Obsidian's `requestUrl`
 adds copies of its own. An Android app may use 256 MB.
 
-| What | Known on 2026-12-12 |
-| --- | --- |
-| Sending from Android | 50 MB worked. 100 MB crashed Obsidian, and again at every start |
-| Where it crashed | After the tree read and before the upload reached the service: reading, hashing or sending the file |
-| Downloading to Android | Not tried with this plugin. Other users' crash logs work out at responses of about 42 and 58 MB |
+Tried on 2026-12-12 with the plugin of step 1, on a Galaxy S23 (Android 17), an iPad and a Mac:
 
-So pieces on the network alone may not be enough: reading from disk, hashing and writing have
-to work in pieces too.
+| In one go | Android | iPad | Mac |
+| --- | --- | --- | --- |
+| Send 16 / 50 / 100 MiB | works / works / **crashes** | works / **crashes** / out of memory | works |
+| Download 16 / 50 / 100 MiB | works / **crashes** / **crashes** | works | works |
+| Read 100 MiB whole and hash it | works, 0.8 s | works, 0.4 s | works |
+| Write 100 MiB in pieces | works, 4 s | works, 5 s | works |
+| Read 100 MiB as a stream | works, 1,477 chunks | works, but in one chunk | works, 51 chunks |
 
-**Goal:** a file of 100 MB goes both ways on an Android phone, and the memory a transfer
-takes does not grow with the file. 100 MiB is also the most GitHub takes without Git LFS.
+So only `requestUrl` is in the way, each system in its own direction. Reading, hashing and
+writing are not: the phone that crashed at every start did so while sending.
+
+**Goal:** a file of 100 MiB goes both ways on an Android phone and an iPad. That is also the most
+GitHub takes without Git LFS. The plugin still holds the file whole while it reads it.
 
 **Not part of it:** skipping a file that crashed Obsidian (ruled out on 2026-12-12), syncing
 other files while a large one is under way, and showing a large video in Obsidian, which is
@@ -41,8 +45,9 @@ Obsidian's own business.
 - **Large means above 5 MiB**, the size above which the engine already keeps no base content
   (`MAX_BASE_BYTES`). So a file that can be merged is never large, and merging stays as it is.
   Smaller files are read and downloaded whole, as today.
-- **A piece is 4 MiB.** At five times its size in `requestUrl`, it costs about 20 MB. 100 MB
-  are 25 requests, far below the 600 a minute a user has.
+- **A piece is 4 MiB**, or more for downloads if step 1 says so: the plugin asks for the length
+  it wants. 16 MiB in one request worked on every device. 100 MiB are 25 requests, far below the
+  600 a minute a user has.
 - **The sha names the transfer**, both ways. The scan has hashed the file before it is sent,
   and the tree names the sha of a file to download. So there are no transfer ids, and one that
   broke off goes on where it stopped, also after Obsidian was closed.
@@ -102,32 +107,25 @@ which never syncs, and go at the end.
 | `rename` from the plugin's state folder into the vault | Moving a download into place, and whether Obsidian notices the new file |
 | `requestUrl` sending 4, 8 and 16 MiB | The size of a piece |
 
-Known so far, from [a user's tests](https://forum.obsidian.md/t/add-api-support-for-reading-and-writing-binary-by-chunks-or-streaming/77384)
-and Capacitor's code:
+**Found**, beside the table under [Why](#why):
 
-- Android streams in chunks of some 64 KiB, desktop of 2 MiB. **iOS hands over the whole file
-  as one chunk**, so there only the network gets smaller pieces.
-- **Never ask for a range of a local file.** Capacitor on Android answers `206` with the
-  right `Content-Range`, but with the file's content from its start. To resume at an offset,
-  read from the start and drop what comes before.
+- **Never ask for a range of a local file.** The iPad answers with the file's start instead,
+  and status `200`.
+- `rename` from the plugin's folder into the vault works everywhere, and Obsidian notices the
+  file: within 0.1 s on Android and the Mac, 0.8 s on the iPad. It refuses to replace a file.
+- A tab that shows the old file goes empty when the file is moved away and a new one comes,
+  on all three.
+- Downloads on Android were slow for small sizes: 4 MiB took 4 s, 16 MiB 3 s, where sending
+  4 MiB took 0.3 s. Whether each piece costs that, or only the first ones, decides the size of
+  a piece. **Left to run:** 100 MiB in pieces of 4, 8 and 16, added to the plugin since.
 
-**Stop here if** reading as a stream fails on Android: then a phone cannot send more than it
-can read, and the answer is a limit for phones, not this plan.
-
-**2. A hash that takes pieces** (`S`, `packages/shared/src/hash.ts`)
-
-- `blobHasher(size)` with `update(bytes)` and `digest()`, beside `gitBlobSha`. WebCrypto
-  hashes a whole buffer only.
-- From `@noble/hashes` (no dependencies, 7 KB in the bundle), not hand-written: 100 MiB took
-  0.1 s on the Mac. Note it in the README under Dependencies.
-- The size goes into Git's header, so it is fixed before the first byte. When the file turns
-  out longer or shorter, it changed: `digest()` throws.
-- **Tests:** the same sha as `gitBlobSha` and as `git hash-object`, for pieces of odd sizes,
-  an empty file, and a wrong size.
+**2. A hash that takes pieces:** left out since step 1. All three devices read and hashed
+100 MiB whole. It comes back with reading as a stream, should files above 100 MiB, or phones
+with less memory, need it: `sha1` of `@noble/hashes` took 0.2 to 0.5 s for 100 MiB on them.
 
 **3. The service takes and gives pieces** (`M`, `uploads.ts`, `routes/mounts.ts`, `git/repo.ts`)
 
-- `LIMITS.pieceBytes` (4 MiB), reported in `/me` as `max_piece_bytes`. A larger body is
+- `LIMITS.maxPieceBytes` (16 MiB), reported in `/me` as `max_piece_bytes`; the plugin may use less. A larger body is
   refused as it streams in, as `receive` does today.
 - `Uploads` keeps open transfers beside the finished ones: the file under `uploads/`, its size,
   and a lock. The last piece runs `storeFile` and compares the sha.
@@ -146,16 +144,15 @@ can read, and the answer is a limit for phones, not this plan.
 
 **4. The plugin sends in pieces** (`M`, `sync/engine.ts`, `api.ts`, `obsidian/adapters.ts`)
 
-- `FileStore.stream(path, from)`: the file's bytes from an offset, through `getResourcePath`.
-- `scan` hashes a large file as it streams. It remembers the sha of one that is not in the base
+- The file is read whole, as today, and sent in slices.
+- `scan` remembers the sha of one that is not in the base
   yet, by path, size and time, so a file waiting to be sent is not hashed again at every sync.
 - `SyncApi.send(mount, sha, size, open)` replaces `upload`: it follows the answers above, and
   tries a piece three times before the sync fails. The next sync resumes.
 - `Services` passes it on to the service of a peer's folder, as it does `upload`.
 - `push` sends small changes first and each large file after them, in a request of its own, so
   notes do not wait for a video.
-- **Tests:** `MemoryFiles` records the largest buffer it hands out, and a sync of a large file
-  stays at one piece. A file that changes halfway, a service that restarts, an app that closes.
+- **Tests:** no request carries more than a piece. A file that changes halfway, a service that restarts, an app that closes.
 
 **5. The plugin downloads in pieces** (`! M`, `sync/engine.ts`, `obsidian/adapters.ts`)
 
@@ -164,7 +161,7 @@ moment would be deleted on all of them.
 
 - Pieces go into `state/incoming/<sha>`, which never syncs, with `appendBinary`. The file's
   size is the offset to resume at.
-- When it is complete, its sha is computed **from disk**, which also catches a write that went
+- When it is complete, its sha is computed **from disk**, read whole, which also catches a write that went
   wrong. A wrong one is deleted, and the file starts over once; then the sync reports it.
 - **Moving it into place.** `rename` does not replace a file, so an update has a moment
   without one. In this order:
@@ -212,9 +209,8 @@ sync* then only lacks the count of files.
 
 ## Order, sizes and checks
 
-Step 1 decides whether the rest is worth it. Steps 2 and 3 change nothing a user sees, but
-step 3 removes the old upload, so 3 and 4 are released together. Step 5 can follow on its own.
-About four to five days in all.
+Step 1 showed that the rest is worth it. Step 3 removes the old upload, so 3 and 4 are released
+together. Step 5 can follow on its own, but Android needs it most. About four days in all.
 
 **On the devices at the end**, in a throwaway vault and repo:
 
@@ -239,9 +235,8 @@ About four to five days in all.
 
 ## Open questions
 
-- A tab that shows the old file goes empty when an update moves it away, even for 2 ms (desktop,
-  step 1), and `rename` refuses to replace a file. Open the new file in that tab afterwards,
-  or find a way without the gap?
+- A tab that shows the old file goes empty when an update moves it away (step 1). Open the new
+  file in that tab afterwards, or find a way without the gap?
 - How long does storing 500 MB take on `fiddler`, and does `requestUrl` wait that long for the
   last piece's answer? Hashing 50 MiB took it under a second, without storing. If it is too
   slow, the last piece answers `received`, and the plugin asks again until it is stored.

@@ -214,6 +214,21 @@ export default class LargeFilesSpike extends Plugin {
       whole(100),
       ...net('send', [100]),
       ...net('download', [100]),
+      // As the plan has it: many small requests in a row, around one file of 100 MiB.
+      {
+        id: 'send-100-by-4',
+        title: 'send 100 MiB in pieces of 4',
+        timeoutMs: 10 * 60_000,
+        run: (stage) => this.sendPieces(`${folder}/100.bin`, 100, 4, stage),
+      },
+      ...[4, 8, 16].map(
+        (by): Test => ({
+          id: `download-100-by-${by}`,
+          title: `download 100 MiB in pieces of ${by}`,
+          timeoutMs: 10 * 60_000,
+          run: () => this.downloadPieces(`${folder}/download.bin`, 100, by),
+        }),
+      ),
     ];
   }
 
@@ -417,12 +432,62 @@ export default class LargeFilesSpike extends Plugin {
     return { arrived: received === body.byteLength, mibPerS: round((mb * 1000) / (performance.now() - from)) };
   }
 
+  private async sendPieces(path: string, mb: number, by: number, stage: (name: string) => Promise<void>) {
+    if ((await this.adapter.stat(path))?.size !== mb * MIB) {
+      await stage('write it in pieces');
+      await this.writePieces(path, mb);
+    }
+    await stage('readBinary');
+    const bytes = new Uint8Array(await this.adapter.readBinary(path));
+    await stage('send');
+    const took: number[] = [];
+    let arrived = 0;
+    for (let at = 0; at < bytes.byteLength; at += by * MIB) {
+      const from = performance.now();
+      const response = await this.post('sink', bytes.slice(at, at + by * MIB).buffer);
+      arrived += (response.json as { received: number }).received;
+      took.push(performance.now() - from);
+    }
+    const total = took.reduce((a, b) => a + b, 0);
+    return { arrived: arrived === bytes.byteLength, mibPerS: round((mb * 1000) / total), ...times(took) };
+  }
+
+  /** Each piece goes to the file before the next is asked for. */
+  private async downloadPieces(path: string, mb: number, by: number) {
+    await this.removeIfThere(path);
+    const took: number[] = [];
+    let writing = 0;
+    for (let left = mb; left > 0; left -= by) {
+      const from = performance.now();
+      const { arrayBuffer } = await requestUrl(`${SERVER}/bytes/${Math.min(by, left) * MIB}`);
+      const got = performance.now();
+      took.push(got - from);
+      if (left === mb) await this.adapter.writeBinary(path, arrayBuffer);
+      else await this.adapter.appendBinary(path, arrayBuffer);
+      writing += performance.now() - got;
+    }
+    const sizeRight = (await this.adapter.stat(path))?.size === mb * MIB;
+    const total = took.reduce((a, b) => a + b, 0);
+    return { sizeRight, mibPerS: round((mb * 1000) / total), ...times(took), writeMs: Math.round(writing) };
+  }
+
   private async download(mb: number) {
     const from = performance.now();
     const response = await requestUrl(`${SERVER}/bytes/${mb * MIB}`);
     const right = response.arrayBuffer.byteLength === mb * MIB;
     return { sizeRight: right, mibPerS: round((mb * 1000) / (performance.now() - from)) };
   }
+}
+
+/** How long the pieces took: a slow first one, or one that gets slower, shows. */
+function times(ms: readonly number[]) {
+  const sorted = [...ms].sort((a, b) => a - b);
+  return {
+    firstMs: Math.round(ms[0] ?? 0),
+    medianMs: Math.round(sorted[sorted.length >> 1] ?? 0),
+    slowestMs: Math.round(sorted.at(-1) ?? 0),
+    lastMs: Math.round(ms.at(-1) ?? 0),
+  };
 }
 
 class ResultsModal extends Modal {
