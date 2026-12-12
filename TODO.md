@@ -8,6 +8,7 @@ README.
 **Contents**
 
 - [Order of work](#order-of-work)
+- [P1 — Wrong today](#p1--wrong-today)
 - [P3 — Deployment](#p3--deployment)
 - [Features](#features)
 - [Federation](#federation)
@@ -18,8 +19,8 @@ that is wrong today, P2 what the design doc describes but the code does not have
 milestone 7, Features new work that is decided, and Housekeeping the repo itself.
 [Parked](#parked) holds the design's open questions and what may come later. There is no v1
 milestone (dropped on 2026-12-09): live editing and federation are built and released, and
-the backlog is one list in order of priority. P0, P1, P2 and Housekeeping are empty, and
-their headings come back with their next item.
+the backlog is one list in order of priority. P0, P2 and Housekeeping are empty, and their
+headings come back with their next item.
 
 **Sizing.** `S` is hours, `M` is about a day, and `L` spans several sessions. A leading `!`
 marks work whose mistake loses or overwrites notes, or leaks a credential, in a way that
@@ -31,15 +32,46 @@ is hard to see or hard to undo. `!` is about blast radius, not difficulty.
 
 Plugin 0.8.1 and its service are tried by the owner, on iOS, Android and desktop, as of
 2026-12-12: syncing, a file over 15 MiB, three devices live in one note, GitHub with a
-deploy key and with a token, setup links, and sharing on one service. What is left needs
-the owner: accounts, devices, or the deployment repo.
+deploy key and with a token, setup links, and sharing on one service. After P1, what is
+left needs the owner: accounts, devices, or the deployment repo.
 
-1. [Put the service on the public internet](#p3--deployment): the deployment, then a scan
+1. [What is wrong today](#p1--wrong-today): deletions first.
+2. [Put the service on the public internet](#p3--deployment): the deployment, then a scan
    from outside.
-2. [Federation between machines](#federation).
-3. [Git LFS per repo](#features), one switch per repo (decided 2026-12-11).
+3. [Federation between machines](#federation).
+4. [Git LFS per repo](#features), one switch per repo (decided 2026-12-11).
 
 ---
+
+## P1 — Wrong today
+
+Found on 2026-12-12 in a look at Remotely Save and Obsidian Git. The first two were seen in
+a test with two devices on disk.
+
+- [ ] `! M` **Ask before many files are deleted, and keep them in the trash.** A folder of
+      100 notes emptied on one device was gone from the other at its next sync, without a
+      question. **Revert all unsaved changes** helps only until the next save, the nightly
+      one included, and never for a note that was not saved yet. Two parts:
+      - **The device that deletes asks.** Above a number of deletions in one sync, it holds
+        them back, syncs the rest, and asks, naming the files; the answer sends them or
+        brings the files back. Count deletions only, not edits, and from a minimum number
+        up: Remotely Save stops at 50% of all files changed, so editing the only note of a
+        new vault trips it. A move is not a deletion. Open: the number, and what automatic
+        sync does while nobody answers.
+      - **The device that takes a deletion uses the trash.** `AdapterFiles.remove` deletes
+        outright. Instead: `trashSystem`, and `trashLocal` where that fails. `.trash/`
+        syncs today, so it has to be left out of sync first, or every device's trash
+        reaches all the others. A file that only moved does not go to the trash.
+- [ ] `S` **Remove folders a sync emptied.** A folder renamed or moved on one device stays
+      on the others as an empty one, with its subfolders, since a sync deletes files only.
+      Remove a folder, and its parents, when this sync took the last file out of it; leave
+      alone one that was empty before.
+- [ ] `! S` **Take over the repo's `.gitignore` when it is connected.** Nothing reads it, so
+      what it kept out of Git is uploaded and committed. A vault that comes from Obsidian
+      Git often has one, and it may name `.obsidian/plugins`, whose `data.json` files can
+      hold API keys. Instead: connecting a repo that has a `.gitignore` offers to put its
+      patterns on the repo's ignore list before the first upload, and names those that can't
+      be taken over, such as `!`.
 
 ## P3 — Deployment
 
@@ -118,7 +150,8 @@ live editing per share, session and invite lifetimes, and a storage quota.
   recipients is a non-goal. The service needs a file's commits for a root mount, and a
   blob at a commit. Obsidian Sync's version history is a model for the view: versions on
   the left, the chosen one on the right, **Restore**, and a list of deleted files to
-  restore several at once.
+  restore several at once. Obsidian Git also shows who last wrote each line, beside the
+  text, on desktop only, as it needs `git blame`; the service can run that for phones too.
 - **Attachments and links across a share's edge** (suggested 2026-12-11). A vault that keeps
   its attachments in one folder, such as `Attachments/`, shares notes whose pictures the
   recipient never gets, and a picture the recipient pastes into a shared note lands in
@@ -167,14 +200,19 @@ phone awake, and backups into File recovery.
   a Mac, where `vault.getFiles()` has the same in under 1 ms. A phone should gain more, which
   is not measured. Instead: take the vault's own file list, and walk only what it leaves out,
   hidden folders such as `.obsidian/`. `!`: a file missing from a list that is not complete
-  yet, as while Obsidian starts, would count as deleted, and go from every device.
+  yet, as while Obsidian starts, would count as deleted, and go from every device. Remotely
+  Save scans this way.
 - **A sync log** (suggested 2026-12-12). What a sync did is told in notices, which are gone
   after seconds. Instead: **Show sync log**, the last few hundred entries (pulled, sent,
-  merged, skipped and why, errors) with a filter for each kind.
+  merged, skipped and why, errors) with a filter for each kind. As Remotely Save's sync
+  plans do, it should say why a file was pulled, sent or deleted (its state here, on the
+  service and at the last sync) and how long each step took, and it should export: one of
+  its users suspected the plugin of deleting notes, and the cause was a script of their own.
 - **Keeping a file's dates** (suggested 2026-12-12). A pulled file gets the time of the pull,
   so sorting by modified time mixes others' old notes with today's. Instead: write it with the
   time of its last change, which Obsidian's `DataWriteOptions` take. The service has to send
-  that time with the tree, from the change or, for a saved file, its commit.
+  that time with the tree, from the change or, for a saved file, its commit. Remotely Save
+  writes files this way.
 - **Commands for Obsidian's command line** (suggested 2026-12-12). `registerCliHandler` adds
   a plugin's own: status, sync now, save with a message, unsaved files and conflicts. For
   scripts, and for the walkthrough in the README, which is done by hand.
@@ -183,3 +221,21 @@ phone awake, and backups into File recovery.
   itself: hotkeys, appearance, core plugins' settings. Instead: ask only for what needs it by
   Obsidian's help, which is community plugins, CSS, the graph's settings, and core plugins
   turned on or off.
+
+**From a look at Remotely Save and Obsidian Git** (2026-12-12, Remotely Save at `34db181`,
+Obsidian Git 2.44.0). Obsidian Git is under the MIT licence. Remotely Save's sync code, in
+`pro/`, is under PolyForm Strict: take the ideas, never the code. Left out: end-to-end
+encryption, since the service reads notes to merge them; settling a conflict by the newer or
+larger file, which loses text; branches, staging and amending; and Remotely Save's status bar
+on a phone, a hack that users report broken.
+
+- **Progress of a long sync** (suggested 2026-12-12). A first sync of a large vault shows
+  "syncing vault…" and nothing else, and on a phone, without a status bar, not even that.
+  Instead: files done and to do, such as "120 of 4,000", in the status bar, and in a notice
+  for a first sync.
+- **Opening a note on the Git host** (suggested 2026-12-12). For owners, **Open on the Git
+  host** and **Open its history there**, in a note's menu: a stopgap until File history.
+  Needs the URL forms of GitHub, GitLab, Gitea and Forgejo; Obsidian Git knows GitHub only.
+- **Unsaved lines marked in the editor** (suggested 2026-12-12). **Show unsaved changes**
+  reverts whole files only. Instead: a mark in the margin at every line that differs from
+  Git, a click to see what it was, and **Revert this change**.
