@@ -1,10 +1,12 @@
 import {
+  type FederationUser,
   LIMITS,
   type MeResponse,
   type OfferedShareInfo,
   type OwnedShareInfo,
   type SessionInfo,
   type SetupResponse,
+  type UsersResponse,
   type VaultInfo,
 } from '@vault-colab/shared';
 import { Hono } from 'hono';
@@ -16,6 +18,7 @@ import * as S from '../http/schemas.ts';
 import { reposOwnedBy } from '../store/repos.ts';
 import { deleteSessionByHash, sessionsOf } from '../store/sessions.ts';
 import { sharesOfferedTo, sharesOwnedBy } from '../store/shares.ts';
+import { localDirectory } from '../store/users.ts';
 import { vaultsOf } from '../store/vaults.ts';
 
 // Accounts and sessions (design doc: Accounts): registering with an invite,
@@ -63,6 +66,12 @@ export function accountRoutes(deps: Deps) {
   r.post('/logout', (c) => {
     deleteSessionByHash(db, c.get('sessionHash'));
     return c.body(null, 204);
+  });
+
+  /** Whom this user can share a folder with here; users of peers are GET /peers/users. No author emails. */
+  r.get('/users', (c) => {
+    const others = localDirectory<FederationUser>(db).filter((u) => u.username !== c.get('user').username);
+    return c.json(others.map((u) => ({ address: u.username, author_name: u.author_name })) satisfies UsersResponse);
   });
 
   r.get('/sessions', (c) => {

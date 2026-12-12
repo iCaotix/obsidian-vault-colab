@@ -6,10 +6,11 @@ import { AccountCommands } from './obsidian/account.ts';
 import { AdapterFiles, AdapterState, obsidianTransport } from './obsidian/adapters.ts';
 import { Core } from './obsidian/core.ts';
 import { EventSockets } from './obsidian/events.ts';
+import { FolderMarks } from './obsidian/folder-marks.ts';
 import { LiveNotes } from './obsidian/live.ts';
 import { RepoCommands } from './obsidian/repo.ts';
 import { Saving } from './obsidian/saving.ts';
-import { VaultColabSettingTab } from './obsidian/settings-tab.ts';
+import { openSettings, VaultColabSettingTab } from './obsidian/settings-tab.ts';
 import { ShareCommands } from './obsidian/sharing.ts';
 import { StatusBar } from './obsidian/status-bar.ts';
 import { Syncing } from './obsidian/syncing.ts';
@@ -146,6 +147,8 @@ export default class VaultColabPlugin extends Plugin {
     const repos = new RepoCommands(core, syncSoon);
     const account = new AccountCommands(core, { status: this.status, events: this.events, repos, syncSoon });
     const shares = new ShareCommands(core, () => syncing.syncNow());
+    const marks = new FolderMarks(core);
+    this.register(() => marks.remove());
 
     this.addRibbonIcon('save', t('ribbon.save'), () => void saving.saveNow());
     this.addCommand({ id: 'save', name: t('command.save'), callback: () => void saving.saveNow() });
@@ -185,7 +188,7 @@ export default class VaultColabPlugin extends Plugin {
     this.addCommand({
       id: 'manage-shares',
       name: t('command.manageShares'),
-      callback: () => void shares.manageShares(),
+      callback: () => void core.refreshMe().then(() => openSettings(this.app, this.manifest.id)),
     });
     this.addCommand({ id: 'devices', name: t('command.devices'), callback: () => void account.manageSessions() });
     this.addCommand({ id: 'add-device', name: t('command.addDevice'), callback: () => void account.addDevice() });
@@ -193,14 +196,7 @@ export default class VaultColabPlugin extends Plugin {
 
     this.registerEvent(
       this.app.workspace.on('file-menu', (menu, file) => {
-        if (file instanceof TFolder && !file.isRoot()) {
-          menu.addItem((item) =>
-            item
-              .setTitle(t('menu.shareFolder'))
-              .setIcon('share-2')
-              .onClick(() => void shares.shareFolder(file.path)),
-          );
-        }
+        if (file instanceof TFolder && !file.isRoot()) shares.folderMenu(menu, file.path);
       }),
     );
     this.registerEvent(

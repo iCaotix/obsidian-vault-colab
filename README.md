@@ -159,9 +159,9 @@ plugin loads. The commands are in the command palette under *Vault Colab*.
 | --- | --- | --- | --- |
 | 1 | Alice | **Log in** as `alice` / `alice-password`, use the vault *Alice* | Status bar: not synced yet |
 | 2 | Alice | Wait a few seconds, then **Save** (or the ribbon icon) | Status bar: synced, then `N unsaved` until the save; `dev/remotes/alice.git` holds the notes and `.obsidian/`, never `plugins/vault-colab/data.json` or `workspace.json` |
-| 3 | Alice | Right-click `Projects/Trip`, **Share folder…** to `bob`, can edit | Notice: shared |
+| 3 | Alice | Right-click `Projects/Trip`, **Share folder…** to `bob` (suggested as you type), can edit | Notice: shared; `Trip` has a share icon in the file explorer |
 | 4 | Bob | **Log in** as `bob` / `bob-password`, use the vault *Bob* | |
-| 5 | Bob | **Add a folder shared with you**, keep the name *Trip* | `Trip/` appears with Packing.md and Route.md; `Private/` does not |
+| 5 | Bob | **Add a folder shared with you**, keep the name *Trip* | `Trip/` appears with Packing.md and Route.md, and a people icon; `Private/` does not |
 | 6 | Bob | Edit `Trip/Packing.md` (in a second editor tab closed again, so it is not live), add an image to `Trip/` | |
 | 7 | Alice | Wait a few seconds | Bob's edit and image in `Projects/Trip/`, with nobody running a command; nothing new in `dev/remotes/alice.git` until someone saves |
 | 7a | Bob | **Save** | One commit in Alice's repo by Bob |
@@ -169,8 +169,8 @@ plugin loads. The commands are in the command palette under *Vault Colab*.
 | 9 | both | Edit the same line, **Sync now** Alice, then Bob; turn **Automatic sync** on again | A `(conflict … bob)` copy next to the note, in both vaults after the next sync |
 | 10 | Bob | Rename the `Trip` folder | The mount follows the new name; nothing changes in Alice's repo |
 | 11 | Alice | Rename `Projects/Trip` | Refused with a notice: unshare first |
-| 12 | Alice | **Manage shares**, *Make read only*; then Bob edits and syncs | Bob's notice: changes in read-only folders were not uploaded |
-| 13 | Alice | **Manage shares**, *Stop sharing*; then Bob syncs | Bob's shared folder is removed, or kept as `… (unshared)` if it had unsynced edits |
+| 12 | Alice | **Manage shares** opens the settings; under *Shared by you*, set Bob to *Read only*; then Bob edits and syncs | Bob's notice: changes in read-only folders were not uploaded |
+| 13 | Alice | Right-click `Projects/Trip`, **Stop sharing…**; then Bob syncs | Bob's shared folder is removed, or kept as `… (unshared)` if it had unsynced edits |
 
 **Live editing.** Run these between steps 11 and 12, while the share is active
 and editable. A note is live while it is open in an editor; the status bar
@@ -181,7 +181,7 @@ says so.
 | L1 | both | Open `Projects/Trip/Packing.md` (Alice) and `Trip/Packing.md` (Bob) | Status bar: `● Live with bob` and `● Live with alice` |
 | L2 | both | Type in the note, Alice more than Bob | Each sees the other's text, and the other's cursor with their name, which never ends up in the text. Nothing in Alice's repo until **Save**: then one commit by Alice, with `Co-authored-by: Bob` |
 | L3 | Alice | Cmd+Z, and **Edit → Undo** | Only Alice's own edits go; Bob's stay |
-| L4 | Alice | **Manage shares**, *Make read only*; then *Allow editing* | Bob's status says `read only` and his editor takes no input; then editable again |
+| L4 | Alice | **Manage shares**, set Bob to *Read only*; then to *Can edit* | Bob's status says `read only` and his editor takes no input; then editable again |
 | L5 | Bob | Open `Trip/Route.md` in the same tab | The tab follows: Route is live, Packing is left as it was |
 | L6 | — | Stop the service (Ctrl+C in terminal 1); Bob types a line; start the service again | Within a minute both are live again, Bob's line in both windows, and once in the repo after **Save** |
 | L7 | both | **Sync now** while the note is live, then **Save** | No conflict copy, and one commit of the note |
@@ -222,7 +222,7 @@ each logged in at its own service.
 | F2 | Bob | **Add a folder shared with you** | *Trip from alice@alices-server*; adding it brings `Trip/` with its notes. Bob never logs in at alices-server |
 | F3 | both | Open `Trip/Packing.md` (Bob) and `Projects/Trip/Packing.md` (Alice), type | Live both ways; Alice sees `bob@bobs-server` at his cursor |
 | F4 | Bob | Add an image to `Trip/`, wait | It reaches Alice by itself; her **Save** commits it with Bob as author |
-| F5 | Alice | **Manage shares**, *Make read only*, then *Stop sharing* | Bob's editor turns read only; at his next sync `Trip/` leaves his vault |
+| F5 | Alice | **Manage shares**, set Bob to *Read only*, then *Stop sharing* | Bob's editor turns read only; at his next sync `Trip/` leaves his vault |
 | F6 | admin | In either admin page, **End** the peering | Every share across it stops; Bob's folders from Alice leave his vault |
 
 `node scripts/dev/setup.ts --federation --plugin` copies a rebuilt plugin into

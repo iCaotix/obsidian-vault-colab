@@ -1,17 +1,13 @@
-import type { OfferedShareInfo } from '@vault-colab/shared';
 import { type App, Setting } from 'obsidian';
 import { t } from '../../i18n/index.ts';
+import type { IncomingShare } from '../../shares.ts';
 import { FormModal } from './form.ts';
 
-/** A share offered to this user; `remote` for one from a user of a peer service, whose id is the offer's. */
-export type OfferedItem = Pick<OfferedShareInfo, 'id' | 'shared_by' | 'folder_name' | 'mode' | 'state'> & {
-  remote?: boolean;
-};
+/** Folders shared with the user that this vault does not have: add one, under a name of their own. */
+export class AcceptSharesModal extends FormModal<{ share: IncomingShare; name: string }> {
+  private readonly offered: IncomingShare[];
 
-export class AcceptSharesModal extends FormModal<{ shareId: number; name: string; remote: boolean }> {
-  private readonly offered: OfferedItem[];
-
-  constructor(app: App, offered: OfferedItem[]) {
+  constructor(app: App, offered: IncomingShare[]) {
     super(app);
     this.offered = offered;
   }
@@ -22,17 +18,17 @@ export class AcceptSharesModal extends FormModal<{ shareId: number; name: string
       this.contentEl.setText(t('accept.nothing'));
       return;
     }
-    for (const s of this.offered) {
-      let name = s.folder_name;
+    for (const share of this.offered) {
+      let name = share.folder_name;
       new Setting(this.contentEl)
-        .setName(t('accept.from', { folder: s.folder_name, owner: s.shared_by }))
-        .setDesc(t(s.mode === 'ro' ? 'accept.folderNameReadOnly' : 'accept.folderName'))
+        .setName(t('accept.from', { folder: share.folder_name, owner: share.shared_by }))
+        .setDesc(t(share.mode === 'ro' ? 'accept.folderNameReadOnly' : 'accept.folderName'))
         .addText((field) => field.setValue(name).onChange((v) => (name = v.trim())))
         .addButton((b) =>
           b
             .setButtonText(t('accept.add'))
             .setCta()
-            .onClick(() => this.finish({ shareId: s.id, name, remote: s.remote === true })),
+            .onClick(() => this.finish({ share, name })),
         );
     }
   }

@@ -109,7 +109,7 @@ export const userList = (db: Db): AdminUserInfo[] =>
      FROM users ORDER BY id`,
   );
 
-/** This service's own active users, as peers see them (GET /federation/v1/users). */
+/** This service's own active users, as peers see them (GET /federation/v1/users), and its own users (GET /users). */
 export const localDirectory = <T>(db: Db): T[] =>
   db.all<T>(
     `SELECT username, author_name, author_email FROM users

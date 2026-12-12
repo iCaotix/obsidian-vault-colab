@@ -465,10 +465,19 @@ export interface FederationUser {
   author_email: string;
 }
 
+/** Someone a folder can be shared with, as the share dialog suggests them. */
+export interface Recipient {
+  /** What POST /shares takes as the recipient: a username here, or `username@server` at a peer. */
+  address: string;
+  author_name: string;
+}
+
+/** GET /users: this service's own active users but the one who asks, for the share dialog's suggestions. */
+export type UsersResponse = Recipient[];
+
 /** GET /peers/users: the users of every peer, for the share dialog's suggestions. */
 export interface PeerUsersResponse {
-  /** `address` is `username@server`, what POST /shares takes as the recipient. */
-  users: { address: string; author_name: string }[];
+  users: Recipient[];
   /** Peers that did not answer; their users are missing. */
   unreachable: string[];
 }

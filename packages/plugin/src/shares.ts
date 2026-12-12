@@ -1,9 +1,16 @@
-import type { MountInfo, OwnedShareInfo, VaultInfo } from '@vault-colab/shared';
-import { t } from './i18n/index.ts';
+import type {
+  MeResponse,
+  MountInfo,
+  OwnedShareInfo,
+  Recipient,
+  ShareMode,
+  ShareState,
+  VaultInfo,
+} from '@vault-colab/shared';
 
 // Shared folders in this vault (design doc: Sharing a folder, and Rules for
-// edge cases): which folder may be shared, what a rename means for a share,
-// and the list of folders shared with the user.
+// edge cases): which folder may be shared and how one is, what a rename means
+// for a share, the folders shared with the user, and whom to suggest.
 
 const isShareMount = (m: MountInfo) => m.kind === 'share' || m.kind === 'remote';
 
@@ -67,16 +74,92 @@ export function renameAction(
   return isFolder ? { kind: 'none' } : { kind: 'record' };
 }
 
-/** The folders shared with the user in this vault, for the settings: name, owner, and read only. */
-export function sharedWithYouText(vault: VaultInfo | null): string {
-  return (
-    vault?.mounts
-      .filter(isShareMount)
-      .map(
-        (m) =>
-          t('settings.sharedFrom', { name: m.name!, owner: m.shared_by ?? '' }) +
-          (m.mode === 'ro' ? t('settings.readOnlySuffix') : ''),
-      )
-      .join(', ') || t('settings.none')
-  );
+/** A folder of one's own as a repo path names it: with a slash at the end. */
+const repoFolder = (path: string) => `${path}/`;
+
+/** A shared folder's path as the vault shows it. */
+export const sharedPath = (share: OwnedShareInfo) => share.path.replace(/\/$/, '');
+
+/** The shares of this vault's own folders that have not ended. */
+function sharesFrom(vault: VaultInfo | null, owned: readonly OwnedShareInfo[]): OwnedShareInfo[] {
+  const root = vault?.mounts.find((m) => m.kind === 'root')?.repo_id;
+  return root == null ? [] : owned.filter((s) => s.repo_id === root && s.state !== 'revoked');
+}
+
+/** How a folder of the vault is shared, which decides what its menu offers. */
+export type FolderSharing =
+  /** The user shares it, with one person per share. */
+  | { kind: 'byYou'; shares: OwnedShareInfo[] }
+  /** It is a folder shared with the user. */
+  | { kind: 'withYou'; mount: MountInfo }
+  /** It is inside one, so it can't be shared on. */
+  | { kind: 'inside' }
+  | { kind: 'none' };
+
+export function folderSharing(vault: VaultInfo | null, owned: readonly OwnedShareInfo[], path: string): FolderSharing {
+  const top = path.split('/')[0];
+  const mount = vault?.mounts.find((m) => isShareMount(m) && m.name === top);
+  if (mount) return path === top ? { kind: 'withYou', mount } : { kind: 'inside' };
+  const shares = sharesFrom(vault, owned).filter((s) => s.path === repoFolder(path));
+  return shares.length > 0 ? { kind: 'byYou', shares } : { kind: 'none' };
+}
+
+/** The shared folders of the vault, for their marks in the file explorer. */
+export function sharedFolders(
+  vault: VaultInfo | null,
+  owned: readonly OwnedShareInfo[],
+): { byYou: string[]; withYou: string[] } {
+  return {
+    byYou: [...new Set(sharesFrom(vault, owned).map(sharedPath))],
+    withYou: (vault?.mounts ?? []).filter(isShareMount).map((m) => m.name!),
+  };
+}
+
+/** A folder shared with the user; `remote` for one from a user of a peer service, whose id is the offer's. */
+export interface IncomingShare {
+  id: number;
+  remote: boolean;
+  shared_by: string;
+  folder_name: string;
+  mode: ShareMode;
+  state: ShareState;
+  /** Its folder in this vault, or null while this vault does not have it. */
+  folder: string | null;
+}
+
+/** Every folder shared with the user that has not ended, whether a vault has it or not. */
+export function incomingShares(
+  me: Pick<MeResponse, 'shares_offered' | 'remote_offers'> | null,
+  vault: VaultInfo | null,
+): IncomingShare[] {
+  const mounts = vault?.mounts ?? [];
+  const incoming = (remote: boolean, s: Omit<IncomingShare, 'remote' | 'folder'>): IncomingShare => ({
+    id: s.id,
+    remote,
+    shared_by: s.shared_by,
+    folder_name: s.folder_name,
+    mode: s.mode,
+    state: s.state,
+    folder: mounts.find((m) => (remote ? m.offer_id : m.share_id) === s.id)?.name ?? null,
+  });
+  return [
+    ...(me?.shares_offered ?? []).map((s) => incoming(false, s)),
+    ...(me?.remote_offers ?? []).map((o) => incoming(true, o)),
+  ].filter((s) => s.state !== 'revoked');
+}
+
+/**
+ * Whom the share dialog suggests for what is typed: names and usernames that
+ * contain it, those that start with it first, without who has the folder already.
+ */
+export function suggestRecipients(
+  people: readonly Recipient[],
+  query: string,
+  taken: readonly string[] = [],
+): Recipient[] {
+  const q = query.trim().toLowerCase();
+  const names = (p: Recipient) => [p.address.toLowerCase(), p.author_name.toLowerCase()];
+  const starts = (p: Recipient) => names(p).some((n) => n.startsWith(q));
+  const found = people.filter((p) => !taken.includes(p.address) && names(p).some((n) => n.includes(q)));
+  return [...found.filter(starts), ...found.filter((p) => !starts(p))];
 }

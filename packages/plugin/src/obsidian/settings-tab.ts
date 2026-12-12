@@ -1,4 +1,6 @@
+import type { OwnedShareInfo } from '@vault-colab/shared';
 import {
+  type App,
   Notice,
   type Plugin,
   PluginSettingTab,
@@ -8,18 +10,19 @@ import {
 } from 'obsidian';
 import { stateText, t } from '../i18n/index.ts';
 import type { Settings } from '../settings.ts';
-import { sharedWithYouText } from '../shares.ts';
+import { type IncomingShare, sharedPath } from '../shares.ts';
 import { ignoreProblems } from '../sync/ignore.ts';
 import type { AccountCommands } from './account.ts';
 import { type Core, message } from './core.ts';
+import { shareControls } from './modals/share.ts';
 import type { RepoCommands } from './repo.ts';
 import type { ShareCommands } from './sharing.ts';
 
 // The plugin's settings tab, declared as Obsidian's settings search indexes
-// it: the account, and logged in, the user's devices and invites for the
-// admin; this device's settings; then, logged in, this vault, its repo and the
-// folders shared with the user. update() has Obsidian ask for the definitions
-// again: after an action here, and when what they show changed.
+// it: the account, and logged in, the user's devices, invites for the admin,
+// this vault and its repo, the folders the user shares, and those shared with
+// them; then this device's settings. update() has Obsidian ask for the
+// definitions again: after an action here, and when what they show changed.
 
 const USER_GUIDE_URL = 'https://github.com/iCaotix/obsidian-vault-colab/blob/main/docs/user-guide.md';
 
@@ -74,7 +77,8 @@ export class VaultColabSettingTab extends PluginSettingTab {
       repo?.url,
       repo?.state,
       pending && [pending.id, pending.url, pending.state, pending.public_key],
-      sharedWithYouText(vault),
+      this.core.me?.shares_owned,
+      this.parts.shares.incoming(),
     ]);
   }
 
@@ -155,6 +159,33 @@ export class VaultColabSettingTab extends PluginSettingTab {
             b.setButtonText(t('settings.openGuide')).onClick(() => window.open(USER_GUIDE_URL)),
           ),
       },
+      { type: 'group', heading: t('settings.groupVault'), visible: loggedIn, items: this.vaultItems() },
+      {
+        type: 'list',
+        heading: t('settings.sharedByYou'),
+        visible: loggedIn,
+        emptyState: t('settings.sharedByYouNone'),
+        items: (this.core.me?.shares_owned ?? [])
+          .filter((s) => s.state !== 'revoked')
+          .map((s) => ({
+            name: t('shares.with', { path: sharedPath(s), recipient: s.recipient }),
+            render: (row) => this.sharedByYou(row, s),
+          })),
+      },
+      {
+        type: 'list',
+        heading: t('settings.sharedWithYou'),
+        visible: loggedIn,
+        emptyState: t('settings.sharedWithYouNone'),
+        items: this.parts.shares.incoming().map((s) => ({
+          name: t('accept.from', { folder: s.folder_name, owner: s.shared_by }),
+          desc: t('shares.modeState', {
+            mode: t(s.mode === 'rw' ? 'access.canEdit' : 'access.readOnly'),
+            state: s.state === 'broken' ? stateText(s.state) : folderText(s),
+          }),
+          render: (row) => this.sharedWithYou(row, s),
+        })),
+      },
       {
         type: 'group',
         heading: t('settings.groupDevice'),
@@ -184,7 +215,6 @@ export class VaultColabSettingTab extends PluginSettingTab {
           { name: t('settings.ignored'), desc: t('settings.ignoredDesc'), render: (row) => this.ignoreList(row) },
         ],
       },
-      { type: 'group', heading: t('settings.groupVault'), visible: loggedIn, items: this.vaultItems() },
     ];
   }
 
@@ -233,7 +263,7 @@ export class VaultColabSettingTab extends PluginSettingTab {
     problems();
   }
 
-  /** This vault, its repo (and a connected one still to verify), and the folders shared with the user. */
+  /** This vault, and its repo (and a connected one still to verify). */
   private vaultItems(): SettingGroupItem<ControlKey>[] {
     const vault = this.core.currentVault();
     const root = vault?.mounts.find((m) => m.kind === 'root');
@@ -304,14 +334,41 @@ export class VaultColabSettingTab extends PluginSettingTab {
           );
         },
       },
-      {
-        name: t('settings.sharedWithYou'),
-        desc: sharedWithYouText(vault),
-        render: (row) =>
-          void row.addButton((b) =>
-            b.setButtonText(t('button.add')).onClick(() => void this.parts.shares.acceptShares()),
-          ),
-      },
     ];
   }
+
+  /** A folder the user shares; one of another vault's repo names the repo, since paths may be alike. */
+  private sharedByYou(row: Setting, share: OwnedShareInfo): void {
+    shareControls(row, share, this.parts.shares);
+    const root = this.core.currentVault()?.mounts.find((m) => m.kind === 'root');
+    const repo = this.core.me?.repos.find((r) => r.id === share.repo_id);
+    if (repo && repo.id !== root?.repo_id)
+      row.setDesc(t('settings.repoValue', { url: repo.url, state: stateText(share.state) }));
+  }
+
+  private sharedWithYou(row: Setting, share: IncomingShare): void {
+    if (share.folder === null && this.core.currentVault())
+      row.addButton((b) => b.setButtonText(t('accept.add')).onClick(() => void this.parts.shares.acceptShares(share)));
+    row.addButton((b) =>
+      b
+        .setButtonText(t('shares.leave'))
+        .setDestructive()
+        .onClick(() => void this.parts.shares.leave(share)),
+    );
+  }
+}
+
+/** Where this vault has a folder shared with the user. */
+const folderText = (s: IncomingShare) =>
+  s.folder === null ? t('shares.notInVault') : t('shares.inVault', { folder: s.folder });
+
+/**
+ * Open the settings window at a plugin's tab. Obsidian's types leave the
+ * window out, though plugins have long opened it this way; without it nothing
+ * happens.
+ */
+export function openSettings(app: App, pluginId: string): void {
+  const { setting } = app as App & { setting?: { open(): void; openTabById(id: string): void } };
+  setting?.open();
+  setting?.openTabById(pluginId);
 }

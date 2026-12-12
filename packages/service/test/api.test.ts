@@ -114,6 +114,20 @@ describe('accounts', () => {
     const me = await s.ok<MeResponse>('anna', 'GET', '/me');
     expect(me.user.author_email).toBe('anna@users.noreply.colab.example');
   });
+
+  it('lists whom a user can share with: the other active accounts here, without their emails', async () => {
+    const at = new Date().toISOString();
+    s.db.run(
+      `INSERT INTO users (username, password_hash, author_name, author_email, state, created_at)
+       VALUES ('gone', 'x', 'Gone', 'g@x', 'disabled', ?)`,
+      at,
+    );
+    expect(await s.ok('anna', 'GET', '/users')).toEqual([
+      { address: 'admin', author_name: 'Admin' },
+      { address: 'marcel', author_name: 'Marcel' },
+    ]);
+    expect((await s.call(null, 'GET', '/users')).status).toBe(401);
+  });
 });
 
 describe('repos, vaults and root mounts', () => {

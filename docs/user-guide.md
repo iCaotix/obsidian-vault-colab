@@ -9,6 +9,7 @@ is set to Deutsch; this guide names its commands in English. How to run the serv
 
 - [Adding a phone or tablet](#adding-a-phone-or-tablet)
 - [Syncing and saving](#syncing-and-saving)
+- [Sharing a folder](#sharing-a-folder)
 - [Commits from other Git clients](#commits-from-other-git-clients)
 - [When something goes wrong](#when-something-goes-wrong)
 
@@ -65,6 +66,26 @@ is for a mistake that reached everyone, such as a folder emptied by accident on 
 whose deletions synced to all devices. It only helps while those deletions are unsaved:
 once someone saves, or the repo saves by itself, they are in Git, and the files come back
 from Git's history instead (below).
+
+## Sharing a folder
+
+Right-click a folder of your own (on a phone, press and hold it) and choose **Share
+folder…**. Start typing a name and pick the person, choose whether they can edit or only
+read, and click **Share**. They add it to their vault with **Add a folder shared with
+you**, or in the plugin's settings under *Shared with you*.
+
+The file explorer marks shared folders with an icon at the end of the row: a share sign
+for a folder you share, two people for one shared with you.
+
+To change who has a folder, choose **Manage sharing…** in its menu: it lists everyone who
+has it, with their access, and adds another person. **Stop sharing…** ends it for all of
+them. The plugin's settings list every folder you share under *Shared by you*, and every
+folder shared with you under *Shared with you*; **Manage shares** opens them.
+
+When you stop sharing a folder, it leaves the other person's vault at their next sync, and
+yours stays as it is. To give up a folder someone shares with you, choose **Leave folder
+shared by …** in its menu: it goes from all your vaults, and only its owner can share it
+with you again.
 
 ## Commits from other Git clients
 

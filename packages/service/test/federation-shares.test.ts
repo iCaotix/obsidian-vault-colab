@@ -254,6 +254,7 @@ describe('sessions for remote users', () => {
       ['POST', '/repos', { url: '/x.git', auth_kind: 'none' }],
       ['POST', '/shares', { repo_id: repoId, path: 'Projects', recipient: 'marcel', mode: 'rw' }],
       ['DELETE', `/shares/1`],
+      ['GET', '/users'],
       ['GET', '/peers/users'],
       ['POST', `/peers/1/assertion`],
       ['GET', '/admin/users'],

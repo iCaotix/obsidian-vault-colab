@@ -32,6 +32,7 @@ import {
   type UnsavedResponse,
   type UploadResponse,
   type UserInfo,
+  type UsersResponse,
   type VaultInfo,
 } from '@vault-colab/shared';
 import { t } from './i18n/index.ts';
@@ -242,6 +243,11 @@ export class ApiClient implements SyncApi {
   }
 
   // --- shares and mounts ---
+
+  /** The other users of this service, for the share dialog. */
+  users(): Promise<UsersResponse> {
+    return this.json('GET', '/users');
+  }
 
   /** Users of peer services, as `name@server`, for the share dialog. */
   peerUsers(): Promise<PeerUsersResponse> {

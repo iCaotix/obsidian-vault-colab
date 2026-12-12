@@ -3,6 +3,7 @@
 export const requestUrl = () => {
   throw new Error('requestUrl is not available in tests');
 };
+export class AbstractInputSuggest {}
 export class Modal {}
 export class Plugin {}
 export class PluginSettingTab {}
