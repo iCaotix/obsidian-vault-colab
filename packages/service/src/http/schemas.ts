@@ -29,7 +29,8 @@ export const RegisterBody = z.object({
   author_email: email.optional(),
 }) satisfies z.ZodType<RegisterRequest>;
 export const LoginBody = z.object({
-  username: z.string(),
+  // Longer than any name; the rate limit keeps what was tried in memory.
+  username: z.string().max(200),
   password: z.string(),
   device_name: z.string().min(1).max(200),
 }) satisfies z.ZodType<LoginRequest>;

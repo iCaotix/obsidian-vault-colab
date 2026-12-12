@@ -77,13 +77,14 @@ export function redeemAssertion(
   const [encoded, signature, extra] = body.assertion.split('.');
   if (!encoded || !signature || extra !== undefined) throw refused('the assertion is malformed');
   const payload = Buffer.from(encoded, 'base64url');
-  let claims: Partial<AssertionClaims>;
+  let claims: Partial<AssertionClaims> | null;
   try {
-    claims = JSON.parse(payload.toString('utf8')) as Partial<AssertionClaims>;
+    claims = JSON.parse(payload.toString('utf8')) as Partial<AssertionClaims> | null;
   } catch {
     throw refused('the assertion is malformed');
   }
   if (
+    claims === null ||
     typeof claims.iss !== 'string' ||
     typeof claims.aud !== 'string' ||
     typeof claims.sub !== 'string' ||

@@ -146,10 +146,13 @@ export function mountRoutes(deps: Deps) {
     }
     // Streamed from git as it reads it: a large file never sits in memory whole.
     const { size, stream } = await repo.streamBlob(sha);
-    return c.body(Readable.toWeb(stream) as ReadableStream<Uint8Array>, 200, {
-      'content-type': 'application/octet-stream',
-      'content-length': String(size),
-    });
+    const headers = { 'content-type': 'application/octet-stream', 'content-length': String(size) };
+    if (c.req.method === 'HEAD') {
+      // Hono answers HEAD with this route and drops the body: git would wait for a reader forever.
+      stream.destroy();
+      return c.body(null, 200, headers);
+    }
+    return c.body(Readable.toWeb(stream) as ReadableStream<Uint8Array>, 200, headers);
   });
 
   // A file larger than an inline change takes, raw, into the repo's clone; a

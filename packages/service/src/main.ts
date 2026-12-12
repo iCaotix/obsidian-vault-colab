@@ -9,6 +9,11 @@ import { EventServer } from './events.ts';
 import { LiveServer } from './live.ts';
 import { routeUpgrades, UPGRADE_LIMIT_PER_ADDRESS } from './upgrades.ts';
 
+// Every promise has its own catch; one that was missed is logged here and must
+// not end the service for everyone. An exception nobody caught still does: the
+// process may be in any state, and the container starts it again.
+process.on('unhandledRejection', (e) => console.error('unhandled rejection:', e));
+
 const config = loadConfig();
 mkdirSync(config.dataDir, { recursive: true });
 const db = new Db(config.dbFile);
@@ -40,7 +45,11 @@ const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`vault-colab service listening on :${info.port}`);
 });
 // Repos that save by themselves (design doc: Saved automatically), checked every minute.
-setInterval(() => void autosave.run(new Date(), config.autosaveHour), 60_000).unref();
+setInterval(() => {
+  autosave
+    .run(new Date(), config.autosaveHour)
+    .catch((e: unknown) => console.error('the round of automatic saves failed:', e));
+}, 60_000).unref();
 // Working copies that changed after their last backup, before the service stopped.
 void repos.backups.all();
 

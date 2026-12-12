@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { type Document, Hocuspocus, type LocalTransactionOrigin, type WebSocketLike } from '@hocuspocus/server';
@@ -135,6 +136,17 @@ const closing = (code: number, reason: 'rate_limited' | 'too_large') =>
 /** The largest WebSocket message; it applies before authentication, too. */
 const MAX_MESSAGE_BYTES = 4 * 1024 * 1024;
 
+/**
+ * Bytes a socket may send before its first document is authenticated; past
+ * them it is cut off. The WebSocket layer holds an unfinished message in
+ * memory, up to MAX_MESSAGE_BYTES, before anyone can look at it: without this,
+ * the sockets one address may have could fill the container's memory.
+ */
+const MAX_BYTES_BEFORE_LOGIN = 256 * 1024;
+
+/** Names the socket of an upgrade to onAuthenticate. Set by the service, over whatever a client sent. */
+const SOCKET_HEADER = 'vault-colab-socket';
+
 export class LiveServer {
   readonly hocuspocus: Hocuspocus<LiveContext>;
   private readonly ws: ReturnType<typeof nodeAdapter>;
@@ -150,6 +162,8 @@ export class LiveServer {
   private stopping = false;
   /** Set once close() has committed what was pending: no more work that would reach Git or the database. */
   private closed = false;
+  /** Sockets on which nobody has logged in yet, by SOCKET_HEADER: lifts the limit on what they may send. */
+  private readonly beforeLogin = new Map<string, () => void>();
   /** Open WebSockets: their user and the documents they have open, for the limits. */
   private readonly sockets = new Map<string, { userId: number; documents: Set<string> }>();
 
@@ -185,7 +199,13 @@ export class LiveServer {
       // is authenticated on its own: the session token from Hocuspocus's first
       // message, never the URL; an id issued to this user through a mount that
       // still reaches the file; read-only for a read-only share.
-      onAuthenticate: async ({ token, documentName, connectionConfig, socketId }): Promise<LiveContext> => {
+      onAuthenticate: async ({
+        token,
+        documentName,
+        connectionConfig,
+        socketId,
+        requestHeaders,
+      }): Promise<LiveContext> => {
         const session = sessionUser(db, token);
         if (!session) throw refused('unauthenticated');
         const granted = backend.access(session.user.id, documentName);
@@ -197,6 +217,7 @@ export class LiveServer {
         const userSockets = [...this.sockets.values()].filter((s) => s.userId === session.user.id).length;
         if (!socket && userSockets >= limits.socketsPerUser) throw refused('too_many_connections');
         if (granted.mode === 'ro') connectionConfig.readOnly = true;
+        this.beforeLogin.get(requestHeaders.get(SOCKET_HEADER) ?? '')?.();
         return {
           userId: session.user.id,
           username: session.user.username,
@@ -241,7 +262,13 @@ export class LiveServer {
         if (!doc) return;
         const userId = connection ? (context as Partial<LiveContext>).userId : undefined;
         // Every update is kept, the service's own from Git too, so a crash can replay them in order.
-        this.store.append(documentName, userId ?? null, update);
+        // Hocuspocus does not wait for this hook, so a throw would end the process. The edit
+        // itself is in the document, and goes to Git with the next commit.
+        try {
+          this.store.append(documentName, userId ?? null, update);
+        } catch (e) {
+          console.error(`live document ${documentName}: an update was not kept for a crash:`, e);
+        }
         if (userId === undefined) return;
         doc.typed.set(userId, (doc.typed.get(userId) ?? 0) + update.byteLength);
         doc.dirty = true;
@@ -268,7 +295,13 @@ export class LiveServer {
         this.open.delete(documentName);
         // Committed: nothing left to keep. Otherwise the kept state is recovered at the next start,
         // as is what close() leaves: the database may be closed by now, and there is nothing to save in it.
-        if (doc && !doc.dirty && !this.closed) this.store.clear(documentName);
+        if (!doc || doc.dirty || this.closed) return;
+        // Not waited for either. What stays is compared with Git by the next recovery.
+        try {
+          this.store.clear(documentName);
+        } catch (e) {
+          console.error(`live document ${documentName}: its kept state was not cleared:`, e);
+        }
       },
     });
 
@@ -283,10 +316,14 @@ export class LiveServer {
         backend.refresh(repoId).catch(() => {});
       }
       // Kept state of documents that are not open: a recovery that failed before.
-      for (const id of this.store.kept()) {
-        if (!this.open.has(id) && !this.hocuspocus.loadingDocuments.has(id)) {
-          this.recoverOne(id).catch((e: unknown) => console.error(`live document ${id}: recovery failed:`, e));
+      try {
+        for (const id of this.store.kept()) {
+          if (!this.open.has(id) && !this.hocuspocus.loadingDocuments.has(id)) {
+            this.recoverOne(id).catch((e: unknown) => console.error(`live document ${id}: recovery failed:`, e));
+          }
         }
+      } catch (e) {
+        console.error('looking for live documents to recover failed:', e);
       }
     }, options.pollMs ?? 15_000);
     this.poll.unref();
@@ -474,11 +511,33 @@ export class LiveServer {
 
   /** A WebSocket upgrade to /live. */
   readonly upgrade = (req: IncomingMessage, socket: Duplex, head: Buffer): void => {
-    this.ws.handleUpgrade(req, socket, head).catch((e: unknown) => {
-      console.error('live upgrade failed:', e);
-      socket.destroy();
-    });
+    const id = randomUUID();
+    req.headers[SOCKET_HEADER] = id;
+    this.ws
+      .handleUpgrade(req, socket, head)
+      .then(() => this.limitUntilLogin(id, socket))
+      .catch((e: unknown) => {
+        console.error('live upgrade failed:', e);
+        socket.destroy();
+      });
   };
+
+  /** Cut a socket off that sends more than MAX_BYTES_BEFORE_LOGIN before anyone logged in on it. */
+  private limitUntilLogin(id: string, socket: Duplex): void {
+    if (socket.destroyed) return;
+    let received = 0;
+    const count = (data: Buffer) => {
+      received += data.byteLength;
+      if (received > MAX_BYTES_BEFORE_LOGIN) socket.destroy();
+    };
+    const lift = () => {
+      socket.off('data', count);
+      this.beforeLogin.delete(id);
+    };
+    this.beforeLogin.set(id, lift);
+    socket.on('data', count);
+    socket.once('close', lift);
+  }
 
   /** Take the server's WebSocket upgrades with /live only; main.ts routes /events too. */
   attach(server: UpgradeSource): void {

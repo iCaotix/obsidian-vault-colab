@@ -76,7 +76,15 @@ export class EventServer {
           } catch {
             token = null;
           }
-          const session = typeof token === 'string' ? sessionUser(db, token) : null;
+          let session: ReturnType<typeof sessionUser> = null;
+          try {
+            if (typeof token === 'string') session = sessionUser(db, token);
+          } catch (e) {
+            // Nothing catches a throw in a WebSocket's listener. The device tries again later.
+            console.error(`events connection ${peer.id}: login failed:`, e);
+            peer.close(1011, 'internal');
+            return;
+          }
           if (!session) {
             peer.close(4401, 'unauthenticated');
             return;

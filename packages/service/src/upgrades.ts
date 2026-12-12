@@ -68,12 +68,16 @@ export function routeUpgrades(
 ): void {
   const open = new Map<string, number>();
   server.on('upgrade', (req, socket, head) => {
-    // Nothing catches a throw in this listener, and it would end the process:
-    // `new URL` throws for a target such as `//`.
+    // Node takes its own error listener off a socket it hands over, and an
+    // 'error' nobody listens to ends the process: a client that resets the
+    // connection before its answer would be enough. The socket closes by itself.
+    socket.on('error', () => {});
+    // Nothing catches a throw in this listener either: `new URL` throws for a
+    // target such as `//`.
     const path = upgradePath(req.url);
     const route = path !== null && Object.hasOwn(routes, path) ? routes[path] : undefined;
     if (!route) {
-      socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+      refuse(socket, '404 Not Found');
       return;
     }
     if (limit) {
@@ -85,7 +89,7 @@ export function routeUpgrades(
       );
       const count = open.get(address) ?? 0;
       if (count >= limit.perAddress) {
-        socket.end('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+        refuse(socket, '429 Too Many Requests');
         return;
       }
       open.set(address, count + 1);
@@ -95,6 +99,16 @@ export function routeUpgrades(
         else open.delete(address);
       });
     }
-    route(req, socket, head);
+    try {
+      route(req, socket, head);
+    } catch (e) {
+      console.error(`upgrade to ${path} failed:`, e);
+      socket.destroy();
+    }
   });
+}
+
+/** Answer an upgrade without one, and close: a client that keeps its side open must not keep the socket. */
+function refuse(socket: Duplex, status: string): void {
+  socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`, () => socket.destroy());
 }

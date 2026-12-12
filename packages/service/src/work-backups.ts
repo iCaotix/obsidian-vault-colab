@@ -31,7 +31,9 @@ export class WorkBackups {
   /** A working copy moved: back it up after the delay, unless a backup is due already. */
   schedule(id: number): void {
     if (this.delayMs <= 0 || this.timers.has(id)) return;
-    const timer = setTimeout(() => void this.run(id), this.delayMs);
+    const timer = setTimeout(() => {
+      this.run(id).catch((e: unknown) => console.error(`repo ${id}: backup failed:`, e));
+    }, this.delayMs);
     timer.unref();
     this.timers.set(id, timer);
   }

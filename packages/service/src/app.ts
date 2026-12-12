@@ -53,6 +53,9 @@ const REMOTE_USER_ROUTES: [string, RegExp][] = [
   ['POST', /^\/mounts\/\d+\/(changes|commit|blobs|save|revert|live)$/],
 ];
 
+/** Requests with a body, uploads aside, that one client address may have under way: far above a household's. */
+const BODIES_PER_ADDRESS = 100;
+
 export interface AppOptions {
   /** The live and event servers' connections, for the status page (main.ts). */
   connections?: () => Connections | null;
@@ -128,7 +131,25 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   // A commit gets its larger limit only after the session check (routes/mounts.ts),
   // so a client without a session never makes the service buffer more than this.
   const smallBody = limitBody(MAX_BODY_BYTES);
-  app.use('*', (c, next) => (isUpload(c) ? next() : smallBody(c, next)));
+  // Nor more than a few of them at once: a client that sends most of a body
+  // and then waits holds its memory for minutes.
+  const bodies = new Map<string, number>();
+  app.use('*', async (c, next) => {
+    if (isUpload(c) || c.req.method === 'GET' || c.req.method === 'HEAD') return next();
+    const address = clientAddress(c);
+    const count = bodies.get(address) ?? 0;
+    if (count >= BODIES_PER_ADDRESS) {
+      throw new HttpError(429, 'rate_limited', 'too many requests at once', { retry_after: 10 });
+    }
+    bodies.set(address, count + 1);
+    try {
+      return await smallBody(c, next);
+    } finally {
+      const left = (bodies.get(address) ?? 1) - 1;
+      if (left > 0) bodies.set(address, left);
+      else bodies.delete(address);
+    }
+  });
 
   // --- the service's parts ---------------------------------------------------
 
