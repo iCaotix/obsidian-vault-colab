@@ -87,14 +87,41 @@ yours stays as it is. To give up a folder someone shares with you, choose **Leav
 shared by …** in its menu: it goes from all your vaults, and only its owner can share it
 with you again.
 
+**Pictures in a shared note.** Only files inside the shared folder are shared. A picture a
+shared note embeds from elsewhere in your vault, such as `Attachments/`, does not go along,
+and the other person sees a broken embed. Put the picture into the shared folder, and both
+of you have it, as one file.
+
+There is one exception. Obsidian finds an embed such as `![[beach.jpg]]` by its name, each
+in its own vault. If you both already have a `beach.jpg`, the note shows it to both of you,
+though neither copy is shared. Know what that means:
+
+- They are two files. If one of you edits the picture, the other still sees the old one.
+- Obsidian compares the name only. With two different pictures of the same name, such as
+  `IMG_0001.jpg`, each of you sees your own, and nothing warns you.
+- If one of you renames the picture in Obsidian, the embed in the shared note is usually
+  changed with it, and no longer finds the other's copy.
+- An embed that names a folder, such as `![[Attachments/beach.jpg]]`, is less reliable when
+  your folders differ.
+
 ## Commits from other Git clients
 
 You may commit to the repo from anywhere else: the command line, a Git app, the host's
 web page. The service picks the commit up and brings it to every device.
 
-**When.** The service looks for new commits at most once a minute, every 15 seconds
-while someone has a live note open, and always just before a Save. Devices then sync
-within seconds.
+**When.** The service looks for new commits when a device syncs, but at most once a minute
+per repo. Once it has found one, every connected device gets it within seconds. So it takes:
+
+| Meanwhile… | A commit arrives after |
+| --- | --- |
+| someone has a live note of that repo open | about a minute |
+| someone with access to the repo is working in it | about a minute, with their next sync |
+| Obsidian is open somewhere, and nobody does anything | up to 5 minutes, when a device syncs by itself |
+| no device is open | as soon as one is opened |
+
+**To get it sooner,** run **Sync now**. If the service already looked within the last minute,
+it does not look again yet: run it once more a minute later. A **Save** with unsaved changes
+always looks first, since it commits on top of what is there.
 
 **What happens to unsaved changes.** They stay. The service moves the working copy onto
 the new commit, file by file:

@@ -170,7 +170,9 @@ live editing per share, session and invite lifetimes, and a storage quota.
   their own vault, a broken embed for the owner. Instead: **Share folder…** names the
   files outside the folder that its notes embed and offers to move them in; inside a share
   mount, new attachments go into the mount, whatever the vault's attachment setting; a sync
-  names links in a share that point outside it.
+  names links in a share that point outside it. An embed by name alone works when both
+  vaults have a file of that name (seen 2026-12-12, user guide: Pictures in a shared note),
+  but it may be another picture, so compare the content, not only the name.
 - **Inviting someone straight to a folder** (suggested 2026-12-11). A share needs an
   account, and only the admin makes invites, so a group can't grow without the admin.
   Instead: **Share folder…** takes someone without an account, and makes one link that
