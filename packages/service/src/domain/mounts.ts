@@ -33,6 +33,9 @@ export interface ResolvedMount {
   share: ShareRow | null;
 }
 
+/** Subtrees whose blob shas are kept: more than a household's vaults and shared folders. */
+const MAX_SUBTREES = 50;
+
 const SHARE_PAUSED = "the shared folder is missing from the owner's repo; the share is paused";
 
 /**
@@ -53,12 +56,14 @@ export class Mounts {
   private readonly db: Db;
   private readonly repos: RepoManager;
   /**
-   * Blob shas in a mount's subtree at a head, for the blob check (Access
-   * rules, step 5). A tree read fills it, so the blob reads of a sync that
-   * follow cost one ls-tree per head, not one per file. Least recently used
-   * entries go first.
+   * Blob shas in a mount's subtree at its current head, for the blob check
+   * (Access rules, step 5). A tree read fills it, so the blob reads of a sync
+   * that follow cost one ls-tree per head, not one per file. Only the latest
+   * head of each subtree: every change makes a new one, nobody asks for an old
+   * one again, and one holds some 150 bytes per file. Least recently used
+   * subtrees go first.
    */
-  private readonly subtrees = new Map<string, Set<string>>();
+  private readonly subtrees = new Map<string, { head: string; shas: Set<string> }>();
 
   constructor(db: Db, repos: RepoManager) {
     this.db = db;
@@ -212,8 +217,10 @@ export class Mounts {
       if (files.length === 0) throw conflict('share_broken', SHARE_PAUSED);
     }
     if (head) {
-      this.subtrees.set(this.subtreeKey(r, head), new Set(files.map((f) => f.sha)));
-      if (this.subtrees.size > 200) this.subtrees.delete(this.subtrees.keys().next().value!);
+      const key = this.subtreeKey(r);
+      this.subtrees.delete(key);
+      this.subtrees.set(key, { head, shas: new Set(files.map((f) => f.sha)) });
+      if (this.subtrees.size > MAX_SUBTREES) this.subtrees.delete(this.subtrees.keys().next().value!);
     }
     return { repo, head, files, unsaved };
   }
@@ -221,12 +228,12 @@ export class Mounts {
   /** The blob shas the mount may read at its current head, from the cache when it has them. */
   async shas(r: ResolvedMount): Promise<{ repo: BareRepo; shas: Set<string> }> {
     const { repo, head } = await this.repos.fresh(r.repo);
-    const key = head ? this.subtreeKey(r, head) : null;
-    const cached = key ? this.subtrees.get(key) : undefined;
-    if (key && cached) {
+    const key = this.subtreeKey(r);
+    const cached = this.subtrees.get(key);
+    if (cached && cached.head === head) {
       this.subtrees.delete(key);
       this.subtrees.set(key, cached);
-      return { repo, shas: cached };
+      return { repo, shas: cached.shas };
     }
     const tree = await this.tree(r);
     return { repo: tree.repo, shas: new Set(tree.files.map((f) => f.sha)) };
@@ -284,7 +291,7 @@ export class Mounts {
     if (present && share.state === 'broken') setShareHealth(this.db, share.id, 'active');
   }
 
-  private subtreeKey(r: ResolvedMount, head: string): string {
-    return `${r.repo.id}:${head}:${r.prefix}:${[...r.excluded].sort().join('/')}`;
+  private subtreeKey(r: ResolvedMount): string {
+    return `${r.repo.id}:${r.prefix}:${[...r.excluded].sort().join('/')}`;
   }
 }

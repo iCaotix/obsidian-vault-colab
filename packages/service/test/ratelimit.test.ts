@@ -26,4 +26,16 @@ describe('RateLimiter', () => {
     t += 1000;
     expect(limiter.take('u')).toBe(0);
   });
+
+  it('forgets who took nothing for a minute, and nobody else', () => {
+    let t = 0;
+    const limiter = new RateLimiter(60, () => t);
+    for (let i = 0; i < 100; i++) limiter.take(`socket ${i}`);
+    t += 30_000;
+    for (let i = 0; i < 61; i++) limiter.take('busy');
+    t += 30_000;
+    limiter.take('busy');
+    const { buckets } = limiter as unknown as { buckets: Map<string, unknown> };
+    expect([...buckets.keys()]).toEqual(['busy']);
+  });
 });

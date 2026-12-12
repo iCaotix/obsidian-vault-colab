@@ -23,7 +23,7 @@ export class RateLimiter {
     b.at = t;
     this.buckets.delete(key);
     this.buckets.set(key, b);
-    if (this.buckets.size > 10_000) this.forgetFull();
+    this.forgetFull(t);
     if (b.tokens >= 1) {
       b.tokens -= 1;
       return 0;
@@ -31,12 +31,11 @@ export class RateLimiter {
     return Math.max(1, Math.ceil((1 - b.tokens) / perMs / 1000));
   }
 
-  /** Drop buckets that have refilled completely: they behave like new ones. */
-  private forgetFull(): void {
-    const t = this.now();
-    const perMs = this.perMinute / 60_000;
+  /** Drop buckets nobody took from for a minute: they are full again, like new ones. The oldest come first. */
+  private forgetFull(t: number): void {
     for (const [key, b] of this.buckets) {
-      if (b.tokens + (t - b.at) * perMs >= this.perMinute) this.buckets.delete(key);
+      if (t - b.at < 60_000) return;
+      this.buckets.delete(key);
     }
   }
 }
