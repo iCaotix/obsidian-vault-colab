@@ -1,9 +1,9 @@
 # Large files in pieces: implementation plan
 
 The steps to send and download large files a few MiB at a time, in order, each one committed
-with its tests before the next. Written on 2026-12-12 against the code at `7fa7b1e`. Step 1 is
-done, nothing else is built yet. It replaces the raw upload described under *Large files* in the
-[design doc](design.md#service-api), which takes the built parts over as they land.
+with its tests before the next. Written on 2026-12-12 against the code at `7fa7b1e`, and built the
+same day: steps 1 to 7 are done, the release and the check on the devices are left. How it works
+now is under *Large files* in the [design doc](design.md#service-api).
 
 **Contents**
 
@@ -44,9 +44,8 @@ Obsidian's own business.
 
 ## The design in short
 
-- **Large means above 5 MiB**, the size above which the engine already keeps no base content
-  (`MAX_BASE_BYTES`). So a file that can be merged is never large, and merging stays as it is.
-  Smaller files are read and downloaded whole, as today.
+- **Large means more than one piece.** Such a file is never merged, so it needs no base content
+  and never has to be in memory beside another version. Smaller files are downloaded whole.
 - **A piece is 4 MiB**, both ways. Pieces of 16 download 100 MiB only 2 s sooner on both
   devices, for four times the memory and a progress that moves in jumps. 100 MiB are 25
   requests, far below the 600 a minute a user has.
@@ -62,7 +61,7 @@ Obsidian's own business.
 ### Sending
 
 `POST /mounts/{id}/blobs/{sha}?size=<whole>&offset=<n>`, the piece as the raw body. It
-replaces `POST /mounts/{id}/blobs`. A file between 1 and 5 MiB uses it too.
+replaces `POST /mounts/{id}/blobs`. A file between 1 and 4 MiB uses it too.
 
 | Answer | When | The plugin |
 | --- | --- | --- |
@@ -70,7 +69,8 @@ replaces `POST /mounts/{id}/blobs`. A file between 1 and 5 MiB uses it too.
 | `201 {"sha", "size"}` | that was the last one, and the sha is right | names the sha in its change |
 | `409 upload_offset {"received": n}` | the service holds more or less than `offset` | goes on at `n`: how a transfer resumes, and how a lost answer is made good |
 | `409 upload_mismatch` | the whole has another sha; the service drops it | leaves the change to the next sync: the file changed meanwhile |
-| `413 file_too_large` | `size` is above the maximum, or the pieces go past `size` | skips the file |
+| `413 file_too_large` | `size` is above the maximum | skips such files before it sends them |
+| `413 piece_too_large` | the piece has more than 4 MiB, or goes past `size` | never sends one |
 
 - **Only one's own upload**, as today: what the service holds is keyed by user, repo and sha.
   It never answers `201` because the clone has the blob already. That would tell a recipient
@@ -125,81 +125,49 @@ which never syncs, and go at the end.
 100 MiB whole. It comes back with reading as a stream, should files above 100 MiB, or phones
 with less memory, need it: `sha1` of `@noble/hashes` took 0.2 to 0.5 s for 100 MiB on them.
 
-**3. The service takes and gives pieces** (`M`, `uploads.ts`, `routes/mounts.ts`, `git/repo.ts`)
+**3. The service takes and gives pieces** (`M`, done: `uploads.ts`, `routes/mounts.ts`,
+`git/repo.ts`, tests in `uploads.test.ts`)
 
-- `LIMITS.pieceBytes` (4 MiB), reported in `/me` as `max_piece_bytes`. A larger body is
-  refused as it streams in, as `receive` does today.
-- `Uploads` keeps open transfers beside the finished ones: the file under `uploads/`, its size,
-  and a lock. The last piece runs `storeFile` and compares the sha.
-- A piece that breaks off halfway is cut back to the length before it, so `received` is true.
-- A timer drops transfers past their hour. Today only a restart or the next upload cleans up,
-  and an unfinished file can be large.
-- `streamBlob(sha, offset, length)` skips in git's output and ends git after the piece. Git
-  cannot seek, so a later piece reads what comes before it again. On `fiddler`, git reads
-  50 MiB in 0.2 s: all pieces of 100 MB cost about 5 s of work, of 500 MB about 2 minutes. That
-  is fine below GitHub's 100 MiB, and Git LFS objects will be files the service can seek in.
-- `isUpload` in `http/context.ts` matches the new path, or the 64 KB limit refuses every piece.
-- **Tests** in `uploads.test.ts`: in order, resumed, a lost answer, a broken piece, the wrong
-  sha, past the size, above the maximum, expired, two devices at once, read-only. Someone
-  else's transfer and a blob that is only in the clone are not usable. For reads: first,
-  middle and last piece, past the end, outside the mount.
+As planned, and found on the way:
 
-**4. The plugin sends in pieces** (`M`, `sync/engine.ts`, `api.ts`, `obsidian/adapters.ts`)
+- An answer that does not want the piece has to read it to its end first, or the connection is
+  cut and the device sees a network error in place of "go on at 8 MiB".
+- The routes a peer's users may call are a list in `app.ts`, which needed the new one.
+- A piece takes nobody's access away, so it does not make the service check every live
+  connection again, as other requests that change something do.
 
-- The file is read whole, as today, and sent in slices.
-- `scan` remembers the sha of one that is not in the base
-  yet, by path, size and time, so a file waiting to be sent is not hashed again at every sync.
-- `SyncApi.send(mount, sha, size, open)` replaces `upload`: it follows the answers above, and
-  tries a piece three times before the sync fails. The next sync resumes.
-- `Services` passes it on to the service of a peer's folder, as it does `upload`.
-- `push` sends small changes first and each large file after them, in a request of its own, so
-  notes do not wait for a video.
-- **Tests:** no request carries more than a piece. A file that changes halfway, a service that restarts, an app that closes.
+**4. The plugin sends in pieces** (`M`, done: `sync/engine.ts`, `api.ts`)
 
-**5. The plugin downloads in pieces** (`! M`, `sync/engine.ts`, `obsidian/adapters.ts`)
+As planned. Small changes go first, except for deletions: sent alone, they may empty a shared
+folder, which the service refuses, and the sync would never get past that.
+
+**5. The plugin downloads in pieces** (`! M`, done: `sync/incoming.ts`, tests in
+`incoming.test.ts`, which stop a sync after each of its writes)
 
 `!` because half a file taken for an edit would go to every device, and a file missing for a
-moment would be deleted on all of them.
+moment would be deleted on all of them. As planned, with these changes:
 
-- Pieces go into `state/incoming/<sha>`, which never syncs, with `appendBinary`. The file's
-  size is the offset to resume at.
-- When it is complete, its sha is computed **from disk**, read whole, which also catches a write that went
-  wrong. A wrong one is deleted, and the file starts over once; then the sync reports it.
-- **Moving it into place.** `rename` does not replace a file, so an update has a moment
-  without one. In this order:
-    1. write `state/incoming/<sha>.json`: mount, path and sha;
-    2. `mustBeUnchanged`, as before every write;
-    3. move the old file to `state/incoming/<sha>.old`;
-    4. move the new one to its path, and record the base;
-    5. delete the `.old` file and the note.
-- **Before every scan**, a note left over is finished first, or the scan would see a deleted
-  file:
+- Each mount has its own folder for downloads, and the note holds the path inside the mount: the
+  folder in the vault may have another name by the next start.
+- The base is on disk before the note goes. Later, and a version that came meanwhile would make a
+  conflict copy of a file nobody edited.
+- The old file may still lie aside when a stop came right after the note went. It has to go
+  before the next move, or every later sync fails; the tests found that.
+- Obsidian may report the moves as renames: those in the plugin's state folder are not recorded.
 
-  | Found | Then |
-  | --- | --- |
-  | nothing at the path, the new file waiting | move it there |
-  | nothing at the path, only the `.old` file | move that back |
-  | a file at the path | delete the note and the `.old` file |
+**6. The other places that hold a file whole** (`S`, done: `review.ts`, `obsidian/conflict-view.ts`)
 
-- **Conflict copies** of large files: `adapter.copy` for the local version, and the remote one
-  as above. A large text file then always gets one. Until now, two new versions of it without
-  a base went through the merge first.
-- What nobody wants any more, a sha in no tree, is deleted from `state/incoming/` at the end of
-  a sync.
-- **Tests:** stop after each of the five steps and sync again: the file is there, whole, and
-  no other device loses it. On memory and on disk.
+**Show unsaved changes** read both versions of any file, a video too, to show two sizes. The
+service now tells the sizes, and only text and pictures up to 16 MiB are read. **Show conflicts**
+reads large files only when they have the same size, and gives the copy the original's name
+instead of writing it through memory.
 
-**6. The other places that hold a file whole** (`S`)
+**7. Show that something is going on** (`S`, done: `status.ts`, `obsidian/syncing.ts`,
+`obsidian/open-tabs.ts`)
 
-- **Show unsaved changes** reads both versions of a picture: above 20 MiB, show the sizes.
-- **Show conflicts** reads both files, and writes one over the other: for large ones, compare
-  size and sha, and move the file as in step 5.
-
-**7. Show that something is going on** (`S`)
-
-The status bar says `sending talk.mp4, 40%` instead of `syncing vault…`. A phone has no status
-bar: a notice that stays and counts, for a large file only. The parked *Progress of a long
-sync* then only lacks the count of files.
+**Checked in desktop Obsidian** on 2026-12-12 against a service on the same Mac: 100 MiB replaced
+while its tab was open, a conflict of 60 and 50 MB resolved to the copy, and Obsidian killed at 44
+of 180 MiB, which fetched the other 34 pieces at the next start.
 
 **8. Documents and release** (`S`)
 
@@ -211,10 +179,7 @@ sync* then only lacks the count of files.
 
 ## Order, sizes and checks
 
-Step 1 showed that the rest is worth it. Step 3 removes the old upload, so 3 and 4 are released
-together. Step 5 can follow on its own, but Android needs it most. About four days in all.
-
-**On the devices at the end**, in a throwaway vault and repo:
+**Left, on the devices**, in a throwaway vault and repo, with the service's maximum raised to 100:
 
 | Do | Expect |
 | --- | --- |
@@ -237,8 +202,6 @@ together. Step 5 can follow on its own, but Android needs it most. About four da
 
 ## Open questions
 
-- A tab that shows the old file goes empty when an update moves it away (step 1). Open the new
-  file in that tab afterwards, or find a way without the gap?
 - How long does storing 500 MB take on `fiddler`, and does `requestUrl` wait that long for the
   last piece's answer? Hashing 50 MiB took it under a second, without storing. If it is too
   slow, the last piece answers `received`, and the plugin asks again until it is stored.

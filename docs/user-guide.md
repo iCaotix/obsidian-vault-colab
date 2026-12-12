@@ -47,6 +47,11 @@ after your last change, for attachments added in bursts or a metered connection,
 **Largest file this device syncs** keeps big files off a phone: they stay on the other
 devices.
 
+A large file, such as a video, goes in pieces. The status bar says how far it is, and a phone
+shows a notice. Close Obsidian or lose the connection halfway, and the next sync goes on where
+it stopped; a phone syncs only while Obsidian is open in front. Notes you changed go out before
+the large files of the same sync.
+
 **Pause automatic sync**, for an hour or until you resume it, when a phone is on a bad
 connection or you move many files around: a command, or a click on the status bar. Sync
 now and Save still sync while it is paused.
