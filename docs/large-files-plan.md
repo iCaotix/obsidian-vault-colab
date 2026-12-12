@@ -185,7 +185,7 @@ of 180 MiB, which fetched the other 34 pieces at the next start.
 | --- | --- | --- |
 | Add 100 MiB on the Android phone | It arrives on the Mac with the same sha | **works**, 2026-12-12: sent in 43 s, 18 of them storing it after the last piece |
 | The same file, on the iPad | It arrives | **works**, 2026-12-12, at the same time as on the Mac, 52 s for both |
-| Add 100 MiB on the Mac or the iPad | It arrives on the Android phone, and opens | left: what Android could do least before |
+| 100 and 50 MiB from another device | They arrive on the Android phone | **works**, 2026-12-12: in 26 and 11 s, after a move of both to another folder |
 | Add 100 MiB on the iPad | It arrives on the Mac | left |
 | Close Obsidian on the phone halfway, both ways | The next start goes on where it stopped | left; works on the Mac |
 | Type in a note on the phone before a large file goes out | The note arrives first | left |

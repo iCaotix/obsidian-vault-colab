@@ -74,8 +74,8 @@ a test with two devices on disk, the last one on an Android phone.
       be taken over, such as `!`.
 - [ ] `S` **Check large files in pieces on the devices.** In 0.10.0, files go both ways in pieces
       of 4 MiB and resume; before, one of 50 MiB closed Obsidian on phones and tablets. An
-      Android phone sent 100 MiB, and the Mac and the iPad took it (2026-12-12). Left for the
-      owner: above all 100 MiB **to** the Android phone, then the rest of the list in
+      Android phone sent and took 100 MiB, and a Mac and an iPad took it (2026-12-12). Left for
+      the owner: 100 MiB **from** the iPad, closing Obsidian halfway, and the rest of the list in
       [docs/large-files-plan.md](docs/large-files-plan.md#order-sizes-and-checks).
 
 ## P3 — Deployment
@@ -239,6 +239,11 @@ on a phone, a hack that users report broken.
   "syncing vault…" and nothing else, and on a phone, without a status bar, not even that.
   Instead: files done and to do, such as "120 of 4,000", in the status bar, and in a notice
   for a first sync. A single large file shows its percentage since 2026-12-12.
+- **Not downloading a file that only moved** (suggested 2026-12-12). A file moved to another
+  folder on one device is sent as a rename, but the others delete the old one and download the
+  new: 150 MiB for two files moved on 2026-12-12, for nothing. Instead: where the device has a
+  file with the sha it is about to pull, take that one, copied on disk and checked like a
+  download, before the old path is deleted.
 - **Opening a note on the Git host** (suggested 2026-12-12). For owners, **Open on the Git
   host** and **Open its history there**, in a note's menu: a stopgap until File history.
   Needs the URL forms of GitHub, GitLab, Gitea and Forgejo; Obsidian Git knows GitHub only.
