@@ -34,7 +34,7 @@ desktop on 2026-12-12: syncing, a file over 15 MiB, three devices live in one no
 with a deploy key, setup links, and sharing on one service. What is left needs the owner:
 accounts, devices, or the deployment repo.
 
-1. [Release the sharing changes](#p3--deployment): the service first, then the plugin.
+1. [Deploy the service, then publish plugin 0.8.0](#p3--deployment), in that order.
 2. [A GitHub token](#p3--deployment), which the service refused on 2026-12-12.
 3. [Check how safe the service is on the public internet](#p3--deployment), before it gets
    a public name.
@@ -48,10 +48,12 @@ accounts, devices, or the deployment repo.
 Milestone 7 of the design doc. The deploy itself is run by the owner from the deployment
 repo, which holds the deployment and nothing else.
 
-- [ ] `S` **Release the sharing changes** (built on 2026-12-12): shares in the settings, in a
-      folder's menu and marked in the file explorer, and the share dialog's suggestions
-      (design doc: Where shares are managed). Deploy the service first: it has the new
-      `GET /users`, without which the dialog suggests only users of peers. No migration.
+- [ ] `S` **Deploy the service, then publish plugin 0.8.0** (2026-12-12): shares in the
+      settings, in a folder's menu and marked in the file explorer, and the share dialog's
+      suggestions (design doc: Where shares are managed). The service goes first: it has the
+      new `GET /users`, without which the dialog suggests only users of peers. The schema
+      stays at version 15. The tag `plugin-0.8.0` makes a draft release on GitHub; publish
+      it for BRAT once the service runs.
       Tried in Obsidian 1.16.1 on macOS, and in its mobile emulation. Left: a phone.
 
 - [ ] `S` **A GitHub token over HTTPS.** On 2026-12-12 the service answered `502` to all
