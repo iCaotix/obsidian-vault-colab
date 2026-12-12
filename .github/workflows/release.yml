@@ -1,8 +1,8 @@
 name: Release Obsidian plugin
 
 # A tag plugin-<version> builds the plugin and creates a draft GitHub release
-# with main.js and manifest.json, the assets BRAT installs from. BRAT reads the
-# version from the tag (it ignores the plugin- prefix), so the tag has to match
+# with main.js, manifest.json and styles.css, the assets BRAT installs from. BRAT
+# reads the version from the tag (it ignores the plugin- prefix), so the tag has to match
 # packages/plugin/manifest.json; the first step checks that.
 
 on:
@@ -57,4 +57,5 @@ jobs:
           gh release create "$GITHUB_REF_NAME" \
             --title="$GITHUB_REF_NAME" \
             --draft \
-            packages/plugin/dist/main.js packages/plugin/dist/manifest.json
+            packages/plugin/dist/main.js packages/plugin/dist/manifest.json \
+            packages/plugin/dist/styles.css

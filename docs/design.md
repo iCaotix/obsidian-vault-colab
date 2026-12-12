@@ -381,7 +381,15 @@ Text files are merged automatically when the edits don't overlap. Everything els
 
 Conflict markers (`<<<<<<<`) are never written. They break the rendered note and JSON files.
 
-A **Show conflicts** command lists the conflict copies in the vault. Resolving one means editing the note and deleting the copy, which syncs like any other change. The owner can always restore an older version from the repo's history on their Git host.
+**Resolving a conflict.** **Show conflicts**, and **Resolve conflict** in a copy's file menu, open a view of its own (`obsidian/conflict-view.ts`, the logic in `conflicts.ts`, the looks in `styles.css`). It finds the original from the copy's name (`parseConflictPath`) and compares the two line by line, with the differing words marked, since a paragraph is one line in Markdown. No base is left by then, so every difference is a change to choose: original, copy or both. The sides are not called mine and theirs: the copy may be someone else's, or both one's own from two devices. Nothing is chosen beforehand, so no text goes unseen. Columns stack by the view's own width, not the window's, which covers phones, side panes and splits.
+
+- **Done** writes the result, then deletes the copy, in that order, so a failure in between loses nothing. It first saves open editors of both files and reads them again, and writes nothing when either changed since the choices were made; the view then shows the new state and keeps the choices for changes that are still there. The edit and the deletion sync like any other change, and a live note takes the result live.
+- **Canvases, Bases and JSON** offer no "both", and Done waits while the chosen lines don't parse.
+- **Pictures, PDFs, text that is not UTF-8 and text above 1 MiB** get a choice of one version.
+- **Original gone:** the copy takes its name, or goes. **Read-only share:** only the copy can go.
+- Copies in hidden folders, such as `.obsidian/`, are not listed, as Obsidian does not count them among the vault's files.
+
+The owner can always restore an older version from the repo's history on their Git host.
 
 ## Access rules and security
 
@@ -510,7 +518,7 @@ The service is one small container on the owner's server, deployed for example b
 - **Limits:** `mem_limit` 256m to start, for a server without swap. Fetches of large repos may need more, and so does a maximum file size above the default.
 - **Monitoring:** the image's own `HEALTHCHECK` of `/healthz`, shown in `docker ps`, and the admin page's **Status**, which reads the container's memory from its cgroup. No uptime probe (dropped on 2026-12-09): devices report a service they can't reach.
 - **Logs:** the container log has one line per answered request, `--> POST /mounts/3/changes 200 41ms`: method, path, status and time, never bodies or headers (Hono's `logger`). Health checks are left out.
-- **Plugin releases:** GitHub releases of this repo's push mirror. A tag `plugin-<version>` runs `.github/workflows/release.yml`, which builds with `npm run release:plugin` (no source map) and creates a draft release with `main.js` and `manifest.json`; publishing it makes it visible to BRAT, which devices install and update from. The community catalogue may follow.
+- **Plugin releases:** GitHub releases of this repo's push mirror. A tag `plugin-<version>` runs `.github/workflows/release.yml`, which builds with `npm run release:plugin` (no source map) and creates a draft release with `main.js`, `manifest.json` and `styles.css`; publishing it makes it visible to BRAT, which devices install and update from. The community catalogue may follow.
 
 ## Working copy and Save
 

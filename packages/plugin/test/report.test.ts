@@ -1,13 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setLanguage } from '../src/i18n/index.ts';
-import {
-  brokenSharesText,
-  deviceLimits,
-  isConflictCopy,
-  noPushText,
-  pausedText,
-  syncReport,
-} from '../src/sync/report.ts';
+import { brokenSharesText, deviceLimits, noPushText, pausedText, syncReport } from '../src/sync/report.ts';
 import { mount, owned, repo, result } from './fixtures.ts';
 
 // What a sync tells the user (sync/report.ts): which notices, in which words,
@@ -47,7 +40,9 @@ describe('syncReport', () => {
       { ...limits, quiet: true },
     );
     expect(notes.map((n) => n.duration)).toEqual([15_000, 20_000, 20_000, undefined, 15_000]);
-    expect(notes[0]!.text).toBe('Conflicts, both versions kept:\na (conflict 2026-12-11 bob).md');
+    expect(notes[0]!.text).toBe(
+      'Conflicts, both versions kept:\na (conflict 2026-12-11 bob).md\nShow conflicts resolves them.',
+    );
     expect(notes[3]!.text).toBe('1 change in read-only folders was not uploaded.');
     expect(notes[4]!.text).toBe('Some folders did not sync:\nShared: unreachable');
   });
@@ -107,12 +102,5 @@ describe('brokenSharesText', () => {
       owned({ id: 2, path: 'Books/', recipient: 'carl', state: 'broken' }),
     ]);
     expect(text).toContain('Trip/ (with bob)\nBooks/ (with carl)');
-  });
-});
-
-describe('isConflictCopy', () => {
-  it("knows a conflict copy by its name's suffix", () => {
-    expect(isConflictCopy('Notes/Plan (conflict 2026-12-11 bob).md')).toBe(true);
-    expect(isConflictCopy('Notes/Plan (draft).md')).toBe(false);
   });
 });

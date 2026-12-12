@@ -52,6 +52,14 @@ export function withContext(lines: readonly DiffLine[], context = 3): (DiffLine 
 }
 
 const IMAGES = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'avif']);
+
+/** The media type of a picture Obsidian can show; null for any other file. */
+export function imageType(path: string): string | null {
+  const ext = extension(path);
+  if (!IMAGES.has(ext)) return null;
+  return ext === 'svg' ? 'image/svg+xml' : `image/${ext}`;
+}
+
 const MORE_TEXT = new Set(['yml', 'yaml', 'js', 'ts', 'html', 'xml', 'tex', 'bib']);
 
 export type Preview =
@@ -61,6 +69,7 @@ export type Preview =
 
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
+/** The bytes as UTF-8 text, '' for no file; null when they are no text. */
 function text(bytes: Uint8Array | null): string | null {
   if (bytes === null) return '';
   if (bytes.includes(0)) return null;
@@ -71,15 +80,23 @@ function text(bytes: Uint8Array | null): string | null {
   }
 }
 
+/** Whether the file is shown line by line, when its bytes are text. */
+const isShownAsText = (path: string) => isTextPath(path) || MORE_TEXT.has(extension(path));
+
+/** A file's bytes as text to compare line by line; null when it is another kind of file, or no UTF-8. */
+export function textOf(path: string, bytes: Uint8Array): string | null {
+  return isShownAsText(path) ? text(bytes) : null;
+}
+
 /** What a file's change looks like, from its two blobs as `blob` reads them. */
 export async function preview(file: UnsavedFile, blob: (sha: string) => Promise<Uint8Array>): Promise<Preview> {
   const [before, after] = await Promise.all([
     file.old_sha ? blob(file.old_sha) : null,
     file.new_sha ? blob(file.new_sha) : null,
   ]);
-  const ext = extension(file.path);
-  if (IMAGES.has(ext)) return { kind: 'image', before, after, type: ext === 'svg' ? 'image/svg+xml' : `image/${ext}` };
-  if (isTextPath(file.path) || MORE_TEXT.has(ext)) {
+  const type = imageType(file.path);
+  if (type) return { kind: 'image', before, after, type };
+  if (isShownAsText(file.path)) {
     const [a, b] = [text(before), text(after)];
     if (a !== null && b !== null) return { kind: 'text', lines: withContext(lineDiff(a, b)) };
   }

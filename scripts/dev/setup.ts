@@ -81,7 +81,8 @@ function buildPlugin(): void {
 
 function installPlugin(p: Person): void {
   mkdirSync(pluginDir(p), { recursive: true });
-  for (const file of ['main.js', 'manifest.json']) copyFileSync(join(PLUGIN_DIST, file), join(pluginDir(p), file));
+  for (const file of ['main.js', 'manifest.json', 'styles.css'])
+    copyFileSync(join(PLUGIN_DIST, file), join(pluginDir(p), file));
 }
 
 function createVault(p: Person): void {

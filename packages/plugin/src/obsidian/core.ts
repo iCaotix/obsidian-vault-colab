@@ -92,9 +92,10 @@ export class Core {
     }
   }
 
-  /** Called after each /me answer. */
-  onMe(listener: () => void): void {
+  /** Called after each /me answer, until the function it answers is called. */
+  onMe(listener: () => void): () => void {
     this.meListeners.add(listener);
+    return () => this.meListeners.delete(listener);
   }
 
   /** Forget this device's session: logged out, or ended at the service. */

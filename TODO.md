@@ -117,11 +117,6 @@ live editing per share, session and invite lifetimes, and a storage quota.
   like any other, so it goes through review and Save. Owners only, since history for
   recipients is a non-goal. The service needs a file's commits for a root mount, and a
   blob at a commit.
-- **Resolving a conflict in a view of its own** (suggested 2026-12-11). **Show conflicts**
-  only lists the copies, and merging by hand is hard on a phone. Instead: the original and
-  its copy side by side, mine, theirs or both per change, and **Done** deletes the copy;
-  the diff of **Show unsaved changes** could serve. Pictures and PDFs get a choice of one
-  version.
 - **Attachments and links across a share's edge** (suggested 2026-12-11). A vault that keeps
   its attachments in one folder, such as `Attachments/`, shares notes whose pictures the
   recipient never gets, and a picture the recipient pastes into a shared note lands in

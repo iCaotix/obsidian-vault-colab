@@ -137,3 +137,20 @@ export function conflictPath(path: string, username: string, date: Date, attempt
   const counter = attempt > 0 ? ` ${attempt + 1}` : '';
   return `${dir}${stem} (conflict ${day} ${username}${counter})${ext}`;
 }
+
+/** What a conflict copy's name says: the file it is a copy of, the day, and whose version it holds. */
+export interface ConflictName {
+  original: string;
+  day: string;
+  username: string;
+}
+
+/** The counter of a second copy on the same day follows the username, which never has a space. */
+const CONFLICT_NAME = /^(.+) \(conflict (\d{4}-\d{2}-\d{2}) ([^()/\s]+)(?: \d+)?\)(\.[^./]*)?$/s;
+
+/** The reverse of conflictPath; null for a path that is no conflict copy. A copy of a copy names that copy. */
+export function parseConflictPath(path: string): ConflictName | null {
+  const name = CONFLICT_NAME.exec(path);
+  if (!name || name[1]!.endsWith('/')) return null;
+  return { original: name[1]! + (name[4] ?? ''), day: name[2]!, username: name[3]! };
+}

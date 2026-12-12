@@ -1,9 +1,11 @@
 import { SETUP_ACTION } from '@vault-colab/shared';
-import { Platform, Plugin, parseYaml, TFolder } from 'obsidian';
+import { Platform, Plugin, parseYaml, TFile, TFolder } from 'obsidian';
 import { ApiClient } from './api.ts';
+import { isConflictCopy } from './conflicts.ts';
 import { t } from './i18n/index.ts';
 import { AccountCommands } from './obsidian/account.ts';
 import { AdapterFiles, AdapterState, obsidianTransport } from './obsidian/adapters.ts';
+import { CONFLICT_VIEW, ConflictView, showConflicts } from './obsidian/conflict-view.ts';
 import { Core } from './obsidian/core.ts';
 import { EventSockets } from './obsidian/events.ts';
 import { FolderMarks } from './obsidian/folder-marks.ts';
@@ -150,6 +152,8 @@ export default class VaultColabPlugin extends Plugin {
     const marks = new FolderMarks(core);
     this.register(() => marks.remove());
 
+    this.registerView(CONFLICT_VIEW, (leaf) => new ConflictView(leaf, core));
+
     this.addRibbonIcon('save', t('ribbon.save'), () => void saving.saveNow());
     this.addCommand({ id: 'save', name: t('command.save'), callback: () => void saving.saveNow() });
     this.addCommand({ id: 'sync-now', name: t('command.syncNow'), callback: () => void syncing.syncNow() });
@@ -177,7 +181,7 @@ export default class VaultColabPlugin extends Plugin {
     this.addCommand({
       id: 'show-conflicts',
       name: t('command.showConflicts'),
-      callback: () => syncing.showConflicts(),
+      callback: () => void showConflicts(this.app),
     });
     this.addCommand({ id: 'connect-repo', name: t('command.connectRepo'), callback: () => void repos.connectRepo() });
     this.addCommand({
@@ -197,6 +201,14 @@ export default class VaultColabPlugin extends Plugin {
     this.registerEvent(
       this.app.workspace.on('file-menu', (menu, file) => {
         if (file instanceof TFolder && !file.isRoot()) shares.folderMenu(menu, file.path);
+        if (file instanceof TFile && isConflictCopy(file.path)) {
+          menu.addItem((i) =>
+            i
+              .setTitle(t('menu.resolveConflict'))
+              .setIcon('git-compare')
+              .onClick(() => void showConflicts(this.app, file.path)),
+          );
+        }
       }),
     );
     this.registerEvent(

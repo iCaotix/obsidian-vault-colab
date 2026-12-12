@@ -27,6 +27,24 @@ function decode(bytes: Uint8Array): string | null {
   }
 }
 
+/** Canvases, other JSON and Bases: lines put together from two versions may not parse any more. */
+export function isStructured(path: string): boolean {
+  const ext = extension(path);
+  return JSON_EXTENSIONS.has(ext) || YAML_EXTENSIONS.has(ext);
+}
+
+/** Whether a text is usable as the file at `path`: JSON and YAML have to parse, anything else always is. */
+export function parses(path: string, text: string, parseYaml: ParseYaml): boolean {
+  const ext = extension(path);
+  const parse = JSON_EXTENSIONS.has(ext) ? JSON.parse : YAML_EXTENSIONS.has(ext) ? parseYaml : null;
+  try {
+    parse?.(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Three-way merge of `local` and `remote` against `base`. Returns the merged
  * bytes, or null when the edits overlap or the result is not usable.
@@ -47,14 +65,6 @@ export function mergeText(
     if (merged !== null) return encoder.encode(merged);
   }
   const merged = mergeClean(b, l, r);
-  if (merged === null) return null;
-  const parse = JSON_EXTENSIONS.has(ext) ? JSON.parse : YAML_EXTENSIONS.has(ext) ? parseYaml : null;
-  if (parse) {
-    try {
-      parse(merged);
-    } catch {
-      return null;
-    }
-  }
+  if (merged === null || !parses(path, merged, parseYaml)) return null;
   return encoder.encode(merged);
 }

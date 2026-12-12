@@ -1,0 +1,268 @@
+/* The view that resolves a conflict (src/obsidian/conflict-view.ts). It
+   follows its own width, not the window's: two columns in a wide tab, one in
+   a phone, a side pane or a narrow split. */
+
+.workspace-leaf-content .vault-colab-conflict {
+  container: vault-colab-conflict / inline-size;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.vault-colab-conflict-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  /* Below, room for what floats over the view: the status bar, or a phone's navigation bar. */
+  padding: var(--size-4-4) var(--size-4-6) calc(var(--size-4-18) + var(--safe-area-inset-bottom, 0px));
+}
+
+.vault-colab-conflict-inner {
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+.vault-colab-conflict-none {
+  padding: var(--size-4-12) 0;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.vault-colab-conflict-name {
+  font-size: var(--h2-size);
+  font-weight: var(--h2-weight);
+  line-height: var(--line-height-tight);
+  overflow-wrap: anywhere;
+}
+
+.vault-colab-conflict-folder,
+.vault-colab-conflict-intro,
+.vault-colab-conflict-pick,
+.vault-colab-conflict-all {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.vault-colab-conflict-folder {
+  overflow-wrap: anywhere;
+}
+
+.vault-colab-conflict-intro {
+  margin: var(--size-4-3) 0;
+}
+
+.vault-colab-conflict-pick,
+.vault-colab-conflict-all {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-2);
+}
+
+.vault-colab-conflict-pick {
+  margin-top: var(--size-4-3);
+}
+
+/* A long path must not widen the view. */
+.vault-colab-conflict-pick select {
+  flex: 1 1 12em;
+  width: 0;
+  min-width: 0;
+  max-width: 40em;
+  text-overflow: ellipsis;
+}
+
+.vault-colab-conflict-parts {
+  margin-top: var(--size-4-3);
+}
+
+.vault-colab-conflict-columns,
+.vault-colab-conflict-sides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.vault-colab-conflict-columns {
+  position: sticky;
+  top: calc(-1 * var(--size-4-4));
+  z-index: 1;
+  margin-top: var(--size-4-3);
+  padding: var(--size-4-2) 0;
+  background-color: var(--background-primary);
+  border-bottom: 1px solid var(--background-modifier-border);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+}
+
+.vault-colab-conflict-columns > div {
+  padding: 0 var(--size-4-3);
+}
+
+.vault-colab-conflict-change {
+  margin: var(--size-4-3) 0;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  overflow: hidden;
+}
+
+.vault-colab-conflict-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-4-2);
+  padding: var(--size-4-2) var(--size-4-3);
+  border-bottom: 1px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.vault-colab-conflict-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-1);
+}
+
+.vault-colab-conflict-side {
+  min-width: 0;
+  padding: var(--size-4-2) var(--size-4-3);
+  border-top: 2px solid transparent;
+}
+
+.vault-colab-conflict-side.is-copy {
+  border-inline-start: 1px solid var(--background-modifier-border);
+}
+
+.vault-colab-conflict-side.is-taken {
+  border-top-color: var(--interactive-accent);
+}
+
+.vault-colab-conflict-side.is-left > :not(.vault-colab-conflict-label) {
+  opacity: 0.45;
+}
+
+.vault-colab-conflict-label {
+  display: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-semibold);
+}
+
+.vault-colab-conflict-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+  font-family: var(--font-text);
+  line-height: var(--line-height-normal);
+}
+
+.is-code .vault-colab-conflict-text {
+  font-family: var(--font-monospace);
+  font-size: var(--code-size);
+  tab-size: 2;
+  /* An indented line of JSON without a space would leave its indent alone on a line. */
+  word-break: break-all;
+}
+
+.vault-colab-conflict-same {
+  padding: 0 var(--size-4-3);
+  color: var(--text-muted);
+}
+
+.vault-colab-conflict-skipped,
+.vault-colab-conflict-nothing {
+  color: var(--text-faint);
+  font-size: var(--font-ui-small);
+}
+
+.vault-colab-conflict-skipped {
+  padding: var(--size-4-1) 0;
+}
+
+.vault-colab-conflict-nothing {
+  font-style: italic;
+}
+
+.vault-colab-conflict-word {
+  border-radius: var(--radius-s);
+}
+
+.is-original .vault-colab-conflict-word {
+  background-color: rgba(var(--color-orange-rgb), 0.25);
+}
+
+.is-copy .vault-colab-conflict-word {
+  background-color: rgba(var(--color-blue-rgb), 0.25);
+}
+
+.vault-colab-conflict-side img {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+  margin: var(--size-4-1) auto;
+}
+
+.vault-colab-conflict-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-4-2);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.vault-colab-conflict-actions {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-2);
+  padding: var(--size-4-2) var(--size-4-6);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.vault-colab-conflict-status {
+  flex: 1 1 7em;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.vault-colab-conflict-status.mod-warning {
+  flex-basis: 100%;
+  color: var(--text-warning);
+}
+
+@container vault-colab-conflict (max-width: 600px) {
+  .vault-colab-conflict-body {
+    padding-top: var(--size-4-3);
+    padding-inline: var(--size-4-4);
+  }
+
+  .vault-colab-conflict-actions {
+    padding: var(--size-4-2) var(--size-4-4);
+  }
+
+  .vault-colab-conflict-columns {
+    display: none;
+  }
+
+  .vault-colab-conflict-label {
+    display: block;
+    margin-bottom: var(--size-4-1);
+  }
+
+  .vault-colab-conflict-sides {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vault-colab-conflict-side.is-copy {
+    border-inline-start: none;
+  }
+
+  .vault-colab-conflict-side.is-copy:not(.is-taken) {
+    border-top: 1px solid var(--background-modifier-border);
+  }
+}

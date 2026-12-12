@@ -22,7 +22,7 @@ await build({
   },
   logLevel: 'info',
 });
-await copyFile('manifest.json', 'dist/manifest.json');
+for (const file of ['manifest.json', 'styles.css']) await copyFile(file, `dist/${file}`);
 if (release) {
   console.log(`
 Release build of ${manifest.id} ${manifest.version} in packages/plugin/dist/.

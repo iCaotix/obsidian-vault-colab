@@ -11,6 +11,7 @@ is set to Deutsch; this guide names its commands in English. How to run the serv
 - [Syncing and saving](#syncing-and-saving)
 - [Sharing a folder](#sharing-a-folder)
 - [Commits from other Git clients](#commits-from-other-git-clients)
+- [Resolving a conflict](#resolving-a-conflict)
 - [When something goes wrong](#when-something-goes-wrong)
 
 ## Adding a phone or tablet
@@ -135,13 +136,32 @@ the new commit, file by file:
 | deleted the file | edited it | Your edit wins: the file stays. |
 | edited the file | deleted it | The commit's edit wins: the file comes back. |
 
-A conflict copy is an ordinary unsaved file. Merge it into the real one by hand, delete
-the copy, and Save. **Show conflicts** lists them.
+A conflict copy is an ordinary unsaved file. [Resolving a conflict](#resolving-a-conflict)
+puts the two back together.
 
 **Live notes** take the commit in live: whoever has the note open sees the text change.
 
 **Your next Save** commits on top of the new commit. Vault Colab never force-pushes the
 branch.
+
+## Resolving a conflict
+
+Run **Show conflicts**, or choose **Resolve conflict** in a conflict copy's menu in the file
+explorer. The view shows the original and the copy side by side, or one above the other on a
+phone, with the words that differ marked. With several conflicts, a list at the top picks one.
+
+- **A note or another text file:** choose **Original**, **Copy** or **Both** for each change,
+  or for all of them at once. Both puts the original's lines first. Canvases, Bases and JSON
+  files have no Both, and **Done** waits while the choices don't make a readable file.
+- **A picture, a PDF or any other file:** choose the version to keep.
+- **The original is gone,** renamed or deleted: keep the copy under its name, or delete it.
+- **A folder shared with you read only:** the original stays as it is. Take what you need out
+  of your copy; Done deletes it.
+
+**Done** writes the result to the original and deletes the copy, to wherever Obsidian puts
+deleted files. Both changes sync like any other and are part of the next Save. If someone
+changes one of the versions while you choose, the view follows and keeps the choices that
+still apply.
 
 ## When something goes wrong
 

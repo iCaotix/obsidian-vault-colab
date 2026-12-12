@@ -11,11 +11,6 @@ export interface Note {
   duration?: number;
 }
 
-/** A conflict copy's name: `note (conflict 2026-12-11 alice).md`. */
-const CONFLICT = / \(conflict \d{4}-\d{2}-\d{2} [^)]+\)/;
-
-export const isConflictCopy = (path: string): boolean => CONFLICT.test(path);
-
 /** The service's limits, with this device's own file size limit when it is lower. */
 export function deviceLimits(limits: MeResponse['limits'], maxFileMib: number | null) {
   const service = syncLimits(limits);

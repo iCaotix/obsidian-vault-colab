@@ -4,7 +4,7 @@ import { historyAlerts, sizeAlerts } from '../alerts.ts';
 import { t } from '../i18n/index.ts';
 import { mountContexts, renamesToKeep } from '../sync/contexts.ts';
 import type { SyncEngine } from '../sync/engine.ts';
-import { brokenSharesText, deviceLimits, isConflictCopy, noPushText, pausedText, syncReport } from '../sync/report.ts';
+import { brokenSharesText, deviceLimits, noPushText, pausedText, syncReport } from '../sync/report.ts';
 import type { MountResult } from '../sync/types.ts';
 import type { AdapterState } from './adapters.ts';
 import { type Core, message } from './core.ts';
@@ -218,18 +218,6 @@ export class Syncing {
       if (!state || state.head !== m.head) return true;
     }
     return false;
-  }
-
-  /** The conflict copies in the vault: listed, and the first one opened. */
-  showConflicts(): void {
-    const { app } = this.core;
-    const conflicts = app.vault.getFiles().filter((f) => isConflictCopy(f.path));
-    if (conflicts.length === 0) {
-      new Notice(t('conflicts.none'));
-      return;
-    }
-    new Notice(t('conflicts.list', { paths: conflicts.map((f) => f.path).join('\n') }), 15_000);
-    void app.workspace.getLeaf(true).openFile(conflicts[0]!);
   }
 
   /** Keep base content only for files some mount still references. */

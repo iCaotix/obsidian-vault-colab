@@ -26,7 +26,7 @@ npm test                 # unit, API and end-to-end sync tests
 npm run typecheck
 npm run check            # Biome: formatting and lint
 npm run fix              # Biome: apply formatting and safe fixes
-npm run build:plugin     # packages/plugin/dist/main.js and manifest.json
+npm run build:plugin     # packages/plugin/dist/: main.js, manifest.json and styles.css
 ```
 
 There is no CI. Run `npm run typecheck`, `npm test` and `npm run check` before
@@ -110,14 +110,14 @@ devices can install and update the plugin with
    carries it to GitHub.
 3. [release.yml](.github/workflows/release.yml) checks that the tag matches
    the manifest, runs the checks and tests, builds with
-   `npm run release:plugin`, and creates a **draft** release with `main.js`
-   and `manifest.json`.
+   `npm run release:plugin`, and creates a **draft** release with `main.js`,
+   `manifest.json` and `styles.css`.
 4. Publish the draft on GitHub. BRAT does not see drafts.
 
 To install, add the beta plugin `iCaotix/obsidian-vault-colab` in BRAT. BRAT
 reads the version from the tag and ignores the `plugin-` prefix. To pin a
 version, give the whole tag, for example `plugin-0.1.0`. To install by hand,
-copy the release's two files into `<vault>/.obsidian/plugins/vault-colab/`.
+copy the release's three files into `<vault>/.obsidian/plugins/vault-colab/`.
 The plugin's files sync like any other, so the other devices of a vault get
 updates at their next sync.
 
@@ -167,6 +167,7 @@ plugin loads. The commands are in the command palette under *Vault Colab*.
 | 7a | Bob | **Save** | One commit in Alice's repo by Bob |
 | 8 | both | Turn **Automatic sync** off; edit different lines of one note, **Sync now** Alice, then Bob | Bob's sync merges both edits |
 | 9 | both | Edit the same line, **Sync now** Alice, then Bob; turn **Automatic sync** on again | A `(conflict … bob)` copy next to the note, in both vaults after the next sync |
+| 9a | Bob | **Show conflicts**, choose a version for each change, **Done** | The note has the chosen text and opens in the view's place; the copy is gone, in both vaults after the next sync |
 | 10 | Bob | Rename the `Trip` folder | The mount follows the new name; nothing changes in Alice's repo |
 | 11 | Alice | Rename `Projects/Trip` | Refused with a notice: unshare first |
 | 12 | Alice | **Manage shares** opens the settings; under *Shared by you*, set Bob to *Read only*; then Bob edits and syncs | Bob's notice: changes in read-only folders were not uploaded |
