@@ -116,7 +116,9 @@ live editing per share, session and invite lifetimes, and a storage quota.
   files**, and **Undo a save**, which reverts a commit. A restore becomes an unsaved change
   like any other, so it goes through review and Save. Owners only, since history for
   recipients is a non-goal. The service needs a file's commits for a root mount, and a
-  blob at a commit.
+  blob at a commit. Obsidian Sync's version history is a model for the view: versions on
+  the left, the chosen one on the right, **Restore**, and a list of deleted files to
+  restore several at once.
 - **Attachments and links across a share's edge** (suggested 2026-12-11). A vault that keeps
   its attachments in one folder, such as `Attachments/`, shares notes whose pictures the
   recipient never gets, and a picture the recipient pastes into a shared note lands in
@@ -135,7 +137,9 @@ live editing per share, session and invite lifetimes, and a storage quota.
   cursors, but the status bar's count is all a device shows otherwise. Instead: a **Recent
   changes** side pane (who changed which notes and when, saved or not, opening the note or
   its diff), and marks for unsaved files in the file explorer, as shared folders have since
-  2026-12-12.
+  2026-12-12. Obsidian Sync has such a pane, its Sync history. One pane for recent
+  changes, unsaved files and conflicts, opened with `workspace.ensureSideLeaf`, would also
+  give a phone the sync status it lacks, as Obsidian mobile has no status bar.
 - **A first sync of a vault that has notes, with a dry run first** (suggested 2026-12-11).
   The first sync of a full vault against a full repo merges everything and makes conflict
   copies: the riskiest moment, and the first one. Instead: show what it will do (to upload,
@@ -144,3 +148,38 @@ live editing per share, session and invite lifetimes, and a storage quota.
 - **Sharing with a group** (suggested 2026-12-11). A family or a small team takes one share
   per person and folder, and someone new is added to each by hand. Instead: a group is
   offered the folder, and people join or leave the group.
+
+**From a look at Obsidian Sync** (2026-12-12, Obsidian 1.16.1 and its help pages): what its
+core plugin does that this one could, with public API unless noted. Its code is not open, and
+Obsidian's terms allow looking into it only to develop non-commercial plugins: take the ideas,
+never the code. What it does with internal API stays out, since any update may break it: the
+vault's `raw` event for changes in `.obsidian/`, its status button on a phone, keeping the
+phone awake, and backups into File recovery.
+
+- **Merging settings by key** (suggested 2026-12-12). Two devices that change different
+  settings on neighbouring lines of `.obsidian/app.json` end in a conflict copy inside
+  `.obsidian/`, which **Show conflicts** can't list, since Obsidian leaves hidden folders out
+  of the vault's files. Instead: merge JSON objects in the config folder key by key, three
+  ways against the base, as canvases merge by card. Open: who wins when both changed the same
+  key. Sync merges two ways, without a base.
+- **A faster scan of the vault** (suggested 2026-12-12). Every sync lists the whole vault
+  through the adapter and asks for each file's size and time: about 170 ms for 5,000 notes on
+  a Mac, where `vault.getFiles()` has the same in under 1 ms. A phone should gain more, which
+  is not measured. Instead: take the vault's own file list, and walk only what it leaves out,
+  hidden folders such as `.obsidian/`. `!`: a file missing from a list that is not complete
+  yet, as while Obsidian starts, would count as deleted, and go from every device.
+- **A sync log** (suggested 2026-12-12). What a sync did is told in notices, which are gone
+  after seconds. Instead: **Show sync log**, the last few hundred entries (pulled, sent,
+  merged, skipped and why, errors) with a filter for each kind.
+- **Keeping a file's dates** (suggested 2026-12-12). A pulled file gets the time of the pull,
+  so sorting by modified time mixes others' old notes with today's. Instead: write it with the
+  time of its last change, which Obsidian's `DataWriteOptions` take. The service has to send
+  that time with the tree, from the change or, for a saved file, its commit.
+- **Commands for Obsidian's command line** (suggested 2026-12-12). `registerCliHandler` adds
+  a plugin's own: status, sync now, save with a message, unsaved files and conflicts. For
+  scripts, and for the walkthrough in the README, which is done by hand.
+- **Asking less often to reload Obsidian** (suggested 2026-12-12). A sync that changed
+  anything in `.obsidian/` offers a reload, though Obsidian takes over most settings by
+  itself: hotkeys, appearance, core plugins' settings. Instead: ask only for what needs it by
+  Obsidian's help, which is community plugins, CSS, the graph's settings, and core plugins
+  turned on or off.
