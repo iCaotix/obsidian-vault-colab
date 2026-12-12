@@ -290,6 +290,7 @@ button.vertical-tab-nav-item:hover {
 }
 .setting-item-control {
   flex: 0 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -384,6 +385,8 @@ input:not([type="checkbox"]) {
 }
 input.mod-wide {
   width: 320px;
+  /* Beside the sidebar, a row may have less. */
+  max-width: 100%;
 }
 input::placeholder {
   color: var(--text-faint);
@@ -407,6 +410,7 @@ input[type="search"]::-webkit-search-cancel-button {
 
 /* A dropdown: plain text, and Obsidian's chevrons on a round button. */
 .dropdown {
+  min-width: 0;
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -415,7 +419,7 @@ input[type="search"]::-webkit-search-cancel-button {
 .dropdown select {
   appearance: none;
   height: var(--input-height);
-  max-width: 320px;
+  max-width: min(320px, 100%);
   padding: 0 34px 0 10px;
   border: 0;
   border-radius: var(--radius-m);

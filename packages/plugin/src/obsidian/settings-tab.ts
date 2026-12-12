@@ -14,6 +14,7 @@ import { type IncomingShare, sharedPath } from '../shares.ts';
 import { ignoreProblems } from '../sync/ignore.ts';
 import type { AccountCommands } from './account.ts';
 import { type Core, message } from './core.ts';
+import { SCOPE, stacked } from './modals/form.ts';
 import { shareControls } from './modals/share.ts';
 import type { RepoCommands } from './repo.ts';
 import type { ShareCommands } from './sharing.ts';
@@ -47,6 +48,7 @@ export class VaultColabSettingTab extends PluginSettingTab {
 
   constructor(plugin: Plugin, core: Core, parts: SettingsTabParts) {
     super(core.app, plugin);
+    this.containerEl.addClass(SCOPE);
     this.core = core;
     this.parts = parts;
     // Obsidian before 1.16 asks for the definitions only when the tab is added
@@ -239,6 +241,7 @@ export class VaultColabSettingTab extends PluginSettingTab {
   /** Saved as typed, its problems shown below it; null brings back the default list. */
   private ignoreList(row: Setting): void {
     const s = this.core.settings;
+    stacked(row);
     const problems = () => row.setErrorMessage(ignoreProblems(this.core.ignoreText).join('\n'));
     row
       .addTextArea((field) => {
@@ -248,7 +251,6 @@ export class VaultColabSettingTab extends PluginSettingTab {
           problems();
         });
         field.inputEl.rows = 6;
-        field.inputEl.cols = 40;
       })
       .addExtraButton((b) =>
         b
@@ -347,6 +349,7 @@ export class VaultColabSettingTab extends PluginSettingTab {
   }
 
   private sharedWithYou(row: Setting, share: IncomingShare): void {
+    row.settingEl.addClass('vault-colab-person');
     if (share.folder === null && this.core.currentVault())
       row.addButton((b) => b.setButtonText(t('accept.add')).onClick(() => void this.parts.shares.acceptShares(share)));
     row.addButton((b) =>

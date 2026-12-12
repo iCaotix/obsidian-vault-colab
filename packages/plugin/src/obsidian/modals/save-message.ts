@@ -1,10 +1,10 @@
 import { Setting } from 'obsidian';
 import { t } from '../../i18n/index.ts';
-import { FormModal } from './form.ts';
+import { FormModal, stacked } from './form.ts';
 
 /** A field for a save's commit message, given in the box below the files. */
 export function messageField(el: HTMLElement, onChange: (message: string) => void): void {
-  new Setting(el)
+  stacked(new Setting(el))
     .setName(t('message.name'))
     .setDesc(t('message.desc'))
     .addTextArea((field) => {

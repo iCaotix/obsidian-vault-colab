@@ -1,7 +1,7 @@
 import { type App, Setting } from 'obsidian';
 import { t } from '../../i18n/index.ts';
 import type { IncomingShare } from '../../shares.ts';
-import { FormModal } from './form.ts';
+import { FormModal, stacked } from './form.ts';
 
 /** Folders shared with the user that this vault does not have: add one, under a name of their own. */
 export class AcceptSharesModal extends FormModal<{ share: IncomingShare; name: string }> {
@@ -20,7 +20,7 @@ export class AcceptSharesModal extends FormModal<{ share: IncomingShare; name: s
     }
     for (const share of this.offered) {
       let name = share.folder_name;
-      new Setting(this.contentEl)
+      stacked(new Setting(this.contentEl))
         .setName(t('accept.from', { folder: share.folder_name, owner: share.shared_by }))
         .setDesc(t(share.mode === 'ro' ? 'accept.folderNameReadOnly' : 'accept.folderName'))
         .addText((field) => field.setValue(name).onChange((v) => (name = v.trim())))

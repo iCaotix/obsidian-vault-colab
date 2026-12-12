@@ -1,6 +1,6 @@
 import { Setting } from 'obsidian';
 import { t } from '../../i18n/index.ts';
-import { FormModal } from './form.ts';
+import { FormModal, stacked } from './form.ts';
 
 export interface RepoInput {
   url: string;
@@ -14,15 +14,13 @@ export class ConnectRepoModal extends FormModal<RepoInput> {
   override onOpen(): void {
     this.titleEl.setText(t('connect.title'));
     const v: RepoInput = { url: '', branch: 'main', authKind: 'ssh', username: '', token: '' };
-    new Setting(this.contentEl)
+    stacked(new Setting(this.contentEl))
       .setName(t('connect.cloneUrl'))
       .setDesc(t('connect.cloneUrlDesc'))
       .addText((field) => field.onChange((x) => (v.url = x.trim())));
     new Setting(this.contentEl)
       .setName(t('connect.branch'))
       .addText((field) => field.setValue(v.branch).onChange((x) => (v.branch = x.trim())));
-    const https = this.contentEl.createDiv();
-    https.hide();
     new Setting(this.contentEl).setName(t('shareDialog.access')).addDropdown((d) =>
       d
         .addOption('ssh', t('connect.ssh'))
@@ -31,19 +29,26 @@ export class ConnectRepoModal extends FormModal<RepoInput> {
         .setValue('ssh')
         .onChange((x) => {
           v.authKind = x as RepoInput['authKind'];
-          if (v.authKind === 'https') https.show();
-          else https.hide();
+          show();
         }),
     );
-    this.contentEl.appendChild(https);
-    new Setting(https).setName(t('login.username')).addText((field) => field.onChange((x) => (v.username = x.trim())));
-    new Setting(https)
-      .setName(t('connect.token'))
-      .setDesc(t('connect.tokenDesc'))
-      .addText((field) => {
-        field.inputEl.type = 'password';
-        field.onChange((x) => (v.token = x.trim()));
-      });
+    // The dialog's own rows, as in LoginModal: in a box, the first and last would lose their padding.
+    const https = [
+      new Setting(this.contentEl)
+        .setName(t('login.username'))
+        .addText((field) => field.onChange((x) => (v.username = x.trim()))),
+      new Setting(this.contentEl)
+        .setName(t('connect.token'))
+        .setDesc(t('connect.tokenDesc'))
+        .addText((field) => {
+          field.inputEl.type = 'password';
+          field.onChange((x) => (v.token = x.trim()));
+        }),
+    ];
+    const show = () => {
+      for (const row of https) row.settingEl.toggle(v.authKind === 'https');
+    };
+    show();
     new Setting(this.contentEl).addButton((b) =>
       b
         .setButtonText(t('button.connect'))

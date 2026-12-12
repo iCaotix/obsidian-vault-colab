@@ -18,9 +18,7 @@ export class InviteModal extends FormModal<true> {
     this.contentEl.createEl('p', {
       text: t('invite.validUntil', { time: new Date(this.expires).toLocaleString() }),
     });
-    const pre = this.contentEl.createEl('pre');
-    pre.setText(this.token);
-    pre.style.userSelect = 'text';
+    this.contentEl.createEl('pre', { text: this.token, cls: 'vault-colab-code' });
     new Setting(this.contentEl)
       .addButton((b) => b.setButtonText(t('button.copy')).onClick(() => navigator.clipboard.writeText(this.token)))
       .addButton((b) =>

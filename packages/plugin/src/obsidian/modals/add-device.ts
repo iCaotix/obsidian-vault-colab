@@ -30,7 +30,7 @@ export class AddDeviceModal extends FormModal<true> {
 
     // Dark on light whatever the theme, which is what cameras read.
     const side = link.qr.size + 2 * QUIET;
-    const box = this.contentEl.createDiv({ attr: { style: 'text-align: center' } });
+    const box = this.contentEl.createDiv({ cls: 'vault-colab-qr' });
     const svg = box.createSvg('svg', {
       attr: {
         viewBox: `-${QUIET} -${QUIET} ${side} ${side}`,

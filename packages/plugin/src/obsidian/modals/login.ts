@@ -2,7 +2,7 @@ import { parseSetupLink } from '@vault-colab/shared';
 import { type App, Setting } from 'obsidian';
 import { plainHttpWarning } from '../../api.ts';
 import { t } from '../../i18n/index.ts';
-import { FormModal } from './form.ts';
+import { FormModal, stacked } from './form.ts';
 
 export interface LoginInput {
   serviceUrl: string;
@@ -26,8 +26,6 @@ export class LoginModal extends FormModal<LoginInput> {
 
   override onOpen(): void {
     this.titleEl.setText(t('login.title'));
-    const newAccount = this.contentEl.createDiv();
-    newAccount.hide();
     const url = new Setting(this.contentEl).setName(t('login.serviceUrl'));
     const warn = () => url.setErrorMessage(plainHttpWarning(this.values.serviceUrl));
     let urlField: { setValue(value: string): unknown } | null = null;
@@ -43,81 +41,83 @@ export class LoginModal extends FormModal<LoginInput> {
     });
     warn();
 
-    // A setup link from the admin stands in for username and password.
-    const setup = this.contentEl.createDiv();
-    const credentials = this.contentEl.createDiv();
-    new Setting(setup).setName(t('login.setupLink')).addText((field) =>
-      field.setPlaceholder('obsidian://vault-colab-setup?…').onChange((v) => {
-        this.values.setup = v.trim();
-        // The link names its service: the URL above follows it.
-        const service = parseSetupLink(v)?.service;
-        if (service) {
-          this.values.serviceUrl = service;
-          urlField?.setValue(service);
-          warn();
-        }
-      }),
-    );
-    setup.hide();
-    this.contentEl.insertBefore(
-      new Setting(this.contentEl)
-        .setName(t('login.haveSetupLink'))
-        .setDesc(t('login.haveSetupLinkDesc'))
-        .addToggle((field) =>
-          field.onChange((on) => {
-            if (on) {
-              setup.show();
-              credentials.hide();
-            } else {
-              setup.hide();
-              credentials.show();
-              this.values.setup = '';
-            }
-          }),
-        ).settingEl,
-      setup,
-    );
-
-    new Setting(credentials).setName(t('login.username')).addText((field) =>
-      field.setValue(this.values.username).onChange((v) => {
-        this.values.username = v.trim();
-      }),
-    );
-    new Setting(credentials).setName(t('login.password')).addText((field) => {
-      field.inputEl.type = 'password';
-      field.onChange((v) => {
-        this.values.password = v;
-      });
-    });
-
+    // Rows that come and go are the dialog's own children, not in a box of
+    // their own: Obsidian takes the padding off a box's first and last row.
+    let withSetup = false;
+    let withInvite = false;
     let submit: { setButtonText(text: string): unknown } | null = null;
-    new Setting(credentials)
-      .setName(t('login.haveInvite'))
-      .setDesc(t('login.haveInviteDesc'))
+    const show = () => {
+      setup.settingEl.toggle(withSetup);
+      for (const row of credentials) row.settingEl.toggle(!withSetup);
+      for (const row of newAccount) row.settingEl.toggle(!withSetup && withInvite);
+      submit?.setButtonText(t(!withSetup && withInvite ? 'login.createAccount' : 'command.logIn'));
+    };
+
+    // A setup link from the admin stands in for username and password.
+    new Setting(this.contentEl)
+      .setName(t('login.haveSetupLink'))
+      .setDesc(t('login.haveSetupLinkDesc'))
       .addToggle((field) =>
         field.onChange((on) => {
-          if (on) newAccount.show();
-          else {
-            newAccount.hide();
-            this.values.invite = '';
-          }
-          submit?.setButtonText(t(on ? 'login.createAccount' : 'command.logIn'));
+          withSetup = on;
+          if (!on) this.values.setup = '';
+          show();
         }),
       );
-    credentials.appendChild(newAccount);
-    new Setting(newAccount).setName(t('login.inviteCode')).addText((field) =>
-      field.onChange((v) => {
-        this.values.invite = v.trim();
-      }),
-    );
-    new Setting(newAccount)
-      .setName(t('login.yourName'))
-      .setDesc(t('login.yourNameDesc'))
+    const setup = stacked(new Setting(this.contentEl))
+      .setName(t('login.setupLink'))
       .addText((field) =>
-        field.onChange((v) => {
-          this.values.authorName = v.trim();
+        field.setPlaceholder('obsidian://vault-colab-setup?…').onChange((v) => {
+          this.values.setup = v.trim();
+          // The link names its service: the URL above follows it.
+          const service = parseSetupLink(v)?.service;
+          if (service) {
+            this.values.serviceUrl = service;
+            urlField?.setValue(service);
+            warn();
+          }
         }),
       );
+
+    const credentials = [
+      new Setting(this.contentEl).setName(t('login.username')).addText((field) =>
+        field.setValue(this.values.username).onChange((v) => {
+          this.values.username = v.trim();
+        }),
+      ),
+      new Setting(this.contentEl).setName(t('login.password')).addText((field) => {
+        field.inputEl.type = 'password';
+        field.onChange((v) => {
+          this.values.password = v;
+        });
+      }),
+      new Setting(this.contentEl)
+        .setName(t('login.haveInvite'))
+        .setDesc(t('login.haveInviteDesc'))
+        .addToggle((field) =>
+          field.onChange((on) => {
+            withInvite = on;
+            if (!on) this.values.invite = '';
+            show();
+          }),
+        ),
+    ];
+    const newAccount = [
+      new Setting(this.contentEl).setName(t('login.inviteCode')).addText((field) =>
+        field.onChange((v) => {
+          this.values.invite = v.trim();
+        }),
+      ),
+      new Setting(this.contentEl)
+        .setName(t('login.yourName'))
+        .setDesc(t('login.yourNameDesc'))
+        .addText((field) =>
+          field.onChange((v) => {
+            this.values.authorName = v.trim();
+          }),
+        ),
+    ];
+    show();
 
     new Setting(this.contentEl).addButton((b) => {
       submit = b;

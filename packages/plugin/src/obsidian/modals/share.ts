@@ -2,6 +2,7 @@ import type { OwnedShareInfo, Recipient, ShareMode } from '@vault-colab/shared';
 import { AbstractInputSuggest, type App, Modal, Setting } from 'obsidian';
 import { stateText, t } from '../../i18n/index.ts';
 import { suggestRecipients } from '../../shares.ts';
+import { SCOPE } from './form.ts';
 
 /** Whom a folder can be shared with, suggested as the recipient is typed. */
 class RecipientSuggest extends AbstractInputSuggest<Recipient> {
@@ -38,6 +39,7 @@ export interface SharingActions {
 
 /** One person a folder is shared with, in the share dialog and the settings: their access, and the end of it. */
 export function shareControls(row: Setting, share: OwnedShareInfo, actions: SharingActions, done?: () => void): void {
+  row.settingEl.addClass('vault-colab-person');
   row
     .setDesc(stateText(share.state))
     .addDropdown((d) =>
@@ -73,18 +75,18 @@ export class ShareModal extends Modal {
   private readonly folder: string;
   private readonly parts: ShareDialogParts;
   private people: Recipient[] = [];
+  /** The rows of who has the folder already, with their headings. */
+  private current: Setting[] = [];
 
   constructor(app: App, folder: string, parts: ShareDialogParts) {
     super(app);
+    this.modalEl.addClass(SCOPE);
     this.folder = folder;
     this.parts = parts;
   }
 
   override onOpen(): void {
     this.titleEl.setText(t('shareDialog.title', { folder: this.folder }));
-    const current = this.contentEl.createDiv();
-    this.showCurrent(current);
-
     let mode: ShareMode = 'rw';
     let input: HTMLInputElement | null = null;
     const recipient = new Setting(this.contentEl)
@@ -101,6 +103,7 @@ export class ShareModal extends Modal {
           ),
         );
       });
+    this.showCurrent(recipient.settingEl);
     for (const answer of this.parts.people) {
       void answer.then((people) => {
         this.people = [...this.people, ...people];
@@ -136,15 +139,21 @@ export class ShareModal extends Modal {
     );
   }
 
-  private showCurrent(el: HTMLElement): void {
-    el.empty();
+  /** Above the row `before`, in the dialog itself: an empty box there would still count as its first row. */
+  private showCurrent(before: HTMLElement): void {
+    for (const row of this.current) row.settingEl.remove();
     const shares = this.parts.shares();
+    this.current = [];
+    const add = (name: string) => {
+      const row = new Setting(this.contentEl).setName(name);
+      this.contentEl.insertBefore(row.settingEl, before);
+      this.current.push(row);
+      return row;
+    };
     if (shares.length === 0) return;
-    el.createEl('h4', { text: t('shareDialog.sharedWith') });
-    for (const share of shares) {
-      shareControls(new Setting(el).setName(share.recipient), share, this.parts, () => this.showCurrent(el));
-    }
-    el.createEl('h4', { text: t('shareDialog.addPerson') });
+    add(t('shareDialog.sharedWith')).setHeading();
+    for (const share of shares) shareControls(add(share.recipient), share, this.parts, () => this.showCurrent(before));
+    add(t('shareDialog.addPerson')).setHeading();
   }
 
   override onClose(): void {

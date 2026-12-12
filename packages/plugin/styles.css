@@ -1,3 +1,218 @@
+/* The plugin's dialogs and settings tab, which Obsidian lays out as rows of
+   settings. `vault-colab` is on each dialog and on the tab. */
+
+.vault-colab-file-details > p {
+  margin: 0;
+}
+
+/* A phone's dialog is a flex column, where the margins of two paragraphs add up. */
+.vault-colab > .modal-content > p {
+  margin-block: 0 var(--size-4-4);
+  overflow-wrap: anywhere;
+}
+
+.vault-colab > .modal-content > .setting-item-heading {
+  padding-inline: 0;
+  margin: var(--size-4-6) 0 var(--size-4-3);
+}
+
+.vault-colab > .modal-content > .setting-item-heading:first-child {
+  margin-top: 0;
+}
+
+.vault-colab .setting-item-name {
+  overflow-wrap: anywhere;
+}
+
+/* A long title wraps rather than run under the close button. */
+.is-phone .vault-colab .modal-title {
+  max-width: calc(100vw - 150px);
+  white-space: normal;
+  text-wrap: balance;
+}
+
+/* A row of buttons has no text, whose empty box would still add a gap above them. */
+.vault-colab .setting-item-info:has(> .setting-item-name:empty):has(> .setting-item-description:empty) {
+  display: none;
+}
+
+.vault-colab .setting-item-name:empty + .setting-item-description {
+  padding-top: 0;
+}
+
+.vault-colab .setting-item.vault-colab-stacked {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.vault-colab .setting-item.vault-colab-stacked > .setting-item-info {
+  margin-inline-end: 0;
+}
+
+.vault-colab .setting-item.vault-colab-stacked > .setting-item-control {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  width: 100%;
+  max-width: none;
+}
+
+.vault-colab .setting-item.vault-colab-stacked > .setting-item-control > input {
+  flex: 1 1 9em;
+  width: auto;
+  min-width: 0;
+}
+
+.vault-colab .setting-item.vault-colab-stacked > .setting-item-control > input.vault-colab-wide {
+  flex: 3 1 14em;
+}
+
+.vault-colab .setting-item.vault-colab-stacked > .setting-item-control > input[type="number"] {
+  flex: 0 1 6em;
+}
+
+.vault-colab .setting-item.vault-colab-stacked > .setting-item-control > textarea {
+  flex: 1 1 100%;
+  width: 100%;
+  resize: vertical;
+}
+
+/* On a phone Obsidian gives every control the full width and no second line,
+   so long ones run out of the dialog. They share a line where they fit. */
+.is-phone .vault-colab .setting-item > .setting-item-control {
+  flex-wrap: wrap;
+}
+
+.is-phone .vault-colab .setting-item > .setting-item-control > button:not(.clickable-icon),
+.is-phone .vault-colab .setting-item > .setting-item-control > select,
+.is-phone .vault-colab .setting-item > .setting-item-control > input {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+/* Beside its controls, a row's text takes the width they leave, and at least
+   two fifths of it: then the controls wrap, instead of squeezing it to a word a
+   line, as two long buttons do on a tablet. */
+body:not(.is-phone) .vault-colab .setting-item:not(.vault-colab-stacked) > .setting-item-info {
+  flex: 1 1 0;
+  min-width: 40%;
+}
+
+body:not(.is-phone) .vault-colab .setting-item:not(.vault-colab-stacked) > .setting-item-control {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  margin-inline-start: auto;
+}
+
+/* Fields under each other are equally wide, whatever the text beside them. */
+body:not(.is-phone)
+  .vault-colab
+  > .modal-content
+  > .setting-item:not(.vault-colab-stacked)
+  > .setting-item-control
+  > input:is([type="text"], [type="password"]) {
+  flex: none;
+  width: 13em;
+  max-width: 100%;
+}
+
+/* The shares in the settings are a list, whose rows Obsidian doesn't stack. */
+.is-phone .modal .vault-colab .setting-group.mod-list .setting-items .setting-item.vault-colab-person {
+  flex-direction: column;
+  align-items: stretch;
+  padding-block: var(--size-4-4);
+}
+
+.is-phone .modal .vault-colab .setting-group.mod-list .setting-items .vault-colab-person > .setting-item-control {
+  width: 100%;
+}
+
+.vault-colab-code {
+  margin: 0 0 var(--size-4-4);
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.vault-colab-qr {
+  margin-bottom: var(--size-4-4);
+  text-align: center;
+}
+
+.vault-colab-qr svg {
+  max-width: 100%;
+  vertical-align: top;
+}
+
+/* One unsaved file: its box and path, what happened to it below, and its diff. */
+.vault-colab-file {
+  padding: var(--size-4-2) 0;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.vault-colab-file-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--size-4-2);
+}
+
+.vault-colab-file-line > input[type="checkbox"] {
+  flex: none;
+  margin: 0.2em 0 0;
+}
+
+.vault-colab-file-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.vault-colab-file-details {
+  margin-top: var(--size-4-2);
+}
+
+.vault-colab-diff {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+  font-size: var(--code-size);
+}
+
+/* A line that wraps goes on under its text, not under its sign. */
+.vault-colab-diff > div {
+  padding-inline-start: 2ch;
+  text-indent: -2ch;
+}
+
+.vault-colab-diff > .is-skipped {
+  color: var(--text-faint);
+}
+
+.vault-colab-diff > .is-added {
+  color: var(--text-success);
+}
+
+.vault-colab-diff > .is-removed {
+  color: var(--text-error);
+}
+
+.vault-colab-pictures {
+  display: flex;
+  gap: var(--size-4-4);
+}
+
+.vault-colab-pictures > div {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.vault-colab-pictures img {
+  display: block;
+  max-width: 100%;
+}
+
 /* The view that resolves a conflict (src/obsidian/conflict-view.ts). It
    follows its own width, not the window's: two columns in a wide tab, one in
    a phone, a side pane or a narrow split. */
@@ -65,7 +280,7 @@
 }
 
 /* A long path must not widen the view. */
-.vault-colab-conflict-pick select {
+.vault-colab-conflict-pick .dropdown {
   flex: 1 1 12em;
   width: 0;
   min-width: 0;

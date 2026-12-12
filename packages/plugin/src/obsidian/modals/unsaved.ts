@@ -32,8 +32,7 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
       this.contentEl.createEl('p', { text: t('unsaved.nothing') });
       return;
     }
-    this.contentEl.createEl('p', { text: t('unsaved.intro') });
-    const tickAll = new Setting(this.contentEl);
+    const tickAll = new Setting(this.contentEl).setDesc(t('unsaved.intro'));
     for (const group of this.groups) this.renderGroup(group);
     if (this.boxes.length > 1) {
       tickAll.addButton((b) => {
@@ -47,7 +46,7 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
           b.setButtonText(t(all ? 'unsaved.tickAll' : 'unsaved.untickAll'));
         });
       });
-    } else tickAll.settingEl.remove();
+    }
     if (this.groups.some((g) => !g.readOnly && g.files.length > 0)) {
       messageField(this.contentEl, (v) => {
         this.message = v;
@@ -85,7 +84,7 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
 
   private renderGroup(group: UnsavedGroup): void {
     const heading = group.readOnly ? t('unsaved.readOnlyHeading', { label: group.label }) : group.label;
-    this.contentEl.createEl('h4', { text: heading });
+    new Setting(this.contentEl).setName(heading).setHeading();
     if (group.error) {
       this.contentEl.createEl('p', { text: group.error, cls: 'mod-warning' });
       return;
@@ -97,11 +96,8 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
     const ticked = new Set<string>();
     this.ticked.set(group.mountId, ticked);
     for (const file of group.files) {
-      const row = this.contentEl.createDiv();
-      const line = row.createDiv();
-      line.style.display = 'flex';
-      line.style.gap = '0.5em';
-      line.style.alignItems = 'baseline';
+      const row = this.contentEl.createDiv({ cls: 'vault-colab-file' });
+      const line = row.createDiv({ cls: 'vault-colab-file-line' });
       if (!group.readOnly) {
         const box = line.createEl('input', { type: 'checkbox' });
         this.boxes.push({ box, set: ticked, path: file.path });
@@ -110,20 +106,18 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
           else ticked.delete(file.path);
         });
       }
-      line.createSpan({ text: t(`change.${file.change}`), cls: 'setting-item-description' });
+      const info = line.createDiv({ cls: 'vault-colab-file-info' });
       const shown = file.old_path ? `${group.folder}${file.old_path} → ${file.path}` : group.folder + file.path;
-      const name = line.createEl('a', { text: shown, href: '#' });
+      const name = info.createEl('a', { text: shown, href: '#' });
       const by = changedByText(file);
       const last = file.changed_by
         .map((c) => c.changed_at)
         .sort()
         .at(-1);
       const when = last ? new Date(last).toLocaleString() : '';
-      line.createSpan({
-        text: [by && t('unsaved.by', { names: by }), when].filter(Boolean).join(', '),
-        cls: 'setting-item-description',
-      });
-      const details = row.createDiv();
+      const change = [t(`change.${file.change}`), by && t('unsaved.by', { names: by })].filter(Boolean).join(' ');
+      info.createDiv({ text: [change, when].filter(Boolean).join(', '), cls: 'setting-item-description' });
+      const details = row.createDiv({ cls: 'vault-colab-file-details' });
       details.hide();
       let loaded = false;
       name.addEventListener('click', (e) => {
@@ -148,32 +142,24 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
   private renderPreview(el: HTMLElement, p: Preview): void {
     el.empty();
     if (p.kind === 'text') {
-      const pre = el.createEl('pre');
-      pre.style.whiteSpace = 'pre-wrap';
-      pre.style.userSelect = 'text';
+      const pre = el.createEl('pre', { cls: 'vault-colab-diff' });
       for (const l of p.lines) {
-        if ('skipped' in l) {
-          const s = pre.createDiv({ text: tn('unsaved.unchangedLines', l.skipped) });
-          s.style.color = 'var(--text-faint)';
-          continue;
+        if ('skipped' in l) pre.createDiv({ cls: 'is-skipped', text: tn('unsaved.unchangedLines', l.skipped) });
+        else {
+          const cls = l.kind === '+' ? 'is-added' : l.kind === '-' ? 'is-removed' : '';
+          pre.createDiv({ cls, text: `${l.kind} ${l.text}` });
         }
-        const d = pre.createDiv({ text: `${l.kind} ${l.text}` });
-        if (l.kind === '+') d.style.color = 'var(--text-success)';
-        if (l.kind === '-') d.style.color = 'var(--text-error)';
       }
       if (p.lines.length === 0) el.createEl('p', { text: t('unsaved.noLinesChanged') });
       return;
     }
     if (p.kind === 'image') {
-      const both = el.createDiv();
-      both.style.display = 'flex';
-      both.style.gap = '1em';
+      const both = el.createDiv({ cls: 'vault-colab-pictures' });
       for (const [label, bytes, missing] of [
         [t('unsaved.onBranch'), p.before, t('unsaved.newFile')],
         [t('unsaved.unsaved'), p.after, t('change.deleted')],
       ] as const) {
         const side = both.createDiv();
-        side.style.flex = '1';
         side.createDiv({ text: label, cls: 'setting-item-description' });
         if (!bytes) {
           side.createDiv({ text: missing });
@@ -181,8 +167,7 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
         }
         const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: p.type }));
         this.urls.push(url);
-        const img = side.createEl('img', { attr: { src: url } });
-        img.style.maxWidth = '100%';
+        side.createEl('img', { attr: { src: url } });
       }
       return;
     }

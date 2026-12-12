@@ -1,7 +1,7 @@
 import { type AutosaveMode, ignoreProblems, type RepoInfo } from '@vault-colab/shared';
 import { type App, Setting } from 'obsidian';
 import { sizeText, stateText, t } from '../../i18n/index.ts';
-import { FormModal } from './form.ts';
+import { FormModal, stacked } from './form.ts';
 
 export type RepoAction =
   /** An HTTPS repo moved to another host carries its new username and token; the service refuses the move otherwise. */
@@ -40,10 +40,13 @@ export class ManageRepoModal extends FormModal<RepoAction> {
     // HTTPS only: the Token fields below, which a move to another host needs too.
     let username = '';
     let token = '';
-    const location = new Setting(this.contentEl)
+    const location = stacked(new Setting(this.contentEl))
       .setName(t('repoDialog.location'))
       .setDesc(r.auth_kind === 'https' ? t('repoDialog.locationHttps') : t('repoDialog.locationDesc'))
-      .addText((field) => field.setValue(url).onChange((v) => (url = v.trim())))
+      .addText((field) => {
+        field.inputEl.addClass('vault-colab-wide');
+        field.setValue(url).onChange((v) => (url = v.trim()));
+      })
       .addText((field) => field.setValue(branch).onChange((v) => (branch = v.trim())))
       .addButton((b) =>
         b.setButtonText(t('repoDialog.move')).onClick(() => {
@@ -63,7 +66,7 @@ export class ManageRepoModal extends FormModal<RepoAction> {
         )
         .addButton((b) => b.setButtonText(t('repoDialog.newKey')).onClick(() => this.finish({ kind: 'rotate-key' })));
     } else if (r.auth_kind === 'https') {
-      const credential = new Setting(this.contentEl)
+      const credential = stacked(new Setting(this.contentEl))
         .setName(t('repoDialog.token'))
         .setDesc(t('repoDialog.tokenDesc'))
         .addText((field) =>
@@ -84,7 +87,9 @@ export class ManageRepoModal extends FormModal<RepoAction> {
     // TODO: Settings, "When unsaved changes are saved by themselves".
     let mode: AutosaveMode = r.autosave;
     let hours = r.autosave_idle_minutes / 60;
-    const auto = new Setting(this.contentEl).setName(t('repoDialog.autosave')).setDesc(t('repoDialog.autosaveDesc'));
+    const auto = stacked(new Setting(this.contentEl))
+      .setName(t('repoDialog.autosave'))
+      .setDesc(t('repoDialog.autosaveDesc'));
     let hoursField: { inputEl: HTMLInputElement } | null = null;
     auto
       .addDropdown((d) =>
@@ -120,7 +125,7 @@ export class ManageRepoModal extends FormModal<RepoAction> {
 
     // TODO: Settings, "An ignore list for the whole repo".
     let text = r.ignore;
-    const ignore = new Setting(this.contentEl)
+    const ignore = stacked(new Setting(this.contentEl))
       .setName(t('repoDialog.ignore'))
       .setDesc(t('repoDialog.ignoreDesc'))
       .addTextArea((field) => {
@@ -149,7 +154,7 @@ export class ManageRepoModal extends FormModal<RepoAction> {
         }),
       );
 
-    this.contentEl.createEl('h4', { text: t('repoDialog.owners') });
+    new Setting(this.contentEl).setName(t('repoDialog.owners')).setHeading();
     for (const owner of r.owners) {
       const s = new Setting(this.contentEl).setName(owner === this.me ? t('repoDialog.you', { owner }) : owner);
       if (r.owners.length > 1) {
