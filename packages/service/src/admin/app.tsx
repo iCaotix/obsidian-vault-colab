@@ -46,7 +46,7 @@ import { VaultsPage } from './pages/vaults.tsx';
 import { usePrintReset, WelcomeSheet } from './setup.tsx';
 import { App, type AppActions, Filter, Row, useApp } from './ui.tsx';
 
-// The admin page (design doc: Accounts, admin page), with the layout of the
+// The admin page (docs/design/accounts.md, Admin page), with the layout of the
 // Obsidian settings. It loads the answers of the service for all the pages.
 // After each action, it loads all of them again.
 

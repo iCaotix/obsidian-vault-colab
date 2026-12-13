@@ -86,7 +86,7 @@ deployment repo.
       with a `.gitignore`, offer to put its patterns on the ignore list of the repo before the
       first upload. Also list the patterns that cannot be used, for example `!`.
 - [ ] `S` **Test large files in pieces on the devices.** Files go in the two directions in
-      pieces, and an interrupted transfer continues ([Large files](docs/design.md#large-files)).
+      pieces, and an interrupted transfer continues ([Large files](docs/design/large-files.md)).
       These tests remain for the owner:
       - Add 100 MiB on the iPad. The file must come to the Mac.
       - Close Obsidian on the phone during a transfer, in the two directions. The next start
@@ -112,8 +112,8 @@ deployment repo.
       base. **Check:** a test in `sync.test.ts`, adjacent to the test "immediately after they
       typed in it live". Then test it in the two dev vaults.
 - [ ] `S` **Send uploaded files together in one change request.** `SyncEngine.push` counts an
-      uploaded file in the 8 MiB of a request. The design doc tells that it does not count in
-      one of the two limits. Thus 100 photos of 5 MiB make 100 requests and not 2. Each request
+      uploaded file in the 8 MiB of a request. The [API](docs/design/api.md#commit-request)
+      does not count it in one of the two limits. Thus 100 photos of 5 MiB make 100 requests and not 2. Each request
       makes a new state of the working copy and an event to each device. The limit is 60
       requests in one minute. Solution: count only inline content.
 
@@ -126,7 +126,7 @@ deployment repo.
 The owner does the deployment from the deployment repo, which contains only the deployment.
 
 - [ ] `! S` **Put the service on the public internet.** [On the public
-      internet](docs/design.md#on-the-public-internet) contains the protections, the accepted
+      internet](docs/design/security.md#on-the-public-internet) contains the protections, the accepted
       risks and the necessary steps of the deployment. These steps remain, in this order:
       1. In the deployment repo, set up the Caddy site without `/admin` and set
          `VAULT_COLAB_TRUST_PROXY=1`. Open the port only for Caddy. Use the container with the
@@ -152,7 +152,7 @@ The owner does the deployment from the deployment repo, which contains only the 
       The `!` is there because of two possible mistakes. All the devices can get a pointer as a
       replacement for a picture, or the host can have a pointer without its object. The
       mechanism, the API and the tests are in
-      [Git LFS per repo](docs/design.md#git-lfs-per-repo-proposal).
+      [Git LFS per repo](docs/git-lfs-plan.md).
 
       **Check:** test against Gitea and a test LFS server in `npm test`. Then do these steps on
       GitHub, with a deploy key and with a token:
@@ -174,7 +174,7 @@ The owner does the deployment from the deployment repo, which contains only the 
 Each person runs their own service. After a peering, the users of the services can share folders
 with each other. A user logs in only at their own service. The content and the access control
 stay at the service that owns the repo. The mechanism is in
-[docs/design.md](docs/design.md#federation-between-services). The README contains a test
+[docs/design/federation.md](docs/design/federation.md). The README contains a test
 procedure with two services on one computer.
 
 - [ ] `M` **Federation between machines.** Do steps F1 to F6 of the README with two machines,

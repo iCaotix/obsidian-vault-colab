@@ -15,10 +15,9 @@ import type {
 import { ApiClient, ApiError, type Transport } from './api.ts';
 import type { PieceOptions, SyncApi } from './sync/types.ts';
 
-// Federation on the device (design doc: Federation between services). The files
-// of a mount of the type `remote` are at a peer service, in the mount
-// `remote_mount_id`. The device gets a session there with an assertion from the
-// home service.
+// Federation on the device (docs/design/federation.md). The files of a mount of
+// the type `remote` are at a peer service, in the mount `remote_mount_id`. The
+// device gets a session there with an assertion from the home service.
 //
 // All the data on the device uses the id of the mount at the home service, also
 // the sync state. Only the requests go to the other service, with its own mount

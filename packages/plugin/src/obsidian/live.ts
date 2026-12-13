@@ -10,7 +10,7 @@ import { liveStatusText } from '../status.ts';
 import type { AdapterState } from './adapters.ts';
 import type { Core } from './core.ts';
 
-// Live co-editing in Obsidian (design doc: Live co-editing). The status of the
+// Live co-editing in Obsidian (docs/design/live-editing.md). The status of the
 // active note is in the status bar, or on a phone in the header of the note.
 
 export class LiveNotes {

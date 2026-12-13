@@ -35,7 +35,7 @@ export interface BaseEntry {
   mtime: number;
 }
 
-/** The data of the last successful sync of a mount (design doc: Base). */
+/** The data of the last successful sync of a mount (docs/design.md, Concepts). */
 export interface MountState {
   head: string | null;
   files: Record<string, BaseEntry>;
@@ -88,8 +88,8 @@ export interface MountContext {
   vaultWinsOnFirstSync: (mountPath: string) => boolean;
   /**
    * Mount paths of notes that are live now. The service commits them. Thus the
-   * sync does not change the file or the base (design doc: Sync now and live
-   * notes).
+   * sync does not change the file or the base (docs/design/live-editing.md,
+   * Sync now and live notes).
    */
   live: (mountPath: string) => boolean;
   /**

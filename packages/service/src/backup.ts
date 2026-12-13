@@ -5,7 +5,7 @@ import { backup, DatabaseSync } from 'node:sqlite';
 export const SNAPSHOT_NAME = 'vault-colab.sqlite';
 
 /**
- * Writes a consistent copy of the live database (design doc: Deployment,
+ * Writes a consistent copy of the live database (docs/design/deployment.md,
  * Database backup). A usual file copy of a WAL database can be damaged if the
  * database writes at the same time. The online backup of SQLite does not have
  * this problem.

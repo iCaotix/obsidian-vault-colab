@@ -17,7 +17,7 @@ import { AcceptSharesModal } from './modals/accept-shares.ts';
 import { confirm } from './modals/confirm.ts';
 import { ShareModal } from './modals/share.ts';
 
-// Design doc: Sharing a folder.
+// docs/design/accounts.md, Sharing a folder.
 
 export class ShareCommands {
   private readonly core: Core;
@@ -159,7 +159,7 @@ export class ShareCommands {
     return ok;
   }
 
-  /** Design doc: Rules for edge cases, the rename rows. */
+  /** docs/design/sync.md, Rules for edge cases, the rename rows. */
   async renamed(file: TAbstractFile, oldPath: string): Promise<void> {
     // The plugin's own files: a large download that goes to its path, and the
     // old file that it replaces (sync/incoming.ts).

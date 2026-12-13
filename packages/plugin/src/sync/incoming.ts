@@ -1,9 +1,10 @@
 import { gitBlobSha } from '@vault-colab/shared';
 import type { FileStore, LocalFile } from './types.ts';
 
-// Downloads of large files on their way into the vault (design doc: Large
-// files). The pieces go into the state folder of the plugin, which never syncs.
-// A file moves into the vault only when it is complete and has the correct sha.
+// Downloads of large files on their way into the vault
+// (docs/design/large-files.md). The pieces go into the state folder of the
+// plugin, which never syncs. A file moves into the vault only when it is
+// complete and has the correct sha.
 //
 // The rename function of Obsidian does not replace files. Thus the path is
 // empty for a moment during an update. If Obsidian closes at that moment, the

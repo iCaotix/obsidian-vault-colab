@@ -2,8 +2,8 @@ import { EventsClient } from '../sync/events.ts';
 import type { Core } from './core.ts';
 
 // One socket to the home service, and one to each peer service that has remote
-// mounts of the vault (design doc: Events). While a socket is not connected, the
-// timers of automatic sync find the changes.
+// mounts of the vault (docs/design/working-copy.md, Events). While a socket is
+// not connected, the timers of automatic sync find the changes.
 
 export interface EventsWiring {
   /** The ids are those of the home service. */

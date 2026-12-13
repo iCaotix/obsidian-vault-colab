@@ -21,8 +21,8 @@ import { disablePeerUsers, userById } from '../store/users.ts';
 import { SERVER_NAME, type ServiceIdentity } from './identity.ts';
 import { checkSignature, fetchAbout, fetchPeer, type SignedRequest } from './sign.ts';
 
-// Peering (design doc: Federation between services). This is the procedure
-// between service A, where the admin makes the invite, and service B:
+// Peering (docs/design/federation.md). This is the procedure between service A,
+// where the admin makes the invite, and service B:
 //
 // 1. The admin of A makes a peer invite. The admin of B enters it, with the URL
 //    of A.

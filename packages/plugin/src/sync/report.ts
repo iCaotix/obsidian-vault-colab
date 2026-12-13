@@ -63,8 +63,8 @@ export function pausedText(label: string, mount: MountInfo | undefined, reason: 
 }
 
 /**
- * Design doc: Rules for edge cases, "Push access lost". A recipient sees only
- * the owner of the folder, and never the location of the repo.
+ * docs/design/sync.md, Rules for edge cases, "Push access lost". A recipient
+ * sees only the owner of the folder, and never the location of the repo.
  */
 export function noPushText(
   label: string,

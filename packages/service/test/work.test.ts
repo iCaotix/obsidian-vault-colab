@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { git } from '../src/git/exec.ts';
 import { b64, type Service, useService } from './service.ts';
 
-// Design doc: Working copy and Save.
+// docs/design/working-copy.md.
 
 const author = { GIT_AUTHOR_NAME: 'O', GIT_AUTHOR_EMAIL: 'o@x', GIT_COMMITTER_NAME: 'O', GIT_COMMITTER_EMAIL: 'o@x' };
 

@@ -2,10 +2,10 @@ import { Readable } from 'node:stream';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { HttpError } from '../errors.ts';
 
-// File content on its way to or from a device (design doc: Trust boundaries,
-// file transfers). A transfer uses a socket, buffers, and a file or a git
-// process. A device that goes away and does not close its connection uses them
-// without a time limit. Thus a transfer without progress ends.
+// File content on its way to or from a device (docs/design/security.md, File
+// transfers). A transfer uses a socket, buffers, and a file or a git process. A
+// device that goes away and does not close its connection uses them without a
+// time limit. Thus a transfer without progress ends.
 
 /** The maximum time without progress in a transfer. A slow device must still be able to complete one. */
 export const STALL_MS = 30_000;

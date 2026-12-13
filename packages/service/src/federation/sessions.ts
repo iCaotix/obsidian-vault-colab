@@ -13,11 +13,10 @@ import type { Federation } from './peering.ts';
 import { HIDDEN_VAULT } from './shares.ts';
 import { fetchPeer, peerUser } from './sign.ts';
 
-// Sessions for remote users (design doc: Federation between services). Jenny
-// logs in only at her own service. Her service signs an assertion for her and
-// one peer. The peer exchanges it for a session of its remote user
-// jenny@jennys-server, with access only to the folders that are shared with her
-// there.
+// Sessions for remote users (docs/design/federation.md). Jenny logs in only at
+// her own service. Her service signs an assertion for her and one peer. The
+// peer exchanges it for a session of its remote user jenny@jennys-server, with
+// access only to the folders that are shared with her there.
 
 const ASSERTION_SECONDS = 60;
 /** The maximum difference between the clocks of the two services. */

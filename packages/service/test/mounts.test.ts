@@ -11,8 +11,8 @@ import { git } from '../src/git/exec.ts';
 import { RepoManager } from '../src/repos.ts';
 import type { RepoRow } from '../src/store/rows.ts';
 
-// The access rules alone (design doc: Access rules and security, steps 1 to 5).
-// The test writes the rows directly into the tables.
+// The access rules alone (docs/design/security.md, steps 1 to 5). The test
+// writes the rows directly into the tables.
 
 let root: string;
 let db: Db;

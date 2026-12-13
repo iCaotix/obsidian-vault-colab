@@ -8,7 +8,7 @@ import { SaveMessageModal } from './modals/save-message.ts';
 import { UnsavedModal } from './modals/unsaved.ts';
 import type { Syncing } from './syncing.ts';
 
-// Design doc: Working copy and Save.
+// docs/design/working-copy.md.
 
 export class Saving {
   private readonly core: Core;

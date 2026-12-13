@@ -32,7 +32,7 @@ const {
 // Uploads that a stop interrupted.
 await uploads.clear();
 
-// Design doc: Deployment, Database backup.
+// docs/design/deployment.md, Database backup.
 const takeSnapshot = () =>
   snapshot(db.raw, config.backupDir).catch((e: unknown) => console.error('database snapshot error:', e));
 if (config.backupIntervalMs > 0) {
@@ -43,7 +43,7 @@ if (config.backupIntervalMs > 0) {
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`vault-colab service is available on :${info.port}`);
 });
-// Design doc: Saved automatically.
+// docs/design/working-copy.md, Saved automatically.
 setInterval(() => {
   autosave
     .run(new Date(), config.autosaveHour)

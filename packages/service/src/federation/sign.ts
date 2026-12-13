@@ -8,8 +8,9 @@ import type { PeerRow, UserRow } from '../store/rows.ts';
 import { activeRemoteUser } from '../store/users.ts';
 import { SERVER_NAME, type ServiceIdentity, signBytes, verifyBytes } from './identity.ts';
 
-// Signed requests between services at /federation/v1/… (design doc: Federation
-// between services). This is a small scheme of this project, and not RFC 9421.
+// Signed requests between services at /federation/v1/…
+// (docs/design/federation.md). This is a small scheme of this project, and not
+// RFC 9421.
 //
 // The signed data contains the name of the receiver. Thus a peer cannot send a
 // received request to a third service as a request of the first sender. The
@@ -119,7 +120,10 @@ export async function signedRequest(c: Context): Promise<SignedRequest> {
   };
 }
 
-/** For the signed part of /federation/v1/. Routes that are registered before it, for example `about`, have no signature. */
+/**
+ * For the signed part of /federation/v1/. Routes that are registered before it,
+ * for example `about`, have no signature.
+ */
 export function requirePeer(db: Db, own: string): MiddlewareHandler<{ Variables: { peer: PeerRow } }> {
   return async (c, next) => {
     c.set('peer', verifyRequest(db, own, await signedRequest(c)));

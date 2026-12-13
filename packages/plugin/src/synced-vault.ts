@@ -1,9 +1,9 @@
 import type { VaultInfo } from '@vault-colab/shared';
 
-// An Obsidian vault always syncs the same vault (design doc: Vaults). If a
-// different vault syncs into the same folder, the notes of the first vault go
-// to it. If the user then changes back to the first vault, the sync uses each
-// missing note as a deletion, on all devices.
+// An Obsidian vault always syncs the same vault (docs/design/accounts.md,
+// Vaults). If a different vault syncs into the same folder, the notes of the
+// first vault go to it. If the user then changes back to the first vault, the
+// sync uses each missing note as a deletion, on all devices.
 
 export interface SyncedVault {
   /** The public key of its service, which is the same at all addresses. Null until a service gives it. */

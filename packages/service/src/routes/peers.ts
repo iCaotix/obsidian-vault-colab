@@ -6,7 +6,7 @@ import { body, type Deps, type Env, param } from '../http/context.ts';
 import * as S from '../http/schemas.ts';
 import { allPeers, peerById } from '../store/peers.ts';
 
-// Design doc: Federation between services.
+// docs/design/federation.md.
 
 export function peerRoutes(deps: Deps) {
   const r = new Hono<Env>();

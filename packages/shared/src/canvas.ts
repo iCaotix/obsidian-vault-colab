@@ -1,6 +1,7 @@
-// Canvas merges by card (design doc: Conflict handling). Obsidian writes one
-// item on each line. When two people add a card, the two changes include the
-// line before it, because of the comma at its end. A line merge then stops.
+// Canvas merges by card (docs/design/sync.md, Conflict handling). Obsidian
+// writes one item on each line. When two people add a card, the two changes
+// include the line before it, because of the comma at its end. A line merge
+// then stops.
 //
 // This code merges the arrays by id, and each card field by field. It stops only
 // where the two people changed the same field of the same card to different

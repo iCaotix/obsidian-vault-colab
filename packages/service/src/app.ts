@@ -47,7 +47,7 @@ import { insertUser, userCount } from './store/users.ts';
 import { clientAddressOf } from './upgrades.ts';
 import { Uploads } from './uploads.ts';
 
-// The HTTP part of the service (design doc: Service API). The sequence of the
+// The HTTP part of the service (docs/design/api.md). The sequence of the
 // middleware and of the route modules is important.
 
 export { MAX_COMMIT_BODY_BYTES } from './http/context.ts';
@@ -104,7 +104,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
     if (!c.res.headers.has('cache-control')) c.res.headers.set('cache-control', 'no-store');
   });
 
-  // --- rate limits (design doc: Trust boundaries) -----------------------------
+  // --- rate limits (docs/design/security.md, Trust boundaries) ----------------
 
   const limits = { ...DEFAULT_RATE_LIMITS, ...config.rateLimits };
   const commitLimit = new RateLimiter(limits.commitsPerMinute);

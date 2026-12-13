@@ -7,8 +7,8 @@ import { serviceIdentity } from '../src/federation/identity.ts';
 import { fetchPeer } from '../src/federation/sign.ts';
 import { b64, passwordOf, useService } from './service.ts';
 
-// Attacks by a person on the internet, or by a user of the service (design doc:
-// On the public internet).
+// Attacks by a person on the internet, or by a user of the service
+// (docs/design/security.md, On the public internet).
 
 const s = useService({ people: ['anna', 'ben', 'cleo'] });
 

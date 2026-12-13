@@ -1,6 +1,6 @@
 import { diff3Merge, diffComm, diffIndices } from 'node-diff3';
 
-// Text changes for live documents (design doc: Live co-editing), when Git
+// Text changes for live documents (docs/design/live-editing.md), when Git
 // changed an open document or a device adds offline edits.
 
 /** Each line keeps its line ending. Thus a join gives the same text again. */
@@ -55,8 +55,8 @@ export function rebaseText(base: string, local: string, remote: string): string 
 
 /**
  * Three-way merge, line by line. Null if the two sides changed the same lines.
- * For a working copy that follows a changed branch, an overlap becomes a conflict
- * copy (design doc: Working copy and Save).
+ * For a working copy that follows a changed branch, an overlap becomes a
+ * conflict copy (docs/design/working-copy.md).
  */
 export function mergeClean(base: string, local: string, remote: string): string | null {
   const merged: string[] = [];

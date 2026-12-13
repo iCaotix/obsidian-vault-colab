@@ -16,8 +16,8 @@ import { isRepoOwner } from '../store/owners.ts';
 import type { MountRow, RepoRow, ShareRow } from '../store/rows.ts';
 import { setShareHealth, shareById, sharesOfRepo } from '../store/shares.ts';
 
-// Mounts under the access rules (design doc: Access rules and security). All the
-// routes that read or write notes use this code before they use a clone.
+// Mounts under the access rules (docs/design/security.md). All the routes that
+// read or write notes use this code before they use a clone.
 
 export interface ResolvedMount {
   repo: RepoRow;
@@ -268,10 +268,10 @@ export class Mounts {
   }
 
   /**
-   * Design doc: Rules for edge cases, "The owner renames or moves a shared
-   * folder". The commits of a recipient never remove the folder
-   * (would_empty_share). Thus a missing folder always means that the owner moved
-   * or deleted it.
+   * docs/design/sync.md, Rules for edge cases, "The owner renames or moves a
+   * shared folder". The commits of a recipient never remove the folder
+   * (would_empty_share). Thus a missing folder always means that the owner
+   * moved or deleted it.
    */
   private setShareHealth(share: ShareRow, present: boolean): void {
     if (!present && share.state === 'active') setShareHealth(this.db, share.id, 'broken');

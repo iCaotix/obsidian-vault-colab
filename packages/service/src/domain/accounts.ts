@@ -36,9 +36,9 @@ import {
 } from '../store/users.ts';
 import { insertVault, vaultOf } from '../store/vaults.ts';
 
-// Accounts (design doc: Accounts). Each action is one function and writes one
-// entry to the audit log. A rejected action throws and writes no entry. The only
-// exception is a login that was not successful.
+// Accounts (docs/design/accounts.md). Each action is one function and writes
+// one entry to the audit log. A rejected action throws and writes no entry. The
+// only exception is a login that was not successful.
 
 export interface AccountParts {
   db: Db;

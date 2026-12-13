@@ -8,8 +8,8 @@ import type {
   VaultInfo,
 } from '@vault-colab/shared';
 
-// Shared folders in this vault (design doc: Sharing a folder, and Rules for edge
-// cases).
+// Shared folders in this vault (docs/design/accounts.md, Sharing a folder, and
+// sync.md).
 
 const isShareMount = (m: MountInfo) => m.kind === 'share' || m.kind === 'remote';
 

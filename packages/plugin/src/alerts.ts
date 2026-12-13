@@ -1,8 +1,8 @@
 import type { RepoInfo } from '@vault-colab/shared';
 import { t } from './i18n/index.ts';
 
-// Alerts about a repo that each device shows one time (design doc: Rules for
-// edge cases, "Repo grows large" and "History rewritten").
+// Alerts about a repo that each device shows one time (docs/design/sync.md,
+// Rules for edge cases, "Repo grows large" and "History rewritten").
 
 export function sizeAlerts(
   repos: readonly RepoInfo[],

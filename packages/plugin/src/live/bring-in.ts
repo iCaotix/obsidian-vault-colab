@@ -1,10 +1,10 @@
 import { rebaseText, textEdits } from '@vault-colab/shared';
 import type * as Y from 'yjs';
 
-// Offline edits (design doc: Live co-editing). The text of a note on the device
-// can be different from its live document. The changes after the last common base
-// go into the document as edits of this device, line by line. Where the two
-// sides changed the same lines, the two versions stay.
+// Offline edits (docs/design/live-editing.md). The text of a note on the device
+// can be different from its live document. The changes after the last common
+// base go into the document as edits of this device, line by line. Where the
+// two sides changed the same lines, the two versions stay.
 
 /** `text` must contain `from`. */
 export function applyText(text: Y.Text, from: string, to: string, origin?: unknown): void {

@@ -11,7 +11,7 @@ import { sessionActive, sessionUser } from './session.ts';
 import { type LiveBase, LiveStore } from './store/live.ts';
 import { routeUpgrades, type UpgradeSource } from './upgrades.ts';
 
-// Live co-editing (design doc: Live co-editing). Hocuspocus gives access to Yjs
+// Live co-editing (docs/design/live-editing.md). Hocuspocus gives access to Yjs
 // documents through a WebSocket at /live, on the same port as the service.
 
 export interface LiveGrant {
@@ -67,7 +67,7 @@ export interface LiveOptions {
   limits?: Partial<LiveLimits>;
 }
 
-/** Design doc: Access over the WebSocket, step 5. */
+/** docs/design/live-editing.md, Access over the WebSocket, step 5. */
 export interface LiveLimits {
   documentsPerSocket: number;
   /** On all devices of the user. */
@@ -195,8 +195,8 @@ export class LiveServer {
       maxUnauthenticatedQueueSize: 128 * 1024,
       maxUnauthenticatedQueueMessages: limits.documentsPerSocket * 5,
 
-      // Design doc: Access over the WebSocket. Each document that a connection
-      // opens has its own authentication.
+      // docs/design/live-editing.md, Access over the WebSocket. Each document
+      // that a connection opens has its own authentication.
       onAuthenticate: async ({ token, documentName, connectionConfig, requestHeaders }): Promise<LiveContext> => {
         const session = sessionUser(db, token);
         if (!session) throw refused('unauthenticated');
@@ -299,11 +299,11 @@ export class LiveServer {
       },
     });
 
-    // Design doc: Git moved meanwhile. The service also fetches repos with open
-    // documents at regular intervals. Thus a push from a different client also
-    // shows.
+    // docs/design/live-editing.md, Git moved meanwhile. The service also
+    // fetches repos with open documents at regular intervals. Thus a push from
+    // a different client also shows.
     backend.onHeadChange((repoId) => void this.followGit(repoId));
-    // Design doc: Access over the WebSocket, step 4.
+    // docs/design/live-editing.md, Access over the WebSocket, step 4.
     backend.onAccessChange(() => this.recheck(db));
     this.poll = setInterval(() => {
       for (const repoId of new Set([...this.open.values()].map((d) => d.repoId))) {

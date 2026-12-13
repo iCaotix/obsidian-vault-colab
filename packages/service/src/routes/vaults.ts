@@ -8,7 +8,7 @@ import * as S from '../http/schemas.ts';
 import { clearRootMount } from '../store/mounts.ts';
 import { deleteVault, insertVault, renameVault, vaultNamed } from '../store/vaults.ts';
 
-// Design doc: Vaults.
+// docs/design/accounts.md, Vaults.
 
 export function vaultRoutes(deps: Deps) {
   const r = new Hono<Env>();

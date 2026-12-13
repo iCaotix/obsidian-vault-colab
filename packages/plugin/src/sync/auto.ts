@@ -1,6 +1,5 @@
-// Automatic sync (design doc: Working copy and Save, Events), with only one sync
-// at a time. This code does not use Obsidian. Thus tests can run it with fake
-// timers.
+// Automatic sync (docs/design/working-copy.md), with only one sync at a time.
+// This code does not use Obsidian. Thus tests can run it with fake timers.
 
 export interface AutoSyncHost {
   /** Also false on a phone while the app is not in the foreground. */

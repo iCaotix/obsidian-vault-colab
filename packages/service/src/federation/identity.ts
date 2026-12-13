@@ -5,8 +5,8 @@ import { decryptSecret, encryptSecret } from '../security.ts';
 import { insertServiceKey, serviceKey, setServiceName } from '../store/federation.ts';
 import { activePeerCount } from '../store/peers.ts';
 
-// The identity of this service for its peers (design doc: Federation between
-// services). Peers use the public key to verify the requests of this service.
+// The identity of this service for its peers (docs/design/federation.md). Peers
+// use the public key to verify the requests of this service.
 
 /** It is not a domain, and a domain is not necessary. */
 export const SERVER_NAME = /^[a-z0-9]([a-z0-9.-]{0,62}[a-z0-9])?$/;

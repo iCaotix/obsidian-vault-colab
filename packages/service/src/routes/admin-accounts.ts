@@ -17,8 +17,8 @@ import { inviteList } from '../store/invites.ts';
 import { setupCodeList } from '../store/setup-codes.ts';
 import { userList } from '../store/users.ts';
 
-// Design doc: Accounts, admin page. app.ts makes sure that the user is an admin.
-// The rules are in domain/accounts.ts.
+// docs/design/accounts.md, Admin page. app.ts makes sure that the user is an
+// admin. The rules are in domain/accounts.ts.
 
 export function adminAccountRoutes(deps: Deps) {
   const r = new Hono<Env>();

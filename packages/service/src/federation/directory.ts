@@ -6,8 +6,8 @@ import { localDirectory as localUsers } from '../store/users.ts';
 import type { Federation } from './peering.ts';
 import { fetchPeer } from './sign.ts';
 
-// The directory (design doc: Federation between services): each service gives
-// the list of its active users to its peers.
+// The directory (docs/design/federation.md): each service gives the list of its
+// active users to its peers.
 
 const CACHE_MS = 60_000;
 /** This is more users than one service has. A longer list from a peer is cut at this number. */

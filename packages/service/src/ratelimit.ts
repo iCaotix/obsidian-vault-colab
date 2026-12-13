@@ -1,5 +1,5 @@
 /**
- * Token buckets (design doc: Trust boundaries, rate limits). A client can send a
+ * Token buckets (docs/design/security.md, Rate limits). A client can send a
  * group of requests up to the limit, and then continues at the fill rate. A
  * restart deletes the buckets, which is never a disadvantage for a client.
  */

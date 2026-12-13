@@ -9,10 +9,10 @@ import { commitChanges } from '../src/git/commit.ts';
 import { GitError, git } from '../src/git/exec.ts';
 import { BareRepo } from '../src/git/repo.ts';
 
-// HTTPS repos authenticate with a username and a token (design doc:
-// Credentials). Here, the host is git-http-backend, with basic authentication
-// that accepts one token. The test does not use TLS, because the Authorization
-// header with the token is the same.
+// HTTPS repos authenticate with a username and a token
+// (docs/design/security.md, Credentials). Here, the host is git-http-backend,
+// with basic authentication that accepts one token. The test does not use TLS,
+// because the Authorization header with the token is the same.
 
 const USER = 'vault-colab';
 const TOKEN = 'token-for-one-repo';

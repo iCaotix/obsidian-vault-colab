@@ -1,4 +1,4 @@
-// The classification table of the design doc (Sync algorithm). Each argument is
+// The classification table in docs/design/sync.md. Each argument is
 // a Git blob sha. It is null when the file does not exist on that side. A null
 // base means that no sync included the file.
 

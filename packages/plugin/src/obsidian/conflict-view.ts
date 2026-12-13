@@ -32,7 +32,7 @@ import { imageType, textOf } from '../review.ts';
 import { isStructured, parses } from '../sync/merge.ts';
 import { type Core, message } from './core.ts';
 
-// The view that resolves a conflict (design doc: Conflict handling).
+// The view that resolves a conflict (docs/design/sync.md, Conflict handling).
 // conflicts.ts calculates the result.
 
 export const CONFLICT_VIEW = 'vault-colab-conflict';
@@ -68,7 +68,10 @@ interface Conflict {
   original: TFile | null;
   /** Null when the user selects one full version. */
   text: { original: string; copy: string } | null;
-  /** When the user selects a full file, this is one change without lines. If the two files are the same, it is empty. */
+  /**
+   * When the user selects a full file, this is one change without lines. If the
+   * two files are the same, it is empty.
+   */
   parts: Part[];
   /** The folder is shared as read only. The user can only delete the copy. */
   readOnly: boolean;
@@ -275,7 +278,10 @@ export class ConflictView extends ItemView {
     else await this.refresh();
   }
 
-  /** Write the result, then delete the copy. With this sequence, an error between the two steps causes no loss of data. */
+  /**
+   * Write the result, then delete the copy. With this sequence, an error
+   * between the two steps causes no loss of data.
+   */
   private async resolve(c: Conflict): Promise<void> {
     const { vault, fileManager } = this.app;
     // The text that the user typed in the last two seconds is in the editor, but not in the file.

@@ -1,8 +1,8 @@
 import type { UnsavedChanger } from '@vault-colab/shared';
 import type { Db } from '../db.ts';
 
-// The users who changed each unsaved path of a repo, and the number of bytes, for
-// the author and the co-authors of a save (design doc: Working copy and Save).
+// The users who changed each unsaved path of a repo, and the number of bytes,
+// for the author and the co-authors of a save (docs/design/working-copy.md).
 
 /** For more than one change, use the transaction of the caller. */
 export const recordChange = (db: Db, repoId: number, path: string, userId: number, bytes: number, at: string): void =>

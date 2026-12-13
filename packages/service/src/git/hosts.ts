@@ -4,8 +4,8 @@ import { embeddedIpv4 } from '../addresses.ts';
 import { parseSshTarget } from './ssh.ts';
 
 // The URL of a repo makes the service connect to its host. An owner must not
-// connect the service to hosts to which only the service has access (design doc:
-// Trust boundaries, private hosts).
+// connect the service to hosts to which only the service has access
+// (docs/design/security.md, Private hosts).
 
 const PRIVATE = new BlockList();
 for (const [net, prefix] of [

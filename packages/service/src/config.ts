@@ -8,11 +8,11 @@ export interface Config {
   dataDir: string;
   dbFile: string;
   clonesDir: string;
-  /** 32 bytes. It encrypts the stored repo credentials (design doc: Credentials). */
+  /** 32 bytes. It encrypts the stored repo credentials (docs/design/security.md, Credentials). */
   masterKey: Buffer;
   /** The host name in noreply addresses: `<user>@users.noreply.<host>`. */
   publicHost: string;
-  /** The name of this service for its peers (design doc: Federation between services). The default is `publicHost`. */
+  /** The name of this service for its peers (docs/design/federation.md). The default is `publicHost`. */
   serverName?: string;
   /**
    * The address at which peers and the devices of remote users connect to this

@@ -5,7 +5,7 @@ import { changedByText, type Preview, type UnsavedAction, type UnsavedGroup } fr
 import { FormModal } from './form.ts';
 import { messageField } from './save-message.ts';
 
-/** The changes that the next Save commits (design doc: Reviewing before a save). */
+/** The changes that the next Save commits (docs/design/working-copy.md, Reviewing before a save). */
 export class UnsavedModal extends FormModal<UnsavedAction> {
   private readonly groups: UnsavedGroup[];
   private readonly show: (group: UnsavedGroup, file: UnsavedFile) => Promise<Preview>;

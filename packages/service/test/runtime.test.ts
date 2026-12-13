@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 const run = promisify(execFile);
 
-// Design doc: Deployment, Node built-ins. If a Node update makes one of them
+// docs/design/deployment.md, Node built-ins. If a Node update makes one of them
 // experimental, this test shows it.
 describe('Node built-ins', () => {
   it('use node:sqlite and crypto.argon2 without an experimental warning', async () => {

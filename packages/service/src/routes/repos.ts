@@ -11,7 +11,7 @@ import { deleteRepo, insertRepo, moveRepo, setRepoSettings } from '../store/repo
 import { sharesOfRepo } from '../store/shares.ts';
 import { activeUserByName, userByName } from '../store/users.ts';
 
-// Repos (design doc: Connecting a repo, Co-owners).
+// Repos (docs/design/accounts.md, Connecting a repo).
 
 export function repoRoutes(deps: Deps) {
   const r = new Hono<Env>();

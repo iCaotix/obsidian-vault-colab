@@ -15,7 +15,7 @@ import type { RepoRow } from '../src/store/rows.ts';
 import { UPLOAD_TTL_MS, Uploads } from '../src/uploads.ts';
 import { b64, gitSha, sendPiece, useService } from './service.ts';
 
-// Design doc: Large files.
+// docs/design/large-files.md.
 
 const MIB = 1024 * 1024;
 

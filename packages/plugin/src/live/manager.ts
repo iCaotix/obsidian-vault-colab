@@ -3,7 +3,7 @@ import { LIVE_PATH, LIVE_TEXT, type LiveResponse, type ShareMode } from '@vault-
 import type { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 
-// Live co-editing on the device (design doc: Live co-editing): one WebSocket to
+// Live co-editing on the device (docs/design/live-editing.md): one WebSocket to
 // the service, and one Hocuspocus provider for each note.
 //
 // The code never uses a Yjs document again on a new connection. When the

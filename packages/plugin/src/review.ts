@@ -3,8 +3,8 @@ import { diffComm } from 'node-diff3';
 import { t, tn } from './i18n/index.ts';
 import { isTextPath } from './sync/merge.ts';
 
-// The unsaved changes of files against the branch (design doc: Reviewing before
-// a save), without Obsidian. Thus tests can run it.
+// The unsaved changes of files against the branch (docs/design/working-copy.md,
+// Reviewing before a save), without Obsidian. Thus tests can run it.
 
 export interface DiffLine {
   kind: ' ' | '-' | '+';

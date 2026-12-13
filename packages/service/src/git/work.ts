@@ -2,8 +2,8 @@ import { conflictPath, mergeCanvas, mergeClean } from '@vault-colab/shared';
 import { type CheckedChange, toIndexChange, verifyExpectations } from './commit.ts';
 import { type BareRepo, type Identity, type IndexChange, type TreeChange, type TreeEntry, WORK_REF } from './repo.ts';
 
-// The working copy (design doc: Working copy and Save): one commit at WORK_REF.
-// Its difference from its parent, the branch head, is the unsaved changes. This
+// The working copy (docs/design/working-copy.md): one commit at WORK_REF. Its
+// difference from its parent, the branch head, is the unsaved changes. This
 // code has no lock and does not use the database. RepoManager does this, and
 // calls these functions with the lock of the repo.
 
@@ -43,7 +43,7 @@ export interface FollowOptions {
 
 /**
  * Moves the working copy to a new branch head and keeps the unsaved changes
- * (design doc: "When the branch moves").
+ * (docs/design/working-copy.md, When the branch moves).
  */
 export async function followBranch(
   repo: BareRepo,
@@ -117,7 +117,10 @@ async function mergeBlobs(
   }
 }
 
-/** Compares each expected sha with the working copy (design doc: Syncing against it). Throws ConflictError. */
+/**
+ * Compares each expected sha with the working copy
+ * (docs/design/working-copy.md, Syncing against it). Throws ConflictError.
+ */
 export async function stage(
   repo: BareRepo,
   work: WorkCopy,

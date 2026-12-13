@@ -22,10 +22,10 @@ import type { Directory } from './directory.ts';
 import type { Federation } from './peering.ts';
 import { fetchPeer, peerUser } from './sign.ts';
 
-// Shares across services (design doc: Federation between services). On the
-// service that owns the share, a remote recipient is a row in `users`, for
-// example `jenny@her-server`. The row has a hidden vault, which contains the
-// share mounts. Thus the usual code for shares applies to it.
+// Shares across services (docs/design/federation.md). On the service that owns
+// the share, a remote recipient is a row in `users`, for example
+// `jenny@her-server`. The row has a hidden vault, which contains the share
+// mounts. Thus the usual code for shares applies to it.
 //
 // The service of the recipient keeps one `remote_offers` row for each share,
 // and a mount of the type `remote` after the recipient adds it to a vault.

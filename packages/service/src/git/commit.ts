@@ -38,8 +38,8 @@ export interface CommitChangesOptions {
 }
 
 /**
- * If the host rejects the push, start again (design doc: How the service
- * commits). The caller has the lock of the repo.
+ * If the host rejects the push, start again (docs/design/api.md, How the
+ * service commits). The caller has the lock of the repo.
  */
 export async function commitChanges(repo: BareRepo, opts: CommitChangesOptions): Promise<string> {
   const maxAttempts = opts.maxAttempts ?? 4;

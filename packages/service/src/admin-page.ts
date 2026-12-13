@@ -4,9 +4,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildSync, stop } from 'esbuild';
 
-// The admin page (design doc: Accounts, admin page). esbuild bundles its script
-// from admin/main.tsx at the first createApp of a process. Thus the service has
-// no build step. If the page does not compile, the service stops when it starts.
+// The admin page (docs/design/accounts.md, Admin page). esbuild bundles its
+// script from admin/main.tsx at the first createApp of a process. Thus the
+// service has no build step. If the page does not compile, the service stops
+// when it starts.
 //
 // After the build, esbuild stops. If not, buildSync keeps a worker thread and
 // the esbuild process for later calls, which use much of the memory of the

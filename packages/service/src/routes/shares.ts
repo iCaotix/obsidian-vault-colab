@@ -13,7 +13,7 @@ import {
 import { body, type Deps, type Env, param } from '../http/context.ts';
 import * as S from '../http/schemas.ts';
 
-// Design doc: Sharing a folder. The rules are in domain/shares.ts.
+// docs/design/accounts.md, Sharing a folder. The rules are in domain/shares.ts.
 
 export function shareRoutes(deps: Deps) {
   const r = new Hono<Env>();

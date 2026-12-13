@@ -1,7 +1,8 @@
-// Ignore lists (design doc: Rules for edge cases). The list of a device contains
-// vault paths that the device does not sync. The list of a repo contains repo
-// paths that the service does not accept into the working copy from any user.
-// There is one pattern on each line, in a subset of the .gitignore syntax:
+// Ignore lists (docs/design/sync.md, Rules for edge cases). The list of a
+// device contains vault paths that the device does not sync. The list of a repo
+// contains repo paths that the service does not accept into the working copy
+// from any user. There is one pattern on each line, in a subset of the
+// .gitignore syntax:
 //
 //   # a comment      ignored, as are blank lines
 //   *.tmp            no slash: a file or folder of that name at any depth

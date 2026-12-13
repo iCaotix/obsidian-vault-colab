@@ -9,7 +9,7 @@ import { ConnectRepoModal } from './modals/connect-repo.ts';
 import { DeployKeyModal } from './modals/deploy-key.ts';
 import { ManageRepoModal } from './modals/manage-repo.ts';
 
-// The repo of this vault (design doc: Connecting a repo, Co-owners).
+// The repo of this vault (docs/design/accounts.md, Connecting a repo).
 
 export class RepoCommands {
   private readonly core: Core;
@@ -44,9 +44,10 @@ export class RepoCommands {
   }
 
   /**
-   * If the history does not contain the last commit that the service saw, ask the
-   * user before you accept it (design doc: Rules for edge cases, "Repo moves to
-   * another host"). Returns false if the owner does not accept it.
+   * If the history does not contain the last commit that the service saw, ask
+   * the user before you accept it (docs/design/sync.md, Rules for edge cases,
+   * "Repo moves to another host"). Returns false if the owner does not accept
+   * it.
    */
   async verifyRepo(repoId: number): Promise<boolean> {
     try {

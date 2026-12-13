@@ -9,7 +9,7 @@ import { liveDocument, liveGrantMounts } from '../store/live.ts';
 import { userById } from '../store/users.ts';
 import type { Mounts, ResolvedMount } from './mounts.ts';
 
-// Live documents and Git (design doc: Live co-editing).
+// Live documents and Git (docs/design/live-editing.md).
 
 /**
  * The id of the document must be one that this user received through a mount, and

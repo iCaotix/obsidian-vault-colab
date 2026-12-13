@@ -7,8 +7,8 @@ import type { RepoManager, WorkMove } from './repos.ts';
 import { sessionActive, sessionUser } from './session.ts';
 import { mountsReaching } from './store/mounts.ts';
 
-// Design doc: Events. Events contain no content, and the device does a usual
-// sync.
+// docs/design/working-copy.md, Events. Events contain no content, and the
+// device does a usual sync.
 
 export interface EventOptions {
   /** For each repo. The editors of a live note see its writes live. */

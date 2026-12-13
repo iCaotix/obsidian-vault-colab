@@ -2,8 +2,8 @@ import type { Db } from './db.ts';
 import type { RepoManager } from './repos.ts';
 import { idleRepos, nightlyRepoIds, verifiedRepoIds } from './store/repos.ts';
 
-// Automatic saves (design doc: Saved automatically). main.ts runs this code each
-// minute.
+// Automatic saves (docs/design/working-copy.md, Saved automatically). main.ts
+// runs this code each minute.
 
 /** The delay after an idle save that was not successful. */
 const RETRY_MS = 15 * 60_000;

@@ -327,8 +327,8 @@ export class ApiClient implements SyncApi {
   }
 
   /**
-   * Uploads raw bytes in pieces (design doc: Large files). If an upload stopped,
-   * the next one continues at the position that the service gives.
+   * Uploads raw bytes in pieces (docs/design/large-files.md). If an upload
+   * stopped, the next one continues at the position that the service gives.
    */
   async upload(mountId: number, sha: string, content: Uint8Array, o: PieceOptions): Promise<void> {
     const size = content.byteLength;
@@ -363,7 +363,7 @@ export class ApiClient implements SyncApi {
     }
   }
 
-  /** The changes go to the working copy of the service (design doc: Working copy and Save). */
+  /** The changes go to the working copy of the service (docs/design/working-copy.md). */
   changes(mountId: number, request: CommitRequest): Promise<CommitResponse> {
     return this.json('POST', `/mounts/${mountId}/changes`, request);
   }

@@ -1,0 +1,86 @@
+# Development and testing
+
+These are the types of tests. All of them run on one machine and without a Git host:
+
+- **Unit and API tests** (`npm test`) run the service in the same process, against bare repos in a temporary folder. The sync engine of the plugin runs against the same service, with the files of the vault in memory or on the disk. Thus the tests include all the parts from end to end, but not the Obsidian shell.
+- **Two encoders:** the plugin encodes file content as base64 and hashes as hex with `toBase64()` and `toHex()` of `Uint8Array`. Not all runtimes have these methods. Without them, the plugin uses its own fallback code, which is slower.
+    - `npm test` runs the tests of the plugin and the shared package two times: without the methods and with them.
+    - The methods of Node can be missing or incomplete. Thus the run with the methods replaces them with functions on `Buffer` (`test/with-native-encoding.ts`).
+- **The container** (`npm run docker:smoke`) builds the image and runs one commit through `git` in it.
+- **Obsidian** (`npm run dev:server`, `npm run dev:setup`, and the test procedure in the README) runs the service from source with its data in `dev/`. It prepares two vaults, Alice and Bob, with the plugin installed.
+
+**The file adapter of Obsidian.** The file layer uses these properties of the adapter:
+
+- `adapter.list('/')` gives vault paths and includes folders with a dot.
+- `stat().mtime` stays the same for a file without changes. Thus a second **Sync now** without edits pushes and pulls nothing.
+- `rename` does not replace a file.
+- A note that is open in an editor shows a pulled change immediately.
+- Obsidian reports the renames of the files in a folder before the rename of the folder. The rename records of the plugin include this condition.
+
+`npm run spike:large -- <vault folder>` installs a separate test plugin, which measures large files on a device.
+
+**Local repos.** For a test, Git hosts without a setup are necessary. Thus the service can use a local bare repo as a remote: `POST /repos` with `auth_kind` `none` and a path on the host of the service as `url`, without a credential. The service accepts this only with `VAULT_COLAB_ALLOW_LOCAL_REMOTES=1`, which `npm run dev:server` and the tests set. The plugin offers it in **Connect this vault's repo** as *Local path, no credential (only for tests)*.
+
+WARNING: Never set `VAULT_COLAB_ALLOW_LOCAL_REMOTES` in production. With it, all users can read all paths on the host as a repo.
+
+**Code layout of the service.** The folders and files have these functions:
+
+- `app.ts` only connects the parts. It contains the middleware for all requests, in sequence: the access log, the cache headers, the body limits, the session, and `adminOnly` on `/admin/*`. It also contains the route modules. The public modules are before the session, and the others are after it.
+- `routes/` contains one module for each area: accounts, admin accounts, admin service, admin vaults, peers, vaults, repos, shares, mounts, live. Each module gets one `Deps` object (`http/context.ts`) and changes a request into a call and an answer. `http/schemas.ts` contains the request bodies.
+- `domain/` contains the rules:
+    - `mounts.ts`: the access rules and the contents of a mount
+    - `changes.ts`: the changes of a device
+    - `vaults.ts`: vaults and their repo
+    - `accounts.ts`: accounts, their invites, logins and setup links
+    - `shares.ts`: shares, also those of a peer, and how they are offered, changed, added and ended
+    - other modules: ownership, repo credentials and live documents
+
+  Each action in `accounts.ts` and `shares.ts` is one function and writes one entry to the audit log. A rejected action writes none (`test/audit.test.ts`).
+- `store/` contains all the queries, with one module for each table (`users.ts`, `sessions.ts`, `vaults.ts`, `mounts.ts`, `shares.ts`, `repos.ts` and others). The live tables are in `live.ts`, the audit log is in `audit.ts`, and all the row types are in `rows.ts`. Outside this folder, only the migrations in `db.ts` contain SQL. Thus each query is there only one time. A store function runs one statement, or some statements that belong together. An example is the deletion of a user and all the rows that refer to them.
+- `repos.ts` contains `RepoManager`, which owns the clones and their lock. `work-backups.ts` makes the backups of the working copies on the host, and gets access to a clone only through the lock of the manager. `autosave.ts` does the automatic saves, and `main.ts` runs it each minute. `uploads.ts` writes the raw uploads of a device to the disk and into a clone, and records for one hour who uploaded each file.
+- `admin/` is the admin page, in TypeScript with Preact:
+    - `index.html` is an empty page, `admin.css` contains the styles, and `main.tsx` draws `app.tsx` into the body.
+    - `app.tsx` does the login and the logout, and contains the sidebar. It loads the answers of the service for the pages, again after each action.
+    - `pages/` contains one component for each page: status, activity, accounts, invites, sessions, vaults, repos, shares, peers, password.
+    - `ui.tsx` contains the setting rows, groups, forms, dropdowns, toggles and panels, and the button that asks before its action.
+    - `setup.tsx` contains the setup link with its QR code and the welcome sheet. `api.ts` contains the requests.
+    - The page imports `@vault-colab/shared` for `parseSetupLink` and for the types of the answers. The routes that send the answers also use these types. The type of each request body comes from the schema of the service in `http/schemas.ts`.
+    - The icons come from `lucide-preact`, each from its own module through `icons.ts`. The index of the package exports all its icons. With the index, esbuild parses them at each start and uses most of the memory of the container.
+- `admin-page.ts` bundles the page with esbuild into one script when the service starts. Thus there is no build step. If the page does not compile, the service stops. The service gives out the page, the style and the script, and never the source files. After the bundle is made, the code stops esbuild. If not, `buildSync` keeps a worker thread and the esbuild process, which use much memory while the service runs.
+- `git/` contains the Git work, and `federation/` contains the requests between services. The live server is in `live.ts`, and the event server is in `events.ts`.
+
+**Tests of the service.** `npm run typecheck` examines the folder `admin/` with its own `tsconfig.json`. `test/admin-page.test.ts` runs the bundle in jsdom against a service. It includes the login, all the pages, an account and its setup link, an ended session, a repo and a vault, and an invite. A different test calls all the routes below `/admin` and on `/invites`, and makes sure that they reject a user who is not an admin.
+
+The tests start their services from one fixture, `test/service.ts`. Each `describe` block (`useService`) or test (`startService`) has its own service, with its users registered and logged in. The service runs in the same process. With `serve`, it runs on a port with live editing and events, as in `main.ts`. The federation tests start two of these services and make a peering between them. Each block makes the vaults and shares that it uses. Thus it can run alone and does not depend on a different block.
+
+**Code layout of the plugin.**
+
+- `main.ts` only registers and connects the parts. It loads the settings (`settings.ts`) and makes the parts in `obsidian/` in the sequence of their dependencies. It registers the commands, the vault and workspace events, the editor extension, the setup link handler and the settings tab.
+- `obsidian/core.ts` contains the data that all the parts share: the settings, the home client, the services of the mounts, `/me` with its vault, and the session. The parts that use the session get a message when it ends.
+- The parts are:
+    - `account.ts`, `repo.ts` and `sharing.ts`: the commands of each area
+    - `syncing.ts`: the sync of the vault and its messages
+    - `saving.ts`: Save, the list of unsaved files and Revert all
+    - `status-bar.ts`: the status bar and the pause of automatic sync
+    - `live.ts`, `events.ts`, `folder-marks.ts` and `settings-tab.ts`
+
+  Each part gets the core and only the other parts that it calls. `obsidian/modals/` contains one file for each dialog.
+- Texts and decisions that do not use Obsidian are functions with tests:
+    - `sync/report.ts`: the sync report, and the texts for a pause and for lost push access
+    - `status.ts`: the line in the status bar
+    - `alerts.ts`: the alerts for the size and the history
+    - `review.ts`: the confirmation of a revert
+    - `shares.ts`: the share status of a folder, the effect of a rename, and the recipients that the share dialog suggests
+    - `folder-marks.ts`: the marks in the file explorer
+    - `repos.ts`: the managed repo and its automatic saves
+    - `live/user.ts`: the colors of the live cursors
+- `sync/` and `live/` contain the engines, which do not use Obsidian.
+
+**Dialogs on every screen.** The dialogs and the settings tab are rows of `Setting` in Obsidian. `styles.css` contains the additional rules for them, with the class `vault-colab` as their scope (`SCOPE` in `modals/form.ts`).
+
+- Rows are directly in the dialog, and never in their own box. Obsidian removes the padding from the first row and the last row of a box. Rows that show and hide change one by one.
+- A row with a text area, a URL or three controls is `stacked`. Its controls go below its text at all widths.
+- Headings use `setHeading()`.
+- On a phone, controls share a line if they fit, and wrap if they do not. The test for this is German at a width of 320 px, because the German texts are longer.
+
+**Upgrades**. A service and a plugin can upgrade from all lower versions, if the step includes a maximum of one new major version. For example, these steps are possible: 0.2 to 0.3 or to 0.6.2, 1.1 to 2.0, and 1.4 to 2.3.1. A step from 1.1 to 3.2 is not necessarily possible. This rule includes the database migrations and the state of the plugin (`data.json` and its state folder). A migration can be removed when it is two major versions old. The plugin and the service are released together. In 0.x, there is no guarantee that an older plugin operates with a newer service, or a newer plugin with an older service. Thus the protocol has no compatibility fields for them.

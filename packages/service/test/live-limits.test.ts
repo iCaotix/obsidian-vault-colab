@@ -4,7 +4,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { b64, useService } from './service.ts';
 
-// Design doc: Access over the WebSocket, step 5, with small limits that a test can reach.
+// docs/design/live-editing.md, Access over the WebSocket, step 5, with small
+// limits that a test can reach.
 
 const s = useService({
   people: ['zed'],

@@ -1,6 +1,6 @@
-# The Vault Colab service (design doc: Deployment). Node runs the
-# TypeScript sources directly, and the service bundles its admin page with
-# esbuild when it starts. Thus there is no build step.
+# The Vault Colab service (docs/design/deployment.md). Node runs the TypeScript
+# sources directly, and the service bundles its admin page with esbuild when it
+# starts. Thus there is no build step.
 #
 #   docker build -t vault-colab .
 #

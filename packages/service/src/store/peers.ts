@@ -1,8 +1,8 @@
 import { type Db, now } from '../db.ts';
 import type { PeerInviteRow, PeerRow } from './rows.ts';
 
-// The peers of this service and its peer invites (design doc: Federation between
-// services). The name of an active peer is unique. Letter case has no effect.
+// The peers of this service and its peer invites (docs/design/federation.md).
+// The name of an active peer is unique. Letter case has no effect.
 
 export const peerById = (db: Db, id: number): PeerRow | undefined =>
   db.get<PeerRow>('SELECT * FROM peers WHERE id = ?', id);

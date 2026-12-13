@@ -10,7 +10,7 @@ import { isRepoOwner } from '../store/owners.ts';
 import { userById } from '../store/users.ts';
 import { deleteVault, insertVault, renameVault, vaultNamed, vaultWithUser } from '../store/vaults.ts';
 
-// Vaults of other users (design doc: Accounts, admin page).
+// Vaults of other users (docs/design/accounts.md, Admin page).
 
 export function adminVaultRoutes(deps: Deps) {
   const r = new Hono<Env>();

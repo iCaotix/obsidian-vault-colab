@@ -94,7 +94,7 @@ describe('classify', () => {
   const L = 'c'.repeat(40);
   const R = 'd'.repeat(40);
 
-  // The table in the design doc, row by row.
+  // The table in docs/design/sync.md, row by row.
   it.each([
     [B, B, B, 'none'],
     [B, L, B, 'push-update'],

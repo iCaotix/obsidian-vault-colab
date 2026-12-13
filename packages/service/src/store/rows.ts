@@ -1,6 +1,6 @@
 import type { AutosaveMode, RepoState, ShareMode, ShareState } from '@vault-colab/shared';
 
-// The rows of the database tables (design doc: Data model).
+// The rows of the database tables (docs/design/data-model.md).
 
 export interface UserRow {
   id: number;

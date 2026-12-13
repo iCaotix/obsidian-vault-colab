@@ -21,8 +21,8 @@ import { receiveStream, STALL_MS, sendStream } from '../http/transfers.ts';
 import { Slots } from '../ratelimit.ts';
 import { deleteMount, mountsInVault, renameMount } from '../store/mounts.ts';
 
-// Mounts and their sync (design doc: Sync algorithm, Working copy and Save).
-// Each route first finds the mount under the access rules (domain/mounts.ts).
+// Mounts and their sync (docs/design/sync.md and working-copy.md). Each route
+// first finds the mount under the access rules (domain/mounts.ts).
 
 /**
  * The limits on concurrent file transfers: for each user, and for all users. A
@@ -176,7 +176,7 @@ export function mountRoutes(deps: Deps) {
     return c.body(sendStream(stream, config.stallMs ?? STALL_MS), 200, headers);
   });
 
-  // Design doc: Large files.
+  // docs/design/large-files.md.
   r.post('/mounts/:id/blobs/:sha', async (c) => {
     const user = c.get('user');
     const resolved = mounts.resolve(param(c, 'id'), user.id);
@@ -195,7 +195,7 @@ export function mountRoutes(deps: Deps) {
     }
   });
 
-  // Design doc: Syncing against it.
+  // docs/design/working-copy.md, Syncing against it.
   r.post('/mounts/:id/changes', commitBody, async (c) => {
     const user = c.get('user');
     const resolved = mounts.resolve(param(c, 'id'), user.id);

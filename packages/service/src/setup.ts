@@ -7,9 +7,10 @@ import { insertSetupCode, markSetupCodeUsed, workingSetupCode } from './store/se
 import { userById } from './store/users.ts';
 import { vaultById } from './store/vaults.ts';
 
-// Setup links (design doc: Accounts). A link from the admin is valid for
+// Setup links (docs/design/accounts.md). A link from the admin is valid for
 // SETUP_DAYS, because it goes out on paper or by mail. A link from the user is
-// valid for OWN_SETUP_MINUTES, because the user has the second device with them.
+// valid for OWN_SETUP_MINUTES, because the user has the second device with
+// them.
 
 export const SETUP_DAYS = 7;
 export const OWN_SETUP_MINUTES = 15;

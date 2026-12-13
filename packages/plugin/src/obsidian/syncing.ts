@@ -13,8 +13,9 @@ import { confirm } from './modals/confirm.ts';
 import { keepTabs } from './open-tabs.ts';
 import type { StatusBar } from './status-bar.ts';
 
-// The sync of the vault (design doc: Sync algorithm), with only one sync at a
-// time. The engine, which does not use Obsidian, is in sync/engine.ts.
+// The sync of the vault (docs/design/sync.md, Sync algorithm), with only one
+// sync at a time. The engine, which does not use Obsidian, is in
+// sync/engine.ts.
 
 export interface SyncingParts {
   engine: SyncEngine;

@@ -14,7 +14,7 @@ import { VaultPickerModal } from './modals/vault-picker.ts';
 import type { RepoCommands } from './repo.ts';
 import type { StatusBar } from './status-bar.ts';
 
-// The account on this device (design doc: Accounts).
+// The account on this device (docs/design/accounts.md).
 
 export interface AccountParts {
   status: StatusBar;
@@ -165,7 +165,7 @@ export class AccountCommands {
     }
   }
 
-  /** A person who has the code can log in with it (design doc: Accounts, setup links). */
+  /** A person who has the code can log in with it (docs/design/accounts.md, Setup links). */
   async addDevice(): Promise<void> {
     const me = await this.core.refreshMe();
     if (!me) {

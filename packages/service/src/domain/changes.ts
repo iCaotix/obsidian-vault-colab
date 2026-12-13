@@ -8,7 +8,7 @@ import type { RepoManager } from '../repos.ts';
 import type { Uploads } from '../uploads.ts';
 import type { Mounts, ResolvedMount } from './mounts.ts';
 
-// Design doc: Syncing against it, Commit request.
+// docs/design/working-copy.md, Syncing against it.
 
 /**
  * Applies the changes of a device to a mount with write access, and returns its

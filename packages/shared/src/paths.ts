@@ -1,5 +1,5 @@
-// Path rules that the plugin and the service share (design doc: Access rules and
-// security, "Path check"). Paths are always relative, use "/" and are in NFC form.
+// Path rules that the plugin and the service share (docs/design/security.md,
+// Path check). Paths are always relative, use "/" and are in NFC form.
 
 export class PathError extends Error {
   readonly path: string;
@@ -112,12 +112,12 @@ export function extension(path: string): string {
   return dot <= 0 ? '' : name.slice(dot + 1).toLowerCase();
 }
 
-/** Only a Markdown note can be live (design doc: Live co-editing). */
+/** Only a Markdown note can be live (docs/design/live-editing.md). */
 export const isMarkdown = (path: string): boolean => extension(path) === 'md';
 
 /**
  * The path for the version that does not stay in the file after a conflict
- * (design doc: Conflict handling): "Notes/Plan.md" ->
+ * (docs/design/sync.md, Conflict handling): "Notes/Plan.md" ->
  * "Notes/Plan (conflict 2026-11-21 anna).md".
  */
 export function conflictPath(path: string, username: string, date: Date, attempt = 0): string {

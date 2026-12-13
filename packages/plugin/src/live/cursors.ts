@@ -11,8 +11,8 @@ import {
 import type { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 
-// The cursors and selections in a live note, through Yjs awareness (design doc:
-// Live co-editing).
+// The cursors and selections in a live note, through Yjs awareness
+// (docs/design/live-editing.md).
 //
 // This code replaces the remote selections of y-codemirror.next. The caret there
 // puts the name of the person into the editor as text. A phone keyboard that

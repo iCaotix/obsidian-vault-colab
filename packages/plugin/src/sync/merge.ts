@@ -1,6 +1,6 @@
 import { extension, mergeCanvas, mergeClean } from '@vault-colab/shared';
 
-// Design doc: Conflict handling.
+// docs/design/sync.md, Conflict handling.
 
 const TEXT_EXTENSIONS = new Set(['md', 'txt', 'canvas', 'base', 'csv', 'css', 'json']);
 const JSON_EXTENSIONS = new Set(['canvas', 'json']);

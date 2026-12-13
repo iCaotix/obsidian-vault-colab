@@ -10,8 +10,8 @@ import {
 } from '@vault-colab/shared';
 import { z } from 'zod';
 
-// The request bodies that the service accepts (design doc: Service API). The type
-// of a body from the plugin is in shared/protocol.ts, and its schema here agrees
+// The request bodies that the service accepts (docs/design/api.md). The type of
+// a body from the plugin is in shared/protocol.ts, and its schema here agrees
 // with that type.
 
 export const username = z
@@ -146,7 +146,7 @@ const whole = z
   .string()
   .regex(/^\d{1,15}$/, 'an integer')
   .transform(Number);
-/** The part of a blob to send (design doc: Large files). */
+/** The part of a blob to send (docs/design/large-files.md). */
 export const BlobPart = z.object({ offset: whole, length: whole.pipe(z.number().min(1).max(LIMITS.pieceBytes)) });
 /** `offset` is the position of the piece in its file. `size` is the length of that file. */
 export const UploadPiece = z.object({ offset: whole, size: whole.pipe(z.number().min(1)) });

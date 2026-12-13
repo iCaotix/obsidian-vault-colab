@@ -10,8 +10,8 @@ import { sessionList } from '../store/sessions.ts';
 import { shareList } from '../store/shares.ts';
 import { vaultOverview } from '../store/vaults.ts';
 
-// The data of the service for the admin page (design doc: Accounts, admin page).
-// It never contains note content or credentials.
+// The data of the service for the admin page (docs/design/accounts.md, Admin
+// page). It never contains note content or credentials.
 
 export function adminServiceRoutes(deps: Deps) {
   const r = new Hono<Env>();

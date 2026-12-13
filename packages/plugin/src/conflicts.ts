@@ -1,8 +1,8 @@
 import { parseConflictPath } from '@vault-colab/shared';
 import { diffComm } from 'node-diff3';
 
-// The resolution of a conflict (design doc: Conflict handling), without
-// Obsidian. Thus tests can run it.
+// The resolution of a conflict (docs/design/sync.md, Conflict handling),
+// without Obsidian. Thus tests can run it.
 
 export const isConflictCopy = (path: string): boolean => parseConflictPath(path) !== null;
 
@@ -24,7 +24,10 @@ const ENDING = /\r?\n$/;
 const splitLines = (text: string) => (text === '' ? [] : text.split(/(?<=\n)/));
 export const bare = (line: string): string => line.replace(ENDING, '');
 
-/** A different newline character is not a difference. A line that is the same in the two versions comes from the file. */
+/**
+ * A different newline character is not a difference. A line that is the same in
+ * the two versions comes from the file.
+ */
 export function conflictParts(original: string, copy: string): Part[] {
   const [a, b] = [splitLines(original), splitLines(copy)];
   const parts: Part[] = [];

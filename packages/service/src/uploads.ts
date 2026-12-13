@@ -11,9 +11,10 @@ import { mib } from './http/context.ts';
 import type { RepoManager } from './repos.ts';
 import type { RepoRow } from './store/rows.ts';
 
-// Files that a device uploads as raw bytes and in pieces (design doc: Large
-// files). The bytes go to a file below the data folder when they come, and from
-// there into the clone. Thus the service never has the full file in memory.
+// Files that a device uploads as raw bytes and in pieces
+// (docs/design/large-files.md). The bytes go to a file below the data folder
+// when they come, and from there into the clone. Thus the service never has the
+// full file in memory.
 
 /**
  * The time during which a change can use an upload, and the maximum time that an

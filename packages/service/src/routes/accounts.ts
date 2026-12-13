@@ -21,7 +21,7 @@ import { sharesOfferedTo, sharesOwnedBy } from '../store/shares.ts';
 import { localDirectory } from '../store/users.ts';
 import { vaultsOf } from '../store/vaults.ts';
 
-// Design doc: Accounts. The rules are in domain/accounts.ts.
+// docs/design/accounts.md. The rules are in domain/accounts.ts.
 
 /** Before the session check. */
 export function publicAccountRoutes(deps: Deps) {

@@ -1,5 +1,5 @@
 // The JSON structures that the plugin and the service send to each other
-// (design doc: Service API). Field names are in snake_case in the JSON.
+// (docs/design/api.md). Field names are in snake_case in the JSON.
 
 /** Defaults. A service gives the limits that it uses in `MeResponse.limits`. */
 export const LIMITS = {
@@ -100,7 +100,7 @@ export interface InviteResponse {
 // --- setup links ------------------------------------------------------------
 
 /**
- * The Obsidian link action of a setup link (design doc: Accounts, setup links):
+ * The Obsidian link action of a setup link (docs/design/accounts.md, Setup links):
  * `obsidian://vault-colab-setup?service=<url>&code=<code>`.
  */
 export const SETUP_ACTION = 'vault-colab-setup';
@@ -280,7 +280,7 @@ export interface TreeResponse {
   /** The commit of the working copy. Null while the repo has no files. */
   head: string | null;
   files: TreeFile[];
-  /** The mount paths that are synced but not saved (design doc: Working copy and Save). */
+  /** The mount paths that are synced but not saved (docs/design/working-copy.md). */
   unsaved: string[];
   /**
    * The part of the repo's ignore list for this mount, as mount paths. A device
@@ -347,7 +347,7 @@ export interface UnsavedFile {
   changed_by: UnsavedChanger[];
 }
 
-/** GET /mounts/{id}/unsaved (design doc: Reviewing before a save). */
+/** GET /mounts/{id}/unsaved (docs/design/working-copy.md, Reviewing before a save). */
 export interface UnsavedResponse {
   head: string | null;
   files: UnsavedFile[];
@@ -397,7 +397,7 @@ export interface ErrorResponse {
 
 // --- federation -------------------------------------------------------------
 
-/** GET /federation/v1/about (design doc: Federation between services). */
+/** GET /federation/v1/about (docs/design/federation.md). */
 export interface FederationAbout {
   /** As in `jenny@jennys-server`. */
   name: string;
@@ -510,9 +510,9 @@ export interface FederationPing {
 // --- events ---------------------------------------------------------------
 
 /**
- * The events that tell a device to sync (design doc: Events). The first message
- * is `{"token": "<session token>"}`, and the service answers `{"event":
- * "ready"}`. Events contain no content.
+ * The events that tell a device to sync (docs/design/working-copy.md, Events).
+ * The first message is `{"token": "<session token>"}`, and the service answers
+ * `{"event": "ready"}`. Events contain no content.
  */
 export const EVENTS_PATH = '/events';
 
@@ -536,7 +536,7 @@ export interface LiveResponse {
   mode: ShareMode;
 }
 
-// --- the admin page (design doc: Accounts, admin page) ----------------------
+// --- the admin page (docs/design/accounts.md, Admin page) -------------------
 // SQLite gives booleans as 1 or 0.
 
 /** GET /admin/users. */

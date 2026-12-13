@@ -31,7 +31,7 @@ export interface Deps {
   audit: AuditLog;
   federation: Federation;
   directory: Directory;
-  /** Login attempts (design doc: Trust boundaries, rate limits). */
+  /** Login attempts (docs/design/security.md, Rate limits). */
   rate: { byAddress(c: Context): void; byName(username: string): void };
   /** For the status page. Null where the live server and the event server do not run. */
   connections: (() => Connections | null) | null;

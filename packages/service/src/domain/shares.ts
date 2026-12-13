@@ -26,8 +26,8 @@ import { type Mounts, mountName } from './mounts.ts';
 import { ownedRepo, ownVault } from './ownership.ts';
 import { mountsOf } from './vaults.ts';
 
-// Shares (design doc: Sharing a folder). Each action is one function and writes
-// one entry to the audit log.
+// Shares (docs/design/accounts.md, Sharing a folder). Each action is one
+// function and writes one entry to the audit log.
 
 export interface ShareParts {
   db: Db;

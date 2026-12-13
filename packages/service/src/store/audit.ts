@@ -1,9 +1,9 @@
 import type { AuditEntry } from '@vault-colab/shared';
 import { type Db, now } from '../db.ts';
 
-// The audit log (design doc: Accounts, admin page). Entries contain names, and
-// not only ids. Thus an entry is still correct after the deletion of its row.
-// Entries never contain secrets or note content.
+// The audit log (docs/design/accounts.md, Admin page). Entries contain names,
+// and not only ids. Thus an entry is still correct after the deletion of its
+// row. Entries never contain secrets or note content.
 
 export const AUDIT_DAYS = 365;
 const PRUNE_EVERY_MS = 3_600_000;

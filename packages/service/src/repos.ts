@@ -179,7 +179,7 @@ export class RepoManager {
     return work;
   }
 
-  /** Design doc: Connecting a repo, step 4. */
+  /** docs/design/accounts.md, Connecting a repo, step 4. */
   async verify(row: RepoRow, acceptHistory = false): Promise<RepoRow> {
     return this.mutex.run(String(row.id), async () => {
       const bad = repoUrlProblem(row.url, row.auth_kind);
@@ -235,7 +235,8 @@ export class RepoManager {
       }
       const head = await repo.head();
       let note: string | null = null;
-      // Design doc: Rules for edge cases, "Repo moves to another host".
+      // docs/design/sync.md, Rules for edge cases, "Repo moves to another
+      // host".
       const known = row.known_head;
       if (known && head !== known) {
         if (!head) {
@@ -265,9 +266,10 @@ export class RepoManager {
   }
 
   /**
-   * A maximum of one fetch in each fetch interval (design doc: Syncing against
-   * it). If there is no connection to the host, the service uses the branch head of
-   * the clone. `head` is the commit of the working copy.
+   * A maximum of one fetch in each fetch interval (docs/design/working-copy.md,
+   * Syncing against it). If there is no connection to the host, the service
+   * uses the branch head of the clone. `head` is the commit of the working
+   * copy.
    */
   async fresh(row: RepoRow): Promise<{ repo: BareRepo; head: string | null; unsaved: TreeChange[] }> {
     return this.mutex.run(String(row.id), async () => {
@@ -338,9 +340,9 @@ export class RepoManager {
   }
 
   /**
-   * Commits the unsaved changes of the paths that `select` accepts (design doc:
-   * Save). `saver` is null for an automatic save. If `message` contains text, it
-   * replaces the default message of the commit.
+   * Commits the unsaved changes of the paths that `select` accepts
+   * (docs/design/working-copy.md, Save). `saver` is null for an automatic save.
+   * If `message` contains text, it replaces the default message of the commit.
    */
   async save(
     row: RepoRow,
@@ -409,7 +411,10 @@ export class RepoManager {
     });
   }
 
-  /** The service does not keep the reverted versions. Open live notes follow, as for all changes of the working copy. */
+  /**
+   * The service does not keep the reverted versions. Open live notes follow, as
+   * for all changes of the working copy.
+   */
   async revert(row: RepoRow, select: (path: string) => boolean): Promise<{ head: string | null; reverted: number }> {
     return this.mutex.run(String(row.id), async () => {
       const repo = await this.openOrFail(row);
@@ -473,9 +478,9 @@ export class RepoManager {
   }
 
   /**
-   * Design doc: Rules for edge cases, "History rewritten (force push)" and "Branch
-   * deleted on the host". The service accepts a new history, and writes a note for
-   * the owners.
+   * docs/design/sync.md, Rules for edge cases, "History rewritten (force push)"
+   * and "Branch deleted on the host". The service accepts a new history, and
+   * writes a note for the owners.
    */
   private async checkHistory(id: number, repo: BareRepo, head: string | null): Promise<void> {
     const known = this.row(id)?.known_head ?? null;

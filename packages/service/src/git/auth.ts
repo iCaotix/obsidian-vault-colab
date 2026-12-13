@@ -2,7 +2,10 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-/** A credential belongs to the repo, never to the user who started the operation (design doc: Credentials). */
+/**
+ * A credential belongs to the repo, never to the user who started the operation
+ * (docs/design/security.md, Credentials).
+ */
 export type RepoAuth =
   /** Local paths and file:// remotes, for tests. */
   | { kind: 'none' }

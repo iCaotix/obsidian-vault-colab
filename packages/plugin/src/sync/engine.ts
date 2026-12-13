@@ -92,8 +92,9 @@ const isRetry = (e: unknown) =>
 const isNoPush = (e: unknown) => e instanceof ApiError && e.code === 'no_push';
 
 /**
- * The sync of one mount (design doc: Sync algorithm). The engine records each
- * pull immediately. Thus a retry after a 409 does only the remaining work.
+ * The sync of one mount (docs/design/sync.md, Sync algorithm). The engine
+ * records each pull immediately. Thus a retry after a 409 does only the
+ * remaining work.
  */
 export class SyncEngine {
   private readonly fs: FileStore;
@@ -197,8 +198,8 @@ export class SyncEngine {
         let action = classify(baseSha, loc?.sha ?? null, rem?.sha ?? null);
         if (m.localWins(path) && loc && rem && (action === 'merge' || action === 'pull')) action = 'push-update';
         // A device that joins the vault accepts the settings and plugins of the
-        // vault (design doc: First sync on a device). Without this rule, all the
-        // devices get a conflict copy of each file.
+        // vault (docs/design/sync.md, First sync on a device). Without this
+        // rule, all the devices get a conflict copy of each file.
         const replacing = firstSync && action === 'merge' && !base && m.vaultWinsOnFirstSync(path);
         if (replacing) action = 'pull';
         try {
@@ -277,7 +278,7 @@ export class SyncEngine {
     return files;
   }
 
-  /** A rename without other changes keeps the identity of the file in the history (design doc: Renames). */
+  /** A rename without other changes keeps the identity of the file in the history (docs/design/sync.md, Renames). */
   private planRenames(
     m: MountContext,
     st: MountState,
@@ -539,9 +540,9 @@ export class SyncEngine {
   }
 
   /**
-   * Content above the inline limit is uploaded first (design doc: Commit request,
-   * Large files). Returns false when the file changed after the scan. Then the
-   * change waits for the next sync, which the new edit starts.
+   * Content above the inline limit is uploaded first
+   * (docs/design/large-files.md). Returns false when the file changed after the
+   * scan. Then the change waits for the next sync, which the new edit starts.
    */
   private async attach(m: MountContext, p: PlannedPush): Promise<boolean> {
     const c = p.content;
@@ -563,7 +564,7 @@ export class SyncEngine {
     return true;
   }
 
-  /** The share does not exist any more (design doc: Rules for edge cases, "A share is revoked or left"). */
+  /** The share does not exist any more (docs/design/sync.md, Rules for edge cases, "A share is revoked or left"). */
   private async cleanUpGone(m: MountContext, st: MountState, result: MountResult): Promise<void> {
     result.gone = true;
     const local = await this.scan(m, st, result);

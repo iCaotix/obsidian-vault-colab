@@ -1,6 +1,6 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
-// The schema (design doc: Data model). Each constant is one migration.
+// The schema (docs/design/data-model.md). Each constant is one migration.
 const SCHEMA_V1 = `
 CREATE TABLE users (
   id INTEGER PRIMARY KEY,
@@ -114,7 +114,7 @@ ALTER TABLE sessions_v2 RENAME TO sessions;
 CREATE INDEX sessions_user ON sessions (user_id);
 `;
 
-// Live co-editing (design doc: Data model, live_documents and live_grants).
+// Live co-editing (docs/design/data-model.md, live_documents and live_grants).
 const SCHEMA_V3 = `
 CREATE TABLE live_documents (
   id TEXT PRIMARY KEY,
@@ -131,7 +131,7 @@ CREATE TABLE live_grants (
 );
 `;
 
-// Protection of live documents against a crash (design doc: Data model,
+// Protection of live documents against a crash (docs/design/data-model.md,
 // live_state and live_updates).
 const SCHEMA_V4 = `
 CREATE TABLE live_state (
@@ -377,7 +377,7 @@ const SCHEMA_V10 = `
 ALTER TABLE repos ADD COLUMN autosave TEXT NOT NULL DEFAULT 'night' CHECK (autosave IN ('night', 'idle', 'off'));
 ALTER TABLE repos ADD COLUMN autosave_idle_minutes INTEGER NOT NULL DEFAULT 120;`;
 
-/** Setup links (design doc: Accounts): one-time codes, stored as hashes. */
+/** Setup links (docs/design/accounts.md): one-time codes, stored as hashes. */
 const SCHEMA_V12 = `
 CREATE TABLE setup_codes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -394,7 +394,7 @@ CREATE INDEX setup_codes_user ON setup_codes (user_id);`;
 
 const SCHEMA_V13 = `ALTER TABLE sessions ADD COLUMN client_version TEXT;`;
 
-/** The audit log (design doc: Accounts, admin page). */
+/** The audit log (docs/design/accounts.md, Admin page). */
 const SCHEMA_V14 = `
 CREATE TABLE audit_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -414,7 +414,10 @@ interface Migration {
   rebuildsTables?: boolean;
 }
 
-/** In sequence. `PRAGMA user_version` counts the migrations that were applied. The export is for the migration tests. */
+/**
+ * In sequence. `PRAGMA user_version` counts the migrations that were applied.
+ * The export is for the migration tests.
+ */
 export const MIGRATIONS: readonly Migration[] = [
   { sql: SCHEMA_V1 },
   { sql: SCHEMA_V2 },

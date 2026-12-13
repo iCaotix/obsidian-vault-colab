@@ -65,7 +65,7 @@ export function parseSshTarget(url: string): SshTarget | null {
   return { host, port };
 }
 
-/** As known_hosts lines. Later connections reject all other keys (design doc: Credentials). */
+/** As known_hosts lines. Later connections reject all other keys (docs/design/security.md, Credentials). */
 export async function scanHostKeys(target: SshTarget): Promise<string> {
   const { stdout } = await run('ssh-keyscan', ['-T', '10', '-p', String(target.port), '--', target.host], {
     timeout: 20_000,

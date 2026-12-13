@@ -88,7 +88,7 @@ export default class VaultColabPlugin extends Plugin {
     });
     const saving = new Saving(core, syncing);
 
-    // Design doc: Working copy and Save.
+    // docs/design/working-copy.md.
     this.auto = new AutoSync({
       enabled: () =>
         settings.autoSync &&
@@ -117,7 +117,8 @@ export default class VaultColabPlugin extends Plugin {
       }),
     );
 
-    // Design doc: Events. While there is no connection, the timers tell the device when to sync.
+    // docs/design/working-copy.md, Events. While there is no connection, the
+    // timers tell the device when to sync.
     this.events = new EventSockets(core, {
       changed: (mounts) => void syncing.remoteChanged(mounts),
       connected: (allUp) => this.auto.eventsConnected(allUp),

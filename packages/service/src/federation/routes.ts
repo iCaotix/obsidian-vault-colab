@@ -36,8 +36,8 @@ function id(raw: string | undefined): number {
 }
 
 /**
- * /federation/v1/ (design doc: Federation between services). These routes are
- * before the session check, because a peer has no session. It signs its requests.
+ * /federation/v1/ (docs/design/federation.md). These routes are before the session
+ * check, because a peer has no session. It signs its requests.
  */
 export function federationRoutes(f: Federation) {
   const { db, identity } = f;

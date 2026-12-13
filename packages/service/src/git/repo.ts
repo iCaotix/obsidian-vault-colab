@@ -70,7 +70,7 @@ const FILE_MODES = new Set(['100644', '100755']);
 /** The empty tree of Git. All repos know it, also when they do not store it. */
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 
-/** The working copy (design doc: Working copy and Save). Its parent is the branch head on which it is based. */
+/** The working copy (docs/design/working-copy.md). Its parent is the branch head on which it is based. */
 export const WORK_REF = 'refs/vault-colab/work';
 /** The working copy on the host at the last fetch: its backup. */
 export const HOST_WORK_REF = 'refs/vault-colab-host/work';
@@ -292,7 +292,7 @@ export class BareRepo {
     return content instanceof Uint8Array ? this.writeBlob(content) : Promise.resolve(content.sha);
   }
 
-  /** Makes a commit on `parent` without a working tree (design doc: How the service commits, step 3). */
+  /** Makes a commit on `parent` without a working tree (docs/design/api.md, How the service commits, step 3). */
   async buildCommit(opts: BuildCommitOptions): Promise<string> {
     const indexFile = join(this.dir, `vault-colab-index-${randomUUID()}`);
     const env = { GIT_INDEX_FILE: indexFile };
@@ -346,7 +346,7 @@ export class BareRepo {
     await git(['update-ref', this.trackingRef, commit], { cwd: this.dir });
   }
 
-  /** Makes sure that there is write access (design doc: Connecting a repo, step 4). */
+  /** Makes sure that there is write access (docs/design/accounts.md, Connecting a repo, step 4). */
   async probePush(ref: string): Promise<void> {
     await withAuth(this.auth, async (env) => {
       const head = await this.head();

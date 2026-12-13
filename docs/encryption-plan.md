@@ -114,7 +114,7 @@ selected, they can see if the same file was already there. Obsidian Sync has the
 | Merge of two edits | Device and service | Only the device, with the same rules |
 | Renames in **Show unsaved changes** | Files with similar content | Only files with the same content |
 | A copy of the unsaved changes on the Git host | Yes | No. The devices have these files |
-| Git LFS ([proposal](design.md#git-lfs-per-repo-proposal)) | Planned | Not available |
+| Git LFS ([plan](git-lfs-plan.md)) | Planned | Not available |
 
 ## The design
 
@@ -219,7 +219,7 @@ have the same files. They are then no longer unsaved, and there is no second com
 **Changes from other Git clients.** A device of an owner reads the branch when it starts, every five
 minutes, and before each save. It compares the trees with those of the last save, and downloads only
 the files that changed. The rules are those of [When the branch
-moves](design.md#working-copy-and-save). They move from `git/work.ts` to the shared package, and the
+moves](design/working-copy.md). They move from `git/work.ts` to the shared package, and the
 two sides use the same code. The result goes to the service as a usual change.
 
 **Large files.** One request with a large file closes Obsidian on phones. The client pushes such a
@@ -417,7 +417,7 @@ time](https://obsidian.md/help/sync/version-history).
 
 ## A related problem today
 
-The design doc tells that only the repos and the clones contain note content. But the tables
+The [data model](design/data-model.md) tells that only the repos and the clones contain note content. But the tables
 `live_state` and `live_updates` contain the text of live notes until they are committed. Thus the
 hourly snapshot of the database, and the backups of the server, can contain this text without
 encryption. A solution is to encrypt these rows with the master key, as the credentials of repos. This

@@ -4,8 +4,8 @@ import { type BareRepo, HOST_WORK_REF, WORK_REF } from './git/repo.ts';
 import { allRepos, setRepoDetail } from './store/repos.ts';
 import type { RepoRow } from './store/rows.ts';
 
-// The backup of the working copy on the host (design doc: Off the service's
-// disk).
+// The backup of the working copy on the host (docs/design/working-copy.md, Off
+// the service's disk).
 
 /** A backup gets access to a clone with the lock of the repo, and only if there is a clone. */
 export interface Clones {

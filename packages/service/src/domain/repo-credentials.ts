@@ -4,7 +4,7 @@ import { allowedHosts, privateHostProblem, repoHost, repoUrlProblem } from '../g
 import { generateDeployKey } from '../git/ssh.ts';
 import { encryptSecret } from '../security.ts';
 
-// Design doc: Connecting a repo, Credentials.
+// docs/design/accounts.md, Connecting a repo, and security.md, Credentials.
 
 /** This examines only the text of the URL. The verify step also examines the addresses of the host name. */
 export async function checkHost(config: Config, authKind: 'ssh' | 'https' | 'none', url: string) {
