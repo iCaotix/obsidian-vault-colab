@@ -27,9 +27,9 @@
     "docker:smoke": "scripts/docker/smoke.sh"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.6",
-    "@types/node": "24.19.2",
+    "@biomejs/biome": "2.6.10",
+    "@types/node": "24.19.4",
     "typescript": "7.0.2",
-    "vitest": "5.1.1"
+    "vitest": "5.1.2"
   }
 }
