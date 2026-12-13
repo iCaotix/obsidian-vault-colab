@@ -168,6 +168,15 @@ which contains only the deployment.
       2. Clone the repo with `git lfs` on this Mac. Make sure that you see the pictures.
       3. Make sure that a phone also gets the pictures.
 
+- [ ] `! L` **Sealed repos: hide the notes from the operator of the service** (decided on
+      2026-12-13). The service keeps only encrypted files. A device of an owner commits and pushes
+      to the Git host, where the files stay readable. This is an option for each repo. It is not
+      necessary for persons who run their own service.
+
+      On 2026-12-13, an Android phone and an iPad pushed to a test server with a small Git client.
+      The next step is a push to GitHub from the phone. The design, the results and the steps are
+      in [docs/encryption-plan.md](docs/encryption-plan.md).
+
 ## Federation
 
 Each person runs their own service. After a peering, the users of the services can share
@@ -344,7 +353,7 @@ PolyForm Strict license. Use the ideas, never the code.
 
 These functions are not included:
 
-- end-to-end encryption, because the service reads notes to merge them
+- end-to-end encryption, because it has its own item in [Features](#features)
 - a conflict solution that selects the newer or the larger file, because it loses text
 - branches, staged files and amended commits
 - the status bar of Remotely Save on a phone, because users tell that it is broken

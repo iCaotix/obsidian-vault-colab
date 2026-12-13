@@ -36,7 +36,7 @@ The ID of the plugin is `vault-colab`. The rules for Obsidian community plugins 
 - A login through an external identity provider, for example OIDC (dropped on 2026-12-09).
 - Signed commits.
 - Functions for one host: no host APIs, webhooks or pull requests. Git LFS is the only exception. Owners can select it for each repo ([Git LFS per repo](#git-lfs-per-repo-proposal), not built).
-- End-to-end encryption. The person who runs the service can read all the connected vaults.
+- End-to-end encryption, at this time. The person who runs the service can read all the connected vaults. There is a plan for repos that hide the notes from this person ([encryption-plan.md](encryption-plan.md), not built).
 
 ## Concepts
 
