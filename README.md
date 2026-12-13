@@ -27,6 +27,7 @@ The person who runs the service can read all the connected vaults.
 git clone https://github.com/iCaotix/obsidian-vault-colab.git
 cd obsidian-vault-colab
 cp .env.example .env            # then enter the master key, the admin password and the host name
+sudo install -d -o 1000 -g 1000 -m 700 data
 docker compose up -d --build
 ```
 

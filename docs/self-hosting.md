@@ -51,7 +51,11 @@ You can add all the variables in [Settings](#settings) to `.env`.
 
 ### 3. Start the service
 
+Make the folder `data` for the database and the clones. The service runs as the user with the
+UID 1000, and the folder must belong to this user. Then start the service:
+
 ```sh
+sudo install -d -o 1000 -g 1000 -m 700 data
 docker compose up -d --build
 docker compose ps
 ```
@@ -88,12 +92,11 @@ services:
     network_mode: host
     volumes:
       - ./caddy:/etc/caddy:ro
-      - caddy:/data
+      - ./caddy/data:/data
     restart: unless-stopped
-
-volumes:
-  caddy:
 ```
+
+Caddy keeps its certificates in `caddy/data`.
 
 Run `docker compose up -d` again. Caddy uses the network of the server directly. Thus the service
 sees the correct address of each client, which is necessary for the login limits.
@@ -201,7 +204,8 @@ docker compose run --rm -T --entrypoint sh vault-colab \
 docker compose up -d
 ```
 
-CAUTION: `docker compose down --volumes` deletes the database and the clones.
+CAUTION: The folder `data` contains the database and the clones. Git ignores this folder, thus
+`git clean -dx` deletes it.
 
 ## Settings
 
@@ -211,7 +215,7 @@ After a change in `.env`, run `docker compose up -d`.
 | --- | --- | --- |
 | `VAULT_COLAB_MASTER_KEY` | none, necessary | Base64 of 32 random bytes |
 | `VAULT_COLAB_ADMIN_PASSWORD` | none | Makes `admin` when the database has no users |
-| `VAULT_COLAB_DATA_DIR` | `./data` | The folder for the SQLite database and the bare clones. With Docker Compose, it is always the volume `/data` |
+| `VAULT_COLAB_DATA_DIR` | `./data` | The folder for the SQLite database and the bare clones. With Docker Compose, it is always `/data`, which is the folder `data` adjacent to `compose.yaml` |
 | `VAULT_COLAB_PUBLIC_HOST` | `localhost` | The host in noreply addresses and in the email address of the committer |
 | `VAULT_COLAB_SERVER_NAME` | the public host | The name that peers use for this service, as in `jenny@jennys-server`. It contains lower-case letters, digits, dots and dashes. A domain is not necessary. You cannot change the name while the service has peers, because the service does not start with a new name (federation) |
 | `VAULT_COLAB_PUBLIC_URL` | `https://` and the public host. `http://localhost:<PORT>` for `localhost` | The address at which peers connect to this service: scheme, host and port, without a path (federation) |
