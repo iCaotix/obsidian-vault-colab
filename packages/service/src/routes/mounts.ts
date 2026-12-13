@@ -22,24 +22,17 @@ import { Slots } from '../ratelimit.ts';
 import { deleteMount, mountsInVault, renameMount } from '../store/mounts.ts';
 
 // Mounts and their sync (design doc: Sync algorithm, Working copy and Save).
-// These routes rename and remove the mounts of a vault, and read the tree and
-// the blobs of a mount. They also give the heads for automatic sync, accept the
-// changes of a device, save and revert. Each route first finds the mount under
-// the access rules (domain/mounts.ts).
+// Each route first finds the mount under the access rules (domain/mounts.ts).
 
 /**
- * The limit on concurrent file transfers, for each user and for all users. A
- * device sends and gets one file at a time. A download that waits for its
- * device uses approximately 4 MiB of the 256 MiB of the container, with the
- * memory of git. An upload uses almost no memory.
+ * The limits on concurrent file transfers: for each user, and for all users. A
+ * device sends and gets one file at a time. A download that waits for its device
+ * uses some MiB of the memory of the container. An upload uses almost no memory.
  */
 const DOWNLOADS = [6, 12] as const;
 const UPLOADS = [16, 32] as const;
 
-/**
- * A slot for the file of a user, and the function that releases it. If there is
- * no free slot, the answer is 429. The plugin then waits and tries again.
- */
+/** If there is no free slot, the answer is 429. The plugin then waits and tries again. */
 function slot(slots: Slots<number>, userId: number): () => void {
   const done = slots.take(userId);
   if (!done) throw new HttpError(429, 'rate_limited', 'too many concurrent file transfers', { retry_after: 5 });
@@ -72,14 +65,12 @@ export function mountRoutes(deps: Deps) {
   r.get('/mounts/:id/tree', async (c) => {
     const r = mounts.resolve(param(c, 'id'), c.get('user').id);
     const { head, files, unsaved } = await mounts.tree(r);
-    // The sync of the owner also finds this, for example after a push from a different Git client.
+    // The sync of the owner also finds a missing folder, for example after a push from a different Git client.
     if (!r.share) await mounts.refreshShares(r.repo);
     const ignore = mountIgnore(r.repo.ignore, r.prefix);
     return c.json({ head, files, unsaved, ignore } satisfies TreeResponse);
   });
 
-  // The data that automatic sync examines between syncs: the working copy of
-  // each mount and its number of unsaved files.
   r.get('/vaults/:id/heads', async (c) => {
     const user = c.get('user');
     const vault = ownVault(db, param(c, 'id'), user.id);
@@ -102,7 +93,6 @@ export function mountRoutes(deps: Deps) {
     return c.json({ mounts: heads } satisfies HeadsResponse);
   });
 
-  // Design doc: Save. Commits the unsaved changes of the mount to the branch, as one commit.
   r.post('/mounts/:id/save', async (c) => {
     const user = c.get('user');
     const r = mounts.resolve(param(c, 'id'), user.id);
@@ -115,7 +105,6 @@ export function mountRoutes(deps: Deps) {
     return c.json(result satisfies SaveResponse);
   });
 
-  // The changes that a save of the mount commits, and the users who changed each file.
   r.get('/mounts/:id/unsaved', async (c) => {
     const r = mounts.resolve(param(c, 'id'), c.get('user').id);
     const { repo, head } = await repos.fresh(r.repo);
@@ -134,7 +123,7 @@ export function mountRoutes(deps: Deps) {
         changed_by: changers.get(ch.path) ?? [],
       }),
     );
-    // A rename is one entry. The entry for the new path includes the deletion of the old path.
+    // The entry for the new path includes the deletion of the old path.
     const renames = await mounts.renames(r);
     const byPath = new Map(listed.map((f) => [f.path, f]));
     const folded = new Set<string>();
@@ -155,8 +144,7 @@ export function mountRoutes(deps: Deps) {
     return c.json({ head, files } satisfies UnsavedResponse);
   });
 
-  // Reverts unsaved files to the version on the branch, for all devices. All
-  // the users who can save the files can also revert them.
+  // All the users who can save the files can also revert them.
   r.post('/mounts/:id/revert', async (c) => {
     const r = mounts.resolve(param(c, 'id'), c.get('user').id);
     mounts.requireWritable(r);
@@ -177,7 +165,6 @@ export function mountRoutes(deps: Deps) {
     if (!shas.has(sha) && !(await mounts.unsaved(r)).some((ch) => ch.oldSha === sha)) {
       throw notFound('blob_not_in_mount');
     }
-    // The content streams from git. Thus a large file is never fully in memory.
     const part = c.req.query('offset') === undefined ? undefined : query(c, S.BlobPart);
     const { size, stream } = await repo.streamBlob(sha, part);
     if (part && part.offset >= size) throw badRequest(`the size of the file is ${size} bytes`);
@@ -189,9 +176,7 @@ export function mountRoutes(deps: Deps) {
     return c.body(sendStream(stream, config.stallMs ?? STALL_MS), 200, headers);
   });
 
-  // Uploads a file that is too large for an inline change into the clone of the
-  // repo, as raw bytes and in pieces. The sha of the full file identifies it,
-  // and a change then uses this sha (design doc: Commit request).
+  // Design doc: Large files.
   r.post('/mounts/:id/blobs/:sha', async (c) => {
     const user = c.get('user');
     const resolved = mounts.resolve(param(c, 'id'), user.id);
@@ -210,7 +195,7 @@ export function mountRoutes(deps: Deps) {
     }
   });
 
-  // The changes of a device go into the working copy (design doc: Syncing against it).
+  // Design doc: Syncing against it.
   r.post('/mounts/:id/changes', commitBody, async (c) => {
     const user = c.get('user');
     const resolved = mounts.resolve(param(c, 'id'), user.id);

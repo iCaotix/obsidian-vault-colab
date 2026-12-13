@@ -5,8 +5,7 @@ import { isRepoOwner } from '../store/owners.ts';
 import type { RepoRow, VaultRow } from '../store/rows.ts';
 import { vaultOf } from '../store/vaults.ts';
 
-// The objects on which a user can act as their owner: their vaults, and the
-// repos that they own. All other objects give 404. Thus a user cannot find the
+// All objects that a user does not own give 404. Thus a user cannot find the
 // objects of other users.
 
 export function ownedRepo(db: Db, repos: RepoManager, repoId: number, userId: number): RepoRow {

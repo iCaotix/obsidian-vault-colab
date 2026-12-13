@@ -1,9 +1,7 @@
 /**
- * Token buckets, one for each key (design doc: Trust boundaries, rate limits).
- * A bucket contains a maximum of `perMinute` tokens and fills again
- * continuously in one minute. Thus a client can send a group of requests up to
- * the limit, and then continues at the fill rate. The buckets are in memory. A
- * restart deletes them, which is never a disadvantage for a client.
+ * Token buckets (design doc: Trust boundaries, rate limits). A client can send a
+ * group of requests up to the limit, and then continues at the fill rate. A
+ * restart deletes the buckets, which is never a disadvantage for a client.
  */
 export class RateLimiter {
   private readonly buckets = new Map<string, { tokens: number; at: number }>();
@@ -15,7 +13,7 @@ export class RateLimiter {
     this.now = now;
   }
 
-  /** Uses a token for `key`. Returns 0 if a token is available. If not, returns the number of seconds until one is. */
+  /** Returns 0 if a token is available. If not, returns the number of seconds until one is. */
   take(key: string): number {
     const perMs = this.perMinute / 60_000;
     const t = this.now();
@@ -32,10 +30,7 @@ export class RateLimiter {
     return Math.max(1, Math.ceil((1 - b.tokens) / perMs / 1000));
   }
 
-  /**
-   * Delete the buckets that were not used for one minute. They are full again,
-   * the same as new ones. The oldest buckets are first.
-   */
+  /** A bucket that was not used for one minute is full again, the same as a new one. The oldest buckets are first. */
   private forgetFull(t: number): void {
     for (const [key, b] of this.buckets) {
       if (t - b.at < 60_000) return;
@@ -44,7 +39,7 @@ export class RateLimiter {
   }
 }
 
-/** A limit on concurrent operations of one type: a maximum for each key, and a maximum for all the keys together. */
+/** A limit on concurrent operations: a maximum for each key, and a maximum for all the keys together. */
 export class Slots<K> {
   private readonly perKey: number;
   private readonly total: number;
@@ -56,10 +51,7 @@ export class Slots<K> {
     this.total = total;
   }
 
-  /**
-   * Uses a slot and returns the function that releases it. Call that function
-   * one time. Returns null when there is no free slot.
-   */
+  /** Returns the function that releases the slot. Call it one time. Returns null when there is no free slot. */
   take(key: K): (() => void) | null {
     const mine = this.held.get(key) ?? 0;
     if (mine >= this.perKey || this.underWay >= this.total) return null;
@@ -75,11 +67,11 @@ export class Slots<K> {
 }
 
 export interface RateLimits {
-  /** Commit requests for each user in one minute. */
+  /** For each user. */
   commitsPerMinute: number;
-  /** All other authenticated requests, for each user in one minute. */
+  /** All other authenticated requests, for each user. */
   readsPerMinute: number;
-  /** Attempts in one minute for /login and /register from each client address, and for /login with each username. */
+  /** For /login and /register from each client address, and for /login with each username. */
   loginsPerMinute: number;
 }
 

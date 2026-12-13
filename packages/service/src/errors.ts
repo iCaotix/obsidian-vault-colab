@@ -1,6 +1,6 @@
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 
-/** An error that becomes one JSON response: `{ error: code, message, ...extra }`. */
+/** It becomes the JSON response `{ error: code, message, ...extra }`. */
 export class HttpError extends Error {
   readonly status: ContentfulStatusCode;
   readonly code: string;
@@ -21,7 +21,7 @@ export const conflict = (code: string, message?: string, extra?: Record<string, 
   new HttpError(409, code, message, extra);
 export const badRequest = (message: string) => new HttpError(400, 'bad_request', message);
 
-/** The message of an error for a log line or a note to the owner, with a maximum of 500 characters. */
+/** For a log line or a note to the owner. */
 export function errorText(e: unknown): string {
   const text = e instanceof Error ? e.message : String(e);
   return text.length > 500 ? `${text.slice(0, 500)}…` : text;

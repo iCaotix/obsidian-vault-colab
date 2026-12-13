@@ -248,8 +248,8 @@ back at its path. As an alternative, the owner can stop the share and share the 
 `*.tmp`, in **Manage this vault's repo**. These files stay on each device. They do not go to
 the other devices or to Git.
 
-**A file larger than the service's maximum.** The maximum is 25 MiB if the admin did not
-change it. The file stays in Git. The devices skip it and show a notice with the limit.
+**A file larger than the service's maximum.** The admin sets the maximum. The file stays in
+Git. The devices skip it and show a notice with the limit.
 
 **The same file edited in Obsidian and in Git within a minute.** It is possible that the
 service did not see the commit before your edit came. Then the rules above apply, and you can

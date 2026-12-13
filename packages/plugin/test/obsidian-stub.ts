@@ -9,7 +9,6 @@ export class Plugin {}
 export class PluginSettingTab {}
 export class Setting {}
 export class Notice {
-  /** The text of all the notices, for tests of the messages to the user. */
   static readonly shown: string[] = [];
   constructor(text = '') {
     Notice.shown.push(text);

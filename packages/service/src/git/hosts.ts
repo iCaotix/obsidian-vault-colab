@@ -3,11 +3,9 @@ import { BlockList, isIP } from 'node:net';
 import { embeddedIpv4 } from '../addresses.ts';
 import { parseSshTarget } from './ssh.ts';
 
-// The URL of a repo makes the service connect to its host, through ssh-keyscan
-// or through git with SSH or HTTPS. The service rejects hosts on private
-// addresses (loopback, the LAN, link-local). The admin can permit them in
-// VAULT_COLAB_PRIVATE_GIT_HOSTS. Thus an owner cannot connect the service to
-// hosts to which only the service has access (TODO: P2).
+// The URL of a repo makes the service connect to its host. An owner must not
+// connect the service to hosts to which only the service has access (design doc:
+// Trust boundaries, private hosts).
 
 const PRIVATE = new BlockList();
 for (const [net, prefix] of [
@@ -37,17 +35,12 @@ for (const [net, prefix] of [
   PRIVATE.addSubnet(net, prefix, 'ipv6');
 }
 
-/** The hosts in VAULT_COLAB_PRIVATE_GIT_HOSTS that repos can use: names, addresses and subnets. */
 export interface AllowedHosts {
   names: Set<string>;
   addresses: BlockList;
 }
 
-/**
- * VAULT_COLAB_PRIVATE_GIT_HOSTS: entries with commas or spaces between them.
- * Each entry is a host name (`git.lan`), an address (`192.168.1.50`) or a
- * subnet (`192.168.1.0/24`). Throws if an entry is not one of these.
- */
+/** Throws if an entry is not a host name (`git.lan`), an address (`192.168.1.50`) or a subnet (`192.168.1.0/24`). */
 export function allowedHosts(entries: readonly string[] = []): AllowedHosts {
   const allowed: AllowedHosts = { names: new Set(), addresses: new BlockList() };
   for (const raw of entries.flatMap((e) => e.split(/[\s,]+/)).filter(Boolean)) {
@@ -67,10 +60,7 @@ export function allowedHosts(entries: readonly string[] = []): AllowedHosts {
   return allowed;
 }
 
-/**
- * An address and its family. If an IPv6 address represents an IPv4 address
- * (::ffff:10.0.0.1), the result is that IPv4 address.
- */
+/** If an IPv6 address represents an IPv4 address (::ffff:10.0.0.1), the result is that IPv4 address. */
 function plain(address: string): [string, 'ipv4' | 'ipv6'] | null {
   const v4 = embeddedIpv4(address);
   if (v4) return [v4, 'ipv4'];
@@ -79,13 +69,13 @@ function plain(address: string): [string, 'ipv4' | 'ipv6'] | null {
   return [address, family === 4 ? 'ipv4' : 'ipv6'];
 }
 
-/** True if an address is loopback, private, link-local, unique local, multicast or unspecified. */
+/** Loopback, private, link-local, unique local, multicast or unspecified. */
 export function isPrivateAddress(address: string): boolean {
   const a = plain(address);
   return a !== null && PRIVATE.check(...a);
 }
 
-/** The host to which a repo URL connects, for SSH and HTTPS repos. Null for local test remotes. */
+/** Null for local test remotes. */
 export function repoHost(url: string, authKind: 'ssh' | 'https' | 'none'): string | null {
   if (authKind === 'ssh') return parseSshTarget(url)?.host ?? null;
   if (authKind === 'https') {
@@ -124,10 +114,9 @@ export type Resolve = (host: string) => Promise<string[]>;
 const resolveAll: Resolve = async (host) => (await lookup(host, { all: true })).map((a) => a.address);
 
 /**
- * The reason to reject the host of a repo, or null if a repo can use it.
- * Without `resolve`, this examines only the text of the URL: an address, or
- * `localhost`. With `resolve`, it examines all the addresses of the host name.
- * A name without an address is accepted, because git then cannot connect to it.
+ * The reason to reject the host of a repo, or null if a repo can use it. With
+ * `resolve`, this also examines all the addresses of the host name. A name
+ * without an address is accepted, because git then cannot connect to it.
  */
 export async function privateHostProblem(
   host: string,

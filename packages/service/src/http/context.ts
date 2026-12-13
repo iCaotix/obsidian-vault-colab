@@ -16,32 +16,28 @@ import type { UserRow } from '../store/rows.ts';
 import type { Uploads } from '../uploads.ts';
 import { id } from './schemas.ts';
 
-// The objects that all the route modules get: the context of the request, the
-// parts of the service, and small functions that change a request into valid
-// values.
-
-/** A request after the session check: its user, and the hash of the session. */
+/** A request after the session check. */
 export type Env = { Variables: { user: UserRow; sessionHash: string } };
 
-/** The parts of the service that route modules use. app.ts makes them one time. */
+/** The parts of the service that route modules use. */
 export interface Deps {
   db: Db;
   config: Config;
   repos: RepoManager;
   mounts: Mounts;
   autosave: Autosave;
-  /** Files that devices upload as raw bytes, before the changes that identify them. */
+  /** Raw bytes from devices, before the changes that identify them. */
   uploads: Uploads;
   audit: AuditLog;
   federation: Federation;
   directory: Directory;
-  /** Login attempts (design doc: Trust boundaries, rate limits): for each client address, and for each username. */
+  /** Login attempts (design doc: Trust boundaries, rate limits). */
   rate: { byAddress(c: Context): void; byName(username: string): void };
-  /** The connections of the live server and the event server, for the status page. Null where they do not run. */
+  /** For the status page. Null where the live server and the event server do not run. */
   connections: (() => Connections | null) | null;
 }
 
-/** A valid JSON body. 400 when it is not JSON or does not agree with the schema. */
+/** 400 when the body is not JSON or does not agree with the schema. */
 export async function body<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T>> {
   let raw: unknown;
   try {
@@ -52,7 +48,7 @@ export async function body<T extends z.ZodType>(c: Context, schema: T): Promise<
   return parse(schema, raw);
 }
 
-/** The same as body(), for endpoints that accept a request without a body. */
+/** For endpoints that accept a request without a body. */
 export async function optionalBody<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T>> {
   const text = await c.req.text();
   if (text.trim() === '') return schema.parse({});
@@ -65,7 +61,6 @@ export async function optionalBody<T extends z.ZodType>(c: Context, schema: T): 
   return parse(schema, raw);
 }
 
-/** The query of the URL, with the same checks as a body. */
 export const query = <T extends z.ZodType>(c: Context, schema: T): z.infer<T> => parse(schema, c.req.query());
 
 function parse<T extends z.ZodType>(schema: T, raw: unknown): z.infer<T> {
@@ -74,7 +69,7 @@ function parse<T extends z.ZodType>(schema: T, raw: unknown): z.infer<T> {
   return parsed.data;
 }
 
-/** A numeric id from the path. All other values give 404, the same as an id that does not exist. */
+/** All other values give 404, the same as an id that does not exist. */
 export function param(c: Context, name: string): number {
   const parsed = id.safeParse(c.req.param(name));
   if (!parsed.success) throw notFound();
@@ -89,26 +84,23 @@ export const userInfo = (u: UserRow): UserInfo => ({
   is_admin: u.is_admin === 1,
 });
 
-/** Only for the admin: all the routes below /admin, and the invites. */
 export const adminOnly: MiddlewareHandler<Env> = async (c, next) => {
   if (c.get('user').is_admin !== 1) throw forbidden('only for admins');
   await next();
 };
 
-/** The limit for all request bodies, without those of a commit. The largest correct body has some KB. */
+/** The limit for all request bodies, without those of a commit. */
 export const MAX_BODY_BYTES = 64 * 1024;
-/** Space for the JSON of a commit around its base64: 50 changes with their paths, shas and keys. */
+/** Space for the JSON of a commit around its base64: the changes with their paths, shas and keys. */
 const COMMIT_JSON_ROOM = 1024 * 1024;
 
 /**
- * The largest commit body: the limit for each request as base64, and space for
- * the JSON around it. A larger file is uploaded first as raw bytes, for all
- * maximum file sizes. Thus this value does not increase with the maximum file
- * size.
+ * This does not increase with the maximum file size, because a device uploads a
+ * larger file first as raw bytes.
  */
 export const MAX_COMMIT_BODY_BYTES = Math.ceil(LIMITS.maxCommitBytes / 3) * 4 + COMMIT_JSON_ROOM;
 
-/** Rejects a larger body with 413 before it reads the remaining part (hono/body-limit). */
+/** Rejects a larger body with 413 before it reads the remaining part. */
 export const limitBody = (maxSize: number): MiddlewareHandler =>
   bodyLimit({
     maxSize,
@@ -118,18 +110,13 @@ export const limitBody = (maxSize: number): MiddlewareHandler =>
   });
 
 /**
- * The limit on concurrent commit bodies, in bytes. This is two of the largest,
- * or thousands of usual ones. The service has each body in memory more than one
- * time while it parses and stores it. Ten large bodies used more than the 256
- * MiB of the container.
+ * The service has each body in memory more than one time while it parses and
+ * stores it. Without this limit, some large bodies together use more than the
+ * memory of the container.
  */
 const MAX_COMMIT_BYTES_AT_ONCE = 2 * MAX_COMMIT_BODY_BYTES;
 
-/**
- * The limit for the body of a commit, after the session check. If there is no
- * space for it with the bodies in progress, the answer is 429. The plugin then
- * waits and tries again.
- */
+/** If there is no space for a body with the bodies in progress, the answer is 429. The plugin then tries again. */
 export function commitBodyLimit(): MiddlewareHandler {
   const limit = limitBody(MAX_COMMIT_BODY_BYTES);
   let underWay = 0;
@@ -149,19 +136,18 @@ export function commitBodyLimit(): MiddlewareHandler {
   };
 }
 
-/** Requests that write: into the working copy, or a save. */
+/** Requests that write into the working copy, or a save. */
 export const isCommit = (c: Context) =>
   c.req.method === 'POST' && /^\/mounts\/[^/]+\/(changes|save|revert)$/.test(c.req.path);
-/** A piece of an upload. */
 export const isBlobUpload = (c: Context) =>
   c.req.method === 'POST' && /^\/mounts\/[^/]+\/blobs\/[^/]+$/.test(c.req.path);
 /**
- * Requests with file content in the body: a commit, which has its own limit,
- * and an upload. The service counts the bytes of an upload while it streams
- * them to the disk (uploads.ts).
+ * Requests with file content in the body. A commit has its own limit. The
+ * service counts the bytes of an upload while it streams them to the disk
+ * (uploads.ts).
  */
 export const isUpload = (c: Context) =>
   isBlobUpload(c) || (c.req.method === 'POST' && /^\/mounts\/[^/]+\/changes$/.test(c.req.path));
 
-/** A size for a message: 12.5 MiB. */
+/** For a message: 12.5 MiB. */
 export const mib = (bytes: number) => `${Math.round((bytes / 1024 ** 2) * 10) / 10} MiB`;

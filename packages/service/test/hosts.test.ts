@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { allowedHosts, isPrivateAddress, privateHostProblem, repoHost, repoUrlProblem } from '../src/git/hosts.ts';
 
-// The service rejects repo hosts on private addresses, if the admin does not
-// list them (VAULT_COLAB_PRIVATE_GIT_HOSTS).
-
 const none = allowedHosts();
 const dns = (answers: Record<string, string[]>) => async (host: string) => answers[host] ?? [];
 

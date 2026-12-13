@@ -1,8 +1,6 @@
 // Two Hocuspocus clients open one note through the /live WebSocket of the
-// service. The note must load from the working copy, and each client must see
-// the text of the other. When the clients leave, the service must write the
-// text. smoke.sh runs it against the container. The exit code is not zero after
-// an error.
+// service in the container. The note must load from the working copy, and each
+// client must see the text of the other. smoke.sh runs this.
 //
 //   node scripts/docker/live-client.ts http://127.0.0.1:18787 <session token> <mount id> <path>
 

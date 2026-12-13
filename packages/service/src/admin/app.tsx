@@ -47,11 +47,9 @@ import { usePrintReset, WelcomeSheet } from './setup.tsx';
 import { App, type AppActions, Filter, Row, useApp } from './ui.tsx';
 
 // The admin page (design doc: Accounts, admin page), with the layout of the
-// Obsidian settings: a sidebar of pages, and groups of setting rows. This
-// module does the login and the logout. It also loads the answers of the
-// service for all the pages. After each action, it loads all of them again.
+// Obsidian settings. It loads the answers of the service for all the pages.
+// After each action, it loads all of them again.
 
-/** All the data that the pages show, from the service. */
 interface Answers {
   mine: MeResponse;
   status: AdminStatus;
@@ -123,7 +121,6 @@ const GROUPS: { title: string; tabs: [Tab, string, LucideIcon][] }[] = [
 ];
 const TABS = new Set<string>([...GROUPS.flatMap((g) => g.tabs.map(([id]) => id)), 'password']);
 
-/** The page in the address, or Status. */
 function useTab(): Tab {
   const read = () => {
     const wanted = location.hash.slice(1);
@@ -159,12 +156,11 @@ function AdminApp(props: {
 }) {
   const { me } = useApp();
   const tab = useTab();
-  // The search belongs to the page on which the user typed it. A different page starts without a filter.
   const [search, setSearch] = useState({ tab, text: '' });
   const filter = search.tab === tab ? search.text : '';
   const words = useMemo(() => filter.trim().toLowerCase().split(/\s+/).filter(Boolean), [filter]);
   const content = useRef<HTMLElement>(null);
-  // A different page starts at its top. On a narrow screen, its name scrolls into view in the row of pages.
+  // On a narrow screen, the name of the page scrolls into view in the row of pages.
   useLayoutEffect(() => {
     if (content.current) content.current.scrollTop = 0;
     document.querySelector('.vertical-tab-nav-item.is-active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -248,7 +244,7 @@ function AdminApp(props: {
 
 // --- the login ----------------------------------------------------------------------------
 
-/** The login. It shows `message` until the next attempt. A new message comes with a new Login (its key). */
+/** A new message comes with a new Login (its key). */
 function Login(props: { message: string; onToken: (token: string) => void }) {
   const [error, setError] = useState(props.message);
   const submit = async (e: Event & { currentTarget: HTMLFormElement }) => {
@@ -307,7 +303,6 @@ function Login(props: { message: string; onToken: (token: string) => void }) {
   );
 }
 
-/** The device name of the session, for Sessions and Activity. */
 const DEVICE = 'Admin page';
 
 // --- notices --------------------------------------------------------------------------------
@@ -323,7 +318,7 @@ let nextNotice = 0;
 // --- the page -----------------------------------------------------------------------------
 
 export function Root() {
-  /** The username of the logged-in admin, or null while the login shows. */
+  /** Null while the login shows. */
   const [me, setMe] = useState<string | null>(null);
   /** The reason for the login, and a counter. Thus each login gets a new Login component. */
   const [login, setLogin] = useState({ message: '', shown: 0 });
@@ -346,7 +341,6 @@ export function Root() {
     setLogin((l) => ({ message, shown: l.shown + 1 }));
   }, []);
 
-  /** If there is a session, continue to the page, but only for an admin. */
   const start = useCallback(async () => {
     const info = await api<MeResponse>('GET', '/me');
     if (!info.user.is_admin) {
@@ -357,7 +351,6 @@ export function Root() {
     setMe(info.user.username);
   }, [showLogin]);
 
-  // If this tab has a session, it continues, for an admin. Without a session, the login already shows.
   useEffect(() => {
     onSessionEnd(showLogin);
     if (loggedIn()) start().catch(() => showLogin());

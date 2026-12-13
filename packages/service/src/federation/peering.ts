@@ -31,22 +31,15 @@ import { checkSignature, fetchAbout, fetchPeer, type SignedRequest } from './sig
 //    this request.
 // 4. A examines the code and asks B for `about` at the given URL.
 // 5. The two services each keep a `peers` row.
-//
-// The two sides reject a name that is the name of the service or of an active
-// peer, and tell which.
 
 export const PEER_INVITE_DAYS = 7;
 
-/** The parts of the service that a federation endpoint uses. */
 export interface Federation {
   db: Db;
   identity: ServiceIdentity;
   /** The URL of this service for its peers. */
   url: string;
-  /**
-   * Runs after a change that can remove access. The service then examines the
-   * live connections and the event connections again.
-   */
+  /** Runs after a change that can remove access. */
   accessChanged: () => void;
 }
 
@@ -57,7 +50,7 @@ export const PeerRequestBody = z.object({
   public_key: z.string().min(1).max(100),
 }) satisfies z.ZodType<FederationPeerRequest>;
 
-/** The URL of a peer: http or https, with only a scheme, a host and a port. */
+/** http or https, with only a scheme, a host and a port. */
 export function peerUrl(raw: string): string {
   const url = originOnly(raw);
   if (!url) throw badRequest('the URL of a peer must be http:// or https:// with a host and without a path');
@@ -88,7 +81,7 @@ export function peerInfo(db: Db, peer: PeerRow): PeerInfo {
   };
 }
 
-/** Makes a peer invite. Its code is only in this answer, and the database contains its hash. */
+/** The code is only in this answer. The database contains its hash. */
 export function createPeerInvite(f: Federation, adminId: number): PeerInviteInfo {
   const code = randomToken(24);
   const expires = inDays(PEER_INVITE_DAYS);
@@ -118,7 +111,6 @@ export async function redeemPeerInvite(
       request,
     );
   } catch (err) {
-    // The errors of the other side, in the form for the admin here.
     if (err instanceof HttpError && err.code === 'peer_error') {
       const code = err.extra.peer_error;
       if (code === 'name_clash') throw conflict('name_clash', err.message, { name: f.identity.name });
@@ -139,9 +131,9 @@ export async function redeemPeerInvite(
 }
 
 /**
- * The side that made the invite (A): POST /federation/v1/peer. The key in the
- * body signs the request, which proves that the sender has the key. The code
- * proves that an admin here made the invite.
+ * The side that made the invite (A): POST /federation/v1/peer. The signature
+ * proves that the sender has the key in the body. The code proves that an admin
+ * here made the invite.
  */
 export async function acceptPeering(
   f: Federation,
@@ -159,8 +151,8 @@ export async function acceptPeering(
   const early = clash(f, body.name);
   if (early) throw early;
   const url = peerUrl(body.url);
-  // Make sure that the service is at its given address, with the same name and
-  // key. The requests of this service go there.
+  // Make sure that the service is at its given address. The requests of this
+  // service go there.
   const about = await fetchAbout(url);
   if (about.name !== body.name || about.public_key !== body.public_key) {
     throw new HttpError(400, 'bad_peer_url', `${url} answers as ${about.name}, with a different key`);
@@ -177,11 +169,8 @@ export async function acceptPeering(
 }
 
 /**
- * Ends a peering on this service. All the shares with the users of the peer are
- * revoked, and their sessions end. All the shares that the peer offered to
- * users here are revoked, and their mounts end. The users of the peer stay as
- * disabled users, because they are authors in the history. The caller tells the
- * live server and the event server.
+ * The users of the peer stay as disabled users, because they are authors in the
+ * history. The caller tells the live server and the event server.
  */
 export function endPeering(db: Db, peerId: number): void {
   db.tx(() => {
@@ -193,7 +182,7 @@ export function endPeering(db: Db, peerId: number): void {
   });
 }
 
-/** The admin ends a peering. Tell the peer, then end the peering here, also if the peer did not answer. */
+/** The peering also ends here if the peer did not answer. */
 export async function endPeeringWith(f: Federation, peerId: number): Promise<{ peer_told: boolean }> {
   const peer = peerById(f.db, peerId);
   if (!peer) throw notFound();

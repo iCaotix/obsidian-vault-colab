@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Runs the service for a local end-to-end test. Its data is in dev/, it accepts
-# local bare repos as remotes, and there is no limit on fetches. The caller can
-# set PORT, VAULT_COLAB_DATA_DIR and VAULT_COLAB_SERVER_NAME.
-# scripts/dev/federation.sh does this for two services.
+# Runs the service for a local end-to-end test. It accepts local bare repos as
+# remotes, and there is no limit on fetches. The caller can set PORT,
+# VAULT_COLAB_DATA_DIR and VAULT_COLAB_SERVER_NAME.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

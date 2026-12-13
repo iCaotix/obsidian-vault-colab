@@ -2,8 +2,6 @@ import { EVENTS_PATH, type EventMessage } from '@vault-colab/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { b64, until, useService } from './service.ts';
 
-// Events (design doc: Events) on a real port: which devices get an event for which change.
-
 const s = useService({
   people: ['marcel', 'anna', 'eve'],
   serve: { events: { liveThrottleMs: 2000, authTimeoutMs: 500 } },
@@ -13,7 +11,6 @@ let repoId = 0;
 
 const eventsUrl = () => `${s.url.replace(/^http/, 'ws')}${EVENTS_PATH}`;
 
-/** An events socket that records the events that it gets. */
 async function listen(token: string) {
   const ws = new WebSocket(eventsUrl());
   const heard: EventMessage[] = [];
@@ -111,7 +108,7 @@ describe('events', () => {
         { live: true },
       );
     }
-    // In the 2 s delay there is no event. After that, there is one event for the two writes.
+    // There is no event during the delay. After that, there is one event for the two writes.
     expect(laptop.changed()).toHaveLength(0);
     expect(await until(() => laptop.changed().length === 1, 4000)).toBe(true);
     await sleep(2500);
@@ -125,7 +122,7 @@ describe('events', () => {
     const marcel = (await s.ok<{ user: { id: number } }>('marcel', 'GET', '/me')).user.id;
     const typed = new Map([[marcel, 5]]);
     const first = await s.parts.live.commit(repoId, 'Projects/Trip/New note.md', null, 'hello\n', typed);
-    // This is much earlier than the end of the 2 s delay, because the other devices do not have the file.
+    // This is much earlier than the end of the delay, because the other devices do not have the file.
     expect(await until(() => laptop.changed().length === 1, 1000)).toBe(true);
     await s.parts.live.commit(repoId, 'Projects/Trip/New note.md', first, 'hello\nmore\n', typed);
     await sleep(500);

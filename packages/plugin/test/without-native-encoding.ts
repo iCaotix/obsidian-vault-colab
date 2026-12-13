@@ -1,6 +1,5 @@
-// Setup file of the default test project. The runtime has no native base64 and
-// hex functions for Uint8Array, as in Node 24 and in older WebViews. Thus the
-// tests use the fallback code of the plugin.
+// Without the native functions of Uint8Array, the tests use the fallback code of
+// the plugin, as in WebViews that do not have them.
 
 const proto = Uint8Array.prototype as unknown as Record<string, unknown>;
 delete proto.toBase64;

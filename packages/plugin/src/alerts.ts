@@ -2,10 +2,8 @@ import type { RepoInfo } from '@vault-colab/shared';
 import { t } from './i18n/index.ts';
 
 // Alerts about a repo that each device shows one time (design doc: Rules for
-// edge cases): the size of the repo passed the next size step, or its history
-// was rewritten.
+// edge cases, "Repo grows large" and "History rewritten").
 
-/** "Repo grows large": a repo that passed a size step without a warning, and its current step. */
 export function sizeAlerts(
   repos: readonly RepoInfo[],
   warned: Readonly<Record<string, number>>,
@@ -18,11 +16,7 @@ export function sizeAlerts(
   });
 }
 
-/**
- * "History rewritten": a force push removed files, and all the devices deleted
- * them. The owners get the names of the files, and the commit that still
- * contains them, one time.
- */
+/** The owners get the names of the deleted files, and the commit that still contains them. */
 export function historyAlerts(
   repos: readonly RepoInfo[],
   warned: Readonly<Record<string, string>>,

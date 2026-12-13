@@ -20,26 +20,20 @@ import { shareControls } from './modals/share.ts';
 import type { RepoCommands } from './repo.ts';
 import type { ShareCommands } from './sharing.ts';
 
-// The settings tab of the plugin, in the form that the settings search of
-// Obsidian can index. First is the account. If the user is logged in, these
-// follow: devices, invites for the admin, this vault and its repo, and the
-// shared folders in the two directions. The settings of this device are last.
-//
-// update() makes Obsidian ask for the definitions again. It runs after an
-// action here, and when the data that they show changed.
+// The settings tab, in the form that the settings search of Obsidian can index.
+// update() makes Obsidian ask for the definitions again. It runs after an action
+// here, and when the data that they show changed.
 
 const USER_GUIDE_URL = 'https://github.com/iCaotix/obsidian-vault-colab/blob/main/docs/user-guide.md';
 
-/** The settings that the simple controls of the tab change, through getControlValue and setControlValue. */
+/** The settings of the simple controls, for getControlValue and setControlValue. */
 type ControlKey = 'deviceName' | 'autoSync' | 'sendDelaySeconds' | 'askSaveMessage' | 'live';
 
 export interface SettingsTabParts {
   account: AccountCommands;
   repos: RepoCommands;
   shares: ShareCommands;
-  /** Sets the delay before automatic sync sends local changes. */
   setSendDelay(seconds: number): void;
-  /** The name of a device if the user enters no name. */
   defaultDeviceName: string;
 }
 
@@ -54,11 +48,9 @@ export class VaultColabSettingTab extends PluginSettingTab {
     this.containerEl.addClass(SCOPE);
     this.core = core;
     this.parts = parts;
-    // Before version 1.16, Obsidian asks for the definitions only when the tab
-    // is added and on update(), and not each time that the tab opens. An open
-    // tab shows a new /me answer only on update(). The tab draws again only if
-    // the data that it shows changed. Thus a sync does not remove the focus
-    // from a field while the user types in it.
+    // Obsidian can keep the definitions until update(), also when the tab opens
+    // again. The tab draws again only if the data that it shows changed. Thus a
+    // sync does not remove the focus from a field while the user types in it.
     const refresh = () => {
       if (this.summary() !== this.shown) this.update();
     };
@@ -243,7 +235,7 @@ export class VaultColabSettingTab extends PluginSettingTab {
     });
   }
 
-  /** Saves the list while the user types, and shows its errors below it. Null restores the default list. */
+  /** Null restores the default list. */
   private ignoreList(row: Setting): void {
     const s = this.core.settings;
     stacked(row);
@@ -270,7 +262,6 @@ export class VaultColabSettingTab extends PluginSettingTab {
     problems();
   }
 
-  /** This vault and its repo, and a connected repo that is not verified. */
   private vaultItems(): SettingGroupItem<ControlKey>[] {
     const vault = this.core.currentVault();
     const root = vault?.mounts.find((m) => m.kind === 'root');
@@ -311,7 +302,7 @@ export class VaultColabSettingTab extends PluginSettingTab {
           );
         },
       },
-      // A connected repo that was never verified is not the root of the vault. Offer to complete the procedure.
+      // A connected repo that was never verified is not the root of the vault.
       {
         name: t('settings.verifyRepo'),
         desc: pending ? t('settings.verifyRepoDesc', { url: pending.url, state: stateText(pending.state) }) : '',
@@ -347,10 +338,7 @@ export class VaultColabSettingTab extends PluginSettingTab {
     ];
   }
 
-  /**
-   * A folder that the user shares. If it is in the repo of a different vault,
-   * the row also shows the repo, because the paths can be the same.
-   */
+  /** For a folder in the repo of a different vault, the row also shows the repo, because the paths can be the same. */
   private sharedByYou(row: Setting, share: OwnedShareInfo): void {
     shareControls(row, share, this.parts.shares);
     const root = this.core.currentVault()?.mounts.find((m) => m.kind === 'root');
@@ -372,14 +360,12 @@ export class VaultColabSettingTab extends PluginSettingTab {
   }
 }
 
-/** The location in this vault of a folder that is shared with the user. */
 const folderText = (s: IncomingShare) =>
   s.folder === null ? t('shares.notInVault') : t('shares.inVault', { folder: s.folder });
 
 /**
- * Open the settings window at the tab of a plugin. The types of Obsidian do not
- * include this window, but plugins usually open it with this method. If the
- * method does not exist, there is no effect.
+ * The types of Obsidian do not include the settings window, but plugins usually
+ * open it with this method. If the method does not exist, there is no effect.
  */
 export function openSettings(app: App, pluginId: string): void {
   const { setting } = app as App & { setting?: { open(): void; openTabById(id: string): void } };

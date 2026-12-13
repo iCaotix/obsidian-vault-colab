@@ -6,9 +6,6 @@ import * as S from '../http/schemas.ts';
 import { liveDocumentId } from '../security.ts';
 import { issueLiveDocument } from '../store/live.ts';
 
-// Live co-editing (design doc: Live co-editing): gives a user the id of the
-// live document of a note, through a mount that has access to the note.
-
 export function liveRoutes(deps: Deps) {
   const r = new Hono<Env>();
   const { db, config, mounts } = deps;

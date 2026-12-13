@@ -10,16 +10,12 @@ import { isRepoOwner } from '../store/owners.ts';
 import { userById } from '../store/users.ts';
 import { deleteVault, insertVault, renameVault, vaultNamed, vaultWithUser } from '../store/vaults.ts';
 
-// Vaults of other users, from the admin page (design doc: Accounts, admin
-// page). The admin makes and renames them, and deletes them while they are
-// empty. The admin can also give a vault a repo that they own. The user of the
-// vault then becomes an owner of that repo.
+// Vaults of other users (design doc: Accounts, admin page).
 
 export function adminVaultRoutes(deps: Deps) {
   const r = new Hono<Env>();
   const { db, repos, mounts, audit } = deps;
 
-  /** A vault of a user of this service, for the admin. */
   const userVault = (vaultId: number) => {
     const v = vaultWithUser(db, vaultId);
     if (!v || v.peer_id !== null) throw notFound();
@@ -46,7 +42,7 @@ export function adminVaultRoutes(deps: Deps) {
     return c.body(null, 204);
   });
 
-  /** Only for an empty vault. If a vault has a repo or shared folders, its user must delete it, from a device. */
+  /** If a vault has a repo or shared folders, its user must delete it, from a device. */
   r.delete('/admin/vaults/:id', (c) => {
     const vault = userVault(param(c, 'id'));
     if (vaultHasMounts(db, vault.id)) throw conflict('vault_in_use', 'the vault has a repo or shared folders');
@@ -56,9 +52,9 @@ export function adminVaultRoutes(deps: Deps) {
   });
 
   /**
-   * Sets or clears the repo of a user's vault. The admin must own the repo. The
-   * user of the vault becomes an owner of it, because this is necessary for the
-   * root of a vault. After that, the admin can leave the repo.
+   * The admin must own the repo. The user of the vault becomes an owner of it,
+   * because this is necessary for the root of a vault. After that, the admin can
+   * leave the repo.
    */
   r.put('/admin/vaults/:id/root', async (c) => {
     const admin = c.get('user');

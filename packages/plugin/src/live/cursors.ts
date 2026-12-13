@@ -11,20 +11,19 @@ import {
 import type { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 
-// The cursors and selections of other users in a live note, and the cursor of
-// this device for the other users, through Yjs awareness (design doc: Live
-// co-editing, presence).
+// The cursors and selections in a live note, through Yjs awareness (design doc:
+// Live co-editing).
 //
-// This code replaces the remote selections of y-codemirror.next. The caret
-// there puts the name of the person into the editor as text. A phone keyboard
-// that changes the word at the cursor reads that text as part of the word. Thus
-// the name went into the note.
+// This code replaces the remote selections of y-codemirror.next. The caret there
+// puts the name of the person into the editor as text. A phone keyboard that
+// changes the word at the cursor reads that text as part of the word, and the
+// name goes into the note.
 //
 // Here, the caret is an empty element. Its name and dot are CSS generated
 // content. For CodeMirror, the browser and a keyboard, that content is not part
 // of the editable text.
 
-/** The awareness data of a different device. All the fields can be missing or incorrect. */
+/** From a different device. All the fields can be missing or incorrect. */
 interface RemoteState {
   user?: { name?: unknown; color?: unknown; colorLight?: unknown };
   cursor?: { anchor?: unknown; head?: unknown } | null;
@@ -123,7 +122,6 @@ function absolute(json: unknown, ydoc: Y.Doc, text: Y.Text): number | null {
   }
 }
 
-/** Sends the cursor of this device to the other users, and draws their cursors. */
 export function liveCursors(text: Y.Text, awareness: Awareness) {
   const ydoc = text.doc!;
 
@@ -133,8 +131,7 @@ export function liveCursors(text: Y.Text, awareness: Awareness) {
 
     constructor(view: EditorView) {
       this.listener = ({ added, updated, removed }) => {
-        // Only changes from other devices must be drawn here. The editor
-        // updates of this device include its own changes.
+        // The editor updates of this device include its own changes.
         if ([...added, ...updated, ...removed].some((id) => id !== ydoc.clientID)) view.dispatch({});
       };
       awareness.on('change', this.listener);

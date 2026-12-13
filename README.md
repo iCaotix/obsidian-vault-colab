@@ -4,8 +4,7 @@ Vault Colab keeps Obsidian vaults in Git repos on all types of Git host. Users c
 single folders with each other. The design is in [docs/design.md](docs/design.md). The guide
 for users of the plugin is in [docs/user-guide.md](docs/user-guide.md).
 
-This is the proof of concept: milestones 1 to 5 of the design doc. The missing parts are in
-[TODO.md](TODO.md).
+The open work is in [TODO.md](TODO.md).
 
 ## Layout
 
@@ -15,8 +14,8 @@ This is the proof of concept: milestones 1 to 5 of the design doc. The missing p
 | [packages/service](packages/service) | The Vault Colab service. It uses Hono on Node.js, SQLite through `node:sqlite`, and `git` for all repo operations |
 | [packages/plugin](packages/plugin) | The Obsidian plugin. The sync engine in `src/sync/` does not use Obsidian. The Obsidian part is in `src/main.ts` and `src/obsidian/`. The texts in English and German are in `src/i18n/`. For a new text, add a key to `en.ts` and to `de.ts` |
 
-Node 24.15 or newer runs the TypeScript of the service directly. Thus the service has no
-build step. esbuild bundles the plugin.
+Node runs the TypeScript of the service directly. Thus the service has no build step. The oldest
+Node version is in `engines` in [package.json](package.json). esbuild bundles the plugin.
 
 ## Commands
 
@@ -29,11 +28,12 @@ npm run fix              # Biome: apply the format and the safe fixes
 npm run build:plugin     # packages/plugin/dist/: main.js, manifest.json and styles.css
 ```
 
-There is no CI. Before you push, run `npm run typecheck`, `npm test` and `npm run check`. The
-settings of Biome are in [biome.json](biome.json). Biome does not change Markdown files.
+The [CI](.github/workflows/ci.yml) runs the checks, the tests and the build of the plugin.
+Before you push, run `npm run typecheck`, `npm test` and `npm run check`. The settings of Biome
+are in [biome.json](biome.json). Biome does not change Markdown files.
 
-The Git spike from milestone 1 runs against a temporary Gitea container on loopback ports. It
-removes the container after the test. Docker must be installed.
+This script tests SSH and Git against a temporary Gitea container on loopback ports. It removes
+the container after the test. Docker must be installed.
 
 ```sh
 packages/service/scripts/spike-gitea.sh
@@ -53,7 +53,7 @@ exists, because the library is not better for this use:
 - **Rate limits** are token buckets with `Retry-After` for each user and category.
   `hono-rate-limiter` counts in fixed windows.
 - **The lock for each repo and the subtree cache** are some lines of code each. `async-mutex`
-  has no lock for each key. `lru-cache` adds a dependency for a map of 200 entries.
+  has no lock for each key. `lru-cache` adds a dependency for a small map.
 - **Path checks** are the most important part of the access rules. They stay in our own code,
   where all the rules are visible and have tests.
 
@@ -92,13 +92,13 @@ database.
 | `VAULT_COLAB_ADMIN_PASSWORD` | none | Makes `admin` when the database has no users |
 | `VAULT_COLAB_DATA_DIR` | `./data` | The folder for the SQLite database and the bare clones |
 | `VAULT_COLAB_PUBLIC_HOST` | `localhost` | The host in noreply addresses and in the email address of the committer |
-| `VAULT_COLAB_SERVER_NAME` | the public host | The name that peers use for this service, as in `jenny@jennys-server`. It contains lower-case letters, digits, dots and dashes. A domain is not necessary. You cannot change the name while the service has peers, because the service does not start with a new name (federation, of which only the peering is available) |
+| `VAULT_COLAB_SERVER_NAME` | the public host | The name that peers use for this service, as in `jenny@jennys-server`. It contains lower-case letters, digits, dots and dashes. A domain is not necessary. You cannot change the name while the service has peers, because the service does not start with a new name (federation) |
 | `VAULT_COLAB_PUBLIC_URL` | `https://` and the public host. `http://localhost:<PORT>` for `localhost` | The address at which peers connect to this service: scheme, host and port, without a path (federation) |
 | `VAULT_COLAB_FETCH_INTERVAL_MS` | `60000` | The minimum time between fetches of one repo for reads. A save always fetches |
 | `VAULT_COLAB_WORK_BACKUP_MS` | `300000` | The maximum time after a change before the service pushes the working copy to the host of the repo as its backup. `0` stops this |
 | `VAULT_COLAB_AUTOSAVE_HOUR` | `3` | The hour of the automatic save at night, in the time zone of the service. It applies to repos with the setting for each night (the default). `off` stops it |
 | `VAULT_COLAB_BACKUP_INTERVAL_MS` | `3600000` | The time between database snapshots for backups. `0` stops them |
-| `VAULT_COLAB_MAX_FILE_MB` | `25` | The largest file that the service accepts, in MiB (1 to 2048). The plugin skips larger files and shows a notice. Files larger than 1 MiB stream to the disk and through git. Thus the memory of the service does not increase with this value. Each device has a full file in memory while it sends or receives the file. **Do not change the value 25 if phones or tablets sync with plugin 0.9.0 or older.** With a larger value, Obsidian uses all the memory there and closes, again at each start. If you start it offline, you can set **Largest file this device syncs**. From version 0.10.0, the plugin sends and downloads in pieces. In a test, 250 MiB went from an Android phone to a Mac and an iPad, and 100 MiB went to the phone. There were no tests with larger files on these devices ([the remaining tests](docs/large-files-plan.md#order-sizes-and-checks)) |
+| `VAULT_COLAB_MAX_FILE_MB` | `25` | The largest file that the service accepts, in MiB (1 to 2048). The plugin skips larger files and shows a notice. Large files stream to the disk and through git. Thus the memory of the service does not increase with this value. But each device has a full file in memory while it sends or verifies the file. Thus test a larger value with the phones and tablets that sync |
 | `VAULT_COLAB_TRUST_PROXY` | not set | Set this to `1` behind a reverse proxy, for example Caddy. The login limit for each client address then uses the last `X-Forwarded-For` entry |
 | `VAULT_COLAB_PRIVATE_GIT_HOSTS` | not set | Git hosts on private addresses that repos can use, for example a Gitea on the LAN. Enter host names, addresses or subnets with commas between them (`git.lan,192.168.1.0/24`). The service rejects all other private addresses as the host of a repo |
 | `PORT` | `8080` | The HTTP port |
@@ -125,20 +125,20 @@ can install and update the plugin with [BRAT](https://github.com/TfTHacker/obsid
    Then it makes a **draft** release with `main.js`, `manifest.json` and `styles.css`.
 4. Publish the draft on GitHub. BRAT does not find drafts.
 
-To install the plugin, add the beta plugin `iCaotix/obsidian-vault-colab` in BRAT. BRAT reads
-the version from the tag and ignores the prefix `plugin-`. To stay on one version, enter the
-full tag, for example `plugin-0.1.0`. To install the plugin manually, copy the three files of
-the release into `<vault>/.obsidian/plugins/vault-colab/`. The files of the plugin sync as all
-other files do. Thus the other devices of a vault get an update at their next sync.
+To install the plugin, add the beta plugin `iCaotix/obsidian-vault-colab` in BRAT. BRAT reads the
+version from the tag and ignores the prefix `plugin-`. To stay on one version, enter the full
+tag. To install the plugin manually, copy the files of the release into
+`<vault>/.obsidian/plugins/vault-colab/`. The files of the plugin sync as all other files do.
+Thus the other devices of a vault get an update at their next sync.
 
 `npm run release:plugin` builds the same files locally, in `packages/plugin/dist/`.
 
 ## Running in a container
 
-The [Dockerfile](Dockerfile) builds the image of the service. It uses Node 24.22.3 on Debian
-trixie, with a fixed tag and digest, and contains `git` and `openssh-client`. The container
-runs as the user `node` and keeps its data in the volume `/data`. It listens on port 8080 and
-does a health check on `/healthz`. The variables are the same as in the table above.
+The [Dockerfile](Dockerfile) builds the image of the service. Its base image has a fixed tag and
+digest, and it contains `git` and `openssh-client`. The container runs as the user `node` and
+keeps its data in the volume `/data`. It listens on port 8080 and does a health check on
+`/healthz`. The variables are the same as in the table above.
 
 ```sh
 export VAULT_COLAB_MASTER_KEY="$(openssl rand -base64 32)"   # store it in a safe place
@@ -230,8 +230,8 @@ and run `npm run dev:reset`.
 
 ### Federation: two services
 
-This is available from plugin 0.3.1. Alice logs in at `alices-server` and Bob logs in at
-`bobs-server`. The two services are peers. All the files are in `dev/federation/`.
+Alice logs in at `alices-server` and Bob logs in at `bobs-server`. The two services are peers.
+All the files are in `dev/federation/`.
 
 ```sh
 npm run dev:federation        # terminal 1: alices-server on :8788 and bobs-server on :8789

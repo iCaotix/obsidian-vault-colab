@@ -21,10 +21,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const containers = process.argv.includes('--containers');
 const federation = containers || process.argv.includes('--federation');
-// Federation has its own services, repos and vaults, apart from those of the single service.
 const DEV = join(ROOT, containers ? 'dev/containers' : federation ? 'dev/federation' : 'dev');
 const SERVICE = `http://localhost:${process.env.PORT ?? 8787}`;
-/** The two services of scripts/dev/federation.sh or of scripts/dev/containers.sh. */
 const ALICES = { url: `http://127.0.0.1:${containers ? 18788 : 8788}`, name: 'alices-server' };
 const BOBS = { url: `http://127.0.0.1:${containers ? 18789 : 8789}`, name: 'bobs-server' };
 const PLUGIN_DIST = join(ROOT, 'packages/plugin/dist');
@@ -35,7 +33,6 @@ interface Person {
   password: string;
   name: string;
   vault: string;
-  /** The service at which the person logs in. */
   service: string;
   notes: Record<string, string>;
 }
@@ -69,7 +66,7 @@ const PEOPLE: Person[] = [
   },
 ];
 
-// With containers, the Git hosts are bare repos inside them. containers.sh makes these repos.
+// With containers, containers.sh makes the bare repos.
 const remote = (p: Person) =>
   containers ? `/data/remotes/${p.username}.git` : join(DEV, 'remotes', `${p.username}.git`);
 const vaultDir = (p: Person) => join(DEV, 'vaults', p.vault);
@@ -153,7 +150,6 @@ async function invite(service: string, admin: string): Promise<string> {
   return (await api<{ token: string }>(service, admin, 'POST', '/invites')).token;
 }
 
-/** Bob's service uses an invite from Alice's service, if the two are not peers. */
 async function peerServices(): Promise<void> {
   const [alices, bobs] = [await adminToken(ALICES.url), await adminToken(BOBS.url)];
   const peers = await api<{ name: string; state: string }[]>(BOBS.url, bobs, 'GET', '/admin/peers');
@@ -162,7 +158,6 @@ async function peerServices(): Promise<void> {
   await api(BOBS.url, bobs, 'POST', '/admin/peers', { url: code.url, code: code.code });
 }
 
-/** The same steps as in the Log in dialog and the Connect dialog of the plugin. */
 async function provision(p: Person): Promise<void> {
   const s = p.service;
   const admin = await adminToken(s);

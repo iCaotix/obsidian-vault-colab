@@ -2,7 +2,7 @@ import { type App, Setting } from 'obsidian';
 import { t } from '../../i18n/index.ts';
 import { FormModal } from './form.ts';
 
-/** Shows the deploy key and waits until the owner tells that they added it. */
+/** Waits until the owner tells that they added the key. */
 export class DeployKeyModal extends FormModal<true> {
   private readonly publicKey: string;
 

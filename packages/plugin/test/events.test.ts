@@ -15,8 +15,6 @@ import { removeRoot } from '../../service/test/service.ts';
 import { ApiClient, type Transport } from '../src/api.ts';
 import { EventsClient, eventsUrl } from '../src/sync/events.ts';
 
-// The events client of the plugin against the service on a real port (design doc: Events).
-
 let root: string;
 let db: Db;
 let app: ReturnType<typeof createApp>;

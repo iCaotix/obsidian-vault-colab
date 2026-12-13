@@ -8,13 +8,12 @@ import { MemoryFiles, MemoryState, random, same } from './memory.ts';
 // A large download replaces a file in some steps, and Obsidian can close after
 // each of them (sync/incoming.ts). In each test here, a sync goes one step
 // further than the last time, and then ends as in a crash. The test then
-// examines the result of the next start. The service is some lines of code in
-// memory, because these tests take minutes with the real service and git.
+// examines the result of the next start. The service is in memory, because these
+// tests take minutes with the real service and git.
 
 const PIECE = 1000;
 const STATE = '.obsidian/plugins/vault-colab/state/';
 
-/** A service with one mount, and all the changes that a device sent to it. */
 class Service implements SyncApi {
   readonly files = new Map<string, Uint8Array>();
   readonly blobs = new Map<string, Uint8Array>();
@@ -55,7 +54,7 @@ class Service implements SyncApi {
   }
 }
 
-/** One device. Each sync has a new engine, as after a start. */
+/** Each sync has a new engine, as after a start. */
 class Phone {
   readonly files = new MemoryFiles();
   readonly state = new MemoryState();
@@ -88,7 +87,7 @@ class Phone {
     return this.files.files.get(`${this.folder}/${path}`)?.data;
   }
 
-  /** Lets `steps` writes through, then stops all the other writes. Returns false when the sync was complete. */
+  /** Returns false when the sync was complete. */
   async stoppedAfter(steps: number): Promise<boolean> {
     let left = steps;
     const undo: (() => void)[] = [];
@@ -113,7 +112,7 @@ class Phone {
     return left < 0;
   }
 
-  /** The files that are still there from downloads. */
+  /** The files that stay from downloads. */
   traces() {
     return this.files.paths().filter((p) => p.startsWith(STATE));
   }
@@ -150,7 +149,6 @@ describe('a large download during which Obsidian closes', () => {
       expect(phone.traces(), `after ${n} steps`).toEqual([]);
       return stopped;
     });
-    // Four pieces, the move record, one or two moves, the state, the move record again, the old file.
     expect(steps).toBeGreaterThanOrEqual(replaces ? 10 : 9);
   });
 

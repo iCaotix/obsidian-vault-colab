@@ -1,9 +1,9 @@
 # Sealed repos: implementation plan
 
 This document contains the steps to hide the notes from the person who runs the Vault Colab
-service. The plan was written on 2026-12-13 against the code at `7784ea3`. Only the test of Git on
-the devices is done ([Results](#results-of-the-test-on-the-devices)). Before you use the names
-below, compare them with the code.
+service. Only the test of Git on the devices is done
+([Results](#results-of-the-test-on-the-devices)). Before you use the names below, compare them
+with the code.
 
 **Contents**
 
@@ -21,8 +21,8 @@ below, compare them with the code.
 
 ## Do you need this?
 
-**Possibly not.** Vault Colab is made to run on your own infrastructure. If you own the server, you
-are the operator, and this plan hides your notes only from yourself. An open repo, as today, is then
+**Possibly not.** Vault Colab is made to run on your own infrastructure. If you own the server,
+you are the operator, and this plan hides your notes only from yourself. An open repo is then
 the correct selection. It has more functions and fewer parts that can fail.
 
 This is also not a special problem of Vault Colab. Most self-hosted software operates in the same
@@ -236,29 +236,29 @@ knows the files that changed. Thus it also does not have to compare the full vau
 
 ## Results of the test on the devices
 
-The test plugin ran on 2026-12-13 on a Galaxy S23 (Android 17) and on an iPad, against a Git server on
-the Mac in the same network. The large vault has 5,000 notes and 40 MiB of pictures.
+The test plugin ran on an Android phone and on an iPad, against a Git server on a computer in
+the same network. The large vault has 5,000 notes and 40 MiB of pictures.
 
-| Own client | Galaxy S23 | iPad |
+| Own client | Android phone | iPad |
 | --- | --- | --- |
 | Commit and push 50 notes to the large vault | OK, 0.7 s | OK, 0.7 s |
 | A push after a different client pushed | rejected, as expected | rejected, as expected |
 | A file of 16 MiB in one request | OK, 2.5 s | OK, 6.6 s |
 | A file of 100 MiB in pieces of 4 MiB | OK, 46 s | OK, 42 s |
 
-The times include the check on the Mac. For the file of 100 MiB, approximately 26 s are the work of
-the Mac. One save of one note downloaded 0.12 MB and sent 5 KB.
+The times include the check on the computer, which is a large part of the time for the file of
+100 MiB. One save of one note downloaded 0.12 MB and sent 5 KB.
 
-| Library, one save to the large vault | Galaxy S23 | iPad |
+| Library, one save to the large vault | Android phone | iPad |
 | --- | --- | --- |
-| isomorphic-git 1.45.11 | **Obsidian closed** | OK, 4.7 s |
-| just-git 1.10.0 | **Obsidian closed** | out of memory |
-| wasm-git 0.0.17 | **Obsidian closed** | error during the clone |
+| isomorphic-git | **Obsidian closed** | OK, 4.7 s |
+| just-git | **Obsidian closed** | out of memory |
+| wasm-git | **Obsidian closed** | error during the clone |
 
 Each library downloaded approximately 43 MB for this save. isomorphic-git in the configuration of
 Obsidian Git took 16 s and 7 s for a vault with only 300 notes.
 
-In Node, the client also pushed to Gitea 28.4.0, and read public repos on GitHub, GitLab and Codeberg.
+In Node, the client also pushed to Gitea, and read public repos on GitHub, GitLab and Codeberg.
 
 **Not tested:** a push to GitHub or GitLab, an iPhone, a connection that is slow or stops, and the
 signature and key functions of WebCrypto on the devices.
@@ -386,10 +386,10 @@ time](https://obsidian.md/help/sync/version-history).
 
 ## Decided
 
-- The operator of the service must not be able to read the notes. The Git repo and the devices contain
-  the readable notes (2026-12-13).
-- Changes go to Git only while Obsidian is open on a device of an owner. Until then, they wait on the
-  service, encrypted (2026-12-13).
+- The operator of the service must not be able to read the notes. The Git repo and the devices
+  contain the readable notes.
+- Changes go to Git only while Obsidian is open on a device of an owner. Until then, they wait
+  on the service, encrypted.
 
 ## Decided against
 

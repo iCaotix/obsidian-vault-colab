@@ -47,14 +47,12 @@ import { insertUser, userCount } from './store/users.ts';
 import { clientAddressOf } from './upgrades.ts';
 import { Uploads } from './uploads.ts';
 
-// The HTTP part of the service (design doc: Service API). It contains the
-// middleware for all requests, in sequence, and the route modules at their
-// positions in that sequence. The routes are in routes/, and the rules that
-// they apply are in domain/.
+// The HTTP part of the service (design doc: Service API). The sequence of the
+// middleware and of the route modules is important.
 
 export { MAX_COMMIT_BODY_BYTES } from './http/context.ts';
 
-/** The routes that a session of a remote user (federation) can use: sync, save and live editing in its mounts. */
+/** The routes that a session of a remote user (federation) can use. */
 const REMOTE_USER_ROUTES: [string, RegExp][] = [
   ['GET', /^\/me$/],
   ['POST', /^\/logout$/],
@@ -69,14 +67,11 @@ const REMOTE_USER_ROUTES: [string, RegExp][] = [
 const HOST_ERRORS = new Set(['unreachable', 'no_push', 'branch_missing', 'repo_unverified']);
 const HOST_ERROR_FOR_RECIPIENTS = "the owner's repo is not available now. The owner can see the reason";
 
-/**
- * The maximum number of concurrent requests with a body from one client
- * address, without uploads. This is much more than one household uses.
- */
+/** Without uploads. This is much more than one household uses. */
 const BODIES_PER_ADDRESS = 100;
 
 export interface AppOptions {
-  /** The connections of the live server and the event server, for the status page (main.ts). */
+  /** For the status page (main.ts). */
   connections?: () => Connections | null;
 }
 
@@ -89,9 +84,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
 
   // --- access log --------------------------------------------------------------
 
-  // One line for each request when the service answers it: method, path,
-  // status, time. It never contains bodies or headers. Health checks occur each
-  // 30 s and are not in the log.
+  // The log never contains bodies or headers.
   if (config.accessLog) {
     const log = logger((line) => {
       if (line.startsWith('-->')) console.log(line);
@@ -104,8 +97,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   // A client must not store the answers of the service. requestUrl of Obsidian
   // uses the HTTP cache of Chromium. That cache keeps all responses on the
   // disk, and a 410 without cache headers stays valid there without a time
-  // limit. Thus a later mount with the same id gets the old answer of a revoked
-  // mount. Note contents also stay in the cache folder after the end of the
+  // limit. Note contents also stay in the cache folder after the end of the
   // share.
   app.use('*', async (c, next) => {
     await next();
@@ -137,11 +129,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
     return clientAddressOf(c.req.header('x-forwarded-for'), remote, config.trustProxy === true);
   };
 
-  /**
-   * An error about the host of a repo contains the host, its URL or its branch.
-   * Only the owners of the repo can see this. For a share, the answer contains
-   * only the error code.
-   */
+  /** Only the owners of the repo can see its host, its URL or its branch. */
   const aboutHost = (err: HttpError, c: Context): boolean => {
     if (!HOST_ERRORS.has(err.code)) return false;
     const id = /^\/mounts\/(\d{1,15})\//.exec(c.req.path)?.[1];
@@ -167,8 +155,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   // (routes/mounts.ts). Thus, for a client without a session, the service never
   // buffers more than this.
   const smallBody = limitBody(MAX_BODY_BYTES);
-  // There is also a limit on concurrent requests. A client that sends most of a
-  // body and then waits uses memory for minutes.
+  // A client that sends most of a body and then waits uses memory for minutes.
   const bodies = new Slots<string>(BODIES_PER_ADDRESS);
   app.use('*', async (c, next) => {
     if (isUpload(c) || c.req.method === 'GET' || c.req.method === 'HEAD') return next();
@@ -190,7 +177,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
     for (const listener of accessListeners) listener();
   };
 
-  // Federation: requests from peers. They have a signature and no session.
+  // Requests from peers have a signature and no session.
   const federation: Federation = {
     db,
     identity: serviceIdentity(db, config),
@@ -220,8 +207,8 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   app.get('/healthz', (c) => c.json({ ok: true }));
   app.route('/federation/v1', federationRoutes(federation));
 
-  // The admin page (design doc: Accounts): static files that do not require a
-  // session. The page logs in through /login, and only an admin gets access.
+  // The admin page is static files that do not require a session. The page logs
+  // in through /login, and only an admin gets access.
   const adminHeaders = secureHeaders({
     contentSecurityPolicy: {
       defaultSrc: ["'none'"],
@@ -236,8 +223,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
     xFrameOptions: 'DENY',
     referrerPolicy: 'no-referrer',
   });
-  // The page, its style and its one script, bundled from admin/
-  // (admin-page.ts). Other files of the folder are not available.
+  // Other files of the folder admin/ are not available.
   const page = adminPage();
   for (const [path, content, type] of [
     ['/admin', page.html, 'text/html; charset=utf-8'],
@@ -265,7 +251,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
     c.set('sessionHash', session.sessionHash);
     noteClientVersion(db, session.sessionHash, session.clientVersion, c.req.header(CLIENT_VERSION_HEADER));
     limit(isCommit(c) ? commitLimit : readLimit, String(session.user.id));
-    // A user of a peer (federation) has access to the mounts that are shared with them, and to no other data here.
+    // A user of a peer has access to the mounts that are shared with them, and to no other data here.
     if (
       session.user.peer_id !== null &&
       !REMOTE_USER_ROUTES.some(([m, p]) => m === c.req.method && p.test(c.req.path))
@@ -301,7 +287,6 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   return { app, repos, autosave, uploads, live: liveBackend({ db, repos, mounts, config }, accessListeners) };
 }
 
-/** Make the first admin when the database has no users (design doc: Accounts). */
 export async function bootstrapAdmin(db: Db, config: Config): Promise<void> {
   if (userCount(db) > 0 || !config.adminPassword) return;
   insertUser(db, {

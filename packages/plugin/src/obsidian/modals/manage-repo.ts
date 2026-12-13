@@ -4,10 +4,7 @@ import { sizeText, stateText, t } from '../../i18n/index.ts';
 import { FormModal, stacked } from './form.ts';
 
 export type RepoAction =
-  /**
-   * If an HTTPS repo moves to a different host, it must have its new username
-   * and token. If not, the service rejects the move.
-   */
+  /** An HTTPS repo that moves to a different host must have a new username and token. */
   | { kind: 'move'; url: string; branch: string; username?: string; token?: string }
   | { kind: 'rotate-key' }
   | { kind: 'token'; username: string; token: string }
@@ -18,7 +15,6 @@ export type RepoAction =
   | { kind: 'remove-owner'; username: string }
   | { kind: 'disconnect' };
 
-/** The settings of one repo: its location, its credential and its owners (design doc: Co-owners). */
 export class ManageRepoModal extends FormModal<RepoAction> {
   private readonly repo: RepoInfo;
   private readonly me: string;
@@ -40,7 +36,7 @@ export class ManageRepoModal extends FormModal<RepoAction> {
 
     let url = r.url;
     let branch = r.branch;
-    // Only for HTTPS: the Token fields below. They are also necessary for a move to a different host.
+    // Only for HTTPS. They are also necessary for a move to a different host.
     let username = '';
     let token = '';
     const location = stacked(new Setting(this.contentEl))
@@ -87,7 +83,6 @@ export class ManageRepoModal extends FormModal<RepoAction> {
         );
     }
 
-    // TODO: Settings, "When unsaved changes are saved by themselves".
     let mode: AutosaveMode = r.autosave;
     let hours = r.autosave_idle_minutes / 60;
     const auto = stacked(new Setting(this.contentEl))
@@ -126,7 +121,6 @@ export class ManageRepoModal extends FormModal<RepoAction> {
         }),
       );
 
-    // TODO: Settings, "An ignore list for the whole repo".
     let text = r.ignore;
     const ignore = stacked(new Setting(this.contentEl))
       .setName(t('repoDialog.ignore'))

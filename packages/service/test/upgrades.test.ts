@@ -4,9 +4,6 @@ import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import { clientAddressOf, routeUpgrades, upgradePath } from '../src/upgrades.ts';
 
-// WebSocket upgrades: the route depends on the path, and there is a limit on
-// concurrent sockets for each client address, with and without a login.
-
 function setup(trustProxy = false) {
   const server = new EventEmitter();
   const routed: PassThrough[] = [];
@@ -63,8 +60,6 @@ describe('routeUpgrades', () => {
   });
 
   // An error in the raw upgrade listener has no handler and ends the process.
-  // An incorrect target must get 404, and must not go to `new URL` without a
-  // guard.
   it('answers 404 to an incorrect upgrade target, and does not throw', async () => {
     const { routed, upgrade } = setup();
     for (const target of ['//', '//evil.example', 'http://x/y', '', 'not-a-path']) {

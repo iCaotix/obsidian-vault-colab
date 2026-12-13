@@ -30,7 +30,7 @@ import { WorkBackups } from './work-backups.ts';
 
 export const PROBE_REF = 'refs/vault-colab/probe';
 
-/** A change of a working copy: changes from a device, a live note (`live`), a save, or a change of the branch. */
+/** `live` is for a live note. */
 export interface WorkMove {
   repoId: number;
   before: string | null;
@@ -38,16 +38,12 @@ export interface WorkMove {
   live: boolean;
 }
 
-/**
- * Owns the bare clones (design doc: Data model, Clones). Each operation on a
- * repo runs with the lock of that repo. Thus fetches and commits never overlap.
- */
+/** Owns the bare clones. Each operation on a repo runs with its lock. Thus fetches and commits never overlap. */
 export class RepoManager {
   private readonly mutex = new KeyedMutex();
   private readonly lastFetch = new Map<number, number>();
   private readonly db: Db;
   private readonly config: Config;
-  /** The backups of the working copies on their hosts. */
   readonly backups: WorkBackups;
 
   constructor(db: Db, config: Config) {
@@ -110,7 +106,6 @@ export class RepoManager {
     setRepoState(this.db, id, state, detail);
   }
 
-  /** The head of the branch at the last fetch or push of the service, and the size of the clone. */
   private async recordHead(id: number, repo: BareRepo, head: string | null): Promise<void> {
     const size = await repo.packedSize();
     setKnownHead(this.db, id, head, size);
@@ -118,31 +113,21 @@ export class RepoManager {
   }
 
   private readonly headListeners = new Set<(repoId: number) => void>();
-  /** The last known working copy of each repo, to tell the listeners about a change. */
   private readonly lastWork = new Map<number, string | null>();
 
-  /**
-   * Calls `listener` each time that the working copy of a repo changes: changes
-   * from a device, a live note, a save, or a change of the branch by a
-   * different Git client. The listener runs with the lock of the repo. Thus it
-   * must not wait for the repo.
-   */
+  /** The listener runs with the lock of the repo. Thus it must not wait for the repo. */
   onHeadChange(listener: (repoId: number) => void): void {
     this.headListeners.add(listener);
   }
 
-  /** The last known commit of the working copy, without the lock and without Git. */
+  /** The last known commit, without the lock and without Git. */
   lastWorkOf(repoId: number): string | null {
     return this.lastWork.get(repoId) ?? null;
   }
 
   private readonly moveListeners = new Set<(move: WorkMove) => void>();
 
-  /**
-   * Calls `listener` for each change of a working copy, with the commits before
-   * and after it. The events that tell devices to sync use this. It runs with
-   * the lock.
-   */
+  /** The listener gets the commits before and after the change. It runs with the lock. */
   onWorkMove(listener: (move: WorkMove) => void): void {
     this.moveListeners.add(listener);
   }
@@ -156,9 +141,8 @@ export class RepoManager {
   }
 
   /**
-   * The repo paths that are different between two commits of the working copy.
-   * It reads the current clone without the lock, because commits never change.
-   * Null when there is no answer. The caller then uses all the paths.
+   * Reads the current clone without the lock, because commits never change. Null
+   * when there is no answer. The caller then uses all the paths.
    */
   async changedPaths(repoId: number, before: string | null, after: string | null): Promise<string[] | null> {
     const row = this.row(repoId);
@@ -171,20 +155,16 @@ export class RepoManager {
     }
   }
 
-  /** Vault Colab as the author and the committer of the commits in the working copy. */
   private get ident(): Identity {
     return { name: 'Vault Colab', email: `noreply@${this.config.publicHost}` };
   }
 
-  /** The user who changed an unsaved path the most, for the name of a conflict copy. */
+  /** For the name of a conflict copy. */
   private changedMost(repoId: number, path: string): string {
     return changedMost(this.db, repoId, path) ?? 'unsaved';
   }
 
-  /**
-   * The working copy, applied to `head` when the branch changed. If the branch
-   * is missing, the working copy does not change. The caller has the lock.
-   */
+  /** If the branch is missing, the working copy does not change. The caller has the lock. */
   private async work(row: RepoRow, repo: BareRepo, head: string | null): Promise<WorkCopy> {
     let work = await currentWork(repo, head, this.ident);
     if (head !== null && work.base !== head) {
@@ -199,10 +179,7 @@ export class RepoManager {
     return work;
   }
 
-  /**
-   * Records the host key, makes a new clone, and makes sure that there is write
-   * access with a probe ref (design doc: Connecting a repo, step 4).
-   */
+  /** Design doc: Connecting a repo, step 4. */
   async verify(row: RepoRow, acceptHistory = false): Promise<RepoRow> {
     return this.mutex.run(String(row.id), async () => {
       const bad = repoUrlProblem(row.url, row.auth_kind);
@@ -228,9 +205,8 @@ export class RepoManager {
           throw new HttpError(502, 'unreachable', errorText(e));
         }
       }
-      // The old clone contains the working copy. The old clone moves to a
-      // different path, and its working copy goes into the new clone. Later,
-      // the working copy follows the head of the new branch.
+      // The old clone contains the working copy, which goes into the new clone.
+      // Later, the working copy follows the head of the new branch.
       const dir = this.dir(row.id);
       const previous = `${dir}.previous`;
       await rm(previous, { recursive: true, force: true });
@@ -259,9 +235,7 @@ export class RepoManager {
       }
       const head = await repo.head();
       let note: string | null = null;
-      // Design doc: "Repo moves to another host". The new history must contain
-      // the last head that the service saw. If it does not, an owner must
-      // confirm it.
+      // Design doc: Rules for edge cases, "Repo moves to another host".
       const known = row.known_head;
       if (known && head !== known) {
         if (!head) {
@@ -291,11 +265,9 @@ export class RepoManager {
   }
 
   /**
-   * The working copy, after a fetch of the branch, with a maximum of one fetch
-   * in each fetch interval (design doc: Syncing against it). If there is no
-   * connection to the host, the service uses the branch head of the clone until
-   * the next successful fetch. `head` is the commit of the working copy.
-   * `unsaved` contains its paths that are different from the branch.
+   * A maximum of one fetch in each fetch interval (design doc: Syncing against
+   * it). If there is no connection to the host, the service uses the branch head of
+   * the clone. `head` is the commit of the working copy.
    */
   async fresh(row: RepoRow): Promise<{ repo: BareRepo; head: string | null; unsaved: TreeChange[] }> {
     return this.mutex.run(String(row.id), async () => {
@@ -306,7 +278,7 @@ export class RepoManager {
         try {
           head = await this.fetch(row, repo);
         } catch (e) {
-          // The branch is not on the host. Continue with the working copy while there is one.
+          // Continue with the working copy while there is one.
           if (!(e instanceof HttpError && e.code === 'branch_missing' && (await repo.resolve(WORK_REF)))) throw e;
           head = null;
         }
@@ -316,7 +288,7 @@ export class RepoManager {
     });
   }
 
-  /** Fetches, examines the history and records the branch head. Throws `unreachable` or `branch_missing`. */
+  /** Throws `unreachable` or `branch_missing`. */
   private async fetch(row: RepoRow, repo: BareRepo): Promise<string | null> {
     let head: string | null;
     try {
@@ -336,10 +308,9 @@ export class RepoManager {
   }
 
   /**
-   * Applies changes to the working copy and records who made them. This is a
-   * user id with the number of bytes that they sent. For a live note, it is the
-   * number of bytes that each person typed. Returns the commit of the working
-   * copy. Throws ConflictError when an expected sha is not correct.
+   * `by` is the user who sent the changes. For a live note, it is the number of
+   * bytes that each person typed. Returns the commit of the working copy. Throws
+   * ConflictError when an expected sha is not correct.
    */
   async stage(
     row: RepoRow,
@@ -367,12 +338,9 @@ export class RepoManager {
   }
 
   /**
-   * Commits the unsaved changes of the paths that `select` accepts to the
-   * branch, as one commit (design doc: Save). `saver` is the user who asked, or
-   * null for an automatic save. The author is the user who changed the most
-   * bytes of these paths. The other users who changed one of them are
-   * co-authors. If `message` contains text, it replaces the default message of
-   * the commit.
+   * Commits the unsaved changes of the paths that `select` accepts (design doc:
+   * Save). `saver` is null for an automatic save. If `message` contains text, it
+   * replaces the default message of the commit.
    */
   async save(
     row: RepoRow,
@@ -441,12 +409,7 @@ export class RepoManager {
     });
   }
 
-  /**
-   * Reverts the unsaved paths that `select` accepts to the version on the
-   * branch, for all devices, and deletes the record of who changed them. The
-   * service does not keep the reverted versions. Open live notes follow, as for
-   * all other changes of the working copy.
-   */
+  /** The service does not keep the reverted versions. Open live notes follow, as for all changes of the working copy. */
   async revert(row: RepoRow, select: (path: string) => boolean): Promise<{ head: string | null; reverted: number }> {
     return this.mutex.run(String(row.id), async () => {
       const repo = await this.openOrFail(row);
@@ -465,7 +428,7 @@ export class RepoManager {
     });
   }
 
-  /** The users who changed each unsaved path of a repo after its last save, with the most bytes first. */
+  /** For each unsaved path, with the most bytes first. */
   changers(repoId: number): Map<string, UnsavedChanger[]> {
     const byPath = new Map<string, UnsavedChanger[]>();
     for (const r of changersOf(this.db, repoId)) {
@@ -475,7 +438,7 @@ export class RepoManager {
     return byPath;
   }
 
-  /** The users who changed these paths after their last save, with the most bytes first. */
+  /** With the most bytes first. */
   private changedBy(repoId: number, paths: ReadonlySet<string>) {
     const bytes = new Map<number, number>();
     for (const r of changeBytes(this.db, repoId)) {
@@ -487,11 +450,7 @@ export class RepoManager {
       .filter((u) => u !== undefined);
   }
 
-  /**
-   * The number of unsaved files in the current working copy of the clone,
-   * without a fetch and for all states of the repo. A disconnect deletes these
-   * changes.
-   */
+  /** Without a fetch and for all states of the repo. A disconnect deletes these changes. */
   async unsavedCount(row: RepoRow): Promise<number> {
     return this.mutex.run(String(row.id), async () => {
       if (!existsSync(this.dir(row.id))) return 0;
@@ -502,15 +461,11 @@ export class RepoManager {
     });
   }
 
-  /**
-   * Stores a file from the disk as a blob in the clone of a repo, with the lock
-   * of the repo. Returns its sha (uploads.ts).
-   */
   async storeFile(row: RepoRow, file: string): Promise<string> {
     return this.mutex.run(String(row.id), async () => (await this.openOrFail(row)).writeBlobFrom(file));
   }
 
-  /** Runs `fn` on the clone of a repo, with the lock of the repo. If there is no clone, it does nothing. */
+  /** If there is no clone, it does nothing. */
   async withClone(row: RepoRow, fn: (repo: BareRepo) => Promise<void>): Promise<void> {
     await this.mutex.run(String(row.id), async () => {
       if (existsSync(this.dir(row.id))) await fn(await this.open(row));
@@ -518,10 +473,9 @@ export class RepoManager {
   }
 
   /**
-   * Design doc: "History rewritten (force push)" and "Branch deleted on the
-   * host". If the last known head is not in the fetched history, log this and
-   * write a note for the owners. The service accepts the new head, and the
-   * plugins use the difference as remote changes.
+   * Design doc: Rules for edge cases, "History rewritten (force push)" and "Branch
+   * deleted on the host". The service accepts a new history, and writes a note for
+   * the owners.
    */
   private async checkHistory(id: number, repo: BareRepo, head: string | null): Promise<void> {
     const known = this.row(id)?.known_head ?? null;
@@ -551,10 +505,7 @@ export class RepoManager {
     }
   }
 
-  /**
-   * The time of the last fetch from the host of the repo, or push to it, after
-   * the start of the service. Null if there was none.
-   */
+  /** The last fetch or push after the start of the service. Null if there was none. */
   lastFetchAt(id: number): string | null {
     const at = this.lastFetch.get(id);
     return at === undefined ? null : new Date(at).toISOString();
@@ -571,10 +522,6 @@ export class RepoManager {
   }
 }
 
-/**
- * The files that are missing after a history was rewritten, for the note to the
- * owners, with the names of the first files.
- */
 function droppedText(paths: string[], old: string): string {
   if (paths.length === 0) return '. No files are missing';
   const named = paths.slice(0, 5).join(', ');

@@ -20,9 +20,8 @@ export default defineConfig({
         },
       },
       {
-        // The sync of the plugin with the native base64 and hex functions of
-        // Uint8Array, as in the runtimes of Obsidian 1.15. For Node 24, see the
-        // setup file.
+        // The plugin uses the native base64 and hex functions of Uint8Array where
+        // a runtime has them.
         extends: true,
         test: {
           name: 'native-encoding',

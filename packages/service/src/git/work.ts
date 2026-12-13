@@ -2,15 +2,13 @@ import { conflictPath, mergeCanvas, mergeClean } from '@vault-colab/shared';
 import { type CheckedChange, toIndexChange, verifyExpectations } from './commit.ts';
 import { type BareRepo, type Identity, type IndexChange, type TreeChange, type TreeEntry, WORK_REF } from './repo.ts';
 
-// The working copy (design doc: Working copy and Save). All the changes that a
-// device syncs go into one commit at WORK_REF. The parent of this commit is the
-// branch head on which it is based. The difference from that parent is the
-// unsaved changes. A save commits a part of them to the branch. This code has
-// no lock and does not use the database. RepoManager does this, and calls these
-// functions with the lock of the repo.
+// The working copy (design doc: Working copy and Save): one commit at WORK_REF.
+// Its difference from its parent, the branch head, is the unsaved changes. This
+// code has no lock and does not use the database. RepoManager does this, and
+// calls these functions with the lock of the repo.
 
 export interface WorkCopy {
-  /** The commit of the working copy. Null while the repo has no branch head and no changes. */
+  /** Null while the repo has no branch head and no changes. */
   commit: string | null;
   /** The branch head on which it is based. Null if it started on an empty branch. */
   base: string | null;
@@ -18,14 +16,11 @@ export interface WorkCopy {
 
 const WORK_MESSAGE = 'Vault Colab working copy\n\nChanges synced but not saved yet.';
 
-/**
- * When the branch and the working copy changed the same file, files of these
- * types are merged. Canvases merge by card.
- */
+/** Files of these types are merged when the branch and the working copy changed the same file. */
 const MERGEABLE = /\.(md|txt|canvas)$/i;
 const CANVAS = /\.canvas$/i;
 
-/** The working copy. If there is none, it starts at the branch head. */
+/** If there is no working copy, it starts at the branch head. */
 export async function currentWork(repo: BareRepo, head: string | null, ident: Identity): Promise<WorkCopy> {
   const commit = await repo.resolve(WORK_REF);
   if (commit) return { commit, base: await repo.parentOf(commit) };
@@ -35,7 +30,6 @@ export async function currentWork(repo: BareRepo, head: string | null, ident: Id
   return { commit: started, base: head };
 }
 
-/** The paths that the working copy changed against its base: the unsaved paths. */
 export async function unsavedChanges(repo: BareRepo, work: WorkCopy): Promise<TreeChange[]> {
   return work.commit ? repo.diff(work.base, work.commit) : [];
 }
@@ -49,14 +43,7 @@ export interface FollowOptions {
 
 /**
  * Moves the working copy to a new branch head and keeps the unsaved changes
- * (design doc: "When the branch moves"). These are the rules for each path:
- *
- * - The branch did not change it: the unsaved version stays.
- * - The two sides made the same change: the path is no longer unsaved.
- * - One side edited it and the other deleted it: the edit has priority.
- * - The two sides changed the text: the texts merge. If this is not possible,
- *   the version of the branch stays at the path, and the unsaved version
- *   becomes a conflict copy.
+ * (design doc: "When the branch moves").
  */
 export async function followBranch(
   repo: BareRepo,
@@ -130,10 +117,7 @@ async function mergeBlobs(
   }
 }
 
-/**
- * Applies the changes of a device to the working copy, and compares each
- * expected sha with it (design doc: Syncing against it). Throws ConflictError.
- */
+/** Compares each expected sha with the working copy (design doc: Syncing against it). Throws ConflictError. */
 export async function stage(
   repo: BareRepo,
   work: WorkCopy,
@@ -153,11 +137,7 @@ export async function stage(
   return { commit, base: work.base };
 }
 
-/**
- * Reverts unsaved paths in the working copy to the version on the branch. This
- * removes an added file, and restores a changed or deleted file (TODO: What the
- * next Save commits, "Revert a file").
- */
+/** Changes unsaved paths back to the version on the branch. */
 export async function revert(
   repo: BareRepo,
   work: WorkCopy,
@@ -195,10 +175,9 @@ export interface SaveOptions {
 }
 
 /**
- * Commits a part of the unsaved changes to the branch and pushes it, never with
- * force. After that, the new commit is the base of the working copy, which does
- * not change. Throws PushRejectedError when the branch changed on the host at
- * the same time.
+ * Commits a part of the unsaved changes to the branch. After that, the new commit
+ * is the base of the working copy, which does not change. Throws
+ * PushRejectedError when the branch changed on the host at the same time.
  */
 export async function save(
   repo: BareRepo,

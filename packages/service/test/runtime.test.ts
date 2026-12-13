@@ -4,9 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 const run = promisify(execFile);
 
-// The service uses node:sqlite and crypto.argon2 (design doc: Deployment, Node
-// built-ins). If a Node update makes one of them experimental again, this test
-// shows it.
+// Design doc: Deployment, Node built-ins. If a Node update makes one of them
+// experimental, this test shows it.
 describe('Node built-ins', () => {
   it('use node:sqlite and crypto.argon2 without an experimental warning', async () => {
     const script = `

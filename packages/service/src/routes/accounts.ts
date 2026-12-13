@@ -21,11 +21,9 @@ import { sharesOfferedTo, sharesOwnedBy } from '../store/shares.ts';
 import { localDirectory } from '../store/users.ts';
 import { vaultsOf } from '../store/vaults.ts';
 
-// Accounts and sessions (design doc: Accounts): registration with an invite,
-// the login with a password or a setup link, and the actions of a user on their
-// own account. The rules are in domain/accounts.ts.
+// Design doc: Accounts. The rules are in domain/accounts.ts.
 
-/** Before the session check: registration, login, and setup links. */
+/** Before the session check. */
 export function publicAccountRoutes(deps: Deps) {
   const r = new Hono<Env>();
   const { rate } = deps;
@@ -44,11 +42,6 @@ export function publicAccountRoutes(deps: Deps) {
     return c.json({ token, user: userInfo(user) });
   });
 
-  /**
-   * A setup link that opened on a device. Exchanges its one-time code for a
-   * session there, and gives the vault that the admin selected (design doc:
-   * Accounts, setup links).
-   */
   r.post('/setup', async (c) => {
     rate.byAddress(c);
     const b = await body(c, S.SetupBody);
@@ -59,7 +52,7 @@ export function publicAccountRoutes(deps: Deps) {
   return r;
 }
 
-/** After the session check: the account, the sessions and the vaults of the user. */
+/** After the session check. */
 export function accountRoutes(deps: Deps) {
   const r = new Hono<Env>();
   const { db, config, repos, rate } = deps;
@@ -69,11 +62,7 @@ export function accountRoutes(deps: Deps) {
     return c.body(null, 204);
   });
 
-  /**
-   * The users of this service with whom this user can share a folder. GET
-   * /peers/users gives the users of peers. The answer contains no email
-   * addresses.
-   */
+  /** The recipients for a share, without those at peers (GET /peers/users). */
   r.get('/users', (c) => {
     const others = localDirectory<FederationUser>(db).filter((u) => u.username !== c.get('user').username);
     return c.json(others.map((u) => ({ address: u.username, author_name: u.author_name })) satisfies UsersResponse);
@@ -86,16 +75,12 @@ export function accountRoutes(deps: Deps) {
     return c.json(sessions);
   });
 
-  /** Ends a session of the user, for example of a lost device. If it is the current session, this is a logout. */
+  /** If it is the current session, this is a logout. */
   r.delete('/sessions/:id', (c) => {
     endSession(deps, c.get('user'), param(c, 'id'), 'own');
     return c.body(null, 204);
   });
 
-  /**
-   * A setup link for a second device of the user, as a QR code that the device
-   * scans (design doc: Accounts, setup links).
-   */
   r.post('/setup-links', async (c) => {
     const b = await optionalBody(c, S.OwnSetupLinkBody);
     return c.json(ownSetupLink(deps, c.get('user'), b), 201);

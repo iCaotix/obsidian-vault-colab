@@ -30,23 +30,18 @@ export interface GitResult {
 }
 
 /**
- * The config of all the git processes that the service starts, and of their
- * child processes (git gives them the `-c` values). Above
- * core.bigFileThreshold, git never has a full blob in memory. It stores, packs
- * and pushes the blob as a stream, without delta compression. This compression
- * has no advantage for pictures and video. Below this size, a push has a blob
- * in memory approximately two times to look for deltas.
+ * Above core.bigFileThreshold, git never has a full blob in memory. It stores,
+ * packs and pushes the blob as a stream, without delta compression. This
+ * compression has no advantage for pictures and video. Below this size, a push
+ * has a blob in memory more than one time to look for deltas. Git gives the `-c`
+ * values to its child processes.
  *
- * The value is 1 MiB, the same as the inline limit of the plugin. Thus a larger
- * file is never fully in memory, in Node or in git.
+ * The value is the same as the inline limit of the plugin. Thus a larger file is
+ * never fully in memory, in Node or in git.
  */
 const CONFIG = ['-c', 'core.bigFileThreshold=1m'];
 
-/**
- * Runs git with a clean environment: no system config, no global config, no
- * prompts. The ~/.gitconfig of the host must not change the operation of the
- * service.
- */
+/** The environment is clean, because the ~/.gitconfig of the host must not change the operation of the service. */
 export function git(args: readonly string[], opts: GitRunOptions = {}): Promise<GitResult> {
   return new Promise((resolve, reject) => {
     const child = spawn('git', [...CONFIG, ...args], {
@@ -90,10 +85,9 @@ export function git(args: readonly string[], opts: GitRunOptions = {}): Promise<
 }
 
 /**
- * Runs git and returns its output as a stream. This is for content that is too
- * large for the memory, for example a blob that goes to a device. If git has an
- * error, the stream also gives an error, with the stderr of git. Thus a reader
- * never uses an incomplete answer as a full one.
+ * The output of git as a stream, for content that is too large for the memory.
+ * If git has an error, the stream also gives an error. Thus a reader never uses
+ * an incomplete answer as a full one.
  */
 export function gitStream(args: readonly string[], opts: Pick<GitRunOptions, 'cwd'> = {}): Readable {
   const child = spawn('git', [...CONFIG, ...args], {
@@ -115,7 +109,7 @@ export function gitStream(args: readonly string[], opts: Pick<GitRunOptions, 'cw
     const stderr = Buffer.concat(err).toString('utf8');
     stdout.destroy(new GitError(`git ${args[0] ?? ''} error (${code}): ${stderr.trim()}`, code, '', stderr, args));
   });
-  // If a reader stops before the end, git also ends. For example, this occurs when a device closes the connection.
+  // If a reader stops before the end, for example when a device closes the connection, git also ends.
   stdout.on('close', () => {
     if (!stdout.readableEnded && child.exitCode === null) child.kill();
   });
@@ -129,8 +123,7 @@ function baseEnv(): Record<string, string> {
     GIT_TERMINAL_PROMPT: '0',
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_CONFIG_GLOBAL: devNull,
-    // Paths after `--` are file names, never pathspecs. A note with the name
-    // ":magic.md" or "[draft] *.md" is exactly that file.
+    // A note with the name ":magic.md" or "[draft] *.md" is exactly that file.
     GIT_LITERAL_PATHSPECS: '1',
   };
   if (process.env.PATH) env.PATH = process.env.PATH;

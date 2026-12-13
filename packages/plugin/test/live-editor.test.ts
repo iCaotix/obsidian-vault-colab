@@ -11,12 +11,9 @@ import * as Y from 'yjs';
 import { type LiveEditorHost, liveEditor } from '../src/live/editor.ts';
 import { LiveNote } from '../src/live/manager.ts';
 
-// The editor binding in a CodeMirror view without a screen, with the undo
-// history of Obsidian in it. Each live note is a Yjs document that is connected
-// to a second one, which represents all the other users. Thus a service is not
-// necessary.
+// Each live note is a Yjs document that is connected to a second one, which
+// represents all the other users. Thus a service is not necessary.
 
-/** A live note, and the document of "the others" with which it syncs. */
 function liveNote(path: string, text: string) {
   const others = new Y.Doc();
   others.getText('content').insert(0, text);

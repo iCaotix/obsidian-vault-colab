@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Starts two services for a local test of federation: alices-server on
-# http://localhost:8788 and bobs-server on http://localhost:8789. Their data is
-# in dev/federation/. Ctrl-C stops the two services. After the start, run this in
-# a second terminal: npm run dev:setup:federation
+# Starts two services for a local test of federation. Their data is in
+# dev/federation/. After the start, run this in a second terminal:
+# npm run dev:setup:federation
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

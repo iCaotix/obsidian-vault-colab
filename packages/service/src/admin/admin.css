@@ -1,7 +1,7 @@
 /*
- * The admin page in the style of Obsidian. The values below are those of the
- * default theme, dark and light, as measured in Obsidian 1.15. The class names
- * are the same as in its settings window (vertical tabs, groups of setting items).
+ * The admin page in the style of Obsidian. The values below are those of its
+ * default theme, dark and light. The class names are the same as in its settings
+ * window (vertical tabs, groups of setting items).
  */
 :root {
   color-scheme: light dark;
@@ -408,7 +408,6 @@ input[type="search"]::-webkit-search-cancel-button {
   appearance: none;
 }
 
-/* A dropdown: text, and the arrow icon of Obsidian on a round button. */
 .dropdown {
   min-width: 0;
   position: relative;
@@ -454,7 +453,6 @@ input[type="search"]::-webkit-search-cancel-button {
   height: 13px;
 }
 
-/* A toggle, in the style of checkbox-container in Obsidian. */
 .checkbox-container {
   position: relative;
   display: inline-block;
@@ -564,7 +562,6 @@ input[type="search"]::-webkit-search-cancel-button {
   overflow-wrap: anywhere;
   cursor: default;
 }
-/* A notice is a button: a click or Enter closes it. */
 button.notice {
   display: block;
   height: auto;
@@ -636,7 +633,6 @@ button.notice:hover {
     min-width: 0;
     padding: 4px 8px 4px 0;
   }
-  /* A text field uses the full row below its name. A toggle or a button stays adjacent to the name. */
   .setting-item-control:has(> input:not([type="checkbox"])) {
     flex: 1 1 100%;
   }

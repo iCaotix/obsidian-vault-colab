@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultSettings, loadSettings, type Secrets, storeSettings, TOKENS_SECRET } from '../src/settings.ts';
 
-// The settings of the plugin (settings.ts).
-
 /** A keychain in memory that counts its writes. */
 function keychain(entries: Record<string, string> = {}): Secrets & { entries: Record<string, string>; writes: number } {
   return {

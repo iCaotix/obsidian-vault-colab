@@ -14,9 +14,8 @@ import { mountContexts } from '../src/sync/contexts.ts';
 import { SyncEngine } from '../src/sync/engine.ts';
 import { diskAdapter } from './disk-adapter.ts';
 
-// The real file layer and state layer of the plugin (AdapterFiles,
-// AdapterState) on the real disk, against the real service and local bare
-// repos.
+// The file layer and the state layer of the plugin on the real disk, against the
+// real service.
 
 const PLUGIN_DIR = '.obsidian/plugins/vault-colab';
 let root: string;
@@ -218,7 +217,6 @@ describe('the plugin file layer on disk', () => {
       laptop.vaultId = alice.vaultId;
     });
 
-    /** The two devices of Alice have these files. */
     async function both(...paths: string[]) {
       for (const p of paths) await alice.put(p, `${p}\n`);
       await alice.sync();

@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { b64, useService } from './service.ts';
 
-// Access over the WebSocket, step 5, with small limits that a test can reach.
+// Design doc: Access over the WebSocket, step 5, with small limits that a test can reach.
 
 const s = useService({
   people: ['zed'],
@@ -15,7 +15,6 @@ const s = useService({
 const mounts: Record<string, number> = {};
 const sockets: HocuspocusProviderWebsocket[] = [];
 
-/** A vault of `who` with its own repo, which contains `notes`, as its root. */
 async function vaultWithNotes(who: string, notes: Record<string, string>) {
   mounts[who] = (await s.vaultWithRepo(who, 'Notes')).mount;
   await s.ok(who, 'POST', `/mounts/${mounts[who]}/changes`, {
@@ -29,7 +28,7 @@ const socket = () => {
   return ws;
 };
 
-/** Opens one note on a socket. Resolves to 'synced', or to the reason why the service rejected or closed it. */
+/** Resolves to 'synced', or to the reason why the service rejected or closed the note. */
 function open(who: string, path: string, on = socket()) {
   const document = new Y.Doc();
   const outcome = (async () => {

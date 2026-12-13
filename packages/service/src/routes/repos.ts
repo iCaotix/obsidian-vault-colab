@@ -11,9 +11,7 @@ import { deleteRepo, insertRepo, moveRepo, setRepoSettings } from '../store/repo
 import { sharesOfRepo } from '../store/shares.ts';
 import { activeUserByName, userByName } from '../store/users.ts';
 
-// Repos (design doc: Connecting a repo, Co-owners). All users can connect a
-// repo and become its owner. Owners verify and move a repo, give it a new
-// credential, add and remove owners, and disconnect it.
+// Repos (design doc: Connecting a repo, Co-owners).
 
 export function repoRoutes(deps: Deps) {
   const r = new Hono<Env>();
@@ -66,8 +64,7 @@ export function repoRoutes(deps: Deps) {
     const url = b.url ?? row.url;
     const moved = b.url !== undefined || b.branch !== undefined;
     // A repo without a credential accepts local paths, also the clone of a
-    // different repo. This is only for services that permit local remotes,
-    // never for production.
+    // different repo. This is only for services that permit local remotes.
     if (b.url !== undefined && row.auth_kind === 'none' && !config.allowLocalRemotes) {
       throw badRequest('auth_kind none is only for local test remotes');
     }
@@ -87,9 +84,8 @@ export function repoRoutes(deps: Deps) {
         : { secret: row.secret_enc, publicKey: row.public_key };
       moveRepo(db, row.id, { url, branch: b.branch ?? row.branch, secret: cred.secret, publicKey: cred.publicKey });
       // The clone stays, because it contains the working copy. The verify step
-      // moves the working copy into the new clone (design doc: "Repo moves to
-      // another host"). Until then, the repo is not verified, and nothing reads
-      // or pushes through it.
+      // moves the working copy into the new clone. Until then, nothing reads or
+      // pushes through the repo.
       repos.forgetFetch(row.id);
     }
     const changed = [
@@ -113,7 +109,6 @@ export function repoRoutes(deps: Deps) {
     // recipients removes the folders correctly.
     const open = sharesOfRepo(db, row.id, ['offered', 'active', 'broken']).length;
     if (open > 0) throw conflict('repo_shared', `first, stop the shares of its ${open} folder(s)`);
-    // The clone contains the changes that are synced but not saved. A disconnect deletes them.
     const unsaved = await repos.unsavedCount(row);
     if (unsaved > 0)
       throw conflict('unsaved_changes', `save first, because ${unsaved} file(s) are synced but not saved`);

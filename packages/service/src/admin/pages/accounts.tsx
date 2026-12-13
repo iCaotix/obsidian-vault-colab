@@ -6,10 +6,6 @@ import { dots, when } from '../format.ts';
 import { SetupResult } from '../setup.tsx';
 import { Action, Dropdown, Field, FormGroup, Group, Items, Manage, Panel, Row, State, Toggle, useApp } from '../ui.tsx';
 
-// The Accounts page: the new setup link, all the accounts, the panel of the
-// open account, and the form for a new account. The panel has the author, the
-// setup links, the reset of the login and the deletion.
-
 export function AccountsPage(props: {
   users: AdminUserInfo[];
   vaults: AdminVaultInfo[];
@@ -124,7 +120,6 @@ export function AccountsPage(props: {
   );
 }
 
-/** The panel of the open account: its author, its setup links, the reset of its login, and its deletion. */
 function UserPanel(props: { user: AdminUserInfo; vaults: AdminVaultInfo[]; onClose: () => void }) {
   const { me, showSetup } = useApp();
   const { user } = props;

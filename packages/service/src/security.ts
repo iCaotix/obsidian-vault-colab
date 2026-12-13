@@ -9,12 +9,12 @@ import {
   timingSafeEqual,
 } from 'node:crypto';
 
-/** A random bearer secret that is safe in URLs. */
+/** Safe in URLs. */
 export function randomToken(bytes = 32): string {
   return randomBytes(bytes).toString('base64url');
 }
 
-/** The stored form of a token. The service never stores the token (design doc: sessions, invites). */
+/** The stored form of a token. The service never stores the token. */
 export function tokenHash(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
@@ -76,8 +76,7 @@ export function decryptSecret(masterKey: Buffer, blob: Uint8Array): string {
 // --- live document ids -------------------------------------------------------
 
 /**
- * The opaque id of the live document of a file: an HMAC of the repo id and the
- * repo path, with a key from the master key. All the users with access to the
+ * The opaque id of the live document of a file. All the users with access to the
  * file get the same id. The id gives no data about the repo or the path.
  */
 export function liveDocumentId(masterKey: Buffer, repoId: number, repoPath: string): string {

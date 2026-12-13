@@ -12,10 +12,9 @@ import {
 export const SESSION_DAYS = 90;
 
 /**
- * The active user of a session token, or null. All API requests and all live
- * connections use this. The service extends a session in use, with a maximum of
- * one time each hour. Thus a session stays valid for SESSION_DAYS after its
- * last use.
+ * The active user of a session token, or null. The service extends a session in
+ * use, with a maximum of one time each hour. Thus a session stays valid for
+ * SESSION_DAYS after its last use.
  */
 export function sessionUser(
   db: Db,
@@ -29,7 +28,7 @@ export function sessionUser(
   return { user, sessionHash: hash, clientVersion: client_version };
 }
 
-/** Stores the version that the device of a session sends, if it has a valid form and is new. */
+/** Stores the version only if it has a valid form and is new. */
 export function noteClientVersion(
   db: Db,
   sessionHash: string,
@@ -40,16 +39,13 @@ export function noteClientVersion(
   setClientVersion(db, sessionHash, reported);
 }
 
-/** True if a session is still valid. This is for connections that stay open after the request that opened them. */
+/** For connections that stay open after the request that opened them. */
 export function sessionActive(db: Db, sessionHash: string): boolean {
   const expires = activeSessionExpiry(db, sessionHash);
   return expires !== undefined && expires >= now();
 }
 
-/**
- * Makes a new session for a user and returns its token. The token is only in
- * this answer. The database contains its hash.
- */
+/** The token is only in this answer. The database contains its hash. */
 export function createSession(db: Db, userId: number, deviceName: string): string {
   const token = randomToken();
   insertSession(db, tokenHash(token), userId, deviceName, inDays(SESSION_DAYS));

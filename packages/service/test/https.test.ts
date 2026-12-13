@@ -10,10 +10,9 @@ import { GitError, git } from '../src/git/exec.ts';
 import { BareRepo } from '../src/git/repo.ts';
 
 // HTTPS repos authenticate with a username and a token (design doc:
-// Credentials). Here, the host is git-http-backend, the HTTP server of git,
-// with basic authentication that accepts one token. The fine-grained tokens of
-// GitHub and the access tokens of Gitea operate in the same way. The test does
-// not use TLS, because the Authorization header with the token is the same.
+// Credentials). Here, the host is git-http-backend, with basic authentication
+// that accepts one token. The test does not use TLS, because the Authorization
+// header with the token is the same.
 
 const USER = 'vault-colab';
 const TOKEN = 'token-for-one-repo';
@@ -21,7 +20,7 @@ const TOKEN = 'token-for-one-repo';
 let root: string;
 let server: Server;
 let url: string;
-/** The Authorization header of all the requests that the host received. */
+/** The Authorization headers that the host received. */
 const seen: (string | undefined)[] = [];
 
 beforeAll(async () => {

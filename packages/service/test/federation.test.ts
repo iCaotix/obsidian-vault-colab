@@ -15,9 +15,6 @@ import { hashPassword, tokenHash } from '../src/security.ts';
 import type { PeerRow } from '../src/store/rows.ts';
 import { type Answer, federated, type Service, startService } from './service.ts';
 
-// Federation (docs/federation-plan.md): the name and the key of the service,
-// the tables, and signed requests between services.
-
 let root: string;
 let config: Config;
 
@@ -189,7 +186,7 @@ describe('schema version 8', () => {
       "INSERT INTO mounts (vault_id, kind, offer_id, remote_mount_id, name) SELECT v.id, 'remote', o.id, 7, 'Trip' FROM vaults v, remote_offers o",
     );
     const mount = db.get<{ id: number }>("SELECT id FROM mounts WHERE kind = 'remote'")!.id;
-    // From step 7 on, it is in the list, with its service. This service gives no data from it.
+    // /me lists it with its service. This service gives no data from it.
     const me = (await (await app.request('/me', { headers: auth })).json()) as {
       vaults: { mounts: { kind: string; remote_mount_id: number }[] }[];
     };
@@ -384,7 +381,7 @@ describe('fetchPeer', () => {
 describe('peering', () => {
   const services: Service[] = [];
 
-  /** A service on a real port, with its admin logged in, because a peering sends a request back to the other side. */
+  /** On a real port, because a peering sends a request back to the other side. */
   async function service(name: string): Promise<Service> {
     const s = await startService(federated(name));
     services.push(s);
@@ -618,7 +615,7 @@ describe('peering', () => {
     expect(marcels.db.get('SELECT state FROM users WHERE id = ?', jenny)).toEqual({ state: 'disabled' });
     expect(jennys.db.get('SELECT state FROM remote_offers')).toEqual({ state: 'revoked' });
 
-    // Their requests are no longer accepted. The name can change when no peer knows it.
+    // The service rejects their requests. The name can change when no peer knows it.
     const id = serviceIdentity(jennys.db, jennys.config);
     await expect(
       fetchPeer(id, { name: 'marcels-server', url: marcels.url }, 'GET', '/federation/v1/ping'),

@@ -13,10 +13,8 @@ import { EventsClient } from '../src/sync/events.ts';
 import type { MountResult } from '../src/sync/types.ts';
 import { MemoryFiles, MemoryState } from './memory.ts';
 
-// Federation on the device (docs/federation-plan.md, step 9). Bob logs in only
-// at jennys-server. Alice shares a folder with him from marcels-server. He
-// syncs, saves and edits it live through a session there, which his plugin gets
-// automatically.
+// Bob logs in only at jennys-server. Alice shares a folder with him from
+// marcels-server. His plugin gets a session there automatically.
 
 const marcels = useService(federated('marcels-server', ['alice']));
 const jennys = useService(federated('jennys-server', ['bob']));
@@ -27,10 +25,7 @@ const transport: Transport = async (req) => {
   return { status: res.status, bytes: new Uint8Array(await res.arrayBuffer()) };
 };
 
-/**
- * A device with the same parts as the plugin: home client, request routes,
- * engine and live managers. Obsidian is not included.
- */
+/** The same parts as the plugin, without Obsidian. */
 class Device {
   readonly files = new MemoryFiles();
   readonly state = new MemoryState();
@@ -42,7 +37,7 @@ class Device {
   readonly username: string;
   vaultId = 0;
   renewals = 0;
-  /** The largest file that goes inline. It replaces the value of the service. Thus small files can test uploads. */
+  /** It replaces the value of the service. Thus small files can test uploads. */
   maxInlineBytes: number | null = null;
 
   constructor(username: string, url: string, token: string) {

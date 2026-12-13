@@ -8,13 +8,12 @@ import { promisify } from 'node:util';
 const run = promisify(execFile);
 
 export interface DeployKey {
-  /** The OpenSSH private key. */
+  /** In OpenSSH format. */
   privateKey: string;
   /** One line, in the format for the deploy key form of a host. */
   publicKey: string;
 }
 
-/** Makes an Ed25519 key pair with ssh-keygen, in OpenSSH format. */
 export async function generateDeployKey(comment: string): Promise<DeployKey> {
   const dir = await mkdtemp(join(tmpdir(), 'vault-colab-keygen-'));
   try {
@@ -33,10 +32,9 @@ export interface SshTarget {
 }
 
 /**
- * The host and the port of an SSH clone URL: `ssh://[user@]host[:port]/path`,
- * or `[user@]host:path` as in scp. Null for all other URLs (HTTPS, local
- * paths). Also null for a user or a host that starts with `-`, because
- * ssh-keyscan and ssh read it as an option. Git also rejects those.
+ * `ssh://[user@]host[:port]/path`, or `[user@]host:path` as in scp. Null for all
+ * other URLs. Also null for a user or a host that starts with `-`, because
+ * ssh-keyscan and ssh read it as an option.
  */
 export function parseSshTarget(url: string): SshTarget | null {
   if (url.startsWith('ssh://')) {
@@ -67,11 +65,7 @@ export function parseSshTarget(url: string): SshTarget | null {
   return { host, port };
 }
 
-/**
- * Gets the SSH keys of a host with ssh-keyscan, as known_hosts lines. These
- * keys are recorded, and later connections reject all other keys (design doc:
- * Credentials).
- */
+/** As known_hosts lines. Later connections reject all other keys (design doc: Credentials). */
 export async function scanHostKeys(target: SshTarget): Promise<string> {
   const { stdout } = await run('ssh-keyscan', ['-T', '10', '-p', String(target.port), '--', target.host], {
     timeout: 20_000,

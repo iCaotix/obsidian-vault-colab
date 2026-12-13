@@ -2,7 +2,6 @@ import { Setting } from 'obsidian';
 import { t } from '../../i18n/index.ts';
 import { FormModal, stacked } from './form.ts';
 
-/** A field for the commit message of a save, in the box below the files. */
 export function messageField(el: HTMLElement, onChange: (message: string) => void): void {
   stacked(new Setting(el))
     .setName(t('message.name'))
@@ -14,7 +13,6 @@ export function messageField(el: HTMLElement, onChange: (message: string) => voi
     });
 }
 
-/** Asks for the commit message of a save, if the setting is on (TODO: Settings, "A message for Save"). */
 export class SaveMessageModal extends FormModal<{ message: string }> {
   override onOpen(): void {
     this.titleEl.setText(t('command.save'));

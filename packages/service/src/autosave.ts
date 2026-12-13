@@ -2,17 +2,10 @@ import type { Db } from './db.ts';
 import type { RepoManager } from './repos.ts';
 import { idleRepos, nightlyRepoIds, verifiedRepoIds } from './store/repos.ts';
 
-// Automatic saves (design doc: Saved automatically). The owners of each repo
-// select when the service saves its unsaved changes:
-//
-// - one time each night, in the hour config.autosaveHour, in the time zone of
-//   the service
-// - after the repo had no changes for the time that the owners set
-// - never
-//
-// main.ts runs this code each minute.
+// Automatic saves (design doc: Saved automatically). main.ts runs this code each
+// minute.
 
-/** The delay before the next attempt, after an idle save was not successful. */
+/** The delay after an idle save that was not successful. */
 const RETRY_MS = 15 * 60_000;
 
 export class Autosave {
@@ -20,7 +13,7 @@ export class Autosave {
   private readonly repos: RepoManager;
   /** The night that had its save, as a date string. */
   private nightSavedOn = '';
-  /** For each repo: the time of the last idle save that was not successful, after the start of the service. */
+  /** For each repo: the time of the last idle save that was not successful. */
   private readonly failedAt = new Map<number, number>();
 
   constructor(db: Db, repos: RepoManager) {
@@ -28,7 +21,7 @@ export class Autosave {
     this.repos = repos;
   }
 
-  /** One round: it saves each repo that is due, as Vault Colab. A repo with an error waits for its next time. */
+  /** A repo with an error waits for its next time. */
   async run(now: Date, nightHour: number | null): Promise<void> {
     for (const id of await this.due(now, nightHour)) {
       const row = this.repos.row(id);
@@ -44,8 +37,7 @@ export class Autosave {
   }
 
   /**
-   * The repos with unsaved changes that are due now. Repos with the value
-   * `night` are due at `nightHour`, one time each night. Repos with the value
+   * Repos with the value `night` are due one time each night. Repos with the value
    * `idle` are due after their time without changes, but not less than RETRY_MS
    * after an attempt that was not successful.
    */
@@ -64,24 +56,16 @@ export class Autosave {
     return due;
   }
 
-  /** An idle save was not successful. The repo waits for RETRY_MS. */
   failed(id: number, now: Date): void {
     this.failedAt.set(id, now.getTime());
   }
 
-  /**
-   * The time of the last idle save of the repo that was not successful, after
-   * the start of the service. Null if there was none.
-   */
+  /** Null if there was no error after the start of the service. */
   failedAtOf(id: number): string | null {
     const at = this.failedAt.get(id);
     return at === undefined ? null : new Date(at).toISOString();
   }
 
-  /**
-   * The ids of the repos that have unsaved changes in their working copy, from
-   * this list or from all the verified repos.
-   */
   async withUnsaved(among: readonly number[] = verifiedRepoIds(this.db)): Promise<number[]> {
     const ids: number[] = [];
     for (const id of among) {

@@ -9,15 +9,12 @@ import { liveDocument, liveGrantMounts } from '../store/live.ts';
 import { userById } from '../store/users.ts';
 import type { Mounts, ResolvedMount } from './mounts.ts';
 
-// Live documents and Git (design doc: Live co-editing). This code tells who can
-// open a live document now. It also reads the text of a document from the
-// working copy and writes it back.
+// Live documents and Git (design doc: Live co-editing).
 
 /**
- * Access over the WebSocket, step 2. The id of the document must be one that
- * this user received through a mount. Under the access rules, that mount must
- * still have access to the file. If more than one mount has access, read-write
- * has priority.
+ * The id of the document must be one that this user received through a mount, and
+ * that mount must still have access to the file. If more than one mount has
+ * access, read-write has priority.
  */
 function liveAccess(db: Db, mounts: Mounts, userId: number, documentId: string): LiveGrant | null {
   const doc = liveDocument(db, documentId);
@@ -39,12 +36,7 @@ function liveAccess(db: Db, mounts: Mounts, userId: number, documentId: string):
   return mode ? { repoId: doc.repo_id, path: doc.path, mode } : null;
 }
 
-/**
- * The connection between live co-editing and Git (live.ts): the access check
- * above, and the read and the commit of a file. The functions in
- * `accessListeners` run after a request that can remove access (app.ts). The
- * live server then examines its connections again.
- */
+/** The functions in `accessListeners` run after a request that can remove access (app.ts). */
 export function liveBackend(
   { db, repos, mounts, config }: { db: Db; repos: RepoManager; mounts: Mounts; config: Config },
   accessListeners: Set<() => void>,
@@ -86,7 +78,7 @@ export function liveBackend(
       if (content.byteLength > config.maxFileBytes) {
         throw new HttpError(413, 'file_too_large', `${path} is larger than ${mib(config.maxFileBytes)}`);
       }
-      // This goes into the working copy. The save that commits it has the user who typed the most as its author.
+      // The user who typed the most is the author of the save.
       await repos.stage(
         row,
         [base ? { op: 'update', path, sha: base, content } : { op: 'create', path, content }],

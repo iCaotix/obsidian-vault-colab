@@ -7,10 +7,8 @@ import { FormModal } from './form.ts';
 const QUIET = 4;
 
 /**
- * Add a device (design doc: Accounts, setup links). The dialog shows a setup
- * link of the user as a QR code. The user scans it with the camera of a phone
- * or tablet that has Obsidian and the plugin. The link then logs that device in
- * and gives it the vault. This is the only time that the dialog shows the code.
+ * A setup link of the user as a QR code (design doc: Accounts, setup links). The
+ * user scans it with the camera of a device that has Obsidian and the plugin.
  */
 export class AddDeviceModal extends FormModal<true> {
   private readonly link: SetupLinkInfo;

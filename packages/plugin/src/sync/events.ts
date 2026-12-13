@@ -1,30 +1,22 @@
 import { EVENTS_PATH, type EventMessage } from '@vault-colab/shared';
 
-// The events on the device (design doc: Events): one WebSocket to /events of
-// the service while the device is logged in. The service tells which mounts
-// have a changed working copy. The plugin syncs them immediately and does not
-// wait for its next check. This code does not use Obsidian, and the caller
-// gives it the WebSocket class. Thus tests can run it.
+// One WebSocket to /events of the service while the device is logged in (design
+// doc: Events). This code does not use Obsidian, and the caller gives it the
+// WebSocket class. Thus tests can run it.
 
 export interface EventsClientOptions {
   serviceUrl: () => string;
   token: () => string | null;
-  /** The mounts with changed working copies, with their new heads. */
   changed: (mounts: { id: number; head: string | null }[]) => void;
-  /** The socket is connected and authenticated, or it is not. */
   connected: (up: boolean) => void;
   WebSocket?: typeof WebSocket;
 }
 
-/**
- * The delays between retries while there is no connection to the service. After
- * the last one, the delay is always 60 seconds.
- */
+/** The last delay applies to all later retries. */
 const RETRY_MS = [2_000, 5_000, 15_000, 30_000, 60_000];
 /** The service rejected the session. There are no more retries until the next login. */
 const REFUSED = new Set([4401, 4403]);
 
-/** The events URL for a service URL: ws:// or wss://, with /events. */
 export function eventsUrl(serviceUrl: string): string {
   const url = new URL(serviceUrl);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -48,7 +40,6 @@ export class EventsClient {
     return this.up;
   }
 
-  /** Connect, and stay connected until stop(). */
   start(): void {
     this.running = true;
     this.attempts = 0;
@@ -64,11 +55,7 @@ export class EventsClient {
     this.setUp(false);
   }
 
-  /**
-   * The app or the network came back. Without a socket, connect immediately.
-   * With `fresh`, close the current socket, because it can be lost and give no
-   * signal.
-   */
+  /** With `fresh`, close the current socket, because it can be lost and give no signal. */
   wake(fresh: boolean): void {
     if (!this.running) return;
     if (this.ws && !fresh) return;

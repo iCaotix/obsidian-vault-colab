@@ -13,10 +13,7 @@ import {
 import { body, type Deps, type Env, param } from '../http/context.ts';
 import * as S from '../http/schemas.ts';
 
-// Shares (design doc: Sharing a folder). The owners of a repo offer, change and
-// stop them. The recipient adds them to a vault or leaves them. The recipient
-// adds and leaves shares from users of peers in the same way. The rules are in
-// domain/shares.ts.
+// Design doc: Sharing a folder. The rules are in domain/shares.ts.
 
 export function shareRoutes(deps: Deps) {
   const r = new Hono<Env>();

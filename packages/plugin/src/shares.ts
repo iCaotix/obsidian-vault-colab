@@ -8,17 +8,12 @@ import type {
   VaultInfo,
 } from '@vault-colab/shared';
 
-// Shared folders in this vault (design doc: Sharing a folder, and Rules for
-// edge cases). This code tells which folders can be shared, and the type of
-// share that a folder has. It also tells the effect of a rename on a share, the
-// folders that are shared with the user, and the recipients to suggest.
+// Shared folders in this vault (design doc: Sharing a folder, and Rules for edge
+// cases).
 
 const isShareMount = (m: MountInfo) => m.kind === 'share' || m.kind === 'remote';
 
-/**
- * The root mount from which a folder can be shared. There is none for a folder
- * inside a shared folder, or for a vault without a repo.
- */
+/** Null for a folder inside a shared folder, or for a vault without a repo. */
 export function shareableRoot(vault: VaultInfo | null, path: string): MountInfo | null {
   const root = vault?.mounts.find((m) => m.kind === 'root');
   const top = path.split('/')[0];
@@ -26,7 +21,6 @@ export function shareableRoot(vault: VaultInfo | null, path: string): MountInfo 
   return root;
 }
 
-/** The effect of a rename in the vault on its shares. */
 export type RenameAction =
   /** A shared folder got a new name at the top level. Its mount gets the new name. */
   | { kind: 'rename-mount'; mountId: number }
@@ -37,10 +31,9 @@ export type RenameAction =
   | { kind: 'none' };
 
 /**
- * Design doc: Rules for edge cases, the three rename rows. A shared folder
- * stays at the top level. When a file in it moves with it, nothing changes at
- * the service. If one of the user's own folders contains a shared folder, the
- * user must stop the share before they move the folder.
+ * A shared folder stays at the top level. When a file in it moves with it,
+ * nothing changes at the service. If one of the user's own folders contains a
+ * shared folder, the user must stop the share before they move the folder.
  */
 export function renameAction(
   vault: VaultInfo | null,
@@ -57,9 +50,9 @@ export function renameAction(
       ? { kind: 'undo', notice: 'share.topLevel' }
       : { kind: 'rename-mount', mountId: mount.id };
   }
-  // The contents of a renamed mount folder move with it, and nothing changes at
-  // the service. The name in the cache can be the old name or the new name.
-  // This depends on the sequence of the events.
+  // The contents of a renamed mount folder move with it. The name in the cache
+  // can be the old name or the new name. This depends on the sequence of the
+  // events.
   const newTop = newPath.split('/')[0]!;
   const rest = (p: string) => p.slice(p.indexOf('/') + 1);
   const mountNames = new Set(shareMounts.map((m) => m.name));
@@ -79,23 +72,20 @@ export function renameAction(
   return isFolder ? { kind: 'none' } : { kind: 'record' };
 }
 
-/** A folder of the user in the form of a repo path: with a slash at the end. */
 const repoFolder = (path: string) => `${path}/`;
 
-/** The path of a shared folder as the vault shows it. */
+/** As the vault shows it, without the slash at the end. */
 export const sharedPath = (share: OwnedShareInfo) => share.path.replace(/\/$/, '');
 
-/** The active shares of the folders that are in this vault's own repo. */
 function sharesFrom(vault: VaultInfo | null, owned: readonly OwnedShareInfo[]): OwnedShareInfo[] {
   const root = vault?.mounts.find((m) => m.kind === 'root')?.repo_id;
   return root == null ? [] : owned.filter((s) => s.repo_id === root && s.state !== 'revoked');
 }
 
-/** The share status of a folder in the vault. It controls the items in the menu of the folder. */
+/** It controls the items in the menu of the folder. */
 export type FolderSharing =
-  /** The user shares it. There is one share for each person. */
+  /** There is one share for each person. */
   | { kind: 'byYou'; shares: OwnedShareInfo[] }
-  /** It is a folder that is shared with the user. */
   | { kind: 'withYou'; mount: MountInfo }
   /** It is inside a shared folder. Thus the user cannot share it again. */
   | { kind: 'inside' }
@@ -109,7 +99,6 @@ export function folderSharing(vault: VaultInfo | null, owned: readonly OwnedShar
   return shares.length > 0 ? { kind: 'byYou', shares } : { kind: 'none' };
 }
 
-/** The shared folders of the vault, for their marks in the file explorer. */
 export function sharedFolders(
   vault: VaultInfo | null,
   owned: readonly OwnedShareInfo[],
@@ -120,10 +109,7 @@ export function sharedFolders(
   };
 }
 
-/**
- * A folder that is shared with the user. `remote` is for a folder from a user
- * of a peer service. Its id is the id of the offer.
- */
+/** `remote` is for a folder from a user of a peer service. Its id is the id of the offer. */
 export interface IncomingShare {
   id: number;
   remote: boolean;
@@ -135,7 +121,7 @@ export interface IncomingShare {
   folder: string | null;
 }
 
-/** All the folders with an active share for this user. Not all of them are in a vault. */
+/** Not all of them are in a vault. */
 export function incomingShares(
   me: Pick<MeResponse, 'shares_offered' | 'remote_offers'> | null,
   vault: VaultInfo | null,
@@ -156,11 +142,7 @@ export function incomingShares(
   ].filter((s) => s.state !== 'revoked');
 }
 
-/**
- * The recipients that the share dialog suggests for the typed text: names and
- * usernames that contain the text. Those that start with the text are first.
- * Users who have the folder are not included.
- */
+/** Names that start with the text are first. Users who have the folder are not included. */
 export function suggestRecipients(
   people: readonly Recipient[],
   query: string,

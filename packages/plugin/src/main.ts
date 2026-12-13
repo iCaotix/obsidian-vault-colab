@@ -21,12 +21,7 @@ import { defaultSettings, loadSettings, type Settings, storeSettings } from './s
 import { AutoSync } from './sync/auto.ts';
 import { SyncEngine } from './sync/engine.ts';
 
-// The plugin. It loads the settings and makes its parts (obsidian/) in the
-// sequence of their dependencies. Then it registers the functions that Obsidian
-// calls: commands, the status bar, the editor extension, vault and workspace
-// events, the setup link handler and the settings tab. The parts do the work.
-
-/** After this time in the background, the plugin closes the live socket and the event socket and opens new ones. */
+/** After this time in the background, the sockets can be lost and give no signal. */
 const WAKE_RECONNECT_MS = 30_000;
 
 export default class VaultColabPlugin extends Plugin {
@@ -45,7 +40,7 @@ export default class VaultColabPlugin extends Plugin {
     const adapter = this.app.vault.adapter;
     const files = new AdapterFiles(adapter);
     const state = new AdapterState(adapter, this.pluginDir);
-    // An older version of the plugin synced this vault and did not record its identity.
+    // The vault synced, but data.json does not contain its identity.
     if (!settings.syncedVault && settings.vaultId !== null && (await state.any())) {
       const { serviceUrl: url, username, vaultId: id } = settings;
       settings.syncedVault = { service: null, url, username, id };
@@ -70,7 +65,6 @@ export default class VaultColabPlugin extends Plugin {
     });
     const engine = new SyncEngine(files, services, state, parseYaml);
 
-    // The status bar is first, with the status of the live note adjacent to it.
     const statusEl = this.addStatusBarItem();
     this.status = new StatusBar(core, statusEl, {
       showUnsaved: () => void saving.showUnsaved(),
@@ -94,7 +88,7 @@ export default class VaultColabPlugin extends Plugin {
     });
     const saving = new Saving(core, syncing);
 
-    // Design doc: Working copy and Save. The device syncs automatically, and Save commits.
+    // Design doc: Working copy and Save.
     this.auto = new AutoSync({
       enabled: () =>
         settings.autoSync &&
@@ -123,7 +117,7 @@ export default class VaultColabPlugin extends Plugin {
       }),
     );
 
-    // Design doc: Events. The service tells the device when to sync. The timers do this while there is no connection.
+    // Design doc: Events. While there is no connection, the timers tell the device when to sync.
     this.events = new EventSockets(core, {
       changed: (mounts) => void syncing.remoteChanged(mounts),
       connected: (allUp) => this.auto.eventsConnected(allUp),
@@ -180,7 +174,7 @@ export default class VaultColabPlugin extends Plugin {
     this.addCommand({ id: 'pause-auto-sync', name: t('command.pause'), callback: () => void this.status.pause(null) });
     this.addCommand({ id: 'resume-auto-sync', name: t('command.resume'), callback: () => void this.status.resume() });
     this.addCommand({ id: 'log-in', name: t('command.logIn'), callback: () => void account.logIn() });
-    // A setup link from the admin: obsidian://vault-colab-setup?service=…&code=…
+    // obsidian://vault-colab-setup?service=…&code=…
     this.registerObsidianProtocolHandler(
       SETUP_ACTION,
       (params) => void account.setupFromLink(params.service, params.code),

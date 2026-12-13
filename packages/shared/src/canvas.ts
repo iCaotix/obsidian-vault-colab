@@ -1,12 +1,10 @@
-// Canvas merges by card (TODO: Features). A canvas is JSON with a `nodes` array
-// and an `edges` array. Each item has an `id`, and Obsidian writes one item on
-// each line. When two people add a card, the two changes include the line
-// before it, because of the comma at its end. A line merge then stops.
+// Canvas merges by card (design doc: Conflict handling). Obsidian writes one
+// item on each line. When two people add a card, the two changes include the
+// line before it, because of the comma at its end. A line merge then stops.
 //
-// This code merges the arrays by id, and each card field by field. Thus it
-// keeps the cards and the edits of the two people. It stops only where the two
-// people changed the same field of the same card to different values. As in all
-// the other merges, an edit has priority over a deletion.
+// This code merges the arrays by id, and each card field by field. It stops only
+// where the two people changed the same field of the same card to different
+// values.
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type Item = { [key: string]: Json };
@@ -16,7 +14,6 @@ const same = (a: Json | undefined, b: Json | undefined) => JSON.stringify(a) ===
 /** The merge throws this when the two sides changed one thing to different values. */
 class Clash extends Error {}
 
-/** Three-way merge of one value: the side that changed it, or the two sides if they are the same. */
 function pick(base: Json | undefined, local: Json | undefined, remote: Json | undefined): Json | undefined {
   if (same(local, remote)) return local;
   if (same(local, base)) return remote;
@@ -24,10 +21,7 @@ function pick(base: Json | undefined, local: Json | undefined, remote: Json | un
   throw new Clash();
 }
 
-/**
- * Three-way merge of two objects, key by key. The keys have the sequence of the
- * remote object. The new local keys come after them.
- */
+/** The keys have the sequence of the remote object. The new local keys come after them. */
 function mergeObject(base: Item, local: Item, remote: Item): Item {
   const out: Item = {};
   for (const key of new Set([...Object.keys(remote), ...Object.keys(local), ...Object.keys(base)])) {
@@ -41,10 +35,7 @@ const isItems = (v: Json | undefined): v is Item[] =>
   Array.isArray(v) &&
   v.every((x) => typeof x === 'object' && x !== null && !Array.isArray(x) && typeof x.id === 'string');
 
-/**
- * Three-way merge of an array of items by id. The items have the sequence of
- * the remote array. The new local items come after them.
- */
+/** The items have the sequence of the remote array. The new local items come after them. */
 function mergeItems(base: Item[], local: Item[], remote: Item[]): Item[] {
   const byId = (items: Item[]) => new Map(items.map((i) => [i.id as string, i]));
   const [b, l, r] = [byId(base), byId(local), byId(remote)];
@@ -54,13 +45,11 @@ function mergeItems(base: Item[], local: Item[], remote: Item[]): Item[] {
     const [bi, li, ri] = [b.get(id), l.get(id), r.get(id)];
     if (li && ri) out.push(bi ? mergeObject(bi, li, ri) : same(li, ri) ? li : mergeObject({}, li, ri));
     else if (li && !ri) {
-      // Deleted on the remote side: remove it, but keep it if it changed here.
       if (!bi || !same(li, bi)) out.push(li);
     } else if (ri && !li) {
       if (!bi || !same(ri, bi)) out.push(ri);
     }
   }
-  // Keep the sequence: the remote items, then the new local items.
   const rank = new Map(order.map((id, i) => [id, i]));
   return out.sort((x, y) => (rank.get(x.id as string) ?? 0) - (rank.get(y.id as string) ?? 0));
 }
@@ -97,11 +86,9 @@ function write(canvas: Item, like: string): string {
 }
 
 /**
- * Three-way merge of a canvas file: `nodes` and `edges` by id, and cards field
- * by field. Other keys merge as one value. The result is null if one of the
- * texts is not a canvas, or if the two sides changed the same thing to
- * different values. The caller then keeps the two versions. The merge removes
- * edges to cards that do not exist.
+ * The result is null if one of the texts is not a canvas, or if the two sides
+ * changed the same thing to different values. The caller then keeps the two
+ * versions. The merge removes edges to cards that do not exist.
  */
 export function mergeCanvas(base: string, local: string, remote: string): string | null {
   const [b, l, r] = [parse(base), parse(local), parse(remote)];

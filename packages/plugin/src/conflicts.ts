@@ -1,20 +1,15 @@
 import { parseConflictPath } from '@vault-colab/shared';
 import { diffComm } from 'node-diff3';
 
-// The resolution of a conflict (design doc: Conflict handling). This file
-// compares the file and its conflict copy line by line. It has one choice for
-// each difference, and it calculates the text that results from the choices. It
-// does not use Obsidian. Thus tests can run it.
+// The resolution of a conflict (design doc: Conflict handling), without
+// Obsidian. Thus tests can run it.
 
 export const isConflictCopy = (path: string): boolean => parseConflictPath(path) !== null;
 
-/** The version for a change: the file, the copy, or the two versions together with the file first. */
+/** `both` puts the lines of the original first. */
 export type Choice = 'original' | 'copy' | 'both';
 
-/**
- * Lines that are the same in the two versions, or a place where the versions
- * are different. Each line keeps its newline.
- */
+/** Each line keeps its newline. */
 export type Part = { kind: 'same'; lines: string[] } | Change;
 
 export interface Change {
@@ -27,13 +22,9 @@ export interface Change {
 
 const ENDING = /\r?\n$/;
 const splitLines = (text: string) => (text === '' ? [] : text.split(/(?<=\n)/));
-/** A line without its newline. */
 export const bare = (line: string): string => line.replace(ENDING, '');
 
-/**
- * Compares the file and its copy. A different newline character is not a
- * difference. A line that is the same in the two versions comes from the file.
- */
+/** A different newline character is not a difference. A line that is the same in the two versions comes from the file. */
 export function conflictParts(original: string, copy: string): Part[] {
   const [a, b] = [splitLines(original), splitLines(copy)];
   const parts: Part[] = [];
@@ -59,19 +50,17 @@ export function conflictParts(original: string, copy: string): Part[] {
 
 export const changesOf = (parts: readonly Part[]): Change[] => parts.filter((p) => p.kind === 'change');
 
-/** True if "both" gives a different result than one of the two versions. It is false where one side has no lines. */
 export const canTakeBoth = (c: Change): boolean => c.original.length > 0 && c.copy.length > 0;
 
-/** "Both" for all the changes. Where only one side has lines, it is that side. */
+/** Where only one side has lines, "both" is that side. */
 export function bothOf(c: Change): Choice {
   if (canTakeBoth(c)) return 'both';
   return c.original.length > 0 ? 'original' : 'copy';
 }
 
 /**
- * The text that results from the choices. There is one choice for each change,
- * in sequence. Null if a choice is missing. Lines from the copy get the newline
- * character of the file.
+ * There is one choice for each change, in sequence. Null if a choice is missing.
+ * Lines from the copy get the newline character of the file.
  */
 export function resolvedText(parts: readonly Part[], choices: readonly (Choice | null)[]): string | null {
   const lines: string[] = [];
@@ -89,14 +78,11 @@ export function resolvedText(parts: readonly Part[], choices: readonly (Choice |
     if (choice !== 'copy') lines.push(...part.original);
     if (choice !== 'original') lines.push(...part.copy.map((l) => l.replace(ENDING, eol)));
   }
-  // Add a newline to a line that was the last line but is not the last line now.
+  // Add a newline to a line that is not at the end of the text any more.
   return lines.map((l, i) => (i < lines.length - 1 && !l.endsWith('\n') ? l + eol : l)).join('');
 }
 
-/**
- * Keeps the choices after one of the two files changed and was read again. A
- * change that is still the same keeps its choice.
- */
+/** For a file that changed and was read again: a change that is still the same keeps its choice. */
 export function carryChoices(
   before: readonly Part[],
   choices: readonly (Choice | null)[],
@@ -110,7 +96,7 @@ export function carryChoices(
   return changesOf(now).map((c) => made.get(key(c))?.shift() ?? null);
 }
 
-/** A part of the text in a change. `changed` tells if the part is missing on the other side. */
+/** `changed` tells if the part is missing on the other side. */
 export interface Run {
   text: string;
   changed: boolean;
@@ -120,10 +106,9 @@ export interface Run {
 const MAX_WORDS = 4000;
 
 /**
- * The words that are different in the two sides of a change. A paragraph is one
- * line in Markdown. Without these marks, one changed word looks like a changed
- * paragraph. If the two sides have very few words in common, there are no
- * marks.
+ * A paragraph is one line in Markdown. Without these marks, one changed word
+ * looks like a changed paragraph. If the two sides have very few words in
+ * common, there are no marks.
  */
 export function wordRuns(change: Change): { original: Run[]; copy: Run[] } {
   const join = (lines: string[]) => lines.map(bare).join('\n');
@@ -159,7 +144,7 @@ export function wordRuns(change: Change): { original: Run[]; copy: Run[] } {
   return shared * 3 < Math.min(a.length, b.length) ? plain : { original, copy };
 }
 
-/** Unchanged lines between two changes: the first lines, the last lines, and the number of lines that are not shown. */
+/** `skipped` is the number of lines that the view does not show. */
 export function contextLines(
   lines: readonly string[],
   o: { first: boolean; last: boolean },

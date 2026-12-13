@@ -2,24 +2,17 @@ import { Readable } from 'node:stream';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { HttpError } from '../errors.ts';
 
-// File content on its way to or from a device (design doc: Large files). Each
-// transfer uses a socket, buffers, and a file or a git process for the full
-// time of the transfer. A device that goes away and does not close its
-// connection uses them without a time limit. Approximately sixty such transfers
-// stopped the service at the 256 MiB of the container. Thus there is a limit on
-// concurrent transfers, and a transfer without progress ends.
+// File content on its way to or from a device (design doc: Trust boundaries,
+// file transfers). A transfer uses a socket, buffers, and a file or a git
+// process. A device that goes away and does not close its connection uses them
+// without a time limit. Thus a transfer without progress ends.
 
-/**
- * The maximum time without progress in a transfer. With 64 KiB in each step, a
- * device that gets 3 KB each second can still complete a transfer.
- */
+/** The maximum time without progress in a transfer. A slow device must still be able to complete one. */
 export const STALL_MS = 30_000;
 
 /**
- * A stream as the body of a response. When the device stops its read, the
- * stream and the connection end with an error. The time starts with the first
- * bytes. Git cannot seek, and it can read for longer before a part at the end
- * of a large file.
+ * The time starts with the first bytes. Git cannot seek, and it can read for
+ * longer before a part at the end of a large file.
  */
 export function sendStream(stream: Readable, stallMs: number): ReadableStream<Uint8Array> {
   const body = Readable.toWeb(stream) as ReadableStream<Uint8Array>;
@@ -34,10 +27,8 @@ export function sendStream(stream: Readable, stallMs: number): ReadableStream<Ui
 }
 
 /**
- * The body of a request as it comes in. A phone that loses its network
- * frequently does not close the connection. Thus a body that gets no more data
- * ends. The time starts with the first read. Thus a piece can wait for the
- * previous piece.
+ * A phone that loses its network frequently does not close the connection. The
+ * time starts with the first read. Thus a piece can wait for the previous piece.
  */
 export async function* receiveStream(body: ReadableStream<Uint8Array>, stallMs: number): AsyncGenerator<Uint8Array> {
   const source = Readable.fromWeb(body as NodeReadableStream);
@@ -55,6 +46,6 @@ export async function* receiveStream(body: ReadableStream<Uint8Array>, stallMs: 
   }
 }
 
-/** A request with a connection that ended before its body was complete, as Node reports it. */
+/** The connection ended before the body of the request was complete, as Node reports it. */
 export const isCutOff = (e: unknown): boolean =>
   e instanceof Error && e.message === 'aborted' && (e as NodeJS.ErrnoException).code === 'ECONNRESET';

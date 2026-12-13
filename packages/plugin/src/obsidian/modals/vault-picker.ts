@@ -3,7 +3,6 @@ import { type App, Setting } from 'obsidian';
 import { t, tn } from '../../i18n/index.ts';
 import { FormModal } from './form.ts';
 
-/** Asks which of the user's vaults on the service this Obsidian vault is (design doc: Vaults). */
 export class VaultPickerModal extends FormModal<{ id: number } | { create: string }> {
   private readonly vaults: VaultInfo[];
   private readonly suggestedName: string;

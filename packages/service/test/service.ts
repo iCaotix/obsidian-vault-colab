@@ -21,31 +21,23 @@ import { git } from '../src/git/exec.ts';
 import { type LiveOptions, LiveServer } from '../src/live.ts';
 import { routeUpgrades, type UpgradeHandler } from '../src/upgrades.ts';
 
-// One service in this process, with its own folder, database and users. It is
-// for one describe block (useService) or one test (startService). Thus a test
-// does not depend on a different block or test.
+// One service in this process, with its own folder, database and users. Thus a
+// test does not depend on a different block or test.
 //
-// Its requests go directly to the Hono app. A service that starts with `serve`
-// listens on a port, with live editing and events as in main.ts. Its requests
-// then go through HTTP.
+// Its requests go directly to the Hono app. With `serve`, they go through HTTP.
 
 export const ADMIN_PASSWORD = 'admin-password-123';
 
-/**
- * Removes the folder of a service after it stops. A fetch can still write into
- * a clone for a moment. Thus the code tries again if the folder is not empty.
- */
+/** A fetch can still write into a clone for a moment. Thus the code tries again if the folder is not empty. */
 export const removeRoot = (root: string) => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 
-/** The password with which a user of the fixture registers. */
 export const passwordOf = (username: string) => `${username}-password`;
 
-/** The author name of a user: the username with a capital letter. */
 const authorOf = (username: string) => username[0]!.toUpperCase() + username.slice(1);
 
 export const b64 = (s: string) => Buffer.from(s).toString('base64');
 
-/** Calls `check` at intervals of 20 ms until it is true, for a maximum of `ms`. Returns its last result. */
+/** Returns the last result of `check`, after a maximum of `ms`. */
 export async function until(check: () => boolean | Promise<boolean>, ms = 5000): Promise<boolean> {
   for (let i = 0; i < ms / 20; i++) {
     if (await check()) return true;
@@ -54,11 +46,9 @@ export async function until(check: () => boolean | Promise<boolean>, ms = 5000):
   return check();
 }
 
-/** The sha that Git gives to the content of a file. */
 export const gitSha = (data: Uint8Array) =>
   createHash('sha1').update(`blob ${data.length}\0`).update(data).digest('hex');
 
-/** A piece of a large file, as a device sends it to a service on a port. */
 export const sendPiece = (
   s: Service,
   who: string,
@@ -79,16 +69,13 @@ export interface Answer<T> {
 }
 
 export interface ServiceOptions {
-  /**
-   * Users who are registered through invites and logged in as the device
-   * `test`. Their tokens have their names as keys.
-   */
+  /** Users who are registered through invites and logged in. The keys of their tokens are their names. */
   people?: string[];
   config?: Partial<Config>;
   /**
-   * Listens on a port of 127.0.0.1. If their options are given, the live
-   * documents are on /live and the events are on /events. The URL of the
-   * service is then its public URL, because this is necessary for peers.
+   * Listens on a port of 127.0.0.1. If their options are given, the live documents
+   * are on /live and the events are on /events. The URL of the service is then its
+   * public URL, because this is necessary for peers.
    */
   serve?: { live?: LiveOptions; events?: EventOptions };
 }
@@ -98,46 +85,41 @@ export interface Service {
   db: Db;
   /** The object that createApp received. A test can change a setting for a moment. */
   config: Config;
-  /** The result of createApp: the Hono app, the repo manager, the live backend and the automatic saves. */
   parts: ReturnType<typeof createApp>;
   app: ReturnType<typeof createApp>['app'];
-  /** The address of the service: its port with `serve`, or its public URL. */
+  /** Its port with `serve`, or its public URL. */
   url: string;
-  /** The server of the live documents, with `serve.live`. */
+  /** With `serve.live`. */
   live?: LiveServer;
-  /** The server of the events, with `serve.events`. */
+  /** With `serve.events`. */
   events?: EventServer;
-  /** The session tokens by name, for `admin` and each user. */
+  /** By name, for `admin` and each user. */
   tokens: Record<string, string>;
-  /** Sends a JSON request as `who` (a key of tokens), or without a session for null. */
+  /** `who` is a key of `tokens`, or null for a request without a session. */
   call<T = unknown>(who: string | null, method: string, path: string, body?: unknown): Promise<Answer<T>>;
   /** The same as call, but throws if the status is 300 or more. Returns the JSON. */
   ok<T = unknown>(who: string | null, method: string, path: string, body?: unknown): Promise<T>;
-  /** Sends POST /login and returns the answer. Does not keep the token. */
+  /** Does not keep the token. */
   login(username: string, password: string, device?: string): Promise<Answer<{ token: string }>>;
-  /** Logs `username` in as `device` and keeps the token under `as`. The default is the username. */
+  /** Keeps the token under `as`. The default is the username. */
   session(username: string, password: string, device?: string, as?: string): Promise<string>;
-  /** Registers a user through an invite of the admin and logs them in, the same as `people`. */
+  /** Registers a user through an invite of the admin and logs them in. */
   register(username: string): Promise<void>;
-  /** Makes an empty bare repo in the folder of the service, with the branch main. */
   newRemote(name: string): Promise<string>;
   /** Makes a verified repo of `who` on a new remote, as the root of a new vault. */
   vaultWithRepo(
     who: string,
     name: string,
   ): Promise<{ remote: string; repo: RepoInfo; vault: VaultInfo; mount: number }>;
-  /** Saves the unsaved changes of a mount: one commit on the branch. */
   save(who: string, mountId: number): Promise<SaveResponse>;
-  /** The blob sha of a file in the tree of a mount. */
   sha(who: string, mountId: number, path: string): Promise<string>;
-  /** Stops the servers, closes the database and removes the folder. */
   close(): Promise<void>;
 }
 
 /**
- * Starts a service before the tests of the describe block (or file) that calls
- * this function, and closes it after them. The object gets its values when the
- * block starts. Thus read its fields only in tests and hooks.
+ * A service for the describe block (or file) that calls this function. The object
+ * gets its values when the block starts. Thus read its fields only in tests and
+ * hooks.
  */
 export function useService(options: ServiceOptions = {}): Service {
   const s = {} as Service;
@@ -146,7 +128,7 @@ export function useService(options: ServiceOptions = {}): Service {
   return s;
 }
 
-/** Starts a service. The caller closes it. */
+/** The caller closes the service. */
 export async function startService(options: ServiceOptions = {}): Promise<Service> {
   const root = await mkdtemp(join(tmpdir(), 'vault-colab-test-'));
   let parts: ReturnType<typeof createApp> | undefined;
@@ -305,9 +287,8 @@ export async function startService(options: ServiceOptions = {}): Promise<Servic
 }
 
 /**
- * A service for the federation tests: on its own port, with live editing and
- * events. Its peers know it by `name`. It has its own public host. Thus the
- * author email addresses show from which service a user is.
+ * Options for the federation tests. Each service has its own public host. Thus
+ * the author email addresses show from which service a user is.
  */
 export function federated(name: string, people: string[] = []): ServiceOptions {
   return {
@@ -317,7 +298,7 @@ export function federated(name: string, people: string[] = []): ServiceOptions {
   };
 }
 
-/** Makes a peering between `b` and `a`. The admin of `a` makes the invite, and the admin of `b` uses it. */
+/** The admin of `a` makes the invite, and the admin of `b` uses it. */
 export async function peer(a: Service, b: Service): Promise<void> {
   const invite = await a.ok<{ url: string; code: string }>('admin', 'POST', '/admin/peers/invites');
   await b.ok('admin', 'POST', '/admin/peers', { url: invite.url, code: invite.code });

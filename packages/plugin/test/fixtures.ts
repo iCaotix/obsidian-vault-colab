@@ -1,8 +1,7 @@
 import type { MountInfo, OwnedShareInfo, RepoInfo, VaultInfo } from '@vault-colab/shared';
 import type { MountResult } from '../src/sync/types.ts';
 
-// Small rows of the service's answers, for the tests of the plugin's texts and
-// decisions. Each test gives only the values that are important for it.
+// Each test gives only the values that are important for it.
 
 export const mount = (m: Partial<MountInfo> & Pick<MountInfo, 'id' | 'kind'>): MountInfo => ({
   name: null,

@@ -1,14 +1,8 @@
 import { ApiError } from '../api.ts';
 
-// The identity of the user in a live note (design doc: Live co-editing): the
-// name and the color that other users see at the cursor. This file also lists
-// the answers that mean that a note cannot be live. All other answers mean that
-// there is no connection to the service.
-
 /**
- * The name and the color that other users see at the cursor. Each person has
- * one color, which is the same on all devices. The color is in hex, because
- * y-codemirror.next adds an alpha value to it for the selection.
+ * Each person has one color, which is the same on all devices. The color is in
+ * hex, because the selection adds an alpha value to it.
  */
 export function liveUser(name: string, colorKey = name): { name: string; color: string; colorLight: string } {
   let hash = 0;
@@ -28,7 +22,6 @@ export function hslToHex(h: number, s: number, l: number): string {
   return `#${f(0)}${f(8)}${f(4)}`;
 }
 
-/** The answers of the service when a note cannot be live. All other answers mean "no connection, try again". */
 const REFUSALS = new Set([
   'unauthenticated',
   'forbidden',
@@ -38,9 +31,6 @@ const REFUSALS = new Set([
   'rate_limited',
 ]);
 
-/**
- * True if the service rejected the live note. Then the note is not live. False
- * if there is no connection. Then the editor tries again.
- */
+/** False if there is no connection. Then the editor tries again. */
 export const liveRefused = (e: unknown): boolean =>
   e instanceof ApiError ? e.status < 500 : e instanceof Error && REFUSALS.has(e.message);

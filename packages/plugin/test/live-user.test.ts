@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '../src/api.ts';
 import { hslToHex, liveRefused, liveUser } from '../src/live/user.ts';
 
-// The identity of the user in a live note (live/user.ts).
-
 describe('liveUser', () => {
   it('gives each person one color, the same on all devices, and the name that the others see', () => {
     expect(liveUser('alice')).toEqual(liveUser('alice'));

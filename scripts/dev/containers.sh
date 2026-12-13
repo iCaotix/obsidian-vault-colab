@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # Starts two services in containers, from the Dockerfile of this repo, for a
-# local test of federation as in production: alices-server on port 18788 and
-# bobs-server on port 18789. The ports are available only on loopback. Each
-# service gives its peers and devices the URL
+# local test of federation as in production. The ports are available only on
+# loopback. Each service gives its peers and devices the URL
 # http://host.docker.internal:<port>. All containers resolve this name to this
 # machine. For Obsidian on this machine, you must map the name to 127.0.0.1 (see
-# the README). The Git hosts are bare repos in the containers.
+# the README).
 #
 #   scripts/dev/containers.sh        build and start, and make the bare repos
 #   scripts/dev/containers.sh down   remove the two containers and their volumes
@@ -36,7 +35,7 @@ docker build -q -t "$IMAGE" "$ROOT" >/dev/null
 for s in "${SERVICES[@]}"; do
   read -r name port owner <<<"$s"
   if ! docker inspect "vc-$name" >/dev/null 2>&1; then
-    # Local remotes are necessary, because the Git hosts of the test are bare repos in the container.
+    # The Git hosts of the test are bare repos in the container.
     docker run -d --name "vc-$name" -p "127.0.0.1:$port:$port" -v "vc-$name:/data" \
       -e PORT="$port" \
       -e VAULT_COLAB_SERVER_NAME="$name" \

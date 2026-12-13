@@ -10,16 +10,16 @@ import {
 } from '@vault-colab/shared';
 import { z } from 'zod';
 
-// The request bodies that the service accepts (design doc: Service API). The
-// service examines them before a handler gets them. The type of a body from the
-// plugin is in shared/protocol.ts, and its schema here agrees with that type.
+// The request bodies that the service accepts (design doc: Service API). The type
+// of a body from the plugin is in shared/protocol.ts, and its schema here agrees
+// with that type.
 
 export const username = z
   .string()
   .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{1,38}$/, 'letters, digits, . _ -, 2 to 39 characters');
 export const password = z.string().min(10).max(1024);
 export const email = z.email().max(254);
-/** A name that goes into commits: one line of 1 to 200 characters. */
+/** The name goes into commits. Thus it must be one line. */
 export const authorName = z
   .string()
   .min(1)
@@ -112,7 +112,7 @@ export const SaveBody = z.object({
 }) satisfies z.ZodType<SaveRequest>;
 export const RevertBody = z.object({ paths: mountPaths.min(1) }) satisfies z.ZodType<RevertRequest>;
 export const OwnerBody = z.object({ username });
-/** A recipient is a username here, or `name@server` for a user of a peer service (federation). */
+/** A username here, or `name@server` for a user of a peer service (federation). */
 export const recipient = z
   .string()
   .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{1,38}(@[A-Za-z0-9][A-Za-z0-9.-]{0,62})?$/, 'a username, or name@server');
@@ -124,9 +124,8 @@ export const ShareBody = z.object({
 });
 export const PatchShareBody = z.object({ mode: z.enum(['rw', 'ro']) });
 export const MountBody = z.object({ vault_id: id, name: z.string().min(1).max(200) });
-/** The sha of a blob, as Git writes it. */
 export const BLOB_SHA = /^[0-9a-f]{40}$/;
-/** New content: inline base64, or the sha of an upload. domain/changes.ts makes sure that there is only one of them. */
+/** Inline base64, or the sha of an upload. domain/changes.ts makes sure that there is only one of them. */
 const content = {
   content: z.string().optional(),
   blob: z.string().regex(BLOB_SHA).optional(),
@@ -143,12 +142,11 @@ export const LiveBody = z.object({ path: z.string().min(1).max(4096) }) satisfie
 export const CommitBody = z.object({
   changes: z.array(ChangeBody).min(1).max(LIMITS.maxChangesPerCommit),
 }) satisfies z.ZodType<CommitRequest>;
-/** An integer in the query of a URL. */
 const whole = z
   .string()
   .regex(/^\d{1,15}$/, 'an integer')
   .transform(Number);
 /** The part of a blob to send (design doc: Large files). */
 export const BlobPart = z.object({ offset: whole, length: whole.pipe(z.number().min(1).max(LIMITS.pieceBytes)) });
-/** The position of a piece in its file, and the length of that file. */
+/** `offset` is the position of the piece in its file. `size` is the length of that file. */
 export const UploadPiece = z.object({ offset: whole, size: whole.pipe(z.number().min(1)) });

@@ -5,15 +5,13 @@ import { backup, DatabaseSync } from 'node:sqlite';
 export const SNAPSHOT_NAME = 'vault-colab.sqlite';
 
 /**
- * Writes a consistent copy of the live database to `<dir>/vault-colab.sqlite`
- * (design doc: Deployment, backups). A usual file copy of a WAL database can be
- * damaged if the database writes at the same time. The online backup of SQLite
- * does not have this problem.
+ * Writes a consistent copy of the live database (design doc: Deployment,
+ * Database backup). A usual file copy of a WAL database can be damaged if the
+ * database writes at the same time. The online backup of SQLite does not have
+ * this problem.
  *
- * The code examines the copy and sets it to a mode without WAL. Thus the copy
- * is one complete file. Then the code renames it to its path. Thus a backup
- * tool that reads the folder sees the previous copy or the new copy, and never
- * an incomplete one.
+ * The copy has a mode without WAL. Thus it is one complete file. The rename at
+ * the end makes sure that a backup tool never reads an incomplete copy.
  */
 export async function snapshot(source: DatabaseSync, dir: string): Promise<string> {
   await mkdir(dir, { recursive: true });
@@ -38,7 +36,7 @@ export async function snapshot(source: DatabaseSync, dir: string): Promise<strin
   }
 }
 
-/** Makes one snapshot now, from the command line: `node src/backup.ts`, for example through `docker exec`. */
+/** From the command line: `node src/backup.ts`, for example through `docker exec`. */
 if (import.meta.main) {
   const { loadConfig } = await import('./config.ts');
   const config = loadConfig();

@@ -8,12 +8,11 @@ import type { Services } from '../src/services.ts';
 import { defaultSettings } from '../src/settings.ts';
 import { mount, vault } from './fixtures.ts';
 
-// Tests the rename of a shared folder in the vault (obsidian/sharing.ts). Until
-// the service has the new name, a note in the folder must still belong to the
-// mount of the share. The reason is that a live editor that follows the rename
-// asks immediately. Without this, in a vault with its own repo, the note goes
-// live as a new, empty document of that repo. The text of the note then goes
-// away from the editor.
+// Until the service has the new name, a note in the renamed folder must still
+// belong to the mount of the share, because a live editor that follows the
+// rename asks immediately. Without this, in a vault with its own repo, the note
+// goes live as a new, empty document of that repo. The text of the note then
+// goes away from the editor.
 
 function setup(renameMount: (id: number, name: string) => Promise<void>) {
   const notes = {

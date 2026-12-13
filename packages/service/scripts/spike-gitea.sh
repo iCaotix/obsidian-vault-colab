@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
-# The spike of milestone 1 against a real Gitea. It tests the deploy key, the
-# recorded host key, a push through SSH, a push that a different push rejects,
-# and an unknown host key.
-#
-# Starts a temporary Gitea container on loopback ports and removes it again.
-# Docker, ssh-keygen and ssh-keyscan must be installed.
+# Tests git access against a real Gitea in a temporary container on loopback
+# ports. Docker, ssh-keygen and ssh-keyscan must be installed.
 set -euo pipefail
 
 IMAGE="gitea/gitea:28.4.0"

@@ -4,15 +4,9 @@ import { allowedHosts, privateHostProblem, repoHost, repoUrlProblem } from '../g
 import { generateDeployKey } from '../git/ssh.ts';
 import { encryptSecret } from '../security.ts';
 
-// The access of a repo to its host (design doc: Connecting a repo,
-// Credentials): the permitted hosts, and the credential that the service keeps
-// for the repo. The master key encrypts the credential.
+// Design doc: Connecting a repo, Credentials.
 
-/**
- * Rejects a repo URL that git can read in a different way. Also rejects a URL
- * with a private address as its host, if the URL shows this. The verify step
- * also examines the addresses of the host name.
- */
+/** This examines only the text of the URL. The verify step also examines the addresses of the host name. */
 export async function checkHost(config: Config, authKind: 'ssh' | 'https' | 'none', url: string) {
   const bad = repoUrlProblem(url, authKind);
   if (bad) throw badRequest(bad);
@@ -41,7 +35,7 @@ export async function credential(
   };
 }
 
-/** The scheme, host and port of a URL. If the URL does not parse, returns the URL. */
+/** If the URL does not parse, returns the URL. */
 export function origin(url: string): string {
   try {
     return new URL(url).origin;

@@ -3,22 +3,19 @@ import { diffComm } from 'node-diff3';
 import { t, tn } from './i18n/index.ts';
 import { isTextPath } from './sync/merge.ts';
 
-// The changes that the next Save commits (TODO: Features). It shows the unsaved
-// change of a file against the branch. Text shows line by line, an image shows
-// its two versions, and other files show their sizes. This code does not use
-// Obsidian. Thus tests can run it.
+// The unsaved changes of files against the branch (design doc: Reviewing before
+// a save), without Obsidian. Thus tests can run it.
 
 export interface DiffLine {
   kind: ' ' | '-' | '+';
   text: string;
 }
 
-/** Unchanged lines between two changes that are not shown. */
+/** Unchanged lines that the view does not show. */
 export interface Skipped {
   skipped: number;
 }
 
-/** The lines of `after` compared with `before`: kept, removed and added. */
 export function lineDiff(before: string, after: string): DiffLine[] {
   const split = (t: string) => (t === '' ? [] : t.replace(/\n$/, '').split('\n'));
   const out: DiffLine[] = [];
@@ -32,7 +29,6 @@ export function lineDiff(before: string, after: string): DiffLine[] {
   return out;
 }
 
-/** The changed lines with `context` unchanged lines before and after each change. The other lines are not shown. */
 export function withContext(lines: readonly DiffLine[], context = 3): (DiffLine | Skipped)[] {
   const near = lines.map(() => false);
   lines.forEach((l, i) => {
@@ -54,7 +50,7 @@ export function withContext(lines: readonly DiffLine[], context = 3): (DiffLine 
 
 const IMAGES = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'avif']);
 
-/** The media type of a picture that Obsidian can show. Null for all other files. */
+/** Null for a file that Obsidian cannot show as a picture. */
 export function imageType(path: string): string | null {
   const ext = extension(path);
   if (!IMAGES.has(ext)) return null;
@@ -70,7 +66,7 @@ export type Preview =
 
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
-/** The bytes as UTF-8 text, or '' if there is no file. Null when they are not text. */
+/** '' if there is no file. Null when the bytes are not UTF-8 text. */
 function text(bytes: Uint8Array | null): string | null {
   if (bytes === null) return '';
   if (bytes.includes(0)) return null;
@@ -81,28 +77,18 @@ function text(bytes: Uint8Array | null): string | null {
   }
 }
 
-/** True if the view shows the file line by line, when its bytes are text. */
+/** If the bytes are not text, the view does not show the file line by line. */
 const isShownAsText = (path: string) => isTextPath(path) || MORE_TEXT.has(extension(path));
 
-/**
- * The bytes of a file as text, for a comparison line by line. Null when the
- * file is of a different type or is not UTF-8.
- */
+/** Null when the file is of a different type or is not UTF-8. */
 export function textOf(path: string, bytes: Uint8Array): string | null {
   return isShownAsText(path) ? text(bytes) : null;
 }
 
-/**
- * The largest version of a file that the plugin reads in one request to show
- * it. On phones and tablets, requestUrl of Obsidian accepts 16 MiB. At a size
- * below 50 MiB, it closes the app (docs/large-files-plan.md).
- */
+/** requestUrl of Obsidian closes the app on phones and tablets if one request contains a much larger file. */
 const MAX_PREVIEW_BYTES = 16 * 1024 * 1024;
 
-/**
- * Shows the change of a file. It reads only versions that it can show, through
- * `blob`, one after the other. For other files, it shows the sizes.
- */
+/** Reads only versions that it can show, one after the other. For other files, it shows the sizes. */
 export async function preview(file: UnsavedFile, blob: (sha: string) => Promise<Uint8Array>): Promise<Preview> {
   const sizes: Preview = { kind: 'other', before: file.old_size, after: file.new_size };
   const type = imageType(file.path);
@@ -115,19 +101,18 @@ export async function preview(file: UnsavedFile, blob: (sha: string) => Promise<
   return a !== null && b !== null ? { kind: 'text', lines: withContext(lineDiff(a, b)) } : sizes;
 }
 
-/** "anna and marcel", with the person who changed the most first. Empty when there are no recorded users. */
+/** "anna and marcel", with the person who changed the most first. */
 export function changedByText(file: UnsavedFile): string {
   const names = file.changed_by.map((c) => c.username);
   if (names.length <= 1) return names[0] ?? '';
   return t('names.and', { list: names.slice(0, -1).join(', '), last: names.at(-1)! });
 }
 
-/** The unsaved files of one mount, for the list of changes that the next Save commits. */
 export interface UnsavedGroup {
   mountId: number;
   /** "This vault", or the name of the shared folder. */
   label: string;
-  /** The location of the files of the mount in this vault: '' or `<name>/`. */
+  /** '' or `<name>/`. */
   folder: string;
   readOnly: boolean;
   files: UnsavedFile[];
@@ -135,19 +120,15 @@ export interface UnsavedGroup {
   error?: string;
 }
 
-/** The action for the selected files: their mount paths, for each mount. */
+/** The mount paths of the selected files, for each mount. */
 export interface UnsavedAction {
   kind: 'save' | 'revert';
   paths: Map<number, string[]>;
-  /** For a save: the commit message, or '' for the default message of the service. */
+  /** '' for the default message of the service. */
   message: string;
 }
 
-/**
- * The confirmation before a revert of the selected files. It shows the number
- * of files, the names of the first ten, and the other users whose changes are
- * also deleted.
- */
+/** Shows the first names, and the other users whose changes are also deleted. */
 export function revertConfirmText(
   groups: readonly UnsavedGroup[],
   paths: ReadonlyMap<number, readonly string[]>,
@@ -170,11 +151,7 @@ export function revertConfirmText(
   return t('review.revertConfirm', { files: tn('files', count), list: listed, others: theirs });
 }
 
-/**
- * Revert all: all the unsaved files of the folders that this user can change,
- * by mount. There is also one line for each folder where the files are not
- * available.
- */
+/** `failed` has one line for each folder where the files are not available. */
 export function revertAllPlan(groups: readonly UnsavedGroup[]): { paths: Map<number, string[]>; failed: string[] } {
   const paths = new Map<number, string[]>();
   for (const g of groups) {

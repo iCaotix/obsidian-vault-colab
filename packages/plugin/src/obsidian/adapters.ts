@@ -13,9 +13,8 @@ const toArrayBuffer = (data: Uint8Array): ArrayBuffer =>
   data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
 
 /**
- * Reads and writes files through the DataAdapter of Obsidian and not through
- * the Vault API. The Vault API hides folders with a dot, for example .obsidian/
- * (design doc: Sync algorithm, step 1).
+ * Uses the DataAdapter of Obsidian and not the Vault API, because the Vault API
+ * hides folders with a dot, for example .obsidian/.
  */
 export class AdapterFiles implements FileStore {
   private readonly adapter: DataAdapter;
@@ -106,7 +105,7 @@ export class AdapterFiles implements FileStore {
   }
 }
 
-/** Mount state and base content in `<plugin dir>/state/`, which never syncs. */
+/** Uses `<plugin dir>/state/`, which never syncs. */
 export class AdapterState implements StateStore {
   private readonly adapter: DataAdapter;
   private readonly dir: string;
@@ -142,13 +141,12 @@ export class AdapterState implements StateStore {
     if (await this.adapter.exists(file)) await this.adapter.remove(file);
   }
 
-  /** True if a mount synced here before. */
+  /** True if this device has the sync state of a mount. */
   async any(): Promise<boolean> {
     if (!(await this.adapter.exists(this.dir))) return false;
     return (await this.adapter.list(this.dir)).files.some((f) => /\/mount-\d+\.json$/.test(f));
   }
 
-  /** Delete all the data about all the mounts. A different vault then starts without old data. */
   async forget(): Promise<void> {
     if (await this.adapter.exists(this.dir)) await this.adapter.rmdir(this.dir, true);
   }
@@ -175,7 +173,7 @@ export class AdapterState implements StateStore {
   }
 }
 
-/** HTTP through requestUrl of Obsidian, which operates on mobile and has no CORS limits. */
+/** requestUrl of Obsidian operates on mobile and has no CORS limits. */
 export const obsidianTransport: Transport = async (req: HttpRequest): Promise<HttpResponse> => {
   const params: Parameters<typeof requestUrl>[0] = {
     url: req.url,

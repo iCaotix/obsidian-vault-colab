@@ -19,14 +19,12 @@ design doc or the README.
 - P0: problems that stop the end-to-end test in Obsidian.
 - P1: functions that are incorrect now.
 - P2: functions in the design doc that are not in the code.
-- P3: milestone 7.
+- P3: the deployment.
 - Features: new work that is decided.
 - Housekeeping: work on the repo.
-- [Parked](#parked): the open questions of the design, and possible later work.
+- [Parked](#parked): possible later work.
 
-There is no v1 milestone (dropped on 2026-12-09). Live editing and federation are built and
-released. The backlog is one list in order of priority. P0, P2 and Housekeeping are empty.
-Their headings come back with their next item.
+The backlog is one list in order of priority. A category without items has no heading here.
 
 **Sizing.** `S` is some hours, `M` is approximately one day, and `L` is more than one session.
 A `!` at the start marks work with a high risk. A mistake in this work deletes or overwrites
@@ -37,30 +35,19 @@ about the effect of a mistake, not about the difficulty of the work.
 
 ## Order of work
 
-On 2026-12-12, the owner completed tests of plugin 0.8.1 and its service on iOS, Android and
-desktop. The tests included these functions:
-
-- the sync, and a file larger than 15 MiB
-- three devices that are live in one note
-- GitHub with a deploy key and with a token
-- setup links, and shares on one service
-
-After P1, the remaining work is only possible with the owner, because it uses accounts,
-devices or the deployment repo.
+The work after P1 is only possible with the owner, because it uses accounts, devices or the
+deployment repo.
 
 1. [Functions that are incorrect now](#p1--wrong-today): first the problems that can stop the
    service, then deletions.
 2. [Put the service on the public internet](#p3--deployment): the deployment, then a scan from
    outside.
 3. [Federation between machines](#federation).
-4. [Git LFS per repo](#features), with one switch for each repo (decided 2026-12-11).
+4. [Git LFS per repo](#features), with one switch for each repo.
 
 ---
 
 ## P1 — Wrong today
-
-These items were found on 2026-12-12. They come from an examination of Remotely Save and
-Obsidian Git, a review of the code for large files, and the smoke test of 0.11.0.
 
 - [ ] `S` **Find renames and do not load large files.** `BareRepo.renames` runs `diff-tree -M`
       for **Show unsaved changes**, for a revert, and for a save of selected files. If one
@@ -98,16 +85,23 @@ Obsidian Git, a review of the code for large files, and the smoke test of 0.11.0
       where the `data.json` files can contain API keys. Solution: when a user connects a repo
       with a `.gitignore`, offer to put its patterns on the ignore list of the repo before the
       first upload. Also list the patterns that cannot be used, for example `!`.
-- [ ] `S` **Test large files in pieces on the devices.** In 0.10.0, files go in the two
-      directions in pieces of 4 MiB, and an interrupted transfer continues. Before, a file of
-      50 MiB closed Obsidian on phones and tablets. On 2026-12-12, an Android phone sent 250
-      MiB and received 100 MiB, and a Mac and an iPad received the two files. These tests
-      remain for the owner: 100 MiB **from** the iPad, a transfer during which Obsidian closes,
-      and the other items in the list in
-      [docs/large-files-plan.md](docs/large-files-plan.md#order-sizes-and-checks).
-- [ ] `S` **Keep a note deleted after two people had it open** (found on 2026-12-12 in the smoke
-      test of 0.11.0, and also in 0.10.0). Alice and Bob have a note live, the two close it, and
-      Alice deletes it. Some seconds later, the note is there again for the two of them.
+- [ ] `S` **Test large files in pieces on the devices.** Files go in the two directions in
+      pieces, and an interrupted transfer continues ([Large files](docs/design.md#large-files)).
+      These tests remain for the owner:
+      - Add 100 MiB on the iPad. The file must come to the Mac.
+      - Close Obsidian on the phone during a transfer, in the two directions. The next start
+        must continue where it stopped.
+      - Type in a note on the phone before a large file goes out. The note must come first.
+      - Replace a large file on the Mac, and close Obsidian on the phone when the file comes.
+        The phone must have the old file or the new file, and the Mac must not lose the file.
+      - Put a large file into a folder from a peer. The file must come.
+
+      Open: how long `requestUrl` waits for the answer to the last piece while the service
+      stores the file. If this is too short for a very large file, the last piece can answer
+      `received`, and the plugin asks again until the file is stored.
+- [ ] `S` **Keep a note deleted after two people had it open.** Alice and Bob have a note live,
+      the two close it, and Alice deletes it. Some seconds later, the note is there again for
+      the two of them.
 
       The device of Bob did not sync after the text was typed. Thus its base is older than the
       text on its disk. The device probably uses that text as an edit by Bob and sends it
@@ -129,13 +123,11 @@ Obsidian Git, a review of the code for large files, and the smoke test of 0.11.0
 
 ## P3 — Deployment
 
-This is milestone 7 of the design doc. The owner does the deployment from the deployment repo,
-which contains only the deployment.
+The owner does the deployment from the deployment repo, which contains only the deployment.
 
-- [ ] `! S` **Put the service on the public internet** (asked on 2026-12-11). The code had a
-      review on 2026-12-12. [On the public internet](docs/design.md#on-the-public-internet)
-      contains the results, the accepted risks and the necessary steps of the deployment. These
-      steps remain, in this order:
+- [ ] `! S` **Put the service on the public internet.** [On the public
+      internet](docs/design.md#on-the-public-internet) contains the protections, the accepted
+      risks and the necessary steps of the deployment. These steps remain, in this order:
       1. In the deployment repo, set up the Caddy site without `/admin` and set
          `VAULT_COLAB_TRUST_PROXY=1`. Open the port only for Caddy. Use the container with the
          security options of `compose.yaml`.
@@ -144,9 +136,9 @@ which contains only the deployment.
 
 ## Features
 
-- [ ] `! L` **Git LFS per repo, one switch** (decided on 2026-12-11). Owners get **Use Git LFS**
-      in **Manage this vault's repo**. There is also a list of file types, which contains
-      pictures, PDF, audio, video and `zip` by default. The service does all the other work:
+- [ ] `! L` **Git LFS per repo, one switch**. Owners get **Use Git LFS** in **Manage this
+      vault's repo**. There is also a list of file types, which contains pictures, PDF, audio,
+      video and `zip` by default. The service does all the other work:
       - It writes the `.gitattributes` of the repo, which contains the types.
       - It writes the pointers in the trees.
       - It uploads and downloads the objects.
@@ -168,51 +160,39 @@ which contains only the deployment.
       2. Clone the repo with `git lfs` on this Mac. Make sure that you see the pictures.
       3. Make sure that a phone also gets the pictures.
 
-- [ ] `! L` **Sealed repos: hide the notes from the operator of the service** (decided on
-      2026-12-13). The service keeps only encrypted files. A device of an owner commits and pushes
-      to the Git host, where the files stay readable. This is an option for each repo. It is not
-      necessary for persons who run their own service.
+- [ ] `! L` **Sealed repos: hide the notes from the operator of the service.** The service keeps
+      only encrypted files. A device of an owner commits and pushes to the Git host, where the
+      files stay readable. This is an option for each repo. It is not necessary for persons who
+      run their own service.
 
-      On 2026-12-13, an Android phone and an iPad pushed to a test server with a small Git client.
-      The next step is a push to GitHub from the phone. The design, the results and the steps are
-      in [docs/encryption-plan.md](docs/encryption-plan.md).
+      An Android phone and an iPad can push to a test server with a small Git client. The next
+      step is a push to GitHub from the phone. The design, the results and the steps are in
+      [docs/encryption-plan.md](docs/encryption-plan.md).
 
 ## Federation
 
-Each person runs their own service. After a peering, the users of the services can share
-folders with each other. A user logs in only at their own service. The content and the access
-control stay at the service that owns the repo. Peers get the list of all the users. The admin
-sets the name of a service, which is not a domain (decided on 2026-12-08).
+Each person runs their own service. After a peering, the users of the services can share folders
+with each other. A user logs in only at their own service. The content and the access control
+stay at the service that owns the repo. The mechanism is in
+[docs/design.md](docs/design.md#federation-between-services). The README contains a test
+procedure with two services on one computer.
 
-The mechanism is in [docs/design.md](docs/design.md#federation-between-services-proposal). The
-steps to build it are in [docs/federation-plan.md](docs/federation-plan.md). All ten steps are
-built, released with plugin 0.3.1, and tested with two services in one process. The README
-contains a test procedure with two services on this Mac.
+- [ ] `M` **Federation between machines.** Do steps F1 to F6 of the README with two machines,
+      for example a server and a laptop, through the LAN and through HTTPS. Also test Obsidian
+      mobile with a folder from a peer.
 
-- [ ] `M` **Federation between machines.** Steps F1 to F6 of the README were done on
-      2026-12-09, in desktop Obsidian on this Mac. They used two services and then two containers.
-      The steps included these functions:
-      - a share with `bob@bobs-server`, and its addition to a vault
-      - live editing in the two directions, and an image without other changes
-      - a save with Bob as the author
-      - read-only access, the end of the share, and the end of the peering in the admin page
-
-      These tests remain: two machines, for example a server and a laptop, through the LAN and
-      through HTTPS, and Obsidian mobile with a folder from a peer.
-
-- [ ] `S` **End sessions at a peer that had no connection** (found on 2026-12-12). A user's
-      account can be disabled, or its login or password can change. The service then tells each
-      peer one time to end the sessions of the user there. If a peer is off at that time, it never gets
-      the message. A lost device then keeps the folders from that peer, because a session in
-      use is extended. Solution: record the messages that a peer did not get, and send them
-      again until the peer answers.
+- [ ] `S` **End sessions at a peer that had no connection**. A user's account can be disabled,
+      or its login or password can change. The service then tells each peer one time to end the
+      sessions of the user there. If a peer is off at that time, it never gets the message. A
+      lost device then keeps the folders from that peer, because a session in use is extended.
+      Solution: record the messages that a peer did not get, and send them again until the peer
+      answers.
 
 ## Parked
 
-This section contains the [open questions](docs/design.md#open-questions) of the design doc, and
-possible later work.
+This section contains possible later work.
 
-These items were dropped on 2026-12-09:
+These items are not planned:
 
 - an uptime probe of `/healthz`
 - live editing of canvases and bases
@@ -229,18 +209,17 @@ These items were dropped on 2026-12-09:
   - the lifetime of sessions and invites
   - a storage limit
 
-This item was dropped on 2026-12-12: skip a file that crashed Obsidian.
+- a function that skips a file that crashed Obsidian
 
-- **Log in without a password, with other methods than setup links** (suggested 2026-12-10).
-  There are two methods. In the first, a logged-in device approves a new device with a short
-  code. This is for a device without a camera. (From 2026-12-11, **Add a device** in the plugin
-  shows a setup link as a QR code.) The second method is passkeys, which operate only in a
-  browser on the domain of the service. The admin page can use them directly. The plugin opens
-  a browser, and an `obsidian://` link brings the user back. This link contains a one-time code,
-  never the session token.
-- **File history and restore in Obsidian, for owners** (suggested 2026-12-11). Sometimes a user
-  must get a file back from Git, after a force push or after a deletion that was saved. The user
-  guide tells them to use `git checkout`. Solution:
+- **Log in without a password, with other methods than setup links**. There are two methods. In
+  the first, a logged-in device approves a new device with a short code. This is for a device
+  without a camera. (**Add a device** in the plugin shows a setup link as a QR code.) The second
+  method is passkeys, which operate only in a browser on the domain of the service. The admin
+  page can use them directly. The plugin opens a browser, and an `obsidian://` link brings the
+  user back. This link contains a one-time code, never the session token.
+- **File history and restore in Obsidian, for owners**. Sometimes a user must get a file back
+  from Git, after a force push or after a deletion that was saved. The user guide tells them to
+  use `git checkout`. Solution:
   - **File history** of the open note, with its commits, the author and the date, a diff against
     the current version, and **Restore this version**
   - **Recently deleted files**
@@ -253,11 +232,10 @@ This item was dropped on 2026-12-12: skip a file that crashed Obsidian.
   version on the right, **Restore**, and a list of deleted files to restore some together.
   Obsidian Git also shows the last author of each line adjacent to the text. This is only on
   desktop, because it uses `git blame`. The service can run that for phones also.
-- **Attachments and links across the edge of a share** (suggested 2026-12-11). A vault can keep
-  its attachments in one folder, for example `Attachments/`. If a note in a share uses a picture
-  from there, the recipient never gets the picture. If the recipient pastes a picture into a
-  shared note, the picture goes into their own vault, and the owner sees a broken embed.
-  Solution:
+- **Attachments and links across the edge of a share**. A vault can keep its attachments in one
+  folder, for example `Attachments/`. If a note in a share uses a picture from there, the
+  recipient never gets the picture. If the recipient pastes a picture into a shared note, the
+  picture goes into their own vault, and the owner sees a broken embed. Solution:
   - **Share folder…** lists the files outside the folder that its notes embed, and offers to
     move them into it.
   - In a share mount, new attachments go into the mount, for all attachment settings of the
@@ -265,35 +243,35 @@ This item was dropped on 2026-12-12: skip a file that crashed Obsidian.
   - A sync lists the links in a share that point to files outside it.
 
   An embed that contains only a name is correct when the two vaults have a file with that name
-  (seen 2026-12-12, user guide: Pictures in a shared note). But it can be a different picture.
-  Thus compare the content, and not only the name.
-- **Invite a person directly to a folder** (suggested 2026-12-11). A recipient must have an account,
-  and only the admin makes invites. Thus a group cannot become larger without the admin.
+  (user guide: Pictures in a shared note). But it can be a different picture. Thus compare the
+  content, and not only the name.
+- **Invite a person directly to a folder**. A recipient must have an account, and only the admin
+  makes invites. Thus a group cannot become larger without the admin.
 
   Solution: **Share folder…** accepts a person without an account. It makes one link that creates
   the account, or a setup link, and the share waits for the person. A setting in the admin page
   tells if owners can do this. People at peers already come through federation.
-- **Changes by others while the user was away** (suggested 2026-12-11). Live editing shows cursors.
-  Without live editing, a device shows only the number in the status bar.
+- **Changes by others while the user was away**. Live editing shows cursors. Without live
+  editing, a device shows only the number in the status bar.
 
-  Solution: a side pane **Recent changes**, and marks for unsaved files in the file explorer. Shared
-  folders have marks from 2026-12-12. The pane shows the user, the notes, the time, and if a change
-  is saved. It opens the note or its diff. Obsidian Sync has a similar pane, Sync history. One pane
-  for recent changes, unsaved files and conflicts can open with `workspace.ensureSideLeaf`. It can
-  also show the sync status on a phone, because Obsidian mobile has no status bar.
-- **A preview before the first sync of a vault with notes** (suggested 2026-12-11). The first
-  sync of a full vault with a full repo merges all the files and makes conflict copies. This
-  first step has the highest risk. Solution: show the result before the sync (uploads,
-  downloads, conflict copies) and ask. Also give a warning when Obsidian Git or Obsidian Sync
-  operates in the vault. Thus a user can change safely from one of them.
-- **Share with a group** (suggested 2026-12-11). A family or a small team uses one share for each
-  person and folder. The owner must add each new person to each folder. Solution: the owner
-  offers the folder to a group, and people join or leave the group.
+  Solution: a side pane **Recent changes**, and marks for unsaved files in the file explorer.
+  Shared folders have marks. The pane shows the user, the notes, the time, and if a change is
+  saved. It opens the note or its diff. Obsidian Sync has a similar pane, Sync history. One pane
+  for recent changes, unsaved files and conflicts can open with `workspace.ensureSideLeaf`. It
+  can also show the sync status on a phone, because Obsidian mobile has no status bar.
+- **A preview before the first sync of a vault with notes**. The first sync of a full vault with
+  a full repo merges all the files and makes conflict copies. This first step has the highest
+  risk. Solution: show the result before the sync (uploads, downloads, conflict copies) and ask.
+  Also give a warning when Obsidian Git or Obsidian Sync operates in the vault. Thus a user can
+  change safely from one of them.
+- **Share with a group**. A family or a small team uses one share for each person and folder.
+  The owner must add each new person to each folder. Solution: the owner offers the folder to a
+  group, and people join or leave the group.
 
-**Ideas from Obsidian Sync** (2026-12-12, Obsidian 1.16.1 and its help pages). These are
-functions of its core plugin that this plugin can also have, with the public API if there is no
-note. The code of Obsidian is not open. The terms of Obsidian permit its examination only for
-the development of non-commercial plugins. Use the ideas, never the code.
+**Ideas from Obsidian Sync**. These are functions of its core plugin that this plugin can also
+have, with the public API if there is no note. The code of Obsidian is not open. The terms of
+Obsidian permit its examination only for the development of non-commercial plugins. Use the
+ideas, never the code.
 
 Do not use functions that use the internal API, because each update can break them. These
 functions are:
@@ -305,51 +283,49 @@ functions are:
 
 These are the ideas:
 
-- **Merge settings by key** (suggested 2026-12-12). If two devices change different settings on
-  adjacent lines of `.obsidian/app.json`, the result is a conflict copy in `.obsidian/`. **Show
-  conflicts** cannot list this copy, because Obsidian does not include hidden folders in the files
-  of the vault.
+- **Merge settings by key**. If two devices change different settings on adjacent lines of
+  `.obsidian/app.json`, the result is a conflict copy in `.obsidian/`. **Show conflicts** cannot
+  list this copy, because Obsidian does not include hidden folders in the files of the vault.
 
   Solution: merge JSON objects in the config folder key by key, with a three-way merge against the
   base, as canvases merge by card. Open: the priority when the two sides changed the same key.
   Obsidian Sync does a two-way merge, without a base.
-- **A faster scan of the vault** (suggested 2026-12-12). Each sync lists the full vault through the
-  adapter and asks for the size and the time of each file. For 5,000 notes on a Mac, this takes
-  approximately 170 ms. `vault.getFiles()` has the same data in less than 1 ms. The difference on a
-  phone is probably larger, but there is no measurement.
+- **A faster scan of the vault**. Each sync lists the full vault through the adapter and asks
+  for the size and the time of each file. For 5,000 notes on a Mac, this takes approximately 170
+  ms. `vault.getFiles()` has the same data in less than 1 ms. The difference on a phone is
+  probably larger, but there is no measurement.
 
   Solution: use the file list of the vault, and scan only the folders that it does not contain, for
   example `.obsidian/`. `!`: if the list is not complete, for example while Obsidian starts, a
   missing file counts as deleted, and all the devices delete it. Remotely Save uses this type of
   scan.
-- **A sync log** (suggested 2026-12-12). Notices show the result of a sync, and they go away
-  after some seconds. Solution: **Show sync log** with the last hundreds of entries and a filter
-  for each type. The types are: pulled, sent, merged, skipped with the reason, and errors. The
-  log must also have these functions, as the sync plans of Remotely Save do:
+- **A sync log**. Notices show the result of a sync, and they go away after some seconds.
+  Solution: **Show sync log** with the last hundreds of entries and a filter for each type. The
+  types are: pulled, sent, merged, skipped with the reason, and errors. The log must also have
+  these functions, as the sync plans of Remotely Save do:
   - It tells why a file was pulled, sent or deleted: its state here, on the service and at the
     last sync.
   - It tells the time for each step.
   - The user can export it. A user of Remotely Save thought that the plugin deleted notes, but
     the cause was their own script.
-- **Keep the dates of a file** (suggested 2026-12-12). A pulled file gets the time of the pull. Thus
-  a list sorted by the modified time mixes old notes of other users with the notes of today.
+- **Keep the dates of a file**. A pulled file gets the time of the pull. Thus a list sorted by
+  the modified time mixes old notes of other users with the notes of today.
 
   Solution: write the file with the time of its last change, which `DataWriteOptions` of Obsidian
   accept. The service must send this time with the tree. It comes from the change, or from the
   commit for a saved file. Remotely Save writes files in this way.
-- **Commands for the command line of Obsidian** (suggested 2026-12-12). `registerCliHandler` adds
-  the commands of a plugin: status, sync now, save with a message, unsaved files and conflicts.
-  They are for scripts and for the test procedure in the README, which is manual now.
-- **Ask less frequently to reload Obsidian** (suggested 2026-12-12). A sync that changed a file in
-  `.obsidian/` offers a reload. But Obsidian applies most settings automatically: hotkeys, the
-  appearance, and the settings of core plugins.
+- **Commands for the command line of Obsidian**. `registerCliHandler` adds the commands of a
+  plugin: status, sync now, save with a message, unsaved files and conflicts. They are for
+  scripts and for the test procedure in the README, which is manual now.
+- **Ask less frequently to reload Obsidian**. A sync that changed a file in `.obsidian/` offers
+  a reload. But Obsidian applies most settings automatically: hotkeys, the appearance, and the
+  settings of core plugins.
 
   Solution: ask only when a reload is necessary. The help of Obsidian lists these cases: community
   plugins, CSS, the settings of the graph, and core plugins that were set to on or off.
 
-**Ideas from Remotely Save and Obsidian Git** (2026-12-12, Remotely Save at `34db181`, Obsidian
-Git 2.44.0). Obsidian Git has the MIT license. The sync code of Remotely Save, in `pro/`, has the
-PolyForm Strict license. Use the ideas, never the code.
+**Ideas from Remotely Save and Obsidian Git.** Obsidian Git has the MIT license. The sync code
+of Remotely Save, in `pro/`, has the PolyForm Strict license. Use the ideas, never the code.
 
 These functions are not included:
 
@@ -360,46 +336,40 @@ These functions are not included:
 
 These are the ideas:
 
-- **Progress of a long sync** (suggested 2026-12-12). The first sync of a large vault shows only
-  "syncing vault…". A phone has no status bar and shows nothing. Solution: show the number of
-  completed files and the total, for example "120 of 4,000". Show it in the status bar, and in a
-  notice for a first sync. From 2026-12-12, one large file shows its percentage.
-- **Do not download a file that only moved** (suggested 2026-12-12). When a user moves a file to a
-  different folder, the device sends a rename. But the other devices delete the old file and
-  download the new one. On 2026-12-12, this was 150 MiB for two files, and the download was not
-  necessary. Solution: if the device has a file with the same sha, use that file. Copy it on the
-  disk and verify it as a download, before the sync deletes the old path.
-- **Open a note on the Git host** (suggested 2026-12-12). For owners, add **Open on the Git
-  host** and **Open its history there** to the menu of a note. This is a temporary solution until
-  File history is available. The code must know the URL forms of GitHub, GitLab, Gitea and
-  Forgejo. Obsidian Git knows only GitHub.
-- **Marks for unsaved lines in the editor** (suggested 2026-12-12). **Show unsaved changes**
-  reverts only full files. Solution: a mark in the margin at each line that is different from
-  Git. A click shows the previous text and **Revert this change**.
+- **Progress of a long sync**. The first sync of a large vault shows only "syncing vault…". A
+  phone has no status bar and shows nothing. Solution: show the number of completed files and
+  the total, for example "120 of 4,000". Show it in the status bar, and in a notice for a first
+  sync. A large file shows its percentage.
+- **Do not download a file that only moved**. When a user moves a file to a different folder,
+  the device sends a rename. But the other devices delete the old file and download the new one.
+  Solution: if the device has a file with the same sha, use that file. Copy it on the disk and
+  verify it as a download, before the sync deletes the old path.
+- **Open a note on the Git host**. For owners, add **Open on the Git host** and **Open its
+  history there** to the menu of a note. This is a temporary solution until File history is
+  available. The code must know the URL forms of GitHub, GitLab, Gitea and Forgejo. Obsidian Git
+  knows only GitHub.
+- **Marks for unsaved lines in the editor**. **Show unsaved changes** reverts only full files.
+  Solution: a mark in the margin at each line that is different from Git. A click shows the
+  previous text and **Revert this change**.
 
-**Ideas from a review of the code for large files** (2026-12-12). These four items only make the
-service faster:
+**Ideas from a review of the code for large files.** These items only make the service faster:
 
-- **Read a blob without the lock of the repo** (suggested 2026-12-12). Each downloaded piece goes
-  through `repos.fresh`, which waits for the lock. Thus it waits while the service stores a file of
-  a different device, pushes or fetches. It also runs four git processes before the two that read
+- **Read a blob without the lock of the repo**. Each downloaded piece goes through
+  `repos.fresh`, which waits for the lock. Thus it waits while the service stores a file of a
+  different device, pushes or fetches. It also runs four git processes before the two that read
   the blob.
 
   Solution: while the cached tree is that of the last known working copy, answer from it without the
   lock. Also keep the sizes of the files there. Then there is only one git process for each piece.
-- **Store an upload without the lock of the repo** (suggested 2026-12-12). `storeFile` keeps the
-  lock until git stored the file. For 250 MiB on `fiddler`, this takes 55 s, and all the syncs of
-  the repo wait. `hash-object` only adds an object. Only operations that replace or remove the
-  clone must not run at the same time.
-- **Do not compress files that do not become smaller** (suggested 2026-12-12). Git compresses a
-  video or a photo when it stores it, and this has no effect on the size. For 90 MiB of random data
-  on a Mac, this took 1.5 s, and 0.5 s with `core.compression=0`.
+- **Store an upload without the lock of the repo**. `storeFile` keeps the lock until git stored
+  the file. For a very large file on a small server, this can take one minute, and all the syncs
+  of the repo wait. `hash-object` only adds an object. Only operations that replace or remove
+  the clone must not run at the same time.
+- **Do not compress files that do not become smaller**. Git compresses a video or a photo when
+  it stores it, and this has no effect on the size.
 
   Solution: compress the first 64 KiB as a test. If they do not become much smaller, stop the
-  compression for this file. This also makes the wait for the answer to the last piece shorter,
-  which is an [open question](docs/large-files-plan.md#open-questions) of the plan. There is no
-  measurement on `fiddler`, where the disk is possibly the cause of the long time.
-- **Ask for the next piece during the write of the current one** (suggested 2026-12-12). A
-  download writes each piece before it asks for the next one. The write of 100 MiB took 4 s to 5 s
-  on the phone and on the iPad. The total times were 23 s and 12 s. Thus one request in advance
-  can save that time, and uses 4 MiB more memory.
+  compression for this file. This also makes the wait for the answer to the last piece shorter.
+- **Ask for the next piece during the write of the current one**. A download writes each piece
+  before it asks for the next one. Thus one request in advance can save the time of the write,
+  and uses the memory of one more piece.

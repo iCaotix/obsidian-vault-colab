@@ -2,10 +2,6 @@ import type { SetupLinkInfo } from '@vault-colab/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { b64, type Service, startService } from './service.ts';
 
-// The audit log (design doc: Accounts, admin page). Each action on accounts and
-// shares writes one entry, from its domain function. A rejected action writes
-// none. Each test has its own service.
-
 interface Entry {
   action: string;
   actor: string | null;
@@ -18,13 +14,12 @@ afterEach(async () => {
   for (const s of started.splice(0)) await s.close();
 });
 
-/** A new service with its admin logged in, and the checks on its audit log. */
 async function service() {
   const s = await startService();
   started.push(s);
   const { ok, call } = s;
   const entries = () => ok<Entry[]>('admin', 'GET', '/admin/audit');
-  /** Runs one action. It must add exactly one entry, of this action and by this actor. */
+  /** The action must add exactly one entry. */
   const step = async <T>(action: string, actor: string | null, run: () => Promise<T>): Promise<T> => {
     const before = (await entries()).length;
     const result = await run();
@@ -33,13 +28,12 @@ async function service() {
     expect(after[0], action).toMatchObject({ action, actor });
     return result;
   };
-  /** A rejected action: its status, and no entry. */
+  /** The action must add no entry. */
   const refused = async (status: number, who: string | null, method: string, path: string, body?: unknown) => {
     const before = (await entries()).length;
     expect((await call(who, method, path, body)).status, `${method} ${path}`).toBe(status);
     expect((await entries()).length, `${method} ${path}`).toBe(before);
   };
-  /** Registers a user with an invite and logs them in. Returns their id. */
   const user = async (name: string) => {
     await s.register(name);
     return (await ok<{ id: number; username: string }[]>('admin', 'GET', '/admin/users')).find(

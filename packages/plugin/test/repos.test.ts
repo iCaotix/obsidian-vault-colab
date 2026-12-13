@@ -3,8 +3,6 @@ import { setLanguage } from '../src/i18n/index.ts';
 import { autosaveNotice, idleMinutes, managedRepo, sizeStepBytes } from '../src/repos.ts';
 import { mount, repo, vault } from './fixtures.ts';
 
-// The repo of this vault, as its owners manage it (repos.ts).
-
 beforeEach(() => setLanguage('en'));
 
 describe('managedRepo', () => {

@@ -11,8 +11,6 @@ import {
 } from '../src/shares.ts';
 import { mount, owned, vault } from './fixtures.ts';
 
-// Shared folders in this vault (shares.ts).
-
 const root = mount({ id: 1, kind: 'root', repo_id: 7 });
 const trip = mount({ id: 2, kind: 'share', name: 'Trip', shared_by: 'alice' });
 const books = mount({ id: 3, kind: 'remote', name: 'Books', shared_by: 'jenny@jennys-server', mode: 'ro' });

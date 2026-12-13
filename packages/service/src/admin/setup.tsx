@@ -3,16 +3,10 @@ import { useEffect, useRef } from 'preact/hooks';
 import { when } from './format.ts';
 import { copy, Heading } from './ui.tsx';
 
-// Setup links (design doc: Accounts, setup links): the new link with its QR
-// code, and the welcome sheet to print for its user.
-
-/** The repo from which BRAT installs the plugin, for the welcome sheet (README: Releasing the plugin). */
+/** BRAT installs the plugin from this repo (README: Releasing the plugin). */
 const PLUGIN_REPO = 'iCaotix/obsidian-vault-colab';
 
-/**
- * The QR code of a setup link as SVG: its modules, and an empty border of four
- * modules. It is dark on white in all color schemes.
- */
+/** It has an empty border of four modules, and is dark on white in all color schemes. */
 function Qr({ qr, px }: { qr: SetupLinkInfo['qr']; px: number }) {
   const side = qr.size + 8;
   return (
@@ -32,12 +26,11 @@ function Qr({ qr, px }: { qr: SetupLinkInfo['qr']; px: number }) {
 
 const forVault = (link: SetupLinkInfo, words: string) => (link.vault ? `${words} ${link.vault}` : '');
 
-/** A new setup link, which shows only one time: its QR code, the link, and the welcome sheet to print. */
 export function SetupResult({ link, onClose }: { link: SetupLinkInfo; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => ref.current?.scrollIntoView({ block: 'start' }), [link]);
   const print = () => {
-    // Only the sheet prints, and only after a click on this button. The print command of the browser prints the page.
+    // The print command of the browser prints the page, and not the sheet.
     document.body.classList.add('printing');
     window.print();
   };
@@ -75,10 +68,7 @@ export function SetupResult({ link, onClose }: { link: SetupLinkInfo; onClose: (
   );
 }
 
-/**
- * The welcome sheet for one setup link. It prints without the page. The print
- * style must have it as a child of body.
- */
+/** The print style must have this sheet as a child of body. */
 export function WelcomeSheet({ link }: { link: SetupLinkInfo }) {
   return (
     <article id="sheet">
@@ -118,7 +108,6 @@ export function WelcomeSheet({ link }: { link: SetupLinkInfo }) {
   );
 }
 
-/** After the print: the page prints as usual again. */
 export function usePrintReset(): void {
   useEffect(() => {
     const reset = () => document.body.classList.remove('printing');

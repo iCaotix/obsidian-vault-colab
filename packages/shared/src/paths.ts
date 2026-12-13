@@ -1,5 +1,5 @@
-// Path rules that the plugin and the service share (design doc: Access rules,
-// "Path check"). Paths are always relative, use "/" and are in NFC form.
+// Path rules that the plugin and the service share (design doc: Access rules and
+// security, "Path check"). Paths are always relative, use "/" and are in NFC form.
 
 export class PathError extends Error {
   readonly path: string;
@@ -29,12 +29,7 @@ function isDotGit(segment: string): boolean {
   return name === '.git' || name === 'git~1';
 }
 
-/**
- * Validate and normalize a relative file path.
- *
- * Rejects empty segments, "." and "..", a "/" at the start, backslashes and
- * NUL. Also rejects a segment that a file system can open as ".git" (isDotGit).
- */
+/** Throws a PathError for a path that the path check rejects. */
 export function normalizeRelPath(path: string): string {
   if (typeof path !== 'string' || path.length === 0) throw new PathError('empty path', String(path));
   if (path.includes('\0')) throw new PathError('the path contains NUL', path);
@@ -49,11 +44,7 @@ export function normalizeRelPath(path: string): string {
   return normalized;
 }
 
-/**
- * True if normalizeRelPath accepts a path. This is for paths from a Git tree.
- * There, all persons with push access can write entries with the name `..` or
- * `.git`.
- */
+/** For paths from a Git tree, where persons with push access can write entries with the name `..` or `.git`. */
 export function isValidRelPath(path: string): boolean {
   try {
     normalizeRelPath(path);
@@ -64,9 +55,8 @@ export function isValidRelPath(path: string): boolean {
 }
 
 /**
- * Normalize a folder path to the form that a share uses: no slash at the start,
- * and always a slash at the end ("Projects/Trip/"). The empty string is the
- * repo root.
+ * The form that a share uses: no slash at the start, and always a slash at the
+ * end ("Projects/Trip/"). The empty string is the repo root.
  */
 export function normalizeFolderPath(path: string): string {
   const trimmed = path.endsWith('/') ? path.slice(0, -1) : path;
@@ -74,7 +64,7 @@ export function normalizeFolderPath(path: string): string {
   return `${normalizeRelPath(trimmed)}/`;
 }
 
-/** Change a path in a mount to a repo path below `prefix` (a normalized folder path). */
+/** `prefix` is a normalized folder path. */
 export function toRepoPath(prefix: string, mountPath: string): string {
   const rel = normalizeRelPath(mountPath);
   const full = prefix + rel;
@@ -82,19 +72,19 @@ export function toRepoPath(prefix: string, mountPath: string): string {
   return full;
 }
 
-/** Change a repo path back to a path in the mount. Null when it is outside `prefix`. */
+/** Null when the path is outside `prefix`. */
 export function toMountPath(prefix: string, repoPath: string): string | null {
   if (!repoPath.startsWith(prefix)) return null;
   const rel = repoPath.slice(prefix.length);
   return rel === '' ? null : rel;
 }
 
-/** True when `path` is `folder` or is below it. `folder` has no slash at the end. */
+/** `folder` has no slash at the end. */
 export function isInFolder(folder: string, path: string): boolean {
   return path === folder || path.startsWith(`${folder}/`);
 }
 
-/** The top-level folder of a path, or null for a file at the root. */
+/** Null for a file at the root. */
 export function topLevelFolder(path: string): string | null {
   const i = path.indexOf('/');
   return i === -1 ? null : path.slice(0, i);
@@ -115,22 +105,19 @@ export function caseCollisions(paths: Iterable<string>): string[][] {
   return [...byKey.values()].filter((group) => group.length > 1);
 }
 
-/**
- * The extension of a file in lower case, without the dot. '' if there is no
- * extension, or if the only dot is at the start of the name.
- */
+/** In lower case, without the dot. '' also if the only dot is at the start of the name. */
 export function extension(path: string): string {
   const name = path.slice(path.lastIndexOf('/') + 1);
   const dot = name.lastIndexOf('.');
   return dot <= 0 ? '' : name.slice(dot + 1).toLowerCase();
 }
 
-/** True for a Markdown note, the only type of file that can be live (design doc: Live co-editing). */
+/** Only a Markdown note can be live (design doc: Live co-editing). */
 export const isMarkdown = (path: string): boolean => extension(path) === 'md';
 
 /**
- * The path for the version that does not stay in the file after a conflict. It
- * is adjacent to the file (design doc: Conflict handling): "Notes/Plan.md" ->
+ * The path for the version that does not stay in the file after a conflict
+ * (design doc: Conflict handling): "Notes/Plan.md" ->
  * "Notes/Plan (conflict 2026-11-21 anna).md".
  */
 export function conflictPath(path: string, username: string, date: Date, attempt = 0): string {
@@ -144,7 +131,6 @@ export function conflictPath(path: string, username: string, date: Date, attempt
   return `${dir}${stem} (conflict ${day} ${username}${counter})${ext}`;
 }
 
-/** The data in the name of a conflict copy: the initial file, the day, and the user who made the version. */
 export interface ConflictName {
   original: string;
   day: string;

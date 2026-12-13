@@ -2,15 +2,9 @@ import { LIVE_TEXT } from '@vault-colab/shared';
 import * as Y from 'yjs';
 import { type Db, now } from '../db.ts';
 
-// The live tables (design doc: Live co-editing). live_documents contains the
-// document id of a note. live_grants contains the users who received it, and
-// the mount. live_state and live_updates are for the recovery after a crash.
-
-/** The repo and the path of a live document. */
 export const liveDocument = (db: Db, id: string): { repo_id: number; path: string } | undefined =>
   db.get<{ repo_id: number; path: string }>('SELECT repo_id, path FROM live_documents WHERE id = ?', id);
 
-/** Gives the live document of a note to a user, through a mount that has access to it. */
 export function issueLiveDocument(
   db: Db,
   doc: { id: string; repoId: number; path: string },
@@ -29,7 +23,6 @@ export function issueLiveDocument(
   });
 }
 
-/** The mounts through which a user received a live document. */
 export const liveGrantMounts = (db: Db, userId: number, documentId: string): number[] =>
   db
     .all<{ mount_id: number }>(
@@ -39,18 +32,15 @@ export const liveGrantMounts = (db: Db, userId: number, documentId: string): num
     )
     .map((g) => g.mount_id);
 
-// Recovery after a crash. Until a live document is committed, SQLite contains
-// its Yjs state: a snapshot from the last load or commit, and all the updates
-// after it. Thus a crash causes no loss of data that the service received. A
-// commit joins them into a new snapshot.
+// Recovery after a crash. Until a live document is committed, SQLite contains its
+// Yjs state. Thus a crash causes no loss of data that the service received.
 
-/** The relation of an open document to Git: the last blob that agreed with its text. */
+/** The last blob that agreed with the text of an open document. */
 export interface LiveBase {
   sha: string | null;
   text: string;
 }
 
-/** The data of a document from before a crash. */
 export interface Recovered {
   base: LiveBase;
   text: string;
@@ -65,7 +55,7 @@ export class LiveStore {
     this.db = db;
   }
 
-  /** Starts again from the full state of the document, after its load and after each commit. */
+  /** Runs after the load of the document and after each commit. */
   snapshot(documentId: string, base: LiveBase, doc: Y.Doc, typed: ReadonlyMap<number, number>): void {
     this.db.tx(() => {
       this.db.run('DELETE FROM live_updates WHERE document_id = ?', documentId);
@@ -80,12 +70,12 @@ export class LiveStore {
     });
   }
 
-  /** Adds each update in sequence, for all the users (null: the service, from Git). */
+  /** `userId` is null for the updates of the service, from Git. */
   append(documentId: string, userId: number | null, update: Uint8Array): void {
     this.db.run('INSERT INTO live_updates (document_id, user_id, data) VALUES (?, ?, ?)', documentId, userId, update);
   }
 
-  /** The base changed to a newer blob from Git. The updates that contain it come after this, as usual. */
+  /** The updates that contain the new blob from Git come after this. */
   rebase(documentId: string, base: LiveBase): void {
     this.db.run(
       'UPDATE live_state SET base_sha = ?, base_text = ? WHERE document_id = ?',
@@ -95,7 +85,7 @@ export class LiveStore {
     );
   }
 
-  /** The document is committed and closed. There is no data to keep. */
+  /** The document is committed and closed. */
   clear(documentId: string): void {
     this.db.tx(() => {
       this.db.run('DELETE FROM live_updates WHERE document_id = ?', documentId);
@@ -103,12 +93,10 @@ export class LiveStore {
     });
   }
 
-  /** Documents with state from before a restart. */
   kept(): string[] {
     return this.db.all<{ document_id: string }>('SELECT document_id FROM live_state').map((r) => r.document_id);
   }
 
-  /** Makes a document again from its snapshot and all the updates after it, as Yjs had them. */
   read(documentId: string): Recovered | null {
     const state = this.db.get<{ base_sha: string | null; base_text: string; snapshot: Uint8Array; typed: string }>(
       'SELECT base_sha, base_text, snapshot, typed FROM live_state WHERE document_id = ?',

@@ -4,9 +4,6 @@ import { api } from '../api.ts';
 import { when } from '../format.ts';
 import { Group, Items, Row, useApp } from '../ui.tsx';
 
-// The Activity page: the audit log, with the newest entries first and 100 entries at a time.
-
-/** The actions of the audit log, as the Activity page shows them. */
 const ACTIONS: Record<string, string> = {
   login: 'logged in on',
   'login.failed': 'could not log in as',
@@ -44,13 +41,13 @@ const ACTIONS: Record<string, string> = {
   'peer.ended': 'ended the peering with',
 };
 
-/** The number of audit log entries on one page. If a page is full, there can be more entries. */
+/** If a page is full, there can be more entries. */
 const PAGE = 100;
 
 export function ActivityPage({ audit }: { audit: AuditEntry[] }) {
   const { showError } = useApp();
-  // The older entries that Show older loaded, below the newest page. A refresh
-  // loads a new newest page and removes them.
+  // The older entries below the newest page. A refresh loads a new newest page
+  // and removes them.
   const [older, setOlder] = useState<{ below: AuditEntry[]; entries: AuditEntry[] }>({ below: audit, entries: [] });
   const entries = older.below === audit ? audit.concat(older.entries) : audit;
   const showOlder = async () => {

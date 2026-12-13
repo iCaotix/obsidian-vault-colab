@@ -75,36 +75,24 @@ export class ApiError extends Error {
 
 const decoder = new TextDecoder();
 
-/** The maximum number of times that one request waits after a 429. After that, it is an error. */
 const RATE_LIMIT_RETRIES = 5;
 
-/**
- * The maximum number of times that the client sends a piece of an upload or
- * download again after a network error. After that, the sync stops.
- */
+/** For network errors. */
 const PIECE_RETRIES = 2;
-/**
- * The maximum number of times that the service can give a different offset for
- * an upload without a new piece. After that, it is an error.
- */
+/** The service can give a different offset for an upload without a new piece. After this number, it is an error. */
 const MAX_OFFSET_ANSWERS = 5;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export class ApiClient implements SyncApi {
-  /**
-   * The version of the plugin. The client sends it with each request, thus the
-   * admin page shows the version of each device (design doc: Status). The
-   * plugin sets it one time, when it loads.
-   */
+  /** The client sends it with each request, for the admin page. The plugin sets it one time, when it loads. */
   static version: string | null = null;
   baseUrl: string;
   token: string | null;
   /**
-   * Federation: makes a new session when there is none, or when the service
-   * ended it. This is for a peer service, where the user never logs in. Returns
-   * the token of the session. The client then sends the request one more time
-   * with this token.
+   * Federation: makes a new session at a peer service, where the user never logs
+   * in, and returns its token. The client uses this when there is no session, or
+   * when the service ended it. It then sends the request one more time.
    */
   renew: (() => Promise<string>) | null = null;
   private readonly transport: Transport;
@@ -117,7 +105,7 @@ export class ApiClient implements SyncApi {
     this.wait = wait;
   }
 
-  /** A request. A Uint8Array body goes as raw bytes, and all other bodies go as JSON. */
+  /** A Uint8Array body goes as raw bytes, and all other bodies go as JSON. */
   private async request(method: string, path: string, body?: unknown): Promise<HttpResponse> {
     if (!this.token && this.renew) this.token = await this.renew();
     const headers: Record<string, string> = {};
@@ -147,8 +135,7 @@ export class ApiClient implements SyncApi {
       } catch {
         // the body is not a JSON error
       }
-      // Rate limited (design doc: Trust boundaries). A large first sync becomes
-      // slower, but does not stop.
+      // Thus a large first sync becomes slower, but does not stop.
       if (res.status === 429 && attempt < RATE_LIMIT_RETRIES) {
         await this.wait(Math.min(parsed?.retry_after ?? 1, 60) * 1000);
         continue;
@@ -183,15 +170,11 @@ export class ApiClient implements SyncApi {
     return this.json('POST', '/logout');
   }
 
-  /** Exchange the one-time code of a setup link for a session on this device (design doc: Accounts, setup links). */
   setup(code: string, deviceName: string): Promise<SetupResponse> {
     return this.json('POST', '/setup', { code, device_name: deviceName } satisfies SetupRequest);
   }
 
-  /**
-   * A setup link for a different device of this user, which then syncs this
-   * vault. A new link cancels the previous link.
-   */
+  /** For a different device of this user. A new link cancels the previous link. */
   ownSetupLink(vaultId: number | null): Promise<SetupLinkInfo> {
     return this.json('POST', '/setup-links', { vault_id: vaultId } satisfies OwnSetupLinkRequest);
   }
@@ -242,7 +225,6 @@ export class ApiClient implements SyncApi {
     return this.json('POST', `/repos/${repoId}/verify`, acceptHistory ? { accept_history: true } : undefined);
   }
 
-  /** Change the URL or the branch, change the deploy key, replace the HTTPS token, or set the size alert step. */
   updateRepo(
     repoId: number,
     change: {
@@ -260,7 +242,7 @@ export class ApiClient implements SyncApi {
     return this.json('PATCH', `/repos/${repoId}`, change);
   }
 
-  /** Disconnect: the service deletes its record of the repo and the credential. The repo stays on its host. */
+  /** The repo stays on its host. */
   deleteRepo(repoId: number): Promise<void> {
     return this.json('DELETE', `/repos/${repoId}`);
   }
@@ -275,12 +257,11 @@ export class ApiClient implements SyncApi {
 
   // --- shares and mounts ---
 
-  /** The other users of this service, for the share dialog. */
   users(): Promise<UsersResponse> {
     return this.json('GET', '/users');
   }
 
-  /** The users of peer services, as `name@server`, for the share dialog. */
+  /** As `name@server`. */
   peerUsers(): Promise<PeerUsersResponse> {
     return this.json('GET', '/peers/users');
   }
@@ -302,19 +283,17 @@ export class ApiClient implements SyncApi {
     return this.json('POST', `/shares/${shareId}/mounts`, { vault_id: vaultId, name });
   }
 
-  /** Add a share from a user of a peer service to a vault (federation). */
   mountOffer(offerId: number, vaultId: number, name: string): Promise<MountInfo> {
     return this.json('POST', `/offers/${offerId}/mounts`, { vault_id: vaultId, name });
   }
 
-  /** Leave a share from a user of a peer service. */
   leaveOffer(offerId: number): Promise<{ owner_told: boolean }> {
     return this.json('DELETE', `/offers/${offerId}`);
   }
 
   // --- federation ---
 
-  /** At the home service: proof of the identity of this user for one peer service. It is valid for one minute. */
+  /** At the home service: proof of the identity of this user for one peer service. */
   assertion(peerId: number): Promise<PeerAssertion> {
     return this.json('POST', `/peers/${peerId}/assertion`);
   }
@@ -348,10 +327,8 @@ export class ApiClient implements SyncApi {
   }
 
   /**
-   * Uploads a file that is too large for inline content, as raw bytes and in
-   * pieces, with its sha. A change then identifies the file by the sha (design
-   * doc: Commit request, large files). If an upload stopped, the next one
-   * continues at the position that the service gives.
+   * Uploads raw bytes in pieces (design doc: Large files). If an upload stopped,
+   * the next one continues at the position that the service gives.
    */
   async upload(mountId: number, sha: string, content: Uint8Array, o: PieceOptions): Promise<void> {
     const size = content.byteLength;
@@ -386,17 +363,15 @@ export class ApiClient implements SyncApi {
     }
   }
 
-  /** Sends the changes of a device to the working copy of the service (design doc: Working copy and Save). */
+  /** The changes go to the working copy of the service (design doc: Working copy and Save). */
   changes(mountId: number, request: CommitRequest): Promise<CommitResponse> {
     return this.json('POST', `/mounts/${mountId}/changes`, request);
   }
 
-  /** Commit the unsaved changes of the mount to the branch of its repo. With `paths`, commit only those files. */
   save(mountId: number, request?: SaveRequest): Promise<SaveResponse> {
     return this.json('POST', `/mounts/${mountId}/save`, request);
   }
 
-  /** The changes that a save of the mount commits, and the users who changed each file. */
   unsaved(mountId: number): Promise<UnsavedResponse> {
     return this.json('GET', `/mounts/${mountId}/unsaved`);
   }
@@ -406,14 +381,12 @@ export class ApiClient implements SyncApi {
     return this.json('POST', `/mounts/${mountId}/revert`, request);
   }
 
-  /** The working copy and the number of unsaved files of each mount. Automatic sync examines them between syncs. */
   heads(vaultId: number): Promise<HeadsResponse> {
     return this.json('GET', `/vaults/${vaultId}/heads`);
   }
 
   // --- live co-editing ---
 
-  /** The live document of a Markdown note in a mount (design doc: Live co-editing). */
   live(mountId: number, path: string): Promise<LiveResponse> {
     return this.json('POST', `/mounts/${mountId}/live`, { path } satisfies LiveRequest);
   }
@@ -421,9 +394,8 @@ export class ApiClient implements SyncApi {
 
 /**
  * A warning for a service URL that sends the password and the session token
- * without encryption. This is plain HTTP to all addresses but this device. The
- * plugin does not reject the URL, because a user can select plain HTTP for a
- * service on their own LAN.
+ * without encryption. The plugin does not reject the URL, because a user can
+ * select plain HTTP for a service on their own LAN.
  */
 export function plainHttpWarning(url: string): string | null {
   let parsed: URL;
@@ -437,14 +409,10 @@ export function plainHttpWarning(url: string): string | null {
   return t('http.warning');
 }
 
-/** Native in Chrome 150 of Obsidian 1.15, in Safari 18.2 and in Android WebView 140. */
+/** Not all runtimes have this method. */
 type NativeBase64 = Uint8Array & { toBase64?: () => string };
 
-/**
- * Base64 without Buffer, which Obsidian mobile does not have. It uses the
- * native function if there is one. If not, it uses a binary string in parts of
- * 32 KB.
- */
+/** Base64 without Buffer, which Obsidian mobile does not have. */
 export function toBase64(bytes: Uint8Array): string {
   const native = (bytes as NativeBase64).toBase64;
   if (native) return native.call(bytes);

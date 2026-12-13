@@ -7,11 +7,6 @@ import type { Services } from '../src/services.ts';
 import { defaultSettings, type Settings } from '../src/settings.ts';
 import { mount, vault } from './fixtures.ts';
 
-// The data that the parts of the plugin share (obsidian/core.ts). The tests
-// include /me and its vault, the end of a session by the service, and the mount
-// that contains a vault path. Obsidian, the client and the services are
-// replaced with test objects.
-
 const notes = {
   ...vault(mount({ id: 1, kind: 'root', repo_id: 7 }), mount({ id: 2, kind: 'share', name: 'Trip' })),
   id: 5,

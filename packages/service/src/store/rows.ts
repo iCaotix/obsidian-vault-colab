@@ -1,8 +1,6 @@
 import type { AutosaveMode, RepoState, ShareMode, ShareState } from '@vault-colab/shared';
 
-// The rows of the database tables, as queries return them (design doc: Data
-// model). All the row types are here. The queries are in the module of their
-// table in this folder.
+// The rows of the database tables (design doc: Data model).
 
 export interface UserRow {
   id: number;

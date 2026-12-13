@@ -2,13 +2,11 @@ import type { AdminStatus } from '@vault-colab/shared';
 import { ago, mib, size, when } from '../format.ts';
 import { Group, Items, Row, State, useApp, Warning } from '../ui.tsx';
 
-// The Status page: the service, its memory, its connections and its database snapshot.
-
 export function StatusPage({ status: s }: { status: AdminStatus['service'] }) {
   const { refresh, showError } = useApp();
   const m = s.memory;
   const box = m.container;
-  // As a part of the limit. If the kernel gave no value, the use is zero.
+  // If the kernel gave no value, the use is zero.
   const used = box.limit ? (box.current ?? 0) / box.limit : 0;
   const tight = box.limit && used > 0.85;
   const containerLine =

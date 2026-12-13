@@ -3,9 +3,6 @@ import { setLanguage } from '../src/i18n/index.ts';
 import { brokenSharesText, deviceLimits, noPushText, pausedText, syncReport } from '../src/sync/report.ts';
 import { mount, owned, repo, result } from './fixtures.ts';
 
-// The messages of a sync to the user (sync/report.ts): which notices, with
-// which words, and for how long.
-
 beforeEach(() => setLanguage('en'));
 
 const MIB = 1024 ** 2;

@@ -1,13 +1,10 @@
 import type { AuditEntry } from '@vault-colab/shared';
 import { type Db, now } from '../db.ts';
 
-// The audit log (design doc: Accounts, admin page), for the admin: who did an
-// action on accounts, vaults, repos and shares, and which action. Entries
-// contain names, and not only ids. Thus an entry is still correct after the
-// deletion of its row. Entries never contain secrets or note content: no
-// tokens, codes, passwords or file contents.
+// The audit log (design doc: Accounts, admin page). Entries contain names, and
+// not only ids. Thus an entry is still correct after the deletion of its row.
+// Entries never contain secrets or note content.
 
-/** The database deletes entries that are older than this. */
 export const AUDIT_DAYS = 365;
 const PRUNE_EVERY_MS = 3_600_000;
 
@@ -35,7 +32,7 @@ export class AuditLog {
     }
   }
 
-  /** The newest entries, or the entries before a given entry. The newest entry is first. */
+  /** The newest entry is first. */
   list(before: number | null, limit: number): AuditEntry[] {
     return before === null
       ? this.db.all<AuditEntry>('SELECT * FROM audit_log ORDER BY id DESC LIMIT ?', limit)

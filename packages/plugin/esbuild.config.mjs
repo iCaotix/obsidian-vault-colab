@@ -1,9 +1,7 @@
 import { copyFile, mkdir, readFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 
-// `node esbuild.config.mjs` builds for development, with an inline source map.
-// `--release` builds the files for a GitHub release: there is no source map,
-// and the banner of the bundle contains the version from the manifest.
+// `--release` builds the files for a GitHub release, without a source map.
 const release = process.argv.includes('--release');
 const manifest = JSON.parse(await readFile('manifest.json', 'utf8'));
 

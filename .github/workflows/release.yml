@@ -1,10 +1,8 @@
 name: Release Obsidian plugin
 
-# A tag plugin-<version> builds the plugin and makes a draft GitHub release with
-# main.js, manifest.json and styles.css. BRAT installs the plugin from these
-# files. BRAT reads the version from the tag and ignores the plugin- prefix. Thus
-# the tag must agree with packages/plugin/manifest.json. The first step makes sure
-# that it does.
+# BRAT installs the plugin from the files of the release. It reads the version from
+# the tag and ignores the plugin- prefix. Thus the tag must agree with
+# packages/plugin/manifest.json.
 
 on:
   push:
@@ -36,8 +34,7 @@ jobs:
           cache: "npm"
 
       # The tag comes here through the push mirror from Gitea. Thus it is possible
-      # that no checks ran on this commit before. Do the lint, the type check and
-      # the tests first, because a draft release with errors is not acceptable.
+      # that no checks ran on this commit.
       - name: Build plugin
         run: |
           npm ci

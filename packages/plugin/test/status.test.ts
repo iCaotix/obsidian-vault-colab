@@ -2,8 +2,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { setLanguage } from '../src/i18n/index.ts';
 import { activePause, liveStatusText, statusText, transferText, unsavedTotal } from '../src/status.ts';
 
-// The texts of the status bar (status.ts).
-
 beforeEach(() => setLanguage('en'));
 
 describe('activePause', () => {

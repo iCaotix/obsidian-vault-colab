@@ -1,22 +1,9 @@
-// Automatic sync (design doc: Working copy and Save, Events). The device syncs
-// automatically in these conditions:
-//
-// - a short time after a local change
-// - immediately after an event tells that a different device changed the
-//   working copy on the service
-// - while there are no events, when a check finds such a change
-// - at intervals of some minutes, in all conditions
-// - immediately when the plugin starts, and when the app or the network comes
-//   back
-//
-// Only one sync runs at a time. This code does not use Obsidian. Thus tests can
-// run it with fake timers.
+// Automatic sync (design doc: Working copy and Save, Events), with only one sync
+// at a time. This code does not use Obsidian. Thus tests can run it with fake
+// timers.
 
 export interface AutoSyncHost {
-  /**
-   * True if automatic sync is on and the device is logged in with a vault. On a
-   * phone, the app must also be in the foreground.
-   */
+  /** Also false on a phone while the app is not in the foreground. */
   enabled(): boolean;
   /** One quiet sync of all the mounts. Returns the vault paths that it wrote, or null for an error. */
   sync(): Promise<string[] | null>;
@@ -60,7 +47,6 @@ export class AutoSync {
     this.times = { ...times };
   }
 
-  /** The delay after the last local change, from the setting "Delay before the plugin sends changes". */
   setChangeDelay(ms: number): void {
     this.times.afterChangeMs = ms;
   }
@@ -82,7 +68,6 @@ export class AutoSync {
     this.timer = null;
   }
 
-  /** A file changed on this device. Sync when the changes stop. */
   changed(path: string): void {
     if (this.running) {
       this.changedMeanwhile.add(path);
@@ -91,7 +76,6 @@ export class AutoSync {
     this.schedule(this.times.afterChangeMs);
   }
 
-  /** An event: a different device changed a working copy that this device syncs. */
   remoteChanged(): void {
     if (this.timer || this.running) {
       // A sync waits or runs. One more sync after this one includes the change.
@@ -101,21 +85,16 @@ export class AutoSync {
     this.schedule(this.times.afterEventMs);
   }
 
-  /**
-   * This device now gets events, or no longer gets them. When events start
-   * again, a check finds the changes that had no event.
-   */
+  /** When events start again, a check finds the changes that had no event. */
   eventsConnected(up: boolean): void {
     this.eventsUp = up;
     if (up) void this.check();
   }
 
-  /** Sync as soon as possible: the plugin starts, the app is in the foreground again, or the network is back. */
   now(): void {
     this.schedule(0);
   }
 
-  /** Changes from other devices: sync when the working copy changed. */
   async check(): Promise<void> {
     if (this.running || !this.host.enabled()) return;
     try {
@@ -146,7 +125,7 @@ export class AutoSync {
     } finally {
       this.running = false;
     }
-    // The files that the sync wrote also cause change events. Only other paths cause a new sync.
+    // The files that the sync wrote also cause change events.
     const own = new Set(wrote ?? []);
     const left = [...this.changedMeanwhile].some((p) => !own.has(p));
     this.changedMeanwhile.clear();

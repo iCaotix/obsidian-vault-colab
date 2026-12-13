@@ -1,4 +1,4 @@
-// The texts of the plugin in English, the default (i18n/index.ts). The first part of a key tells where the text shows.
+// The first part of a key tells where the text shows.
 
 export const en = {
   'device.default': 'Obsidian {kind}',

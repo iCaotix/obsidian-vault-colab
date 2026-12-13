@@ -2,16 +2,14 @@ import { t } from './i18n/index.ts';
 import type { RemoteSession } from './services.ts';
 import type { SyncedVault } from './synced-vault.ts';
 
-// The settings of the plugin, in data.json, which never syncs (design doc:
-// Plugin state). data.json does not contain the session tokens of the home
-// service and of the peers. The keychain of Obsidian (secretStorage) contains
-// them, for this vault on this device. They are encrypted if the system has
-// that function.
+// The settings of the plugin, in data.json, which never syncs. data.json does
+// not contain the session tokens. They are in the keychain of Obsidian
+// (secretStorage), for this vault on this device.
 
 export interface Settings {
   serviceUrl: string;
   username: string;
-  /** The session token. It is in the keychain, and never in data.json. */
+  /** It is in the keychain, and never in data.json. */
   token: string | null;
   deviceName: string;
   /** The vault on the service that this Obsidian vault syncs. */
@@ -26,46 +24,29 @@ export interface Settings {
   sizeWarned: Record<string, number>;
   /** The last shown note about a rewritten history, for each repo id. */
   historyWarned: Record<string, string>;
-  /** Live co-editing of open Markdown notes (design doc: Live co-editing). */
   live: boolean;
-  /** The device syncs automatically, and Save commits (design doc: Working copy and Save). */
   autoSync: boolean;
-  /**
-   * Automatic sync is paused on this device until this time (ms). With `until:
-   * null`, the pause stays until the user resumes it. Sync now and Save still
-   * sync.
-   */
+  /** The time is in ms. With `until: null`, the pause stays until the user resumes it. */
   autoSyncPause: { until: number | null } | null;
-  /** Save asks for a commit message first. */
   askSaveMessage: boolean;
   /** Automatic sync sends local changes after this time without more changes. */
   sendDelaySeconds: number;
-  /**
-   * The largest file that this device syncs, in MiB, below the maximum of the
-   * service. Null for the maximum of the service.
-   */
+  /** The largest file that this device syncs. Null for the maximum of the service. */
   maxFileMib: number | null;
   /**
-   * For each vault path: the blob sha of the last text that a note had in
-   * common with its live document. The text is in the base store. It is the
-   * base for edits after the end of the live state. Sync now clears this,
-   * because its base is newer.
+   * For each vault path: the blob sha of the last text that a note had in common
+   * with its live document. It is the base for edits after the end of the live
+   * state, and its text is in the base store. Sync now clears this, because its
+   * base is newer.
    */
   liveBases: Record<string, string>;
-  /**
-   * The ignore list, with one pattern on each line: vault paths that this
-   * device does not sync. Null if it is not set. Then the default list applies.
-   */
+  /** One pattern on each line, for vault paths. Null for the default list. */
   ignore: string | null;
-  /**
-   * The sessions at peer services, by the name of the service (federation).
-   * They are for folders that users of these services share. They come from the
-   * home session, and never from a login.
-   */
+  /** By the name of the peer service (federation). They come from the home session, and never from a login. */
   remoteSessions: Record<string, RemoteSession>;
 }
 
-/** The settings of a device that has none. Each call makes a new object. Thus two callers do not share data. */
+/** Each call makes a new object. Thus two callers do not share data. */
 export function defaultSettings(isMobile: boolean): Settings {
   return {
     serviceUrl: '',
@@ -90,18 +71,17 @@ export function defaultSettings(isMobile: boolean): Settings {
   };
 }
 
-/** The functions of the keychain of Obsidian (`app.secretStorage`) that the plugin uses. */
+/** `app.secretStorage` of Obsidian. */
 export interface Secrets {
   getSecret(id: string): string | null;
   setSecret(id: string, secret: string): void;
 }
 
-/** The keychain entry with the session tokens of this vault, as JSON. Empty when there are none. */
+/** The keychain entry with the session tokens of this vault, as JSON. */
 export const TOKENS_SECRET = 'vault-colab-tokens';
 
 interface Tokens {
   home: string | null;
-  /** By the name of the peer service. */
   remote: Record<string, string>;
 }
 
@@ -114,11 +94,7 @@ function readTokens(secret: string | null): Tokens {
   }
 }
 
-/**
- * The settings from data.json, together with the defaults and the session
- * tokens from the keychain. A key that is missing, for example after an update,
- * gets its default.
- */
+/** A key that is missing in data.json gets its default. */
 export function loadSettings(stored: Partial<Settings> | null, isMobile: boolean, secrets: Secrets): Settings {
   const settings = { ...defaultSettings(isMobile), ...stored };
   const tokens = readTokens(secrets.getSecret(TOKENS_SECRET));
@@ -129,7 +105,7 @@ export function loadSettings(stored: Partial<Settings> | null, isMobile: boolean
   return settings;
 }
 
-/** Writes the session tokens to the keychain if they changed. Returns the other settings, for data.json. */
+/** Returns the settings for data.json, without the tokens. */
 export function storeSettings(settings: Settings, secrets: Secrets): object {
   const remote: Record<string, string> = {};
   for (const [name, s] of Object.entries(settings.remoteSessions)) if (s.token) remote[name] = s.token;

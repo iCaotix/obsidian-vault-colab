@@ -2,9 +2,6 @@ import type * as S from '../../http/schemas.ts';
 import { api, type Body } from '../api.ts';
 import { Field, FormGroup, useApp } from '../ui.tsx';
 
-// The Password page: the password of the admin. If the account was made with a
-// setup link, the current password is not necessary.
-
 export function PasswordPage({ hasPassword }: { hasPassword: boolean }) {
   const { refresh, notify, showError, me } = useApp();
   const change = async (form: FormData, node: HTMLFormElement) => {

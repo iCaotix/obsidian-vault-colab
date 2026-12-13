@@ -5,10 +5,6 @@ import { api, type Body } from '../api.ts';
 import { when } from '../format.ts';
 import { Action, copy, Field, FormGroup, Group, Items, Row, State, useApp, Warning } from '../ui.tsx';
 
-// The Peers page (design doc: Federation between services): the name of this
-// service, its peers, the form to invite a service, and the form to use an
-// invite.
-
 export function PeersPage({ peers, about }: { peers: PeerInfo[]; about: FederationAbout }) {
   const { refresh, notify, showError } = useApp();
   const [invite, setInvite] = useState<PeerInviteInfo | null>(null);

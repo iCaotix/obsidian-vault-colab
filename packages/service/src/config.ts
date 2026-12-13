@@ -8,65 +8,45 @@ export interface Config {
   dataDir: string;
   dbFile: string;
   clonesDir: string;
-  /** 32 bytes. This key encrypts the stored repo credentials (design doc: Credentials). */
+  /** 32 bytes. It encrypts the stored repo credentials (design doc: Credentials). */
   masterKey: Buffer;
   /** The host name in noreply addresses: `<user>@users.noreply.<host>`. */
   publicHost: string;
-  /**
-   * The name that peers use for this service in addresses, for example
-   * `jenny@jennys-server` (design doc: Federation). It is not a domain. The
-   * default is `publicHost`.
-   */
+  /** The name of this service for its peers (design doc: Federation between services). The default is `publicHost`. */
   serverName?: string;
   /**
    * The address at which peers and the devices of remote users connect to this
-   * service: scheme, host and port (VAULT_COLAB_PUBLIC_URL). The default is
-   * `https://<publicHost>`. For the public host `localhost`, it is
-   * `http://localhost:<port>`.
+   * service: scheme, host and port. For the default, see `ownUrl`.
    */
   publicUrl?: string;
-  /** The password of the first admin. The service makes this admin when the database has no users. */
+  /** The service makes the first admin only when the database has no users. */
   adminPassword: string | null;
   /** Accept local paths as repo URLs, without a credential. This is only for tests. */
   allowLocalRemotes: boolean;
-  /**
-   * Git hosts on private addresses that repos can use
-   * (VAULT_COLAB_PRIVATE_GIT_HOSTS): host names, addresses or subnets. The
-   * service rejects all other private addresses.
-   */
+  /** Host names, addresses or subnets. The service rejects all other private addresses. */
   privateGitHosts?: string[];
   /** The minimum time between two fetches of one repo for reads. A save always fetches. */
   fetchIntervalMs: number;
-  /**
-   * The maximum time after a change of the working copy before the service
-   * pushes it to the host as its backup. 0 stops these backups.
-   */
+  /** The maximum time after a change before the working copy goes to the host as its backup. 0 stops these backups. */
   workBackupMs: number;
-  /**
-   * The hour, in the time zone of the service, at which the service saves the
-   * unsaved changes of all the repos. Null stops this.
-   */
+  /** In the time zone of the service. Null stops the automatic save at night. */
   autosaveHour: number | null;
-  /** The folder for the database snapshot for backups. */
+  /** The folder for the database snapshot. */
   backupDir: string;
   /** The time between two snapshots. 0 stops them. */
   backupIntervalMs: number;
   /**
-   * Read the client address from the last X-Forwarded-For entry, for the login
-   * limit on each address. Use this only behind a proxy that sets this header,
-   * for example Caddy.
+   * Read the client address from the last X-Forwarded-For entry. Use this only
+   * behind a proxy that sets this header, for example Caddy.
    */
   trustProxy?: boolean;
-  /** The largest file that the service accepts, in bytes (VAULT_COLAB_MAX_FILE_MB). The plugin skips larger files. */
+  /** The plugin skips larger files. */
   maxFileBytes: number;
-  /** Write one line to stdout for each request. This is on in the service and off in tests. */
+  /** This is on in the service and off in tests. */
   accessLog?: boolean;
-  /** Values that replace the limits in the design doc. Tests use small values. */
+  /** Values that replace the default limits. Tests use small values. */
   rateLimits?: Partial<RateLimits>;
-  /**
-   * The maximum time that the transfer of a file can have no progress
-   * (http/transfers.ts). Tests use a shorter time.
-   */
+  /** The maximum time without progress in the transfer of a file (http/transfers.ts). Tests use a shorter time. */
   stallMs?: number;
 }
 
@@ -97,26 +77,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     backupDir: join(dataDir, 'backup'),
     backupIntervalMs: whole(env, 'VAULT_COLAB_BACKUP_INTERVAL_MS', 3_600_000, 0, MAX_TIMER_MS, MILLISECONDS),
     trustProxy: env.VAULT_COLAB_TRUST_PROXY === '1',
-    // While the service commits a file, the file is in memory more than one
-    // time (the JSON body, its base64, the bytes). The memory limit of the
-    // container must be sufficient for this.
     maxFileBytes:
       whole(env, 'VAULT_COLAB_MAX_FILE_MB', 25, 1, 2048, 'an integer number of MiB from 1 to 2048') * 1024 * 1024,
     accessLog: true,
   };
 }
 
-/**
- * VAULT_COLAB_PRIVATE_GIT_HOSTS. The service examines the value when it starts.
- * Thus an incorrect value stops the service, and not a later verify.
- */
+/** An incorrect value stops the service when it starts, and not a later verify. */
 function privateGitHosts(raw: string | undefined): string[] {
   const entries = (raw ?? '').split(/[\s,]+/).filter(Boolean);
   allowedHosts(entries);
   return entries;
 }
 
-/** VAULT_COLAB_SERVER_NAME, or the public host: lower-case letters, digits, dots and dashes. */
 function serverName(raw: string): string {
   const name = raw.toLowerCase();
   if (!SERVER_NAME.test(name)) {
@@ -127,20 +100,18 @@ function serverName(raw: string): string {
   return name;
 }
 
-/** The URL of this service for peers: VAULT_COLAB_PUBLIC_URL, or a URL from the public host. */
 export function ownUrl(config: Pick<Config, 'publicUrl' | 'publicHost' | 'port'>): string {
   if (config.publicUrl) return config.publicUrl;
   return config.publicHost === 'localhost' ? `http://localhost:${config.port}` : `https://${config.publicHost}`;
 }
 
-/** VAULT_COLAB_PUBLIC_URL: an http or https origin, without a path. */
 function publicUrl(raw: string): string {
   const url = originOnly(raw);
   if (!url) throw new Error('VAULT_COLAB_PUBLIC_URL must be http:// or https:// with a host and without a path');
   return url;
 }
 
-/** The scheme, host and port of a URL, if it is http or https and contains nothing else. If not, undefined. */
+/** The scheme, host and port of a URL, if it is http or https and contains nothing else. */
 export function originOnly(raw: string): string | undefined {
   let url: URL;
   try {
@@ -159,11 +130,7 @@ export function originOnly(raw: string): string | undefined {
 const MAX_TIMER_MS = 2 ** 31 - 1;
 const MILLISECONDS = `milliseconds from 0 to ${MAX_TIMER_MS}`;
 
-/**
- * An integer from the environment, or `fallback` if it is not set or empty. A
- * value outside min..max stops the service when it starts. The message tells
- * that `name` must be `what`.
- */
+/** `fallback` if the variable is not set or empty. A value outside min..max stops the service when it starts. */
 function whole(env: NodeJS.ProcessEnv, name: string, fallback: number, min: number, max: number, what: string): number {
   const raw = env[name];
   if (raw === undefined || raw === '') return fallback;

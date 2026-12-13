@@ -1,4 +1,3 @@
-// In-memory replacements for the vault and the plugin state of a device.
 import { randomBytes } from 'node:crypto';
 import type { FileStore, LocalFile, MountState, StateStore } from '../src/sync/types.ts';
 

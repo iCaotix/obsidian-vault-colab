@@ -2,8 +2,6 @@ import type { AdminShareInfo } from '@vault-colab/shared';
 import { when } from '../format.ts';
 import { Group, Items, Row, State } from '../ui.tsx';
 
-// The Shares page: all the shared folders, with their owners and recipients.
-
 export function SharesPage({ shares }: { shares: AdminShareInfo[] }) {
   return (
     <Group title="Shares" desc="Folders that users share with each other. Their owners manage them in Obsidian.">

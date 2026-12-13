@@ -8,22 +8,12 @@ import type { RepoManager } from '../repos.ts';
 import type { Uploads } from '../uploads.ts';
 import type { Mounts, ResolvedMount } from './mounts.ts';
 
-// Applies the changes of a device to the working copy (design doc: Syncing
-// against the working copy, Commit request). The code decodes the changes,
-// finds their repo paths with the access rules, examines them, and stages them.
+// Design doc: Syncing against it, Commit request.
 
 /**
  * Applies the changes of a device to a mount with write access, and returns its
- * new head. The service rejects all the changes together in these conditions:
- *
- * - A file is too large.
- * - A change uses an upload that this user did not make (409 upload_missing).
- * - A path is there two times.
- * - Only the letter case of two paths is different (Access rules, step 6).
- * - A shared folder loses its last file.
- * - A file changed at the same time (409 conflict, with the mount paths).
- *
- * The service discards changes to paths on the ignore list of the repo.
+ * new head. If the service rejects one change, it rejects all of them. It
+ * discards changes to paths on the ignore list of the repo.
  */
 export async function applyChanges(
   { repos, mounts, uploads, config }: { repos: RepoManager; mounts: Mounts; uploads: Uploads; config: Config },
@@ -33,7 +23,6 @@ export async function applyChanges(
 ): Promise<{ head: string | null }> {
   let total = 0;
   const notUploaded: string[] = [];
-  /** The new content of a change: inline base64, or a blob that this user uploaded (uploads.ts). */
   const contentOf = (ch: { content?: string; blob?: string }, path: string): Content | undefined => {
     if (ch.content !== undefined && ch.blob !== undefined)
       throw badRequest(`${path}: give content or blob, not the two fields together`);
@@ -72,18 +61,18 @@ export async function applyChanges(
     if (content) rename.content = content;
     return rename;
   });
-  // Uploads stay in memory for one hour. After that, or after a restart, the
-  // device sends the file again, as after all other conflicts.
+  // Uploads stay for a limited time. After that, or after a restart, the device
+  // sends the file again.
   if (notUploaded.length > 0) {
     throw conflict('upload_missing', 'upload these files again', { paths: notUploaded });
   }
-  // The ignore list of the repo. Changes to these paths never go into the
-  // working copy, for all users. A device that has the list does not send them.
+  // Changes to ignored paths never go into the working copy, for all users. A
+  // device that has the list does not send them.
   const ignored = ignoreMatcher(r.repo.ignore);
   const taken = changes.filter((ch) => !ignored(ch.path));
   if (taken.length === 0) return { head: (await repos.fresh(r.repo)).head };
   changes.splice(0, changes.length, ...taken);
-  // If a file is too large for an inline change, the device uploads it first (design doc: Commit request).
+  // If a file is too large for an inline change, the device uploads it first.
   if (total > LIMITS.maxCommitBytes) throw new HttpError(413, 'commit_too_large');
   const touched = changes.flatMap((ch) => (ch.op === 'rename' ? [ch.fromPath, ch.path] : [ch.path]));
   if (new Set(touched).size !== touched.length) throw badRequest('a path is in the commit two times');

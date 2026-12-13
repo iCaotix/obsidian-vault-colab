@@ -5,17 +5,12 @@ import { changedByText, type Preview, type UnsavedAction, type UnsavedGroup } fr
 import { FormModal } from './form.ts';
 import { messageField } from './save-message.ts';
 
-/**
- * The changes that the next Save commits (TODO: Features): all the unsaved
- * files of the vault, and the user who changed each one. A click on a file
- * shows its diff. The user can save only the selected files, or revert them to
- * the version on the branch.
- */
+/** The changes that the next Save commits (design doc: Reviewing before a save). */
 export class UnsavedModal extends FormModal<UnsavedAction> {
   private readonly groups: UnsavedGroup[];
   private readonly show: (group: UnsavedGroup, file: UnsavedFile) => Promise<Preview>;
   private readonly ticked = new Map<number, Set<string>>();
-  /** All the checkboxes, for Select all. */
+  /** For Select all. */
   private readonly boxes: { box: HTMLInputElement; set: Set<string>; path: string }[] = [];
   private readonly urls: string[] = [];
   private message = '';

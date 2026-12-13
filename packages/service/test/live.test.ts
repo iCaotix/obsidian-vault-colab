@@ -6,12 +6,9 @@ import * as Y from 'yjs';
 import { git } from '../src/git/exec.ts';
 import { b64, until, useService } from './service.ts';
 
-// The service on a real port, as main.ts runs it. Hono answers HTTP, and
-// Hocuspocus gets the WebSocket upgrades to /live.
-
 const s = useService({
   people: ['marcel', 'anna', 'bob', 'eve'],
-  // Here, the delay after the last edit is 3 s and not 2 s, to show the pause before a write into the working copy.
+  // The delay is longer than the default, to show the pause before a write into the working copy.
   serve: { live: { debounceMs: 3000, maxDebounceMs: 20_000, retryMs: 500, pollMs: 300 } },
 });
 const wsUrl = () => s.url.replace(/^http/, 'ws');
@@ -75,7 +72,7 @@ afterAll(() => {
   }
 });
 
-/** A Hocuspocus client that does the same as the plugin: the first message contains the session token. */
+/** The same as the plugin: the first message contains the session token. */
 function connect(documentId: string, who: string) {
   const websocketProvider = new HocuspocusProviderWebsocket({ url: `${wsUrl()}/live`, maxAttempts: 1 });
   const document = new Y.Doc();
@@ -101,12 +98,12 @@ function connect(documentId: string, who: string) {
   return { provider, document, text: document.getText('content'), synced, failed, leave };
 }
 
-/** The file in the repo of Marcel, on the host. */
+/** The file on the branch on the Git host. */
 const inGit = async (path: string) =>
   (
     await git(['show', `main:${path}`], { cwd: remote }).catch(() => ({ stdout: Buffer.from('<missing>') }))
   ).stdout.toString();
-/** The file in the working copy of Marcel's repo on the service, saved or not saved. */
+/** The file in the working copy, saved or not saved. */
 const inWork = async (path: string) => {
   const tree = await s.ok<TreeResponse>('marcel', 'GET', `/mounts/${mounts.marcel}/tree`);
   const file = tree.files.find((f) => f.path === path);
@@ -116,7 +113,6 @@ const inWork = async (path: string) => {
   });
   return res.text();
 };
-/** The number of commits that changed a file in the repo of Marcel. */
 const commitsOf = async (path: string) =>
   Number((await git(['rev-list', '--count', 'main', '--', path], { cwd: remote })).stdout.toString());
 
@@ -260,7 +256,7 @@ describe('live documents through the WebSocket, on the same port as the API', ()
     await until(() => plan.anna.text.toString().startsWith('# Plan\n'));
     plan.marcel.leave();
     plan.anna.leave();
-    // This is much earlier than the end of the 3 s pause.
+    // This is much earlier than the end of the pause.
     let committed = false;
     for (let i = 0; i < 15 && !committed; i++) {
       await new Promise((r) => setTimeout(r, 100));
@@ -460,7 +456,7 @@ describe('live documents through the WebSocket, on the same port as the API', ()
     await marcel.synced;
     marcel.text.insert(marcel.text.length, 'last words\n');
     await new Promise((r) => setTimeout(r, 200));
-    // The last commit changes the head, but documents do not follow it any more. No git process runs after close().
+    // The last commit changes the head, but documents do not follow it. No git process runs after close().
     const load = vi.spyOn(s.parts.live, 'load');
     await s.live!.close();
     await new Promise((r) => setTimeout(r, 200));

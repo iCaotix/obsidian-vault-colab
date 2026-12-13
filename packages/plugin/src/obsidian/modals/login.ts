@@ -6,11 +6,11 @@ import { FormModal, stacked } from './form.ts';
 
 export interface LoginInput {
   serviceUrl: string;
-  /** Has a value for a login with a setup link from the admin: the link or its code. */
+  /** A setup link from the admin, or its code. Empty for all other logins. */
   setup: string;
   username: string;
   password: string;
-  /** Has a value when the user makes a new account with an invite. */
+  /** Only for a new account. */
   invite: string;
   /** The name for commits. It is only for an invite. */
   authorName: string;
@@ -41,9 +41,8 @@ export class LoginModal extends FormModal<LoginInput> {
     });
     warn();
 
-    // The rows that the dialog shows and hides are directly in the dialog, and
-    // not in a box. Obsidian removes the padding from the first row and the
-    // last row of a box.
+    // The rows that the dialog shows and hides are directly in the dialog: in a
+    // box, the first row and the last row lose their padding.
     let withSetup = false;
     let withInvite = false;
     let submit: { setButtonText(text: string): unknown } | null = null;
@@ -54,7 +53,6 @@ export class LoginModal extends FormModal<LoginInput> {
       submit?.setButtonText(t(!withSetup && withInvite ? 'login.createAccount' : 'command.logIn'));
     };
 
-    // A setup link from the admin replaces the username and the password.
     new Setting(this.contentEl)
       .setName(t('login.haveSetupLink'))
       .setDesc(t('login.haveSetupLinkDesc'))
@@ -70,7 +68,7 @@ export class LoginModal extends FormModal<LoginInput> {
       .addText((field) =>
         field.setPlaceholder('obsidian://vault-colab-setup?…').onChange((v) => {
           this.values.setup = v.trim();
-          // The link contains the address of its service. The URL above changes to this address.
+          // The link contains the address of its service.
           const service = parseSetupLink(v)?.service;
           if (service) {
             this.values.serviceUrl = service;

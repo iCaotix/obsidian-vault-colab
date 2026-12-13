@@ -1,5 +1,4 @@
-// spike-gitea.sh runs this script. It starts the Gitea container and gives the
-// connection data in the environment.
+// spike-gitea.sh runs this script and gives the connection data in the environment.
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

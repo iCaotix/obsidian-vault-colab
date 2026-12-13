@@ -2,10 +2,8 @@ import { type App, ConfirmationModal } from 'obsidian';
 import { t } from '../../i18n/index.ts';
 
 /**
- * Asks before an action. The result is true after the user clicks the button of
- * the action. It is false for Not now, or if the user closes the dialog. An
- * action that deletes data, or that is difficult to undo, has a button with the
- * warning style. Then Not now has the focus. Thus Enter does not start the
+ * An action that deletes data, or that is difficult to undo, has a button with
+ * the warning style. Then Not now has the focus. Thus Enter does not start the
  * action.
  */
 export function confirm(

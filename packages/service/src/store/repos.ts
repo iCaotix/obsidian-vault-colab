@@ -2,9 +2,6 @@ import type { AutosaveMode, RepoState } from '@vault-colab/shared';
 import { type Db, now } from '../db.ts';
 import type { RepoRow } from './rows.ts';
 
-// The repos table: a connected repo, its credential (encrypted), its state, and
-// the settings from its owners.
-
 export const repoById = (db: Db, id: number): RepoRow | undefined =>
   db.get<RepoRow>('SELECT * FROM repos WHERE id = ?', id);
 
@@ -16,7 +13,7 @@ export const reposOwnedBy = (db: Db, userId: number): RepoRow[] =>
     userId,
   );
 
-/** The ids of the repos that are verified now or were verified before. */
+/** The repos that are verified now or were verified at some time. */
 export const verifiedRepoIds = (db: Db): number[] =>
   db.all<{ id: number }>("SELECT id FROM repos WHERE state != 'unverified'").map((r) => r.id);
 
@@ -42,7 +39,7 @@ export const insertRepo = (
 
 export const deleteRepo = (db: Db, id: number): void => void db.run('DELETE FROM repos WHERE id = ?', id);
 
-/** The settings from the owners of a repo. Settings that are not given do not change. */
+/** Settings that are not given do not change. */
 export function setRepoSettings(
   db: Db,
   id: number,
@@ -56,10 +53,7 @@ export function setRepoSettings(
   }
 }
 
-/**
- * A new location or a new credential. The repo is then not verified and has no
- * host key, until it is verified there.
- */
+/** The repo is not verified and has no host key, until it is verified at its new location. */
 export const moveRepo = (
   db: Db,
   id: number,
@@ -77,27 +71,22 @@ export const moveRepo = (
 export const setRepoState = (db: Db, id: number, state: RepoState, detail: string | null): void =>
   void db.run('UPDATE repos SET state = ?, state_detail = ? WHERE id = ?', state, detail, id);
 
-/** Adds a note for the owners and does not change the state. */
+/** A note for the owners. The state does not change. */
 export const setRepoDetail = (db: Db, id: number, detail: string): void =>
   void db.run('UPDATE repos SET state_detail = ? WHERE id = ?', detail, id);
 
 export const setHostKey = (db: Db, id: number, hostKey: string): void =>
   void db.run('UPDATE repos SET host_key = ? WHERE id = ?', hostKey, id);
 
-/** The last branch head that the service saw, and the size of the clone. */
 export const setKnownHead = (db: Db, id: number, head: string | null, sizeBytes: number): void =>
   void db.run('UPDATE repos SET known_head = ?, size_bytes = ? WHERE id = ?', head, sizeBytes, id);
 
-/** The verified repos with an automatic save each night. */
 export const nightlyRepoIds = (db: Db): number[] =>
   db
     .all<{ id: number }>("SELECT id FROM repos WHERE autosave = 'night' AND state != 'unverified' ORDER BY id")
     .map((r) => r.id);
 
-/**
- * The verified repos with an automatic save after a time without changes, if
- * they have unsaved changes: the time, and the last change.
- */
+/** Only repos with unsaved changes. `last` is the time of the last change. */
 export const idleRepos = (db: Db) =>
   db.all<{ id: number; minutes: number; last: string }>(
     `SELECT r.id, r.autosave_idle_minutes AS minutes, MAX(w.changed_at) AS last

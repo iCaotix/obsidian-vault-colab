@@ -1,7 +1,7 @@
-// Ignore lists (design doc: Ignored files). The list of a device contains vault
-// paths that the device does not sync. The list of a repo contains repo paths
-// that the service does not accept into the working copy from any user. There
-// is one pattern on each line, in a subset of the .gitignore syntax:
+// Ignore lists (design doc: Rules for edge cases). The list of a device contains
+// vault paths that the device does not sync. The list of a repo contains repo
+// paths that the service does not accept into the working copy from any user.
+// There is one pattern on each line, in a subset of the .gitignore syntax:
 //
 //   # a comment      ignored, as are blank lines
 //   *.tmp            no slash: a file or folder of that name at any depth
@@ -15,7 +15,6 @@
 
 export type IgnoreMatcher = (vaultPath: string) => boolean;
 
-/** Patterns that are not valid, with the reason, for the settings tab. */
 export function ignoreProblems(text: string): string[] {
   return patterns(text)
     .filter((p) => p.startsWith('!'))
@@ -29,7 +28,6 @@ function patterns(text: string): string[] {
     .filter((l) => l !== '' && !l.startsWith('#'));
 }
 
-/** One step of a glob: a character, or the meaning of a wildcard. */
 type Step =
   | { kind: 'char'; char: string }
   /** `?`: one character but /. */
@@ -62,9 +60,8 @@ function steps(glob: string): Step[] {
 /**
  * True if a glob matches a path from its start to a position where `ends` is
  * true. It follows all the possible matches at the same time. Thus the time
- * increases only with the lengths of the glob and the path. With a regular
- * expression, a pattern with ten wildcards can keep the service busy for
- * minutes.
+ * increases only with the lengths of the glob and the path. A regular expression
+ * with some wildcards can keep the service busy for minutes.
  */
 function matches(glob: readonly Step[], path: string, ends: (next: string | undefined) => boolean): boolean {
   // The possible positions of a match: before step i, or inside the folders of step i.
@@ -110,10 +107,9 @@ function matches(glob: readonly Step[], path: string, ends: (next: string | unde
 }
 
 /**
- * Changes a pattern with a maximum of one `*` and no `**` to a regular
- * expression. Most patterns are of this type. A regular expression is many
- * times faster, and a device examines all the files of the vault. With one
- * wildcard, it cannot be slow. Null for all other patterns.
+ * A regular expression for a pattern with a maximum of one `*` and no `**`. Null
+ * for all other patterns. Most patterns are of this type. A regular expression
+ * is much faster, and with one wildcard it cannot become slow.
  */
 function simplePattern(glob: string, anchored: boolean, folder: boolean): RegExp | null {
   if (glob.split('*').length > 2) return null;
@@ -124,7 +120,6 @@ function simplePattern(glob: string, anchored: boolean, folder: boolean): RegExp
   return new RegExp(`${anchored ? '^' : '^(?:.*/)?'}${body}${folder ? '/' : '(?:/|$)'}`, 'is');
 }
 
-/** True if a glob without a slash matches a full name. */
 const matchesName = (glob: string, name: string): boolean => matches(steps(glob), name, (c) => c === undefined);
 
 export function ignoreMatcher(text: string): IgnoreMatcher {

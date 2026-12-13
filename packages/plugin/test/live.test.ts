@@ -14,8 +14,8 @@ import { ApiClient, type Transport } from '../src/api.ts';
 import { bringIn } from '../src/live/bring-in.ts';
 import { type EndReason, LiveManager, type LiveNote } from '../src/live/manager.ts';
 
-// The live notes of the plugin against the real service on a real port. The
-// editor binding uses these functions. Obsidian is not included.
+// The live notes of the plugin against the real service on a real port, without
+// Obsidian.
 
 let root: string;
 let db: Db;

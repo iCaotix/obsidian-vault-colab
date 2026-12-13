@@ -36,14 +36,10 @@ import {
 } from '../store/users.ts';
 import { insertVault, vaultOf } from '../store/vaults.ts';
 
-// Accounts (design doc: Accounts). A user registers with an invite, logs in
-// with a password or a setup link, and changes their own account. The admin
-// makes, changes, disables and deletes accounts, and makes invites and setup
-// links for them. Each action is one function and writes one entry to the audit
-// log. A rejected action throws and writes no entry. The only exception is a
-// login that was not successful.
+// Accounts (design doc: Accounts). Each action is one function and writes one
+// entry to the audit log. A rejected action throws and writes no entry. The only
+// exception is a login that was not successful.
 
-/** The objects that the account rules use: a subset of the Deps of the routes. */
 export interface AccountParts {
   db: Db;
   config: Config;
@@ -53,14 +49,13 @@ export interface AccountParts {
 
 const INVITE_DAYS = 7;
 
-/** The hash for the verification when the username is not known. It never matches. */
+/** For the verification when the username is not known. It never matches. */
 const DUMMY_HASH = '$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 
-/** The email address in the commits of an account that has no address. */
 const noreplyEmail = (config: Config, username: string) =>
   `${username.toLowerCase()}@users.noreply.${config.publicHost}`;
 
-/** An account of this service, for the admin. 404 for a remote user, or if there is no account. */
+/** 404 for a remote user, or if there is no account. */
 export function localAccount(db: Db, userId: number): UserRow {
   const user = userById(db, userId);
   if (!user || user.peer_id !== null) throw notFound();
@@ -69,7 +64,7 @@ export function localAccount(db: Db, userId: number): UserRow {
 
 // --- invites and registration ----------------------------------------------------
 
-/** Makes an invite. Its token is only in this answer, and the database contains its hash. */
+/** The token is only in this answer. The database contains its hash. */
 export function createInvite(
   p: AccountParts,
   admin: UserRow,
@@ -82,13 +77,11 @@ export function createInvite(
   return { id: String(id), token, expires_at: expires };
 }
 
-/** Revoke an invite that is not used. */
 export function revokeInvite(p: AccountParts, admin: UserRow, inviteId: number): void {
   if (!deleteOpenInvite(p.db, inviteId)) throw notFound();
   p.audit.record(admin.username, 'invite.revoked', null, `#${inviteId}`);
 }
 
-/** Makes a new account from an invite. The invite is then used. */
 export async function register(p: AccountParts, b: z.infer<typeof S.RegisterBody>): Promise<UserRow> {
   const hash = tokenHash(b.invite);
   const pwHash = await hashPassword(b.password);
@@ -115,7 +108,7 @@ export async function register(p: AccountParts, b: z.infer<typeof S.RegisterBody
 
 // --- login and sessions ----------------------------------------------------------
 
-/** A login with a password: makes a new session for the device. The caller applies the rate limits. */
+/** The caller applies the rate limits. */
 export async function logIn(
   p: AccountParts,
   b: z.infer<typeof S.LoginBody>,
@@ -124,8 +117,8 @@ export async function logIn(
   const found = activeUserByName(p.db, b.username);
   const user = found && found.peer_id === null ? found : undefined;
   // For an unknown user, verify against a dummy hash. Thus the response time
-  // does not show that the user is unknown. An account without a password (only
-  // setup links) also has no hash.
+  // does not show that the user is unknown. An account without a password also
+  // has no hash.
   const ok = await verifyPassword(b.password, user?.password_hash || DUMMY_HASH);
   if (!user || !ok) {
     // Do not record an unknown name, because it can be a password in the incorrect field.
@@ -138,11 +131,7 @@ export async function logIn(
   return { token, user };
 }
 
-/**
- * A setup link that opened on a device. Exchanges its one-time code for a
- * session there, and gives the vault that the admin selected, if it still
- * belongs to the user.
- */
+/** Also gives the vault of the link, if it still belongs to the user. */
 export function logInWithSetupLink(
   p: AccountParts,
   b: z.infer<typeof S.SetupBody>,
@@ -161,7 +150,7 @@ export function logInWithSetupLink(
   return { token: taken.token, user, vaultId: vault?.id ?? null };
 }
 
-/** Ends a session, for example of a lost device. With `own`, only a session of the actor. */
+/** With `own`, only a session of the actor. */
 export function endSession(p: AccountParts, actor: UserRow, sessionId: number, scope: 'own' | 'any'): void {
   const ended = sessionById(p.db, sessionId);
   if (!ended || (scope === 'own' && ended.user_id !== actor.id) || !deleteSession(p.db, sessionId)) {
@@ -173,10 +162,8 @@ export function endSession(p: AccountParts, actor: UserRow, sessionId: number, s
 }
 
 /**
- * Makes a setup link for a second device of the user, from Add a device in the
- * plugin. It is valid for OWN_SETUP_MINUTES and contains the vault for the
- * device. It revokes the earlier links of the user that are not used. Thus only
- * the last QR code operates.
+ * A setup link for a second device of the user. It revokes the earlier links of
+ * the user that are not used. Thus only the last QR code operates.
  */
 export function ownSetupLink(p: AccountParts, user: UserRow, b: z.infer<typeof S.OwnSetupLinkBody>): SetupLinkInfo {
   const vaultId = b.vault_id ?? null;
@@ -198,11 +185,9 @@ export function ownSetupLink(p: AccountParts, user: UserRow, b: z.infer<typeof S
 // --- the user's own account ------------------------------------------------------
 
 /**
- * A user changes their own author name, email or password. To remove the access
- * of a lost device, the user sets a new password. All the other sessions then
+ * A new password removes the access of a lost device: all the other sessions
  * end, here and at peers, and their sockets close (accessChanged). An account
- * without a password (only setup links) sets its first password without the
- * current one.
+ * without a password sets its first password without the current one.
  */
 export async function changeOwnAccount(
   p: AccountParts,
@@ -235,10 +220,7 @@ export async function changeOwnAccount(
 
 // --- the admin's accounts --------------------------------------------------------
 
-/**
- * The admin makes an account. It has no password, but a setup link for its
- * first device. If there is a first vault, the link contains it.
- */
+/** The account has no password, but a setup link for its first device. */
 export function createAccount(p: AccountParts, admin: UserRow, b: z.infer<typeof S.CreateUserBody>): SetupLinkInfo {
   const link = p.db.tx(() => {
     if (userByName(p.db, b.username)) throw conflict('username_taken');
@@ -258,10 +240,7 @@ export function createAccount(p: AccountParts, admin: UserRow, b: z.infer<typeof
   return link;
 }
 
-/**
- * Changes an account: the author name, the email and the admin role. It never
- * changes the username, because peers use it to identify the account.
- */
+/** The username never changes, because peers use it to identify the account. */
 export function changeAccount(
   p: AccountParts,
   admin: UserRow,
@@ -290,12 +269,9 @@ export function changeAccount(
 }
 
 /**
- * Deletes an account. It must be a disabled account of this service, and never
- * the account of the admin who does this. The service rejects the deletion
- * while one of these items depends on the account: a repo with no other owner,
- * open shares that it offered, or folders from users of peers. The deletion
- * includes the vaults of the account, its ownerships and the shares to it. The
- * audit log keeps its name.
+ * The service rejects the deletion while a repo with no other owner, an open
+ * share or a folder from a user of a peer depends on the account. The audit log
+ * keeps its name.
  */
 export function deleteAccount(p: AccountParts, admin: UserRow, target: UserRow): void {
   if (target.id === admin.id) throw conflict('cannot_delete_self');
@@ -322,11 +298,7 @@ export function deleteAccount(p: AccountParts, admin: UserRow, target: UserRow):
   p.audit.record(admin.username, 'account.deleted', target.username);
 }
 
-/**
- * Makes a new setup link for an account, for one more device. With `reset`, the
- * login of the account starts again: all its sessions end, here and at peers,
- * its password is deleted, and its open setup links are revoked.
- */
+/** With `reset`, the login starts again: it loses its sessions, its password and its open setup links. */
 export async function newSetupLink(
   p: AccountParts,
   admin: UserRow,
@@ -355,21 +327,19 @@ export async function newSetupLink(
   return link;
 }
 
-/** Revoke a setup link that is not used. */
 export function revokeSetupLink(p: AccountParts, admin: UserRow, linkId: number): void {
   const username = openSetupCodeUser(p.db, linkId);
   if (!deleteOpenSetupCode(p.db, linkId)) throw notFound();
   p.audit.record(admin.username, 'setup_link.revoked', username ?? null);
 }
 
-/** Disables an account. Its sessions end here. For an account of this service, they also end at peers. */
+/** The sessions end here. For an account of this service, they also end at peers. */
 export async function disableAccount(p: AccountParts, admin: UserRow, userId: number): Promise<void> {
   if (userId === admin.id) throw conflict('cannot_disable_self');
   p.db.tx(() => {
     setUserState(p.db, userId, 'disabled');
     deleteSessionsOf(p.db, userId);
   });
-  // The sessions of the user at peers, for folders that are shared with them there, also end.
   const disabled = userById(p.db, userId);
   if (disabled && disabled.peer_id === null) await endSessionsAtPeers(p.federation, disabled.username);
   if (disabled) p.audit.record(admin.username, 'account.disabled', disabled.username);

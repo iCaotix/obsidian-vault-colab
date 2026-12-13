@@ -24,32 +24,29 @@ import type {
 } from './types.ts';
 
 interface ScannedFile extends LocalFile {
-  /** Mount path. */
   mountPath: string;
   sha: string;
 }
 
-/** A change to send, and the new base after the service accepts it. */
 interface PlannedPush {
-  /** The change, without its content. The content is added when the plugin sends it. */
+  /** Without its content. The content is added when the plugin sends the change. */
   op: ChangeOp;
   /**
-   * The new content: the bytes, or a vault path with the sha from the scan. The
-   * sync reads a large file only when it sends the file, one file at a time.
+   * The bytes, or a vault path with the sha from the scan. The sync reads a large
+   * file only when it sends the file, one file at a time.
    */
   content?: Uint8Array | { from: string; sha: string };
-  /** New base entries by mount path. Null removes the entry. */
+  /** New base entries by mount path, after the service accepts the change. Null removes the entry. */
   base: Record<string, BaseEntry | null>;
 }
 
 /**
- * Larger than one piece. The sync downloads such a file in pieces and never
- * merges it. Thus the file has no base content, and it stays out of memory
- * where this is possible.
+ * The sync downloads such a file in pieces and never merges it. Thus the file
+ * has no base content, and it stays out of memory where this is possible.
  */
 const isLarge = (m: MountContext, size: number) => size > m.limits.pieceBytes;
 
-/** The number of bytes of new content that a planned change sends. */
+/** The number of bytes of new content. */
 const weight = (p: PlannedPush): number => (p.content ? (p.base[p.op.path]?.size ?? 0) : 0);
 const MAX_ATTEMPTS = 4;
 
@@ -80,19 +77,14 @@ const isCaseCollision = (e: unknown) =>
   e instanceof ApiError && e.status === 409 && e.code === 'case_collision' && e.paths.length > 0;
 /**
  * A file changed in the working copy after this run read the tree and before it
- * read the blob. Thus the blob is not in the mount now. A newer tree has the
- * new blob.
+ * read the blob. A newer tree has the new blob.
  */
 const isStaleBlob = (e: unknown) => e instanceof ApiError && e.status === 404 && e.code === 'blob_not_in_mount';
-/**
- * A local file changed after the scan, for example during the download of its
- * new version. The sync does not write over the file, and the next attempt
- * scans again.
- */
+/** The sync does not write over the file, and the next attempt scans again. */
 class LocalChangedError extends Error {}
 /**
- * A file changed on the remote side, or the service does not have an upload any
- * more, for example after its restart. The run starts again and uploads again.
+ * A file changed on the remote side, or the service does not have an upload, for
+ * example after its restart. The run starts again and uploads again.
  */
 const isRetry = (e: unknown) =>
   e instanceof ApiError && e.status === 409 && (e.code === 'conflict' || e.code === 'upload_missing');
@@ -100,9 +92,8 @@ const isRetry = (e: unknown) =>
 const isNoPush = (e: unknown) => e instanceof ApiError && e.code === 'no_push';
 
 /**
- * The three-way sync of one mount (design doc: Sync algorithm). The engine
- * records each pull immediately. Thus a retry after a 409 does only the
- * remaining work.
+ * The sync of one mount (design doc: Sync algorithm). The engine records each
+ * pull immediately. Thus a retry after a 409 does only the remaining work.
  */
 export class SyncEngine {
   private readonly fs: FileStore;
@@ -111,8 +102,8 @@ export class SyncEngine {
   private readonly parseYaml: ParseYaml;
   private readonly now: () => Date;
   /**
-   * The hashes of large files, by vault path. A file that waits for its upload
-   * is not in a base. Without this map, each sync reads and hashes it again.
+   * The hashes of large files, by vault path. A file that waits for its upload is
+   * not in a base. Without this map, each sync reads and hashes it again.
    */
   private readonly hashed = new Map<string, BaseEntry>();
 
@@ -134,12 +125,11 @@ export class SyncEngine {
     let m = mount;
     const result = emptyResult();
     const st: MountState = (await this.state.load(m.id)) ?? { head: null, files: {} };
-    /** This device did not sync before: there is no head and no base. */
     const firstSync = st.head === null && Object.keys(st.files).length === 0;
     const incoming = this.incoming(m);
     await incoming.recover(this.recordPlaced(m, st));
     let renames = [...m.renames];
-    /** Mount paths that the service rejected because of case collisions. This run ignores them. */
+    /** Mount paths that the service rejected because of case collisions. */
     const blocked = new Set<string>();
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
@@ -156,14 +146,11 @@ export class SyncEngine {
         if (result.paused) return result;
         throw e;
       }
-      // The part of the repo's ignore list for this mount. The sync ignores
-      // these paths, the same as the paths in the list of this device.
       const repoIgnored = ignoreMatcher(tree.ignore);
       m = { ...mount, exclude: (p) => mount.exclude(p) || repoIgnored(p.slice(mount.folder.length)) };
       const local = await this.scan(m, st, result);
-      // The sync examines each path before it writes to the disk, also the
-      // paths from the service. A path with the name `../x` goes outside the
-      // folder of the mount.
+      // Also examine the paths from the service before a write to the disk: a
+      // path with the name `../x` goes outside the folder of the mount.
       const refused = new Set<string>();
       const remote = new Map<string, TreeFile>();
       for (const f of tree.files) {
@@ -177,23 +164,17 @@ export class SyncEngine {
       const paths = new Set([...Object.keys(st.files), ...local.keys(), ...remote.keys()]);
       for (const path of paths) if (!isValidRelPath(path)) refused.add(path);
       result.refusedPaths = [...refused].map((p) => m.folder + p);
-      /**
-       * A blob does not exist because the working copy changed, or a local file
-       * changed during its download. The next attempt reads the two sides
-       * again.
-       */
+      /** A blob or a local file changed during this attempt. The next attempt reads the two sides again. */
       let stale = false;
       for (const path of paths) {
         if (refused.has(path)) continue;
         if (handled.has(path) || blocked.has(path) || result.skipped.includes(m.folder + path)) continue;
-        // Ignored, or part of a different mount. The file and its base do not change, for all remote contents.
+        // The file and its base do not change, for all remote contents.
         if (m.exclude(m.folder + path)) continue;
         const base = st.files[path] ?? null;
         const loc = local.get(path) ?? null;
         const rem = remote.get(path) ?? null;
-        // Larger than the limit of this device, which can be lower than the
-        // limit of the service. The sync does not download it and does not
-        // change it.
+        // The limit of this device can be lower than the limit of the service.
         if (rem && rem.size > m.maxFileBytes(m.folder + path)) {
           if (!result.skipped.includes(m.folder + path)) result.skipped.push(m.folder + path);
           continue;
@@ -202,11 +183,10 @@ export class SyncEngine {
         // the base when the file and Git are the same.
         //
         // But if a note is new here and is not on the remote side, the sync
-        // sends it as a usual new file. This applies to live notes also. The
-        // live document writes only text that is different from the text of the
-        // service. This is never true for an empty new note. If the sync and
-        // the live document send the note at the same time, one gets a
-        // conflict, and the result is the same text.
+        // sends it as a usual new file. The live document writes only text that
+        // is different from the text of the service. This is never true for an
+        // empty new note. If the sync and the live document send the note at the
+        // same time, one gets a conflict, and the result is the same text.
         if (m.live(path) && (base || rem)) continue;
         let baseSha = base?.sha ?? null;
         // The user renamed or deleted the note immediately after they typed in
@@ -217,9 +197,8 @@ export class SyncEngine {
         let action = classify(baseSha, loc?.sha ?? null, rem?.sha ?? null);
         if (m.localWins(path) && loc && rem && (action === 'merge' || action === 'pull')) action = 'push-update';
         // A device that joins the vault accepts the settings and plugins of the
-        // vault (design doc: First sync on a device). Its own files are the
-        // defaults of the app or come from a different vault. Without this
-        // rule, all the devices get a conflict copy of each file.
+        // vault (design doc: First sync on a device). Without this rule, all the
+        // devices get a conflict copy of each file.
         const replacing = firstSync && action === 'merge' && !base && m.vaultWinsOnFirstSync(path);
         if (replacing) action = 'pull';
         try {
@@ -255,7 +234,7 @@ export class SyncEngine {
       } catch (e) {
         await this.state.save(m.id, st);
         if (isRetry(e) && attempt < MAX_ATTEMPTS) continue;
-        // Only the letter case of two names is different. Sync all the other files, and tell the user these names.
+        // Sync all the other files, and tell the user these names.
         if (isCaseCollision(e) && attempt < MAX_ATTEMPTS) {
           for (const p of (e as ApiError).paths) {
             blocked.add(p);
@@ -265,8 +244,8 @@ export class SyncEngine {
         }
         result.paused = pauseOf(e);
         if (result.paused) return result;
-        // Design doc: "Push access lost". The pulls stay. The local changes
-        // keep their old base, and the next sync offers them again.
+        // The pulls stay. The local changes keep their old base, and the next
+        // sync offers them again.
         if (isNoPush(e)) {
           result.noPush = pushes.length - (result.pushed - pushedBefore);
           return result;
@@ -277,7 +256,7 @@ export class SyncEngine {
     throw new Error('the sync had a conflict with remote changes at each attempt. Try again.');
   }
 
-  /** Step 1: list and hash the local files. If the size and the mtime did not change, use the hash from the base. */
+  /** If the size and the mtime did not change, use the hash from the base. */
   private async scan(m: MountContext, st: MountState, result: MountResult): Promise<Map<string, ScannedFile>> {
     const files = new Map<string, ScannedFile>();
     for (const f of await this.fs.list(m.folder)) {
@@ -380,7 +359,6 @@ export class SyncEngine {
         const entry = { sha: loc!.sha, size: loc!.size, mtime: loc!.mtime };
         const op: ChangeOp = rem === null ? { op: 'create', path } : { op: 'update', path, sha: rem.sha };
         if (loc!.size > m.limits.maxInlineBytes) {
-          // The sync reads the file from the disk only when it uploads it.
           pushes.push({ op, content: { from: vaultPath, sha: loc!.sha }, base: { [path]: entry } });
           await this.keepBase(m, path, loc!.sha, () => this.fs.read(vaultPath));
           return;
@@ -397,11 +375,10 @@ export class SyncEngine {
   }
 
   /**
-   * Remove the folders that a deletion made empty, from the folder of the file
-   * up to the folder of the mount. The folder of the mount stays. This occurs
-   * immediately and not after the run. Where letter case has no effect, a
-   * rename from `notes` to `Notes` must remove the old folder before the new
-   * files come. A folder stays if the service has files in it.
+   * Remove the folders that a deletion made empty, up to the folder of the mount,
+   * which stays. This occurs immediately and not after the run. Where letter case
+   * has no effect, a rename from `notes` to `Notes` must remove the old folder
+   * before the new files come.
    */
   private async removeEmptied(
     m: MountContext,
@@ -482,7 +459,7 @@ export class SyncEngine {
     return new Incoming(this.fs, m.incoming, m.folder);
   }
 
-  /** A file from the service. Null for a large file, which waits in pieces in the download folder of the mount. */
+  /** Null for a large file, which waits in the download folder of the mount. */
   private async fetch(m: MountContext, path: string, rem: TreeFile): Promise<Uint8Array | null> {
     const { sha, size } = rem;
     if (!isLarge(m, size)) return this.api.blob(m.id, sha);
@@ -493,10 +470,7 @@ export class SyncEngine {
     return null;
   }
 
-  /**
-   * Put the result of `fetch` at the position of the file that the scan found,
-   * or at a free path. Also record its base.
-   */
+  /** Put the result of `fetch` at the position of the file that the scan found, or at a free path. */
   private async replace(
     m: MountContext,
     st: MountState,
@@ -506,7 +480,7 @@ export class SyncEngine {
     content: Uint8Array | null,
   ): Promise<void> {
     const vaultPath = m.folder + path;
-    // This occurs after the download. During a long download, the user can type in the file.
+    // During a long download, the user can type in the file.
     const check = () => this.mustBeUnchanged(vaultPath, loc);
     if (content) {
       await check();
@@ -520,10 +494,7 @@ export class SyncEngine {
     replaced?.();
   }
 
-  /**
-   * Write the base of a downloaded file to the disk immediately. If the record
-   * comes later than the file, the file looks like an edit.
-   */
+  /** This must be immediate. If the record comes later than the file, the file looks like an edit. */
   private recordPlaced(m: MountContext, st: MountState) {
     return async (path: string, sha: string, stat: LocalFile): Promise<void> => {
       st.files[path] = { sha, size: stat.size, mtime: stat.mtime };
@@ -531,7 +502,7 @@ export class SyncEngine {
     };
   }
 
-  /** Steps 5 and 7: send the changes in parts that are in the limits. Record each part that the service accepts. */
+  /** Record each part that the service accepts. */
   private async push(m: MountContext, st: MountState, result: MountResult, pushes: PlannedPush[]): Promise<void> {
     let chunk: PlannedPush[] = [];
     let bytes = 0;
@@ -568,11 +539,9 @@ export class SyncEngine {
   }
 
   /**
-   * Add the content to a change (design doc: Commit request). Small content
-   * goes inline as base64. Content above the inline limit is uploaded first,
-   * and the change identifies it by its sha. Returns false when the file
-   * changed after the scan. Then the change waits for the next sync, which the
-   * new edit starts.
+   * Content above the inline limit is uploaded first (design doc: Commit request,
+   * Large files). Returns false when the file changed after the scan. Then the
+   * change waits for the next sync, which the new edit starts.
    */
   private async attach(m: MountContext, p: PlannedPush): Promise<boolean> {
     const c = p.content;
@@ -594,7 +563,7 @@ export class SyncEngine {
     return true;
   }
 
-  /** The share does not exist any more (design doc: Share revoked or left). */
+  /** The share does not exist any more (design doc: Rules for edge cases, "A share is revoked or left"). */
   private async cleanUpGone(m: MountContext, st: MountState, result: MountResult): Promise<void> {
     result.gone = true;
     const local = await this.scan(m, st, result);
@@ -616,7 +585,7 @@ export class SyncEngine {
 
   /**
    * Use this immediately before you write over a file or delete it, with no
-   * download between the two steps. It stops this attempt if the file changed.
+   * download between the two steps.
    */
   private async mustBeUnchanged(vaultPath: string, scanned: ScannedFile | null): Promise<void> {
     const now = await this.fs.stat(vaultPath);

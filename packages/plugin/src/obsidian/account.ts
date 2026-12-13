@@ -14,23 +14,16 @@ import { VaultPickerModal } from './modals/vault-picker.ts';
 import type { RepoCommands } from './repo.ts';
 import type { StatusBar } from './status-bar.ts';
 
-// The account on this device (design doc: Accounts). This includes the login
-// with a password, an invite or a setup link, and the logout. It also includes
-// the selection of the vault, the devices of the user, and invites for the
-// admin.
+// The account on this device (design doc: Accounts).
 
 export interface AccountParts {
   status: StatusBar;
   events: EventSockets;
   repos: RepoCommands;
-  /** Starts automatic sync immediately, because the user selected a vault. */
   syncSoon(): void;
-  /**
-   * A client of a service, for a login that can be unsuccessful. The session of
-   * this device stays until a login is successful.
-   */
+  /** For a login that can be unsuccessful. The session of this device stays until a login is successful. */
   connect(url: string, token: string | null): ApiClient;
-  /** Removes the data of the last syncs from the state of the plugin, before a different vault syncs here. */
+  /** Removes the data of the last syncs, before a different vault syncs here. */
   forgetSynced(): Promise<void>;
 }
 
@@ -77,7 +70,6 @@ export class AccountCommands {
     this.parts.status.render();
   }
 
-  /** The account of the vault that this Obsidian vault syncs, for a notice. */
   private syncedAccount(): { user: string; url: string } {
     const synced = this.core.settings.syncedVault;
     return { user: synced?.username ?? '', url: synced?.url ?? '' };
@@ -105,12 +97,10 @@ export class AccountCommands {
     throw new Error(refusal);
   }
 
-  /** Use the new session at `there`. It replaces the last session, and its events start. */
   private async startSession(there: ApiClient, service: string | null, username: string): Promise<void> {
     const { core } = this;
-    // The previous session ends at its service. The sessions at peers that came
-    // from it also end. If the device does not have a token any more, the token
-    // must not stay valid for the remaining part of its 90 days.
+    // The previous session and its sessions at peers end. If the device does not
+    // have a token any more, the token must not stay valid until it expires.
     const replaced = { url: core.settings.serviceUrl, token: core.settings.token };
     const { token, baseUrl } = there;
     this.parts.events.stopRemote();
@@ -127,10 +117,7 @@ export class AccountCommands {
     this.parts.events.restart();
   }
 
-  /**
-   * Obsidian opened a setup link (design doc: Accounts, setup links). It
-   * replaces the current login of this device only if the user agrees.
-   */
+  /** Obsidian opened a setup link. It replaces the current login only if the user agrees. */
   async setupFromLink(service: string | undefined, code: string | undefined): Promise<void> {
     const link = code ? parseSetupLink(code) : null;
     if (!service || !link) {
@@ -144,7 +131,6 @@ export class AccountCommands {
     await this.useSetupCode(service, link.code);
   }
 
-  /** Log this device in with a setup code. Use the vault that the link gives, or ask the user for one. */
   private async useSetupCode(serviceUrl: string, code: string): Promise<void> {
     const there = this.parts.connect(serviceUrl, null);
     try {
@@ -179,11 +165,7 @@ export class AccountCommands {
     }
   }
 
-  /**
-   * Design doc: Accounts, setup links. A QR code that logs a different device
-   * of this user in, and gives it this vault. A person who has the code can log
-   * in with it.
-   */
+  /** A person who has the code can log in with it (design doc: Accounts, setup links). */
   async addDevice(): Promise<void> {
     const me = await this.core.refreshMe();
     if (!me) {
@@ -198,10 +180,7 @@ export class AccountCommands {
     }
   }
 
-  /**
-   * Design doc: sessions. Shows a list of the devices of this user and ends a
-   * session, for example that of a lost phone.
-   */
+  /** Ends a session, for example that of a lost phone. */
   async manageSessions(): Promise<void> {
     if (!this.core.settings.token) {
       new Notice(t('need.login'));
@@ -233,8 +212,8 @@ export class AccountCommands {
   }
 
   /**
-   * This runs after a login. The vault that synced here before continues to
-   * sync. If there is none, use the vault of the setup link, or ask the user.
+   * The vault that synced here continues to sync. If there is none, use the vault
+   * of the setup link, or ask the user.
    */
   private async settleVault(wanted: number | null, user: string): Promise<void> {
     const me = await this.core.refreshMe();
@@ -269,9 +248,9 @@ export class AccountCommands {
   }
 
   /**
-   * Use this vault from now on. First, remove the data of a different vault,
-   * for example of a deleted vault. Without this step, the sync compares the
-   * files of the new vault with that data.
+   * First, remove the data of a different vault, for example of a deleted vault.
+   * Without this step, the sync compares the files of the new vault with that
+   * data.
    */
   private async takeVault({ id }: { id: number }): Promise<void> {
     const { settings } = this.core;
@@ -283,14 +262,12 @@ export class AccountCommands {
     await this.core.saveSettings();
   }
 
-  /** This runs after the selection of a vault. If the vault has no repo, offer to connect one. Then sync. */
   private async vaultChosen(): Promise<void> {
     const vault = (await this.core.refreshMe())?.vaults.find((v) => v.id === this.core.settings.vaultId);
     if (vault && !vault.mounts.some((m) => m.kind === 'root')) {
       const ok = await confirm(this.core.app, t('vault.noRepo'), t('vault.connectRepo'));
       if (ok) await this.parts.repos.connectRepo();
     }
-    // The user selected a vault. Its first sync does not wait for a timer.
     this.parts.syncSoon();
   }
 }

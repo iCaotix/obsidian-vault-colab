@@ -1,7 +1,5 @@
 # Obsidian Vault Colab: vault sharing on any Git host
 
-Date of the initial version: 2026-11-21.
-
 ## Summary
 
 Obsidian Vault Colab keeps Obsidian vaults in Git repos. The owners select the host, for example Gitea, GitLab, GitHub or an SSH server. Users can share single folders with each other. The service must only have push access to each repo. One of the owners of the repo gives this access.
@@ -33,10 +31,10 @@ The ID of the plugin is `vault-colab`. The rules for Obsidian community plugins 
 - Access to the history for recipients.
 - A share of a shared folder, a share in a share, or a share of one file.
 - A sync while Obsidian is closed.
-- A login through an external identity provider, for example OIDC (dropped on 2026-12-09).
+- A login through an external identity provider, for example OIDC.
 - Signed commits.
 - Functions for one host: no host APIs, webhooks or pull requests. Git LFS is the only exception. Owners can select it for each repo ([Git LFS per repo](#git-lfs-per-repo-proposal), not built).
-- End-to-end encryption, at this time. The person who runs the service can read all the connected vaults. There is a plan for repos that hide the notes from this person ([encryption-plan.md](encryption-plan.md), not built).
+- End-to-end encryption. The person who runs the service can read all the connected vaults. [encryption-plan.md](encryption-plan.md) contains a plan for repos that hide the notes from this person.
 
 ## Concepts
 
@@ -100,7 +98,7 @@ A user must have an invite to make an account. The service does not depend on on
   - The plugin registers the `vault-colab-setup` link. A user opens the link, or scans the QR code on a phone. The plugin then exchanges the code at `POST /setup` for a session of that device. If the link contains a vault, the device uses that vault and does not ask. If the link does not open Obsidian, the user pastes it in **Log in**, under *I have a setup link*.
   - The link logs the device in for an account with a password and for one without.
   - The QR code comes from the service (`qrcode-generator`), and the page draws it as SVG. The login of the admin page also accepts a setup link.
-- **Setup links for more devices** (added on 2026-12-11). Each additional device gets its own setup link. It comes from **Add a device** in the plugin, or from **Manage** of the account in the admin page.
+- **Setup links for more devices**. Each additional device gets its own setup link. It comes from **Add a device** in the plugin, or from **Manage** of the account in the admin page.
   - **Add a device** is a command, and a button in the Devices row of the settings. It shows the link as a QR code. The user scans it with the camera of a phone or tablet that has Obsidian and the plugin.
   - The link contains the vault that this device syncs. It is valid for 15 minutes, because the second device is near.
   - A new link revokes the user's earlier links that are not used. Thus only the last code is valid. The links from the admin stay valid.
@@ -122,7 +120,7 @@ The admin page is at `/admin`. It is a web page that does not use Obsidian. Its 
 - **Vaults.** The admin sets up users without access to their Obsidian. They make, rename and delete a user's vault (only an empty one), and set or clear its repo.
 - **Repos.** The admin connects a repo as all users do, through the same endpoints, and is thus its owner. They can copy the deploy key, verify, move, change the key, add and remove owners, and disconnect. The page shows repos that the admin does not own, but never changes them.
 - **The repo of a user's vault.** The admin must own the repo. The user becomes a co-owner, and the page explains this as the plugin does. After that, the admin can leave the repo.
-- **Shares.** Only the owners share folders, in the plugin (decided on 2026-12-10).
+- **Shares.** Only the owners share folders, in the plugin.
 - **Manage, for an account.** The admin can change the author name, the email and the admin role. The username never changes, because peers use it to identify the account. Admins cannot remove their own role. Thus the service always has an admin.
 - **Deletion of an account.** The account must be disabled, and an admin cannot delete their own account. The service rejects the deletion while the account is the only owner of a repo. It also rejects it while the account has open shares that it offered, or folders from users of peers. The deletion includes the vaults of the account, its ownerships and the shares to it. Activity keeps its name. An invite that it used stays used.
 - **Invites.** An invite can have a label, for example "for Anna". It is always valid for 7 days. The plugin can also make invites.
@@ -152,7 +150,7 @@ These are the security rules of the admin page:
 **Vaults**
 
 - After a login in an Obsidian vault, the plugin asks which of the user's vaults this is, or makes a new one. `data.json` contains the selection. Thus the user of a device makes this selection one time for each Obsidian vault.
-- **An Obsidian vault always syncs the same vault** (decided on 2026-12-13). There are two reasons:
+- **An Obsidian vault always syncs the same vault**. There are two reasons:
   - If a different vault syncs into the same folder, all the notes of the first vault go to it. This includes the folders that other users share.
   - If the user changes back to an earlier vault, its notes are possibly not in the folder. The device still has the base of that vault. Thus the sync deletes the notes on all devices.
 
@@ -176,11 +174,21 @@ The folder `.obsidian/plugins/` syncs as all other folders. Thus an owner can ch
 
 An owner can change the URL, change the key, or disconnect the repo at all times. They use **Manage this vault's repo** in the plugin, which is also in its settings. There, they can also set the size alert step, and add or remove owners. Before a disconnect, all the shares of the repo must be stopped. Thus the next sync of the recipients removes the folders correctly. If the owner removes the deploy key on the host, the service no longer has access.
 
+### Sharing a folder
+
+The settings of the plugin list the shares. The command **Manage shares** opens the settings there.
+
+- **Shared by you** has one row for each folder and person, with their access and **Stop sharing**.
+- **Shared with you** shows the folder of each share in this vault, **Add to this vault** if there is none, and **Leave**.
+- The menu of a folder depends on its share status (`folderSharing` in `shares.ts`). The first item is **Share folder…**. For a folder that the user shares, it is **Manage sharing…**, the same dialog with all the recipients above the field for one more person. This menu also has **Stop sharing…** for all of them. For a folder that is shared with the user, it is **Leave folder shared by …**. The plugin asks before it stops or leaves a share.
+- The dialog suggests the users of this service (`GET /users`) and of its peers (`GET /peers/users`). It opens before these answers come. It shows the reason for a rejected share at the field.
+- In the file explorer, a folder that the user shares and a folder that is shared with them each have an icon. Obsidian has no API for the rows of the explorer. Thus `folder-marks.ts` writes style rules that match a row by its `data-path`. If Obsidian renames that attribute or the class of the row, only the icons go away.
+
 ## Data model
 
 The service keeps its tables in SQLite, and one full bare clone for each connected repo. Only the Git repos and their clones contain note content.
 
-The service never uses an id again. All the tables with ids that the API gives out use `AUTOINCREMENT`. Thus a new row never gets the id of a deleted row. This is necessary because the plugin keeps its sync state by mount id. The HTTP cache of a device can also still contain answers for an old id. If a vault moves to a different repo, it gets a new root mount. Its first sync then uploads the files, and does not read them as deleted on the remote side. Schema version 5 made these tables again. Each table starts 1000 ids after its highest id, because of ids that were deleted before.
+The service never uses an id again. All the tables with ids that the API gives out use `AUTOINCREMENT`. Thus a new row never gets the id of a deleted row. This is necessary because the plugin keeps its sync state by mount id. The HTTP cache of a device can also still contain answers for an old id. If a vault moves to a different repo, it gets a new root mount. Its first sync then uploads the files, and does not read them as deleted on the remote side.
 
 **users**
 
@@ -331,7 +339,7 @@ When a document is committed and closed, the service deletes its rows in these t
 
 ## Service API
 
-The plugin uses a JSON API with approximately twenty-five endpoints. All the endpoints must have a session. The only exceptions are the registration with an invite and the login. Before the service uses a clone for a mount request, it does the path check in Access rules. All answers contain `Cache-Control: no-store`. The reason is that `requestUrl` of Obsidian uses the HTTP cache of Chromium. That cache keeps note contents on the disk, and uses a `410` for a revoked mount again without a time limit.
+The plugin uses a JSON API. All the endpoints must have a session. The exceptions are in [On the public internet](#on-the-public-internet). Before the service uses a clone for a mount request, it does the path check in Access rules. All answers contain `Cache-Control: no-store`. The reason is that `requestUrl` of Obsidian uses the HTTP cache of Chromium. That cache keeps note contents on the disk, and uses a `410` for a revoked mount again without a time limit.
 
 | Method and path | Caller | Function | Git work |
 | --- | --- | --- | --- |
@@ -402,7 +410,9 @@ The changes of a device go into the working copy of the repo. The service uses t
 
 The plugin sends a maximum of 50 changes or 8 MiB of inline content in one request. It divides larger change sets into more than one request. A file larger than 1 MiB goes as an upload, which does not count in these two limits. The service gives these limits in `GET /me` as `limits` (`max_commit_bytes`, `max_inline_bytes`, `max_piece_bytes`, `max_changes_per_commit`, `max_file_bytes`), and the plugin uses them.
 
-**Large files** (built on 2026-12-11, in pieces from 2026-12-12. The tests on the devices are in [large-files-plan.md](large-files-plan.md)). The new content of a change has one of two forms. It is inline as base64, or it is a `blob`: the sha of a file that the same user uploaded as raw bytes to the same repo in the last hour. With JSON and base64, the service has a file in memory more than one time. An upload is never fully in its memory.
+### Large files
+
+The new content of a change has one of two forms. It is inline as base64, or it is a `blob`: the sha of a file that the same user uploaded as raw bytes to the same repo in the last hour. With JSON and base64, the service has a file in memory more than one time. An upload is never fully in its memory.
 
 The plugin uploads a file above 1 MiB (`max_inline_bytes`) in pieces of 4 MiB (`max_piece_bytes`). It downloads a file above 4 MiB in pieces of the same size. The reason is `requestUrl` of Obsidian. On phones and tablets, it uses all the memory at a size between 16 and 50 MiB in one request. The sha identifies the transfer in the two directions. Thus there are no transfer ids, and an interrupted transfer continues where it stopped.
 
@@ -419,8 +429,22 @@ The plugin uploads a file above 1 MiB (`max_inline_bytes`) in pieces of 4 MiB (`
 - **The plugin has a large file fully in memory** while it hashes or sends the file. For 100 MiB, this is possible on a phone. The plugin never merges a large file. It moves or copies the file on the disk and not through memory, for example for a conflict copy.
 - **During the transfer,** the status bar shows `sending talk.mp4, 40%`. A phone or tablet shows a notice.
 - A user of a peer sends to the service that has the folder, through the federation session, as for all other changes.
+- **Never ask for a range of a local file** through its resource path. Some devices answer with the start of the file.
 
-**Fetching.** The service fetches before tree reads, a maximum of one time in 60 seconds for each repo (`VAULT_COLAB_FETCH_INTERVAL_MS`), and before each save. Thus a push from a different Git client shows at the next sync, as all other remote changes. The service does not fetch while no device asks. If the devices are idle and there is no open live note, the next request is their 5-minute sync. If **Sync now** runs before the end of the interval, the answer comes from the last fetch.
+These alternatives were rejected:
+
+| Alternative | Reason against it |
+| --- | --- |
+| `fetch` from the plugin directly to the service, which streams without `requestUrl` | The service must then permit other origins, and it goes on the public internet. It is possible that iOS rejects plain HTTP on the LAN. It helps only for downloads |
+| Larger pieces | They use more memory for almost the same speed, and the progress moves in large steps |
+| A standard for uploads that can continue, for example tus | It uses ids, headers and a library for a function that the sha already has |
+| The `Range` header for downloads | Query parameters are the same as for the upload, and go through all proxies and WebViews without changes |
+| A copy of each blob on the disk of the service, for a seek | More data to remove, and it saves only some seconds |
+| A write of the pieces directly to the path of the file in the vault | A sync or Obsidian then sees an incomplete file |
+
+### Fetching
+
+The service fetches before tree reads, a maximum of one time in 60 seconds for each repo (`VAULT_COLAB_FETCH_INTERVAL_MS`), and before each save. Thus a push from a different Git client shows at the next sync, as all other remote changes. The service does not fetch while no device asks. If the devices are idle and there is no open live note, the next request is their 5-minute sync. If **Sync now** runs before the end of the interval, the answer comes from the last fetch.
 
 After each fetch, the service records the packed size from `git count-objects -v`. The blob check (Access rules, step 5) uses the subtree that the tree read listed at the same head. Thus the blob reads of a sync list the tree one time for each head, and not one time for each file.
 
@@ -452,7 +476,7 @@ Automatic sync, **Save** and **Sync now** all run the same sync. It does a three
 | not there, no base | new | pull |
 | new, no base | new, R ≠ L | merge with an empty base |
 
-**Files that change during a pull.** The sync does a check after the download of a file, immediately before it writes over the file or deletes it. It compares the size and the time of the file with those of the scan (`mustBeUnchanged`). If the file changed, the sync writes nothing and the run starts again. Thus the typed text goes through the merge, as all other edits do. The same rule applies to a merge and to a conflict copy. Before 2026-12-12, a pull did this check only before the download, and a merge did no check. Text that was saved during a download was then lost. If text is only in an open editor, Obsidian merges it when the file changes.
+**Files that change during a pull.** The sync does a check after the download of a file, immediately before it writes over the file or deletes it. It compares the size and the time of the file with those of the scan (`mustBeUnchanged`). If the file changed, the sync writes nothing and the run starts again. Thus the typed text goes through the merge, as all other edits do. The same rule applies to a merge and to a conflict copy. If text is only in an open editor, Obsidian merges it when the file changes.
 
 A blob can be missing in the mount on the service (`404 blob_not_in_mount`). This means that the file changed again in the working copy after the tree was read. It frequently occurs while other users type. In the two conditions, the sync skips the file and completes the other files. The run then starts again from step 1, a maximum of three times. After that, it ends without an error and does not record its head. Thus the next event starts a new sync.
 
@@ -460,7 +484,7 @@ A blob can be missing in the mount on the service (`404 blob_not_in_mount`). Thi
 
 **Config folder.** `.obsidian/` syncs as all other folders, with themes, snippets, and the code and `data.json` of all the plugins. The only exceptions are `data.json` and `state/` of this plugin. Obsidian reads most settings and plugin code only when it starts. When a sync pulls a file in `.obsidian/`, the plugin offers to reload Obsidian. It asks only one time while the question is open. Later syncs do not wait, because the question can stay open for hours on a phone.
 
-**First sync on a device.** There is no base. Thus all the files are new on the two sides. Files with equal hashes become the base, and different files go through the merge. This does not apply to the config folder. There, the version of the vault replaces the version of the device without a conflict copy, and a notice lists the files (decided on 2026-12-11).
+**First sync on a device.** There is no base. Thus all the files are new on the two sides. Files with equal hashes become the base, and different files go through the merge. This does not apply to the config folder. There, the version of the vault replaces the version of the device without a conflict copy, and a notice lists the files.
 
 A device that joins a vault uses its settings and plugins. The device's own files are the defaults from a new installation of Obsidian, BRAT and the plugin, or they come from a different vault. Without this rule, a conflict copy of each file goes to all the devices and to the repo. Examples are `app.json`, `community-plugins.json`, or `main.js` of a plugin in a different build. Files that only the device has, for example the folder of BRAT, are uploaded. Notes always go through the merge and get conflict copies, because they are the work of the user.
 
@@ -474,7 +498,7 @@ Text files merge automatically when the edits do not overlap. In all other condi
 
 - **Text files** (`.md`, `.txt`, `.canvas`, `.base`, `.csv`, `.css` and `.json`, in `sync/merge.ts`): a three-way line merge of B, L and R with a diff3 implementation (`node-diff3`). After a successful merge, the plugin writes the result locally and pushes it as an update with `sha` = R.
 - **Edits that overlap:** the remote version stays at the path. The local version becomes `<name> (conflict <date> <user>).<ext>` in the same folder. The plugin pushes the two files. Thus the other side also sees the conflict.
-- **`.canvas`** merges card by card first (decided on 2026-12-09, `mergeCanvas` in the shared package).
+- **`.canvas`** merges card by card first (`mergeCanvas` in the shared package).
   - The arrays `nodes` and `edges` merge three-way by `id`, and each card merges field by field. Other top-level keys merge as one value.
   - If two people each add a card, the two cards stay. A line merge cannot do this. Obsidian writes one card on each line, and the two people change the comma on the line before their card.
   - If one person moves a card and the other edits its text, the two changes stay.
@@ -532,7 +556,7 @@ The service applies all the access rules and is the only part that has the crede
 | The username of the owner and the name of the shared folder | Other paths in the owner's repo, or the host of the repo |
 | That `head` changed between syncs | The other recipients of the folder |
 
-**Who sees whom.** The share dialog suggests recipients. Thus all the users of a service can list its other active users, with the username and the author name (2026-12-12). Peers already had this function. A remote user cannot list them.
+**Who sees whom.** The share dialog suggests recipients. Thus all the users of a service can list its other active users, with the username and the author name. Peers get the same list. A remote user cannot list them.
 
 **Credentials**
 
@@ -564,20 +588,14 @@ The service applies all the access rules and is the only part that has the crede
 - **Memory before a login.** The container has 256 MiB. Thus there is a limit on the data that a client can keep in the memory of the service before its login. Each client address can have 100 WebSockets, and 100 incomplete request bodies of 64 KiB or less. Each `/live` socket can send 256 KiB before the authentication of its first document. The limits are for each address. Thus many addresses together can use more than the memory. The container then starts again.
 - **Memory after a login.** For all the users together, the changes in progress use a maximum of two of the largest bodies. The plugin waits after the `429` and tries again.
 - **File transfers.** One user can have 6 downloads and 16 uploads at the same time, and all the users together 12 and 32. Above that, the answer is `429`, and the plugin waits. A transfer without progress for 30 seconds ends (`http/transfers.ts`). The reason is that a phone that loses its network frequently does not close the connection. Its download then uses a git process and approximately 4 MiB without a time limit. Its upload prevents the next attempt for the same piece.
+- **Maximum file size:** `VAULT_COLAB_MAX_FILE_MB` sets it. The service never has a file larger than 1 MiB fully in memory ([Large files](#large-files)). All its git processes have `core.bigFileThreshold` at 1 MiB. Thus git stores, packs and pushes such a file as a stream. Without this, git has the file in memory more than one time to look for deltas.
 
-  In a test on 2026-12-12, in the image with 256 MiB, 64 downloads without a reader stopped the service. 280 incomplete uploads also stopped it. With the limits, the service uses approximately 150 MiB with 280 of each.
-- **Maximum file size:** 25 MiB by default, set with `VAULT_COLAB_MAX_FILE_MB` (1 to 2048). The service never has a file larger than 1 MiB fully in memory ([Large files](#large-files)). All its git processes have `core.bigFileThreshold` at 1 MiB. Thus git stores, packs and pushes such a file as a stream. Without this, git has the file in memory approximately two times to look for deltas. These are the measurements:
-  - 2026-12-11, in the image: the upload of a 100 MiB file added 15 MiB to the idle memory, and its read added 26 MiB. Its save added almost nothing in the processes of the service.
-  - The upload, the read and the save of a 700 MiB file were successful in the limit of 256 MiB. Each added less than 30 MiB to the idle memory of 97 MiB.
-  - 2026-12-12, on the home server, a Raspberry Pi: the maximum in a test of 75 minutes was 133 MiB, and the value at the end was 89 MiB. The test used three live devices, uploads, and GitHub.
-  - 2026-12-12, in pieces, with the same limit: five devices read a file of 500 MiB at the same time, after its upload. The service then used 191 MiB.
-
-  The devices control the maximum. The plugin has a file fully in memory while it hashes and sends it. A test with 100 MiB on a phone and an iPad was successful.
+  The devices control the maximum. The plugin has a file fully in memory while it hashes and sends it.
 - **Request bodies:** the limit is 64 KB. A commit has a limit of 8 MiB as base64 and 1 MiB for the JSON around it. An upload has the maximum file size as its limit. These two larger limits apply only after the session check. Thus, for a client without a session, the service never buffers more than 64 KB. The service rejects a larger body with `413 body_too_large` when it passes the limit, or immediately if its `Content-Length` shows this (`bodyLimit` of Hono). For an upload, the service counts the bytes while it streams them to the disk (`413 file_too_large`). `bodyLimit` of Hono keeps a body without a `Content-Length` in memory to count it.
 
 ### On the public internet
 
-This review was done on 2026-12-12. It included attacks by a person from outside, by a user with bad intentions, by a hostile peer and by a hostile Git host. The tests used the code and temporary instances. The errors that were found are corrected. Each has a test, most of them in `test/survives.test.ts` and `test/security.test.ts`.
+This section is about attacks by a person from outside, by a user with bad intentions, by a hostile peer and by a hostile Git host. Most of the tests are in `test/survives.test.ts` and `test/security.test.ts`.
 
 **What holds**
 
@@ -619,18 +637,18 @@ Each rule is the simpler alternative. Thus there are fewer states that must be c
 | The recipient deletes all the files of a share | Rejected with `409 would_empty_share`. Git has no empty folders. Thus the shared folder goes away for all users and looks broken. |
 | A share is revoked or left | At the next sync, the plugin deletes a mount without local changes. It renames a mount with local changes to `<name> (unshared)`. The folder is then part of the vault's own content. |
 | Not synced | `.git/`, `data.json` and `state/` of the plugin, `.DS_Store` of Finder, and the paths on the ignore lists of the device and of the repo. Between two Macs, `.DS_Store` only makes binary conflict copies. All other files sync, also `.obsidian/` and `.trash/`. |
-| Ignore list | A setting for each device (decided on 2026-12-08), with one pattern on each line, in a subset of the `.gitignore` syntax. A name without a slash matches a file or folder at all depths. A name with a slash is a path from the root of the vault. A slash at the end is a full folder. `*` and `?` match in a name, and `**` matches across folders. Letter case has no effect, and `!` is not available. The device never uploads, pulls or deletes a vault path that matches, and it is never live. The copy in the repo does not change. If a device removes a path from the list, it syncs the path from then on, as a new device does. The default list contains the two workspace files. |
-| Ignore list of the repo | A setting for each repo that its owners change (decided on 2026-12-09), in **Manage this vault's repo**. It has the same syntax, with repo paths. The working copy does not accept these paths from any user. The service discards changes to them, and rejects a live document for them (`409 ignored`). `GET /mounts/{id}/tree` answers the list as `ignore`, with mount paths, and devices ignore those paths as if they were on their own list. For a share mount, the list does not include patterns outside the shared folder, and the folder path is removed from the others. An exact conversion of a pattern is not always possible, for example for `**` or for a name that matches a folder above the share. The device then ignores more paths, and never fewer. Thus it never sends changes that the service discards. Files that are in Git stay there, and a device does not change them. Schema version 11 adds `repos.ignore`. |
+| Ignore list | A setting for each device, with one pattern on each line, in a subset of the `.gitignore` syntax. A name without a slash matches a file or folder at all depths. A name with a slash is a path from the root of the vault. A slash at the end is a full folder. `*` and `?` match in a name, and `**` matches across folders. Letter case has no effect, and `!` is not available. The device never uploads, pulls or deletes a vault path that matches, and it is never live. The copy in the repo does not change. If a device removes a path from the list, it syncs the path from then on, as a new device does. The default list contains the two workspace files. |
+| Ignore list of the repo | A setting for each repo that its owners change, in **Manage this vault's repo**. It has the same syntax, with repo paths. The working copy does not accept these paths from any user. The service discards changes to them, and rejects a live document for them (`409 ignored`). `GET /mounts/{id}/tree` answers the list as `ignore`, with mount paths, and devices ignore those paths as if they were on their own list. For a share mount, the list does not include patterns outside the shared folder, and the folder path is removed from the others. An exact conversion of a pattern is not always possible, for example for `**` or for a name that matches a folder above the share. The device then ignores more paths, and never fewer. Thus it never sends changes that the service discards. Files that are in Git stay there, and a device does not change them. |
 | Workspace files | `.obsidian/workspace.json` and `workspace-mobile.json`: on the ignore list by default. If they are not on the list, the local version has priority, and there is never a conflict copy. |
 | Empty folders | Not synced, because Git does not track them. When a sync deletes the last file in a folder, for example after a rename on a different device, it also deletes the folder. It also deletes parent folders that are then empty, up to the folder of the mount, which stays. A folder that was empty before stays. A folder with other contents, for example an ignored file, also stays. Only a `.DS_Store` has no effect. The sync removes the folder immediately after the deletion, before its downloads. This is necessary where letter case has no effect. If not, a folder that was renamed from `notes` to `Notes` keeps its old name here, and this device renames it back for all users. |
 | Line endings | The bytes are stored without conversion. |
 | Text that is not UTF-8 | Synced as bytes, as all files, but never merged. If two sides change a text file that is not valid UTF-8, for example an old UTF-16 CSV, the result is a conflict copy. |
-| Symlinks and submodules in a repo | The tree listing of the service does not include them. Thus they never go to a device. There is no test of the plugin with a symlink in a vault. |
+| Symlinks and submodules in a repo | The tree listing of the service does not include them. Thus they never go to a device. |
 | Executable bit | A new file is committed without it (`100644`). An existing file keeps its mode through updates and renames. Thus a script that a different Git client made executable stays executable. |
-| Large files | The plugin skips files above the maximum file size of the service (25 MiB by default, a server setting), and a notice shows the limit. This also applies to repos with Git LFS ([Git LFS per repo](#git-lfs-per-repo-proposal), not built). A device can set its own lower limit (**Largest file this device syncs**, decided on 2026-12-09), for example for a phone that skips videos and large PDFs. It then does not pull or send larger files. They stay in their location, and the plugin lists them after a sync. This limit does not apply to the config folder (`.obsidian/`). Thus plugin updates and settings still come to the device. There, only the limit of the service applies. |
+| Large files | The plugin skips files above the maximum file size of the service (a server setting), and a notice shows the limit. This also applies to repos with Git LFS ([Git LFS per repo](#git-lfs-per-repo-proposal), not built). A device can set its own lower limit (**Largest file this device syncs**), for example for a phone that skips videos and large PDFs. It then does not pull or send larger files. They stay in their location, and the plugin lists them after a sync. This limit does not apply to the config folder (`.obsidian/`). Thus plugin updates and settings still come to the device. There, only the limit of the service applies. |
 | Repo grows large | All the owners get a warning in the plugin each time that the packed size of the repo passes the next step. A step is 1 GB by default, and each repo can have its own. The service does not block changes. |
 | The owner pushes from a different Git client | Permitted. The next fetch finds the push, and all the plugins see it as a remote change. |
-| History rewritten (force push) | The service examines the history after each fetch, for tree reads and commits. If the stored head is no longer an ancestor of the fetched head, the service logs this and accepts the new head. It writes a note for the owners in `state_detail` of the repo. Plugins see the difference as remote changes, and local edits merge as usual. Thus all the devices delete the files that the new history does not contain. The note lists these files, the first five by name, and gives the old commit that contains them. The plugin of each owner shows the note one time on each device, in a notice that stays until a click. Decided on 2026-12-09: there is no pause until an owner accepts the history, as there is at a verify for a moved repo. |
+| History rewritten (force push) | The service examines the history after each fetch, for tree reads and commits. If the stored head is no longer an ancestor of the fetched head, the service logs this and accepts the new head. It writes a note for the owners in `state_detail` of the repo. Plugins see the difference as remote changes, and local edits merge as usual. Thus all the devices delete the files that the new history does not contain. The note lists these files, the first five by name, and gives the old commit that contains them. The plugin of each owner shows the note one time on each device, in a notice that stays until a click. There is no pause until an owner accepts the history, as there is at a verify for a moved repo. |
 | Branch deleted on the host | If a fetch does not find the branch after the service saw a head, the service keeps the stored head and the working copy. Devices continue to sync with the working copy. Saves answer `409 branch_missing` until the branch is pushed again or an owner sets a different branch, which keeps the unsaved changes. An empty result for a missing branch looks like a deletion of all the files, and makes all the devices empty. A save then starts the branch again with only its own files. |
 | Push access lost | The key was removed or the token expired. The repo becomes `no_push`, and commits to it answer `no_push`. The syncs of owners and recipients only pull. The local changes keep their old base and go out at a later sync. The notice shows an owner the URL of the repo and the necessary correction. It shows a recipient only the username of the owner. This continues until an owner corrects the credential and verifies the repo. If a fetch is also not possible, the repo becomes `unreachable`. |
 | Repo moves to another host | An owner changes the URL. The service clones the repo again and makes sure that the stored head is in the new history. If it is not, the verify answers `409 history_mismatch`. The repo stays `unverified`, and nothing syncs with it until an owner confirms with `accept_history`. The plugin asks, and tells that all the devices delete the files that are not in the new history. An empty repo at the new URL answers `409 history_missing`, which an owner cannot accept, because it makes all the devices empty. The owner must push the old history there first, or connect the repo as a new one. After a correct move, there is no change for recipients. |
@@ -644,21 +662,21 @@ The service is one small container on the owner's server. An Ansible role can de
 
 - **Role** `vault_colab`, with the prefix `vault_colab_` for all its variables. The files are in `/srv/vault_colab`: the SQLite database, its snapshot in `backup/`, and `clones/`.
 - **Database backup.** The live database uses WAL mode. A usual copy of it can be damaged if the service writes at the same time. Thus the service writes a consistent snapshot to `backup/vault-colab.sqlite` with the online backup of SQLite, when it starts and then each hour. It examines each snapshot and then renames it to its path. Thus a reader sees the previous copy or the new one. `node src/backup.ts` writes a snapshot immediately. The backups of the server must contain the snapshot, and never the live file. They do not contain the clones, because the repos are on their hosts.
-- **Image:** built from the `Dockerfile` of the repo. It uses Node.js 24.22.3 on Debian trixie (slim), with a fixed tag and digest, and contains `git`, `openssh-client` and `tini`. It runs as a user without privileges, keeps the database and `clones/` in the volume `/data`, and does a health check on `/healthz`. After SIGTERM, it completes the requests in progress and closes the database. The role builds the image on the server at each deployment. It is not in a registry (decided on 2026-12-09).
-- **Node built-ins:** the service does not use native modules, because it uses `node:sqlite` and `crypto.argon2`. In Node 24.22.3, `node:sqlite` has the stability 1.2 (release candidate, from 24.15.0). `crypto.argon2` (added in 24.7.0) is part of the stable `crypto` module. The two do not print an experimental warning. `engines` asks for 24.15.0 or newer, and `.node-version` sets 24.22.3 for development. A test shows an error if one of the two APIs gives a warning after a Node update.
+- **Image:** built from the `Dockerfile` of the repo. It uses Node.js on Debian with a fixed tag and digest, and contains `git`, `openssh-client` and `tini`. It runs as a user without privileges, keeps the database and `clones/` in the volume `/data`, and does a health check on `/healthz`. After SIGTERM, it completes the requests in progress and closes the database. The role builds the image on the server at each deployment. It is not in a registry.
+- **Node built-ins:** the service does not use native modules, because it uses `node:sqlite` and `crypto.argon2`. `engines` in `package.json` gives the oldest Node version that has the two without an experimental warning. `.node-version` gives the version for development. A test shows an error if one of the two APIs gives a warning after a Node update.
 - **Network:** the container is in the network of the reverse proxy, and Caddy serves the public name. Connections to each Git host use SSH (port 22, or a different port, for example 2222 for Gitea) or HTTPS. For a Gitea on the same server, the service uses its public name, as for all other hosts.
 - **DNS:** one new record for the public name of the service.
 - **Secrets**, in the secrets of the deployment, for example Ansible Vault. `vault_colab_master_key` encrypts the repo credentials. The vault is its backup, because a restored database without the key contains only credentials that nobody can read. `vault_colab_admin_password` is for the first admin.
 - **Limits:** `mem_limit` is 256m at first, for a server without swap. More memory can be necessary for fetches of large repos and for a maximum file size above the default.
-- **Monitoring:** `docker ps` shows the result of the `HEALTHCHECK` of the image on `/healthz`. **Status** in the admin page reads the memory of the container from its cgroup. There is no uptime probe (dropped on 2026-12-09), because devices show when there is no connection to the service.
+- **Monitoring:** `docker ps` shows the result of the `HEALTHCHECK` of the image on `/healthz`. **Status** in the admin page reads the memory of the container from its cgroup. There is no uptime probe, because devices show when there is no connection to the service.
 - **Logs:** the container log has one line for each answered request, `--> POST /mounts/3/changes 200 41ms`. It contains the method, the path, the status and the time, and never bodies or headers (`logger` of Hono). It does not include health checks.
 - **Plugin releases:** GitHub releases of the push mirror of this repo. A tag `plugin-<version>` runs `.github/workflows/release.yml`. This builds with `npm run release:plugin` (without a source map) and makes a draft release with `main.js`, `manifest.json` and `styles.css`. After the release is published, BRAT can find it, and devices install and update from it. A release in the community catalog is possible later.
 
 ## Working copy and Save
 
-This was decided on 2026-12-08, after the first test with the service on a server, and then built. It was tested against the service, but not in Obsidian at that time. Devices sync automatically, and a commit occurs only when a user saves.
+Devices sync automatically, and a commit occurs only when a user saves.
 
-**Why.** Before this, each **Sync now** was a commit, and each pause in a live note was also a commit. A file came to the other users only after the two sides used **Sync now**. Until then, an image in a live note was a broken link for all other users. Half an hour of live text made a commit at intervals of some minutes or less.
+**Why.** With a commit for each sync, the history contains a very large number of small commits. Without an automatic sync, an image in a live note is a broken link for the other users until the two sides sync.
 
 **The working copy.** For each repo, the service keeps a working copy: the files of the branch, with all the changes that are synced but not saved. It is similar to a checkout with changes that are not committed. It is on the service, and all the devices of all users with access share it.
 
@@ -667,7 +685,7 @@ In the clone of the service, it is one commit at the ref `refs/vault-colab/work`
 **Syncing against it.** The sync algorithm does not change. It uses the working copy as a replacement for the branch:
 
 - `GET /mounts/{id}/tree` lists the subtree of the mount in the working copy. It answers the commit of the working copy as `head`, and the unsaved paths of the mount as `unsaved`. A blob read compares the sha with that subtree.
-- `POST /mounts/{id}/changes` replaces `POST /mounts/{id}/commit` and applies the changes of a device to the working copy. The request is the same. The service compares the expected shas with the working copy, and answers `409` for a difference, as before. It makes the new commit of the working copy with a temporary index, as before, and pushes nothing to the branch. The `/commit` alias for plugins of an earlier version was removed, as Upgrades permits (2026-12-11).
+- `POST /mounts/{id}/changes` applies the changes of a device to the working copy. The service compares the expected shas with the working copy, and answers `409` for a difference. It makes the new commit of the working copy with a temporary index, and pushes nothing to the branch.
 - A tree read does not always fetch, because the working copy already contains the changes through the service. The service fetches a maximum of one time in 60 seconds for each repo, and before each save, to find pushes from other Git clients.
 - If there is no connection to a host, the sync does not stop. Devices continue to sync with the working copy, and only saves wait. The same applies to a branch that is deleted on the host. The working copy does not change, and saves answer `409 branch_missing` until the branch is there again.
 
@@ -701,22 +719,22 @@ A force push, or a move of the repo to a different host, uses the same steps wit
     - When the plugin starts, when a vault is selected or a repo is connected, and when the app or the network comes back.
 
     Only one sync runs at a time. A change during a sync starts a new sync after it, if the sync did not write that file. An automatic sync shows a notice only for a new message, for example a new conflict copy. The status bar shows the time of the last sync.
-- **Save** is a command, and replaces Sync now in the ribbon. It syncs, saves each mount of the vault that has unsaved changes, and shows the result in a notice. A user can set Mod-S as its hotkey in the settings of Obsidian.
-- **Sync now** stays as a command, for an immediate sync. When Automatic sync is off, only Sync now and Save start a sync.
-- **Obsidian version.** The plugin must have Obsidian 1.13.0 or later (`minAppVersion`, increased from 1.5.0 on 2026-12-11). It uses these APIs and has no alternative code for them:
-    - the keychain for its tokens (1.11.4) and `getLanguage()` (1.8.7)
-    - `getSettingDefinitions()` for the settings tab, which the settings search of Obsidian indexes (1.13.0)
-    - `ConfirmationModal` for confirmations, and `setDestructive()` for buttons that delete data or are difficult to undo (1.13.0)
-    - `Setting.setErrorMessage()` for the error of a field below it (1.13.0)
+- **Save** is a command and a button in the ribbon. It syncs, saves each mount of the vault that has unsaved changes, and shows the result in a notice. A user can set Mod-S as its hotkey in the settings of Obsidian.
+- **Sync now** is a command for an immediate sync. When Automatic sync is off, only Sync now and Save start a sync.
+- **Obsidian version.** `minAppVersion` in `manifest.json` gives the oldest version. The plugin uses these APIs and has no alternative code for them:
+    - the keychain for its tokens, and `getLanguage()`
+    - `getSettingDefinitions()` for the settings tab, which the settings search of Obsidian indexes
+    - `ConfirmationModal` for confirmations, and `setDestructive()` for buttons that delete data or are difficult to undo
+    - `Setting.setErrorMessage()` for the error of a field below it
 
-    The version does not identify the JavaScript engine. The engine comes with the installer on desktop and with the WebView of the system on phones. Thus the fallback encoders stay (see Two encoders).
-- **Language.** The plugin uses the language of Obsidian (`getLanguage()`): German for `de`, and English for all others (added on 2026-12-10). Its texts are keys in `packages/plugin/src/i18n/en.ts`. The type checker makes sure that `de.ts` has all the keys, and a test makes sure that each text has the same `{placeholders}`. The messages of the service are always in English, for example an error that the plugin shows or the `state_detail` of a repo.
+    The version does not identify the JavaScript engine. The engine comes with the installer on desktop and with the WebView of the system on phones. Thus the fallback encoders are necessary (see Two encoders).
+- **Language.** The plugin uses the language of Obsidian (`getLanguage()`): German for `de`, and English for all others. Its texts are keys in `packages/plugin/src/i18n/en.ts`. The type checker makes sure that `de.ts` has all the keys, and a test makes sure that each text has the same `{placeholders}`. The messages of the service are always in English, for example an error that the plugin shows or the `state_detail` of a repo.
 - **Pause automatic sync**, for one hour or until the user resumes it. There are commands for this, and a click on the status bar opens a menu with the same items. The menu also contains Show unsaved changes, Sync now and Save. The pause is for a phone with a bad connection, or for a move of many files. It is for each device, in `data.json`. Sync now and Save still sync. The status bar shows when the pause ends. Live notes stay live.
 - The status bar shows the number of unsaved files after the time of the last sync, for example `3 unsaved`. Obsidian mobile has no status bar. There, the notice of Save shows the number.
 
 **Live notes** go into the working copy and are not committed directly. The service writes the text of a live document into the working copy 2 seconds after the last edit. While users type, it writes a maximum of 10 seconds apart. It also writes the text when the last editor leaves and when the service stops. Devices that sync get the text in some seconds. The number of bytes that each person typed goes into `work_changes`.
 
-All the other parts of Live co-editing do not change. Where that section tells Git or the branch, read the working copy. The base of a document is its blob in the working copy. "Git moved meanwhile" also includes the change of a device to the same file that was synced into the working copy.
+In [Live co-editing](#live-co-editing), the branch means the working copy. The base of a document is its blob in the working copy. "Git moved meanwhile" includes the change of a device to the same file that was synced into the working copy.
 
 **Off the service's disk.** Unsaved changes are only on the disk of the service, and it is possible that its host has no backup. Thus the service pushes the working copy to the host of the repo as `refs/vault-colab/work`. It does this a maximum of 5 minutes after a change (`VAULT_COLAB_WORK_BACKUP_MS`), and when it stops. When it starts, it does this for each working copy that changed after its last backup.
 
@@ -732,23 +750,21 @@ All the other parts of Live co-editing do not change. Where that section tells G
 - `idle`: after `autosave_idle_minutes` without a change (10 minutes to one week, 2 hours by default). The newest `changed_at` in `work_changes` gives the time of the last change. After an error, the service tries again 15 minutes later.
 - `off`: never. The changes wait until a user saves.
 
-The service examines the repos each minute. Schema version 10 adds the two columns to `repos`.
+The service examines the repos each minute.
 
-**Workspace files** are on the ignore list by default (Rules for edge cases). With automatic sync, devices continuously replace each other's copy, and the two files are always unsaved.
+**Workspace files** are on the ignore list by default (Rules for edge cases). If they sync, devices continuously replace each other's copy, and the two files are always unsaved.
 
-**Data model.** The working copy and its copy on the host are refs in the clone, not columns. Schema version 6 adds the table `work_changes`: `repo_id`, `path` and `user_id`, which are together the primary key, and `bytes` and `changed_at`. A clone is no longer only a cache. It contains the working copy, and the ref on the host is the backup of that copy.
+**Data model.** The working copy and its copy on the host are refs in the clone, not columns. The table `work_changes` contains `repo_id`, `path` and `user_id`, which are together the primary key, and `bytes` and `changed_at`. Thus a clone is not only a cache. It contains the working copy, and the ref on the host is the backup of that copy.
 
-**What else changes.**
+**Other rules.**
 
-- Goals: "Sync runs when the user triggers it" becomes "Devices sync automatically, and a commit occurs when a user saves".
-- Conflict handling: two devices rarely edit the same file between syncs, because there are only some seconds between their syncs.
-- The rate limit of 60 commit requests in one minute counts changes requests and saves.
+- The rate limit for commit requests counts changes requests and saves.
 - The service rejects the disconnect of a repo with unsaved changes with `409 unsaved_changes`. The changes are in its clone, which a disconnect deletes. An owner must save first.
 - If push access is lost, or there is no connection to a host, the sync continues. Saves answer `no_push` or `unreachable` until an owner corrects the problem.
 
 ### Reviewing before a save
 
-This was decided on 2026-12-09 and built. It gives the functions stage, diff and revert of Git for the working copy, in Obsidian. **Save** is still one click and saves all the files. The review is an additional function.
+The review gives the functions stage, diff and revert of Git for the working copy, in Obsidian. It is not necessary for a save: **Save** is one click and saves all the files.
 
 - **The list.** **Show unsaved changes** is a command and an item in the menu of the status bar. It syncs and then lists the unsaved files of the vault for each mount. Each file shows if it was added, changed or deleted. It also shows the users who changed it after its last save (from `work_changes`, with the most bytes first), and when.
     - `GET /mounts/{id}/unsaved` gives the list, limited to the mount, as for `unsaved` of the tree. Thus a recipient sees the changes of the owner in the shared folder, because a save of the recipient commits them. A read-only share shows the files without checkboxes.
@@ -766,7 +782,7 @@ This was decided on 2026-12-09 and built. It gives the functions stage, diff and
 
 ### Events
 
-This was decided on 2026-12-08 and built. Devices sync when there is a change, and not at fixed intervals. A device keeps its changes until a pause of 2 seconds and then sends them in one changes request. That request changes the working copy of the repo, and the service tells all the applicable devices. Events contain no content, only the changed mounts and their new heads. The device then does a usual sync.
+Devices sync when there is a change, and not at fixed intervals. A device keeps its changes until a pause of 2 seconds and then sends them in one changes request. That request changes the working copy of the repo, and the service tells all the applicable devices. Events contain no content, only the changed mounts and their new heads. The device then does a usual sync.
 
 - **The socket.** `GET /events` is a WebSocket on the same port as the service, together with `/live`. The first message is `{"token": "<session token>"}`. The token is never in the URL. The service answers `{"event": "ready"}`. These limits apply:
     - The service closes a socket that does not authenticate in 10 seconds, with `4401`.
@@ -780,15 +796,12 @@ This was decided on 2026-12-08 and built. Devices sync when there is a change, a
     - If this device already has the head of the mount, the event has no effect. This occurs when the device's own changes come back. All other events start a sync one second later. Thus a group of events makes one sync.
     - While the socket is connected, the check at intervals of 30 seconds is off. When the socket connects again, one check finds the changes that had no event. The sync at intervals of 5 minutes stays, for `.obsidian/`.
 
-**Decisions** (made on 2026-12-08)
+**Decisions**
 
 - The working copy is on the service, not on the devices. Thus Git is not necessary on the devices, recipients never get the repo, and all the devices see the changes of the others immediately.
 - Save includes the mounts of the vault that saves: the full repo for an owner, and the shared folder for a recipient.
-- The service automatically saves changes that no user saved, each night. From 2026-12-09, the owners of each repo can also select a save after a time without changes, or no automatic save.
 
 ## Live co-editing
-
-This is built. It was tested in Obsidian 1.15.1 on macOS. With plugin 0.7.0, it was used on iOS, Android and desktop at the same time, with three devices in one note (2026-12-12). The decisions are at the end of this section.
 
 With live co-editing, two or more people can type in one note at the same time and see the cursors of the others. It is an addition to the sync above and does not change where data is stored. Git contains the authoritative data. The live state of a note is a cache, and the service commits it as all other changes.
 
@@ -801,7 +814,7 @@ With live co-editing, two or more people can type in one note at the same time a
 - The node-server of Hono answers HTTP. The service gets the `upgrade` events of the server directly. `/live` goes to Hocuspocus through the Node adapter of `crossws`, which the Hocuspocus server also uses. `/events` goes to the events (Working copy and Save). All other paths get `404`. (`@hono/node-ws` must have node-server 1.x, and the Hocuspocus server must have its own port.)
 - A WebSocket message has a maximum of 4 MiB. The service closes a socket that does not authenticate in 10 seconds.
 
-**Which notes.** Markdown files (`.md`) in all mounts, while they are open in an editor and the device is online and logged in. Other files, and closed notes, sync only through **Sync now**, as before. For `.canvas` and other JSON, a structured document is necessary, and not text. This is possible later, but it is not planned.
+**Which notes.** Markdown files (`.md`) in all mounts, while they are open in an editor and the device is online and logged in. Other files, and closed notes, sync as usual. For `.canvas` and other JSON, a structured document is necessary, and not text. This is possible later, but it is not planned.
 
 **One document per file in the repo, not per mount.** The owner edits `Projects/Trip/Packing.md` through their root mount, and a recipient edits `Packing.md` through a share mount. The two must get the same document. The plugin asks for it with `POST /mounts/{id}/live {path}`. This applies the usual access rules and the path check, and answers an opaque document id. The id is an HMAC of the repo id and the repo path, with a key from the master key. Thus it is the same for all users with access, and gives a recipient no data about the repo or the path.
 
@@ -858,18 +871,15 @@ With live co-editing, two or more people can type in one note at the same time a
 
 **What a recipient can and can't see** has one more row: the usernames and the cursors of the other users in the same note, while they are in it. The service does not store data about presence.
 
-**Decisions** (made on 2026-11-21)
+**Decisions**
 
 - **Hocuspocus** serves the documents. The alternative was `y-websocket` with our own server code.
-- **Commits after a pause:** 10 seconds after the last edit, a maximum of 60 seconds apart while users type, and when the last editor leaves.
-- **One commit for each pause**. The author is the user who typed the most after the last commit, and the others are in `Co-authored-by:` trailers.
 - **Presence:** cursors and selections with usernames, one color for each person, and the users who are in the note in its status.
 - **All Markdown notes in all mounts** are live while they are open, also in the root mount. Thus the laptop and the phone of one person also edit live.
-- **Desktop and mobile together:** live editing is released when it also operates on iOS and Android. It does from 2026-12-12.
 
-## Federation between services (proposal)
+## Federation between services
 
-This was proposed on 2026-12-08, and its open questions were decided on the same day (Decisions, below). It was built as [docs/federation-plan.md](federation-plan.md) tells, and released with plugin 0.3.1. Without federation, all the people in a share must have an account on the same service. With federation, each person can run their own service and share folders with users of other services. Marcel's repo is connected to his service, and Jenny's repo to hers. Each of them can share a folder with the other.
+Without federation, all the people in a share must have an account on the same service. With federation, each person can run their own service and share folders with users of other services. Marcel's repo is connected to his service, and Jenny's repo to hers. Each of them can share a folder with the other.
 
 **The model: identity at home, content at the owner's service.** Each service is the only one that uses its repos, controls access to them and has their credentials. The home service of a user confirms their identity. The service that owns a repo controls the user's access to it.
 
@@ -890,7 +900,7 @@ Jenny logs in only at her own service. For a folder that Marcel shares with her,
     - The two sides can end a peering.
     - The URL can be plain HTTP, for a LAN or a test. The requests always have a signature. But with plain HTTP, content and session tokens go through that network without encryption. The invite page tells this.
 - **Server-to-server requests** at `/federation/v1/…`. The sender signs the name of the receiver, the method, the path, a timestamp and the hash of the body with its Ed25519 key. The receiver compares the signature with the key that it stored for that peer. It rejects a request that is more than five minutes old.
-    - The name of the receiver prevents an attack by a hostile peer. Without it, the peer can send a received request to a third service as a request of the first sender. An example is a request that ends a peering (2026-12-12). Services from before and after this change reject the requests of each other.
+    - The name of the receiver prevents an attack by a hostile peer. Without it, the peer can send a received request to a third service as a request of the first sender. An example is a request that ends a peering.
     - The service reads an answer from a peer up to 4 MiB.
     - A peer acts only for its own users. A request for `jenny` applies only to the remote user `jenny@jennys-server`.
 - **Directory.** Each service answers `GET /federation/v1/users` to its peers with the username, the author name and the author email of all its active users. The federation of Nextcloud does the same. The share dialog suggests `name@server-name` from this list. A service keeps the remote users with whom it shares in `remote_users` (peer, username, author name and email, updated from the directory). They are for commit authors, the list of shares and the admin page.
@@ -901,6 +911,17 @@ Jenny logs in only at her own service. For a folder that Marcel shares with her,
 
 **Reachability.** The services must have a connection to each other. The devices of a recipient must have a connection to the owning service. The two use the URL of the peering. This can be a public name, a LAN address, or one network between households, for example a WireGuard or Tailscale mesh. This is part of each deployment, and not of the design. Tests and development use two services in one process, two containers, or two machines, for example two servers, or a server and a laptop.
 
+**The protocol between services.** On the owning service, a remote user is a row in `users` with a reference to its peer (`peer_id`), no password, and a hidden vault for the share mounts. Local usernames cannot contain `@`. Thus the two types of name never conflict. All the code that uses user ids operates for remote users also.
+
+- **Signature.** The headers are `Vault-Colab-Peer` (the name of the sender), `Vault-Colab-Created` (Unix seconds) and `Vault-Colab-Signature` (Ed25519, base64url). The signature is over `receiver \n method \n path-and-query \n created \n sha256(body) hex`. This is a small scheme of this project, and not RFC 9421. Each request between peers must have the same result if it is sent again, because a person can copy a request that goes through plain HTTP.
+- **Without a stored key.** `GET /federation/v1/about` has no signature. The key in the body of `POST /federation/v1/peer` signs that request. `POST /federation/v1/session` has no signature, because the assertion is the proof.
+- **Assertion:** `base64url(json) + '.' + base64url(signature)`, with the fields `iss`, `aud`, `sub`, `iat`, `exp` and `jti`. Each `jti` is valid for one use (`assertion_uses`).
+- **Routes of a remote session.** `REMOTE_USER_ROUTES` in `app.ts` lists them. All the other routes answer `403`.
+- **Offers.** The home service stores an offer in `remote_offers`. `/me` lists it as `remote_offers` with the id of the offer, and not in `shares_offered`, because the id of a local share can be the same. `POST /offers/{id}/mounts` adds it, and `DELETE /offers/{id}` leaves it.
+- **Messages that are sent one time.** A service tells a peer only one time about a changed or ended share, and about a disabled account. The access check is at the owning service. Thus a home service that did not get the message only lists the share for a longer time.
+- **On the device,** each mount has its id from the home service, also in the sync state. `Services` sends the requests of a remote mount to its service, with `remote_mount_id`.
+- **A new peering after an ended one** makes a new `peers` row. The rows of the remote users of the old peer move to it.
+
 **Trust.**
 
 - A peer confirms the identity of its own users. A hostile peer can act as each of them. Thus it has access to all the folders that are shared with them, but to no other folder, repo URL or credential.
@@ -909,9 +930,7 @@ Jenny logs in only at her own service. For a folder that Marcel shares with her,
 
 **The alternative: the home service relays.** Jenny's devices connect only to her service. Her service then forwards all the mount requests, the live documents and the events to Marcel's service for her. The devices then only use their own service. But this has disadvantages. Her service sees and forwards all the shared content. A relay of Yjs documents and events between two Hocuspocus servers is much more code. Each request also goes through one more server. For the user, there is no difference, because she logs in at her home service in the two alternatives. Thus a relay is still possible later, if devices frequently have no connection to an owning service.
 
-**Effort.** This is more work than live co-editing. It includes service names, the peering and signed requests, the directory and remote users, and shares and mounts across services. It also includes remote sessions and the plugin with more than one service. Tests with two services in one process and a dev setup with two services are also part of it.
-
-**Decisions** (made on 2026-12-08)
+**Decisions**
 
 - A user logs in only at their own service. The internal operation of the devices is not important for the user. Thus the devices get sessions at the owning service, and no service relays the content of a different one.
 - Peers get the list of all the users of a service, as in the federation of Nextcloud.
@@ -920,7 +939,7 @@ Jenny logs in only at her own service. For a folder that Marcel shares with her,
 
 ## Git LFS per repo (proposal)
 
-This was decided on 2026-12-11 and is not built. If a vault contains large pictures, PDFs, audio or video, its repo can keep them in Git LFS. Thus the repo stays small, and the file limits of its host (100 MB on GitHub) do not apply. Other repos keep usual Git.
+This is not built. If a vault contains large pictures, PDFs, audio or video, its repo can keep them in Git LFS. Thus the repo stays small, and the file limits of its host do not apply. Other repos keep usual Git.
 
 **One setting.** An owner sets **Use Git LFS** to on for a repo in **Manage this vault's repo**, and selects the file types for LFS. The service does all the other work: `.gitattributes`, the pointers, and the upload and download of objects. Devices see no difference. They send and get the content of a file, with the sha that this content has as a usual blob. Thus the sync protocol of the plugin does not change. Shares, federation and live editing also do not change.
 
@@ -943,7 +962,7 @@ The service does not rewrite the history. The files stay in the commits that alr
 **What the service does.**
 
 - **Objects** are in the clone, at `clones/<repo id>.git/lfs/objects/<aa>/<bb>/<oid>`, the same layout as that of `git lfs`. After each fetch, the service downloads the objects of the branch head and the working copy, and never those that are only in the history. It does not delete objects at this time.
-- **Pointers stay on the service.** A table `lfs_blobs` connects the sha of each pointer blob to the sha, the size and the LFS oid of its content. All the tree, diff and blob answers show a pointer entry as its content: the sha and the size of the content, and the bytes of the object for a blob read. The expected shas in the changes of a device have the same form. The service hashes the change of a device to an LFS path, stores it as an object, and puts its pointer in the tree. Schema version 16 adds the table.
+- **Pointers stay on the service.** A table `lfs_blobs` connects the sha of each pointer blob to the sha, the size and the LFS oid of its content. All the tree, diff and blob answers show a pointer entry as its content: the sha and the size of the content, and the bytes of the object for a blob read. The expected shas in the changes of a device have the same form. The service hashes the change of a device to an LFS path, stores it as an object, and puts its pointer in the tree. A new schema version adds the table.
 - **Never a pointer without its object.** Before each push, the service uploads all the objects of the new pointers in the pushed commit. This applies to the branch at a save and to the backup ref of the working copy. If an upload is not successful, the service pushes nothing, and the save shows the message of the host. If a different Git client did not upload an object, the service cannot fetch it. Devices do not get that file, and the state detail of the repo gives its name.
 - **The service uses the LFS batch API directly**, with `fetch` and the basic transfer, and not through the `git-lfs` binary. There are three reasons:
     - The token goes only to the host of the repo. A batch answer can point to a storage host, and `http.extraHeader` sends the token there.
@@ -952,7 +971,7 @@ The service does not rewrite the history. The files stay in the commits that alr
 - **Endpoints.** With HTTPS, the endpoint is the repo URL with `.git/info/lfs` at the end (or only `/info/lfs` if the URL already ends in `.git`), with the token of the repo. With SSH, `ssh <host> git-lfs-authenticate <path> upload|download` with the deploy key answers the endpoint and its header. GitHub, GitLab, Gitea and Forgejo have the two methods. A `.lfsconfig` with a different LFS server is not supported. If there is one, the service does not set LFS to on.
 - **Size.** The size of the clone and its size alert include the LFS objects. The owner must monitor the limits of the host for LFS storage and bandwidth. The service downloads each object only one time.
 
-**The maximum file size stays.** `VAULT_COLAB_MAX_FILE_MB` also applies to LFS files. From 2026-12-11, the memory of the service does not increase with the size of a file ([Large files](#large-files)). Thus a larger maximum for LFS repos depends on the devices and on the LFS limits of the host. The devices have a file fully in memory while they send it.
+**The maximum file size stays.** `VAULT_COLAB_MAX_FILE_MB` also applies to LFS files. The memory of the service does not increase with the size of a file ([Large files](#large-files)). Thus a larger maximum for LFS repos depends on the devices and on the LFS limits of the host. The devices have a file fully in memory while they send it.
 
 **API.** `PATCH /repos/{id}` accepts `lfs_types`: a list of extensions, or `null` to set LFS to off. `RepoInfo` gets `lfs`. It is `null` when LFS is off. If not, it contains the types, the other LFS patterns, and the number of files in LFS and their size. The list of repos in the admin page shows the same data.
 
@@ -960,38 +979,28 @@ The service does not rewrite the history. The files stay in the commits that alr
 
 ## Development and testing
 
-There are four types of tests for the proof of concept. All of them run on one machine and without a Git host:
+These are the types of tests. All of them run on one machine and without a Git host:
 
 - **Unit and API tests** (`npm test`) run the service in the same process, against bare repos in a temporary folder. The sync engine of the plugin runs against the same service, with the files of the vault in memory or on the disk. Thus the tests include all the parts from end to end, but not the Obsidian shell.
-- **Two encoders:** the plugin encodes file content as base64 and hashes as hex with `toBase64()` and `toHex()` of `Uint8Array`. Chrome, Safari and Android WebView of Obsidian 1.15 have these methods. Without them, the plugin uses its own fallback code.
+- **Two encoders:** the plugin encodes file content as base64 and hashes as hex with `toBase64()` and `toHex()` of `Uint8Array`. Not all runtimes have these methods. Without them, the plugin uses its own fallback code, which is slower.
     - `npm test` runs the tests of the plugin and the shared package two times: without the methods and with them.
-    - Node 24 has the methods only with `--js-base-64`. Its incomplete V8 version encodes a subarray from the start of its buffer and gives incorrect hex digits. Thus that run replaces them with functions on `Buffer`.
-    - In Obsidian 1.15.1 on macOS (Chrome 150), the native methods give the same output as the fallback, also for subarrays. They encode 25 MiB in 3 ms, and the fallback takes 320 ms.
-    - The sync and the upload of a file larger than 15 MiB are also successful in the WebView of Safari and Android. This was tested on devices with plugin 0.7.0 (2026-12-12).
+    - The methods of Node can be missing or incomplete. Thus the run with the methods replaces them with functions on `Buffer` (`test/with-native-encoding.ts`).
 - **The container** (`npm run docker:smoke`) builds the image and runs one commit through `git` in it.
 - **Obsidian** (`npm run dev:server`, `npm run dev:setup`, and the test procedure in the README) runs the service from source with its data in `dev/`. It prepares two vaults, Alice and Bob, with the plugin installed.
 
-**Walkthrough results.** On 2026-11-21, all thirteen steps were successful in Obsidian 1.15.1 on macOS. The steps of the manual setup (an account from an invite, the connection of a local repo) and the move of a repo with a different history were also successful. The developer tools of Obsidian controlled the test. Obsidian had its own profile. Native menus were off in the test vaults, because the test must read the folder menu.
-
-The test also confirmed these functions of the adapter, which the file layer uses:
+**The file adapter of Obsidian.** The file layer uses these properties of the adapter:
 
 - `adapter.list('/')` gives vault paths and includes folders with a dot.
 - `stat().mtime` stays the same for a file without changes. Thus a second **Sync now** without edits pushes and pulls nothing.
+- `rename` does not replace a file.
 - A note that is open in an editor shows a pulled change immediately.
+- Obsidian reports the renames of the files in a folder before the rename of the folder. The rename records of the plugin include this condition.
 
-Obsidian reports the renames of the files in a folder before the rename of the folder. The rename records of the plugin include this condition.
+`npm run spike:large -- <vault folder>` installs a separate test plugin, which measures large files on a device.
 
 **Local repos.** For a test, Git hosts without a setup are necessary. Thus the service can use a local bare repo as a remote: `POST /repos` with `auth_kind` `none` and a path on the host of the service as `url`, without a credential. The service accepts this only with `VAULT_COLAB_ALLOW_LOCAL_REMOTES=1`, which `npm run dev:server` and the tests set. The plugin offers it in **Connect this vault's repo** as *Local path, no credential (only for tests)*.
 
 WARNING: Never set `VAULT_COLAB_ALLOW_LOCAL_REMOTES` in production. With it, all users can read all paths on the host as a repo.
-
-**Where shares are managed** (2026-12-12). The settings of the plugin list the shares. The command **Manage shares** opens the settings there.
-
-- **Shared by you** has one row for each folder and person, with their access and **Stop sharing**.
-- **Shared with you** shows the folder of each share in this vault, **Add to this vault** if there is none, and **Leave**.
-- The menu of a folder depends on its share status (`folderSharing` in `shares.ts`). The first item is **Share folder…**. For a folder that the user shares, it is **Manage sharing…**, the same dialog with all the recipients above the field for one more person. This menu also has **Stop sharing…** for all of them. For a folder that is shared with the user, it is **Leave folder shared by …**. The plugin asks before it stops or leaves a share.
-- The dialog suggests the users of this service (`GET /users`) and of its peers (`GET /peers/users`). It opens before these answers come. It shows the reason for a rejected share at the field.
-- In the file explorer, a folder that the user shares and a folder that is shared with them each have an icon. Obsidian has no API for the rows of the explorer. Thus `folder-marks.ts` writes style rules that match a row by its `data-path`. If Obsidian renames that attribute or the class of the row, only the icons go away.
 
 **Code layout of the service.** The folders and files have these functions:
 
@@ -1008,16 +1017,16 @@ WARNING: Never set `VAULT_COLAB_ALLOW_LOCAL_REMOTES` in production. With it, all
   Each action in `accounts.ts` and `shares.ts` is one function and writes one entry to the audit log. A rejected action writes none (`test/audit.test.ts`).
 - `store/` contains all the queries, with one module for each table (`users.ts`, `sessions.ts`, `vaults.ts`, `mounts.ts`, `shares.ts`, `repos.ts` and others). The live tables are in `live.ts`, the audit log is in `audit.ts`, and all the row types are in `rows.ts`. Outside this folder, only the migrations in `db.ts` contain SQL. Thus each query is there only one time. A store function runs one statement, or some statements that belong together. An example is the deletion of a user and all the rows that refer to them.
 - `repos.ts` contains `RepoManager`, which owns the clones and their lock. `work-backups.ts` makes the backups of the working copies on the host, and gets access to a clone only through the lock of the manager. `autosave.ts` does the automatic saves, and `main.ts` runs it each minute. `uploads.ts` writes the raw uploads of a device to the disk and into a clone, and records for one hour who uploaded each file.
-- `admin/` is the admin page, in TypeScript with Preact (decided on 2026-12-11):
+- `admin/` is the admin page, in TypeScript with Preact:
     - `index.html` is an empty page, `admin.css` contains the styles, and `main.tsx` draws `app.tsx` into the body.
     - `app.tsx` does the login and the logout, and contains the sidebar. It loads the answers of the service for the pages, again after each action.
     - `pages/` contains one component for each page: status, activity, accounts, invites, sessions, vaults, repos, shares, peers, password.
     - `ui.tsx` contains the setting rows, groups, forms, dropdowns, toggles and panels, and the button that asks before its action.
     - `setup.tsx` contains the setup link with its QR code and the welcome sheet. `api.ts` contains the requests.
     - The page imports `@vault-colab/shared` for `parseSetupLink` and for the types of the answers. The routes that send the answers also use these types. The type of each request body comes from the schema of the service in `http/schemas.ts`.
-    - The icons come from `lucide-preact`, each from its own module through `icons.ts`. The index of the package exports all its 2000 icons. With the index, esbuild parses them at each start and uses 200 MiB of the 256 MiB of the container.
-- `admin-page.ts` bundles the page with esbuild into one script when the service starts, in approximately 10 ms. Thus there is no build step. If the page does not compile, the service stops. The service gives out the page, the style and the script, and never the source files. After the bundle is made, the code stops esbuild. If not, `buildSync` keeps a worker thread and the esbuild process, which use more than 100 MiB while the service runs.
-- `git/`, `federation/`, the live server and the event server did not change.
+    - The icons come from `lucide-preact`, each from its own module through `icons.ts`. The index of the package exports all its icons. With the index, esbuild parses them at each start and uses most of the memory of the container.
+- `admin-page.ts` bundles the page with esbuild into one script when the service starts. Thus there is no build step. If the page does not compile, the service stops. The service gives out the page, the style and the script, and never the source files. After the bundle is made, the code stops esbuild. If not, `buildSync` keeps a worker thread and the esbuild process, which use much memory while the service runs.
+- `git/` contains the Git work, and `federation/` contains the requests between services. The live server is in `live.ts`, and the event server is in `events.ts`.
 
 **Tests of the service.** `npm run typecheck` examines the folder `admin/` with its own `tsconfig.json`. `test/admin-page.test.ts` runs the bundle in jsdom against a service. It includes the login, all the pages, an account and its setup link, an ended session, a repo and a vault, and an invite. A different test calls all the routes below `/admin` and on `/invites`, and makes sure that they reject a user who is not an admin.
 
@@ -1044,7 +1053,7 @@ The tests start their services from one fixture, `test/service.ts`. Each `descri
     - `folder-marks.ts`: the marks in the file explorer
     - `repos.ts`: the managed repo and its automatic saves
     - `live/user.ts`: the colors of the live cursors
-- The engines in `sync/` and `live/`, the client and the services did not change.
+- `sync/` and `live/` contain the engines, which do not use Obsidian.
 
 **Dialogs on every screen.** The dialogs and the settings tab are rows of `Setting` in Obsidian. `styles.css` contains the additional rules for them, with the class `vault-colab` as their scope (`SCOPE` in `modals/form.ts`).
 
@@ -1053,22 +1062,4 @@ The tests start their services from one fixture, `test/service.ts`. Each `descri
 - Headings use `setHeading()`.
 - On a phone, controls share a line if they fit, and wrap if they do not. The test for this is German at a width of 320 px, because the German texts are longer.
 
-**Upgrades** (decided on 2026-12-10). A service and a plugin can upgrade from all lower versions, if the step includes a maximum of one new major version. For example, these steps are possible: 0.2 to 0.3 or to 0.6.2, 1.1 to 2.0, and 1.4 to 2.3.1. A step from 1.1 to 3.2 is not necessarily possible. This rule includes the database migrations and the state of the plugin (`data.json` and its state folder). A migration can be removed when it is two major versions old. The plugin and the service are released together. In 0.x, there is no guarantee that an older plugin operates with a newer service, or a newer plugin with an older service. Thus the protocol has no compatibility fields for them.
-
-## Milestones and effort
-
-Milestones 1 to 5 are the proof of concept, with approximately 5 to 6 weekends of work. Conflict handling and the rules for edge cases add 1 to 2 weekends. The estimates are for a person with experience in TypeScript and in the plugin API of Obsidian.
-
-1. **Git spike** (1 evening): a script that makes a commit on a bare clone through a temporary index, with a separate author and committer. It pushes with a deploy key, and continues correctly after a rejected push. Run it against a temporary local Gitea container and one other host.
-2. **Accounts** (1 weekend): invites, registration, login, sessions, and the admin page.
-3. **Repos, vaults and root mounts** (1 to 2 weekends): the connection of a repo, co-owners, key generation, encrypted credentials, and the probe push. This also includes vaults, the clone cache with a lock for each repo, and `tree`, `blob` and `commit` with path checks.
-4. **Plugin sync, root mount** (1 to 2 weekends): the login, the selection of the vault, and the adapter scan with a hash cache (with `.obsidian/`). This also includes the classification table, pull, push, retry, the base storage, **Sync now**, and the status bar.
-5. **Shares** (1 weekend): the share endpoints, **Share folder…** in the file menu, the mount into a selected vault, and a root sync without the share mounts.
-6. **Conflicts and edge cases** (1 to 2 weekends): the diff3 merge, conflict copies, workspace files, renames, and the removal of a revoked share. This also includes letter case and Unicode, lost push access, and the size alert.
-7. **Deployment:** the `vault_colab` role, the Caddy site, the DNS record and the backup paths.
-
-After milestone 5, two people with repos on different hosts can test one shared folder.
-
-## Open questions
-
-- [x] Git LFS, which owners can select for each repo: the service keeps the objects in its clones and uses the batch API directly, with GitHub, GitLab, Gitea and Forgejo (decided on 2026-12-11, [Git LFS per repo](#git-lfs-per-repo-proposal)).
+**Upgrades**. A service and a plugin can upgrade from all lower versions, if the step includes a maximum of one new major version. For example, these steps are possible: 0.2 to 0.3 or to 0.6.2, 1.1 to 2.0, and 1.4 to 2.3.1. A step from 1.1 to 3.2 is not necessarily possible. This rule includes the database migrations and the state of the plugin (`data.json` and its state folder). A migration can be removed when it is two major versions old. The plugin and the service are released together. In 0.x, there is no guarantee that an older plugin operates with a newer service, or a newer plugin with an older service. Thus the protocol has no compatibility fields for them.

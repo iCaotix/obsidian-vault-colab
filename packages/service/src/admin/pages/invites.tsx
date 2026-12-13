@@ -5,9 +5,6 @@ import { api, type Body } from '../api.ts';
 import { when } from '../format.ts';
 import { Action, copy, Group, Items, Row, State, useApp } from '../ui.tsx';
 
-// The Invites page: the invites for new users, the form for a new invite, and
-// the setup links of accounts. You can revoke items that are not used.
-
 const openState = (item: { used_at: string | null; expires_at: string }, now: string) =>
   item.used_at ? 'used' : item.expires_at >= now ? 'open' : 'expired';
 

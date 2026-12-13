@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AutoSync, type AutoSyncHost } from '../src/sync/auto.ts';
 
-// The times of automatic sync, with fake timers: when it syncs, and that only
-// one sync runs at a time.
-
 const times = { afterChangeMs: 5_000, afterEventMs: 1_000, checkMs: 30_000, fullMs: 300_000 };
 
 function host(overrides: Partial<AutoSyncHost> = {}) {

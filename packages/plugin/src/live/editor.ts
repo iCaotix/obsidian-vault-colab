@@ -6,20 +6,17 @@ import { bringIn } from './bring-in.ts';
 import { liveCursors } from './cursors.ts';
 import type { LiveNote } from './manager.ts';
 
-// The binding of live notes to the editor of Obsidian (CodeMirror 6). Each
-// editor has one compartment, which is empty while its note is not live.
-// Obsidian uses the same editor for the next file in its tab. Thus the binding
-// follows the file that the editor shows, not the editor.
+// The binding of live notes to the editor of Obsidian (CodeMirror 6). Obsidian
+// uses the same editor for the next file in its tab. Thus the binding follows
+// the file that the editor shows, not the editor.
 
-/** The functions that the editor binding gets from the plugin. */
 export interface LiveEditorHost {
-  /** The vault path of the file that an editor state shows, or null. */
   fileOf(state: EditorState): string | null;
   /**
-   * The live note for a vault path. Null when the file cannot be live: it is
-   * not Markdown, it is outside all the mounts, the device is logged out, or
-   * the service rejects it. The promise rejects when there is no connection to
-   * the service. Then the editor tries again later.
+   * Null when the file cannot be live: it is not Markdown, it is outside all the
+   * mounts, the device is logged out, or the service rejects it. The promise
+   * rejects when there is no connection to the service. Then the editor tries
+   * again later.
    */
   acquire(path: string): Promise<LiveNote | null>;
   release(note: LiveNote): void;
@@ -28,33 +25,28 @@ export interface LiveEditorHost {
    * its live state, or at the last Sync now. Null when there is none.
    */
   baseText(path: string): Promise<string | null>;
-  /**
-   * The live state of a note stops. The last text that it had in common with
-   * the document is the base for later edits.
-   */
+  /** At the end of the live state of a note. `text` is the base for later edits. */
   rememberBase(path: string, text: string): Promise<void>;
   /** Call `listener` when the app or the network comes back. Returns a function that stops this. */
   onWake(listener: () => void): () => void;
   /**
-   * Call `listener` after a rename of a file. A rename changes the path of the
-   * file in an editor, but there is no editor update. Without this call, the
-   * note stays live with its old name.
+   * A rename changes the path of the file in an editor, but there is no editor
+   * update. Without this call, the note stays live with its old name.
    */
   onRename?(listener: (from: string) => void): () => void;
 }
 
 const compartment = new Compartment();
 
-/** Changes from other users come through Yjs. They must not go into the undo history of Obsidian. */
+/** Changes from other users must not go into the undo history of Obsidian. */
 const othersOutOfHistory = EditorState.transactionExtender.of((tr) =>
   tr.annotation(ySyncAnnotation) !== undefined ? { annotations: Transaction.addToHistory.of(false) } : null,
 );
 
 /**
- * The extension for a note in a read-only share. Obsidian sets contenteditable
- * through its own content attributes, which have priority over
- * EditorView.editable. The first value of each facet applies. Thus these values
- * must be first.
+ * Obsidian sets contenteditable through its own content attributes, which have
+ * priority over EditorView.editable. The first value of each facet applies. Thus
+ * these values must be first.
  */
 const readOnly: Extension = [
   EditorState.readOnly.of(true),
@@ -69,8 +61,7 @@ function liveExtensions(host: LiveEditorHost, note: LiveNote): Extension {
     EditorState.transactionFilter.of((tr) =>
       tr.docChanged && host.fileOf(tr.startState) !== note.path ? [tr, { effects: compartment.reconfigure([]) }] : tr,
     ),
-    // yCollab gets no awareness. Its cursors put names into the editor as text,
-    // and a phone keyboard put that text into the note.
+    // yCollab gets no awareness, because its cursors put names into the editor as text (cursors.ts).
     yCollab(note.text, null, { undoManager: note.undoManager }),
     liveCursors(note.text, note.awareness),
     // Mod-z and Mod-Shift-z undo only the live edits of this user, before the history of Obsidian gets the keys.
@@ -80,7 +71,6 @@ function liveExtensions(host: LiveEditorHost, note: LiveNote): Extension {
   ];
 }
 
-/** Delays between retries for a note that is not live because there is no connection to the service. */
 const RETRY_MS = [2_000, 5_000, 15_000, 30_000, 60_000];
 
 export function liveEditor(host: LiveEditorHost): Extension {
@@ -109,7 +99,6 @@ export function liveEditor(host: LiveEditorHost): Extension {
     }
 
     update(_update: ViewUpdate): void {
-      // Obsidian uses the same editor when a different file opens in the tab.
       if (host.fileOf(this.view.state) !== this.path) queueMicrotask(() => this.follow());
     }
 
@@ -144,8 +133,7 @@ export function liveEditor(host: LiveEditorHost): Extension {
         return;
       }
       // Before the binding, the editor must show the same text as the document.
-      // The changes of the device go into the document first (design doc:
-      // Offline edits).
+      // The changes of the device go into the document first.
       if (this.view.state.doc.toString() !== note.text.toString()) {
         // A note that is new on this device and is not in Git has no common text. All its text is from this device.
         const base =
@@ -211,7 +199,6 @@ export function liveEditor(host: LiveEditorHost): Extension {
         if (!this.destroyed && this.path === path && !this.note) void this.bind(path);
       };
       this.retry = setTimeout(now, delay);
-      // The app is in the foreground or online again. Thus it is not necessary to wait for the timer.
       this.stopWaking = host.onWake(now);
     }
 

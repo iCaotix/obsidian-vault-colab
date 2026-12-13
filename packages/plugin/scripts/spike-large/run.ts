@@ -1,13 +1,11 @@
-// Builds the plugin of step 1 of docs/large-files-plan.md, puts it into a vault
-// on this Mac, and waits for the phone. The phone gets the plugin with its next
-// sync. The plugin sends and downloads test data here, and its results go to
-// dev/spike-large/.
+// Builds the test plugin for large files, puts it into a vault on this Mac, and
+// waits for the phone. The phone gets the plugin with its next sync. The plugin
+// sends and downloads test data here, and its results go to dev/spike-large/.
 //
 //   npm run spike:large -- <vault folder>        build, install, wait
 //   npm run spike:large                          only wait, for a plugin that is already installed
 //
-// PORT and HOST replace the default values. HOST is the address at which the
-// phone connects to this Mac.
+// HOST is the address at which the phone connects to this Mac.
 import { randomBytes } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';

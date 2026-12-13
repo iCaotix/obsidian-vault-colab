@@ -11,10 +11,8 @@ import { git } from '../src/git/exec.ts';
 import { RepoManager } from '../src/repos.ts';
 import type { RepoRow } from '../src/store/rows.ts';
 
-// The access rules alone (design doc: Access rules and security, steps 1 to 5):
-// which mount gives access to which part of a repo, for which user, and its
-// contents. The test writes the rows directly into the tables. The repos are
-// bare repos in a temporary folder.
+// The access rules alone (design doc: Access rules and security, steps 1 to 5).
+// The test writes the rows directly into the tables.
 
 let root: string;
 let db: Db;
@@ -36,7 +34,6 @@ const ids = {
   remote: 0,
 };
 
-/** A bare remote with these files on its branch, pushed from a temporary clone. */
 async function remoteWith(name: string, files: Record<string, string>): Promise<string> {
   const remote = join(root, `${name}.git`);
   await git(['init', '--quiet', '--bare', '--initial-branch=main', remote]);
@@ -52,7 +49,6 @@ async function remoteWith(name: string, files: Record<string, string>): Promise<
   return remote;
 }
 
-/** A change on the branch of the remote from a different Git client. */
 async function pushToRemote(remote: string, change: (work: string) => Promise<void>): Promise<void> {
   const work = await mkdtemp(join(root, 'push-'));
   await git(['clone', '--quiet', remote, work]);
@@ -72,7 +68,6 @@ const user = (name: string) =>
     now(),
   );
 
-/** The HTTP status and the code of the answer from an access rule. */
 function refusal(fn: () => unknown): { status: number; code: string } | null {
   try {
     fn();

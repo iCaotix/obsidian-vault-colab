@@ -21,7 +21,7 @@ let db: Db;
 let transport: Transport;
 let service: ReturnType<typeof createApp>;
 const remotes: Record<string, string> = {};
-/** The ids of the repos on the service, by the name of their remote. */
+/** By the name of the remote. */
 const repoIds: Record<string, number> = {};
 
 class Device {
@@ -32,40 +32,34 @@ class Device {
   readonly username: string;
   vaultId = 0;
   renames: [string, string][] = [];
-  /** Makes all the requests with changes give an error, as if the device goes offline during a sync. */
+  /** Gives an error for requests with changes, as if the device goes offline during a sync. */
   offlineForCommits = false;
-  /** The requests with changes that this device sent. */
   changeRequests = 0;
-  /** The files that this device uploaded as raw bytes, before the changes that identify them. */
+  /** The files that this device uploaded as raw bytes. */
   uploads = 0;
-  /** The number of bytes of each piece of these files that this device sent. */
+  /** The number of bytes of each piece that this device sent. */
   pieces: number[] = [];
   /** Gives an error for all the pieces after this total number, as if the device goes offline. */
   offlineAfterPieces: number | null = null;
-  /** The number of bytes of each piece that this device asked for, for the files that it downloads. */
+  /** The number of bytes of each piece that this device asked for. */
   parts: number[] = [];
   /** Gives an error for all the other pieces after this number, as if the device goes offline. */
   offlineAfterParts: number | null = null;
-  /** The size of a piece. It replaces the 4 MiB of the service. */
+  /** It replaces the value of the service. Thus small files can test pieces. */
   pieceBytes: number | null = null;
   /** Runs one time before the next upload of this device. */
   beforeUpload: (() => void) | null = null;
-  /** The largest file that goes inline. It replaces the 1 MiB of the service. Thus small files can test uploads. */
+  /** It replaces the value of the service. Thus small files can test uploads. */
   maxInlineBytes: number | null = null;
   /** Runs one time before the next blob read of this device, to let a change of a different device come in between. */
   beforeBlob: (() => Promise<void>) | null = null;
   /** The vault paths of notes that are live on this device now. */
   readonly live = new Set<string>();
-  /** The limit of this device, below that of the service (the setting "Largest file this device syncs"). */
+  /** The setting "Largest file this device syncs". */
   maxFileBytes: number | null = null;
-  /** Gets the progress of a large file. */
   progress: ((t: Transfer) => void) | null = null;
-  /** The ignore list in the settings. */
   ignore = '';
-  /**
-   * For each vault path: the last blob that a note had in common with its live
-   * document (the liveBases of the plugin).
-   */
+  /** The liveBases of the plugin. */
   readonly liveBases = new Map<string, string>();
 
   constructor(username: string) {
@@ -108,13 +102,11 @@ class Device {
     this.api.token = (await this.api.login(this.username, password, 'test device')).token;
   }
 
-  /** A rename as the vault of Obsidian reports it. */
   async rename(from: string, to: string) {
     await this.files.rename(from, to);
     this.renames.push([from, to]);
   }
 
-  /** The same as Save in the plugin after its sync: commit the unsaved changes of all the mounts with write access. */
   async save(): Promise<number> {
     const me = await this.api.me();
     const vault = me.vaults.find((v) => v.id === this.vaultId)!;
@@ -123,7 +115,7 @@ class Device {
     return saved;
   }
 
-  /** The same as Sync now in the plugin for the current vault. Throws the error of the first mount at the end. */
+  /** Throws the error of the first mount at the end. */
   async sync(): Promise<MountResult[]> {
     const me = await this.api.me();
     const vault = me.vaults.find((v) => v.id === this.vaultId)!;
@@ -163,7 +155,7 @@ class Device {
   }
 }
 
-/** A file as the service has it for all the devices: in the working copy of the repo, saved or not saved. */
+/** The file in the working copy, saved or not saved. */
 async function remoteFile(owner: string, path: string): Promise<string | null> {
   try {
     const clone = join(root, 'clones', `${repoIds[owner]}.git`);
@@ -173,7 +165,7 @@ async function remoteFile(owner: string, path: string): Promise<string | null> {
   }
 }
 
-/** A file as it is on the branch on the Git host: saved. */
+/** The file on the branch on the Git host. */
 async function savedFile(owner: string, path: string): Promise<string | null> {
   try {
     return (await git(['show', `main:${path}`], { cwd: remotes[owner]! })).stdout.toString();
@@ -207,8 +199,8 @@ beforeAll(async () => {
     backupDir: join(root, 'backup'),
     backupIntervalMs: 0,
     maxFileBytes: 1024 * 1024,
-    // This file sends many more than the 60 changes that are permitted in one
-    // minute. A retry after a 429 also counts as a request.
+    // This file sends many more changes than the default limit permits. A
+    // retry after a 429 also counts as a request.
     rateLimits: { commitsPerMinute: 10_000, readsPerMinute: 100_000 },
   };
   db = new Db(config.dbFile);
@@ -418,7 +410,7 @@ describe('sync engine against the service', () => {
     await marcel.sync();
     expect(await remoteFile('marcel', 'Notes.tmp')).toBe('from the phone\n');
 
-    // The file is no longer on the list: the laptop gets it, as all devices do.
+    // The file is not on the list now: the laptop gets it, as all devices do.
     marcel.ignore = '';
     await marcel.sync();
     expect(marcel.files.text('Notes.tmp')).toBe('from the phone\n');
@@ -844,8 +836,8 @@ describe('cases that are not in the walkthrough', () => {
     expect(marcel.files.text('Live note.md')).toBe('a\nlive\n');
     expect(await remoteFile('marcel', 'Live note.md')).toBe('a\nlive, and more\n');
 
-    // The note is no longer live, and the file contains the text of the
-    // service. There is nothing to send, and the base changes.
+    // The note is not live now, and the file contains the text of the service.
+    // There is nothing to send, and the base changes.
     const sends = marcel.changeRequests;
     marcel.live.delete('Live note.md');
     marcel.files.set('Live note.md', 'a\nlive, and more\n');

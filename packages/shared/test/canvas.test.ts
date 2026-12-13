@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mergeCanvas } from '../src/canvas.ts';
 
-// Canvas merges by card keep the cards and the edits of the two people, in the layout of Obsidian.
-
 const card = (id: string, extra: Record<string, unknown> = {}) => ({
   id,
   type: 'text',
@@ -13,7 +11,7 @@ const card = (id: string, extra: Record<string, unknown> = {}) => ({
   height: 60,
   ...extra,
 });
-/** A canvas as Obsidian writes it: tabs, and one line for each card. */
+/** The layout of Obsidian: tabs, and one line for each card. */
 const canvas = (nodes: object[], edges: object[] = []) => {
   const list = (items: object[]) =>
     items.length === 0 ? '[]' : `[\n${items.map((i) => `\t\t${JSON.stringify(i)}`).join(',\n')}\n\t]`;

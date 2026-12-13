@@ -7,13 +7,9 @@ import type { Settings } from '../settings.ts';
 import { mountContexts } from '../sync/contexts.ts';
 import { defaultIgnore, type IgnoreMatcher, ignoreMatcher } from '../sync/ignore.ts';
 
-// The data that all the parts of the plugin share. This is the settings, the
-// client of the home service, the services of the mounts and the session. It
-// also includes the user and the vaults from the last /me answer. Each part in
-// obsidian/ gets this object and only the other parts that it calls. main.ts
-// connects them.
+// The data that all the parts of the plugin share. Each part in obsidian/ gets
+// this object and only the other parts that it calls.
 
-/** The message of an error, for a notice. */
 export function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
@@ -24,7 +20,7 @@ export class Core {
   readonly api: ApiClient;
   /** Sends the requests of each mount to its service: the home service, or a peer service for a remote mount. */
   readonly services: Services;
-  /** The folder of the plugin's own files. They never sync. */
+  /** The plugin's own files never sync. */
   readonly pluginDir: string;
   /** The last /me answer, for use between syncs. */
   me: MeResponse | null = null;
@@ -53,12 +49,10 @@ export class Core {
     await this.store(this.settings);
   }
 
-  /** The ignore list in the settings, or the default list. */
   get ignoreText(): string {
     return this.settings.ignore ?? defaultIgnore(this.app.vault.configDir);
   }
 
-  /** Vault paths on the ignore list. */
   ignored(path: string): boolean {
     const text = this.ignoreText;
     if (this.ignoredCache?.text !== text) this.ignoredCache = { text, match: ignoreMatcher(text) };
@@ -69,10 +63,7 @@ export class Core {
     return this.me?.vaults.find((v) => v.id === this.settings.vaultId) ?? null;
   }
 
-  /**
-   * This runs immediately before a sync of this vault. From now on, this
-   * Obsidian vault syncs no other vault (synced-vault.ts).
-   */
+  /** After the first sync, this Obsidian vault syncs no other vault (synced-vault.ts). */
   async rememberSynced(vault: VaultInfo): Promise<void> {
     const { service, serviceUrl: url, username, syncedVault: before } = this.settings;
     const now = { service: service ?? before?.service ?? null, url, username, id: vault.id };
@@ -82,9 +73,8 @@ export class Core {
   }
 
   /**
-   * Ask /me again. Null when there is no connection to the service, or when the
-   * service ended the session of this device. Then the device deletes the
-   * session.
+   * Null when there is no connection to the service, or when the service ended the
+   * session of this device. Then the device deletes the session.
    */
   async refreshMe(): Promise<MeResponse | null> {
     try {
@@ -99,9 +89,8 @@ export class Core {
   }
 
   /**
-   * The user renamed a shared folder in the vault. The mount gets the new name
-   * here immediately. Thus all the paths in the folder belong to the mount,
-   * until the next /me answer contains the name from the service.
+   * The mount gets its new name here immediately. Thus all the paths in the folder
+   * belong to the mount, until the next /me answer contains the new name.
    */
   setMountName(mountId: number, name: string): void {
     for (const vault of this.me?.vaults ?? []) {
@@ -109,13 +98,12 @@ export class Core {
     }
   }
 
-  /** Calls `listener` after each /me answer. The returned function stops this. */
+  /** The returned function removes the listener. */
   onMe(listener: () => void): () => void {
     this.meListeners.add(listener);
     return () => this.meListeners.delete(listener);
   }
 
-  /** Delete the session of this device, after a logout or after the service ended it. */
   async forgetSession(): Promise<void> {
     this.services.forget();
     this.settings.token = null;
@@ -125,12 +113,11 @@ export class Core {
     await this.saveSettings();
   }
 
-  /** Calls `listener` after the device deletes the session, to close the objects that used it. */
   onForget(listener: () => void): void {
     this.forgetListeners.add(listener);
   }
 
-  /** For commands: true if the device is logged in and a vault is selected. If not, a notice tells what is missing. */
+  /** For commands: if the result is false, a notice tells what is missing. */
   requireVault(): boolean {
     if (!this.settings.token) {
       new Notice(t('need.login'));
@@ -143,7 +130,6 @@ export class Core {
     return true;
   }
 
-  /** The mount that contains a vault path, with the path in the mount. */
   mountOf(path: string): { id: number; mountPath: string } | null {
     const vault = this.currentVault();
     if (!vault) return null;

@@ -1,7 +1,6 @@
-// Step 1 of docs/large-files-plan.md: a test of large files in Obsidian on this
-// device, primarily on an Android phone. It is a temporary plugin of its own
-// and is not part of Vault Colab. run.ts in the same folder builds and installs
-// it, and collects the results.
+// A test of large files in Obsidian on this device, primarily on a phone. It is
+// a plugin of its own and is not part of Vault Colab. run.ts in the same folder
+// builds and installs it, and collects the results.
 //
 // Its large files are in the state folder of Vault Colab, which never syncs. If
 // a crash leaves them in a different folder of the vault, the next start sends
@@ -32,7 +31,7 @@ function randomPiece(size: number): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-/** The JavaScript memory of the page in MB, if the browser gives it. Buffers can be outside this memory. */
+/** Undefined if the browser does not give it. Buffers can be outside this memory. */
 function heapMb(): number | undefined {
   const memory = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
   return memory && Math.round(memory.usedJSHeapSize / MIB);
@@ -99,10 +98,7 @@ export default class LargeFilesSpike extends Plugin {
     return requestUrl({ url: `${SERVER}/${path}`, method: 'POST', body, contentType: 'application/octet-stream' });
   }
 
-  /**
-   * While Vault Colab syncs automatically, it sends the small files of this
-   * test to all the devices. Its data.json tells if automatic sync is on.
-   */
+  /** While Vault Colab syncs automatically, it sends the small files of this test to all the devices. */
   private async vaultColabSyncs(): Promise<boolean> {
     const plugins = (this.app as typeof this.app & { plugins?: { enabledPlugins?: Set<string> } }).plugins;
     if (!plugins?.enabledPlugins?.has('vault-colab')) return false;
@@ -215,7 +211,7 @@ export default class LargeFilesSpike extends Plugin {
       whole(100),
       ...net('send', [100]),
       ...net('download', [100]),
-      // As in the plan: many small requests, one after the other, for one file of 100 MiB.
+      // The same as a large file in the sync: many small requests, one after the other.
       {
         id: 'send-100-by-4',
         title: 'send 100 MiB in pieces of 4',
@@ -253,10 +249,7 @@ export default class LargeFilesSpike extends Plugin {
     };
   }
 
-  /**
-   * Adds pieces to one file and hashes each piece. The sha goes into an
-   * adjacent file, to make sure that a read is correct.
-   */
+  /** The sha goes into an adjacent file, to make sure that a read is correct. */
   private async writePieces(path: string, mb: number) {
     await this.removeIfThere(path);
     const hash = sha1.create();
@@ -318,7 +311,7 @@ export default class LargeFilesSpike extends Plugin {
     };
   }
 
-  /** Tells if a range of a local file contains the correct data. On Android, it can contain the start of the file. */
+  /** A range of a local file can contain the start of the file. */
   private async localRange(path: string) {
     const offset = 8 * MIB;
     const take = async (headers: Record<string, string>, at: number) => {
@@ -464,7 +457,6 @@ export default class LargeFilesSpike extends Plugin {
     return { arrived: arrived === bytes.byteLength, mibPerS: round((mb * 1000) / total), ...times(took) };
   }
 
-  /** The code writes each piece to the file before it asks for the next one. */
   private async downloadPieces(path: string, mb: number, by: number) {
     await this.removeIfThere(path);
     const took: number[] = [];
@@ -491,7 +483,7 @@ export default class LargeFilesSpike extends Plugin {
   }
 }
 
-/** The time for each piece. This shows a slow first piece, or pieces that become slower. */
+/** This shows a slow first piece, or pieces that become slower. */
 function times(ms: readonly number[]) {
   const sorted = [...ms].sort((a, b) => a - b);
   return {

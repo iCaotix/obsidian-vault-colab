@@ -7,20 +7,13 @@ import type { RepoManager, WorkMove } from './repos.ts';
 import { sessionActive, sessionUser } from './session.ts';
 import { mountsReaching } from './store/mounts.ts';
 
-// Events (design doc: Events): a WebSocket at /events on the same port as the
-// service. It tells devices to sync immediately, and not at their next timer. A
-// device waits for a pause and then sends its changes in one request. That
-// request changes the working copy of the repo. Each device that has a changed
-// path in one of its mounts gets `changed` with the mount and its new head.
-// Events contain no content, and the device does a usual sync.
+// Design doc: Events. Events contain no content, and the device does a usual
+// sync.
 
 export interface EventOptions {
-  /**
-   * The minimum time between two events for the writes of live notes, for each
-   * repo. The editors of the note see these writes live.
-   */
+  /** For each repo. The editors of a live note see its writes live. */
   liveThrottleMs?: number;
-  /** The maximum number of open event sockets for one user, on all devices. */
+  /** On all devices of the user. */
   socketsPerUser?: number;
   /** The service closes a socket that does not authenticate in this time. */
   authTimeoutMs?: number;
@@ -33,7 +26,6 @@ interface Socket {
   timer: NodeJS.Timeout | null;
 }
 
-/** A mount that can get events about a repo: its user and its folder. */
 interface Listener {
   mount_id: number;
   user_id: number;
@@ -113,11 +105,9 @@ export class EventServer {
     });
 
     repos.onWorkMove((move) => this.moved(move));
-    // If a session ended or an account is disabled, its events stop immediately.
     onAccessChange(() => this.recheck());
   }
 
-  /** A WebSocket upgrade to /events. */
   readonly upgrade = (req: IncomingMessage, socket: Duplex, head: Buffer): void => {
     this.ws.handleUpgrade(req, socket, head).catch((e: unknown) => {
       console.error('events upgrade error:', e);
@@ -147,7 +137,6 @@ export class EventServer {
     void this.tell(move.repoId, held ? held.before : move.before);
   }
 
-  /** Tell each device that has a mount with a path that changed after `before`. */
   private async tell(repoId: number, before: string | null): Promise<void> {
     try {
       const head = this.repos.lastWorkOf(repoId);
@@ -171,22 +160,16 @@ export class EventServer {
     }
   }
 
-  /**
-   * The mounts with access to a repo under the access rules: the root mounts of
-   * its owners, and the mounts of active shares.
-   */
   private listeners(repoId: number): Listener[] {
     return mountsReaching(this.db, repoId);
   }
 
-  /** Close all the sockets that have an ended session or a disabled account. */
   private recheck(): void {
     for (const socket of this.sockets.values()) {
       if (socket.sessionHash && !sessionActive(this.db, socket.sessionHash)) socket.peer.close(4403, 'revoked');
     }
   }
 
-  /** For the status on the admin page: the number of open event sockets. */
   stats(): { sockets: number } {
     return { sockets: this.sockets.size };
   }

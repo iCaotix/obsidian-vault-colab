@@ -27,7 +27,7 @@ const upgradeRequest = (path: string, host = 'x') =>
 
 const noGitLeft = () => until(() => !process.getActiveResourcesInfo().includes('ProcessWrap'));
 
-/** A raw connection to the service. Resolves to its answer when it is closed. */
+/** Resolves to the answer of the service when the connection is closed. */
 function connect(url = s.url) {
   const socket = net.connect(Number(new URL(url).port), '127.0.0.1');
   socket.on('error', () => {});
@@ -198,7 +198,6 @@ describe('file transfers', () => {
   const t = useService({ serve: {}, config: { stallMs: 400 } });
   const waiting = () => readdir(join(t.root, 'uploads')).catch(() => []);
 
-  /** The start of a request as a device sends it, for a connection that does not continue correctly. */
   const request = (method: string, path: string, length = 0) =>
     `${method} ${path} HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer ${t.tokens.admin}\r\nContent-Length: ${length}\r\n\r\n`;
   const open = () => connect(t.url);

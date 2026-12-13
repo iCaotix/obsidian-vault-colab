@@ -11,9 +11,6 @@ import { BareRepo } from '../src/git/repo.ts';
 import { decryptSecret } from '../src/security.ts';
 import { b64, passwordOf, type Service, useService } from './service.ts';
 
-// The API of the service from end to end, through the Hono app. Each block has
-// its own service, and makes its own users and vaults.
-
 async function branchFile(remote: string, path: string): Promise<string | null> {
   try {
     return (await git(['show', `main:${path}`], { cwd: remote })).stdout.toString();
@@ -47,8 +44,7 @@ interface TwoVaults {
 /**
  * The vault Personal of Marcel has a repo that contains
  * Projects/Trip/Packing.md and a private Inbox.md, and all is saved. The vault
- * Travel of Anna contains the synced file Ideas/List.md. Many blocks start from
- * this. The block that tests these steps does them itself.
+ * Travel of Anna contains the synced file Ideas/List.md.
  */
 async function twoVaults(s: Service): Promise<TwoVaults> {
   const marcel = await s.vaultWithRepo('marcel', 'Personal');
@@ -351,7 +347,7 @@ describe('shares', () => {
       'Marcel|marcel: saved 1 file via Vault Colab',
     );
 
-    // The old sha is now out of date.
+    // The old sha is out of date.
     const stale = await s.call<{ error: string; paths: string[] }>('anna', 'POST', `/mounts/${annaTrip}/changes`, {
       changes: [{ op: 'update', path: 'Packing.md', sha: before, content: b64('lost\n') }],
     });
@@ -704,7 +700,7 @@ describe('sessions', () => {
       created_at TEXT, last_used_at TEXT, expires_at TEXT); PRAGMA user_version = 1;`);
     v1.exec("INSERT INTO sessions VALUES ('h1', 1, 'laptop', 'a', 'a', 'z'), ('h2', 1, 'phone', 'b', 'b', 'z')");
     v1.close();
-    // This schema contains only the part that version 2 changes. Later versions use the other parts.
+    // The migration is examined on its own, without those after it.
     const migrated = new Db(file, 2);
     expect(migrated.all('SELECT id, token_hash, device_name FROM sessions ORDER BY id')).toEqual([
       { id: 1, token_hash: 'h1', device_name: 'laptop' },
@@ -742,17 +738,15 @@ describe('sessions', () => {
     ).toEqual([2, 1, 1, 1, 1, 2, 1, 2, 1]);
     expect(migrated.all('PRAGMA foreign_key_check')).toEqual([]);
     expect(migrated.get('PRAGMA foreign_keys')).toEqual({ foreign_keys: 1 });
-    // The indexes and the constraints are still there.
     expect(() =>
       migrated.run(
         "INSERT INTO users (username, password_hash, author_name, author_email, created_at) VALUES ('ANNA', 'h', 'x', 'x', 't')",
       ),
     ).toThrow(/UNIQUE/);
     expect(() => migrated.run("INSERT INTO mounts (vault_id, kind, repo_id) VALUES (1, 'root', 1)")).toThrow(/UNIQUE/);
-    // New ids start far above all the ids that a device can still have.
     expect(migrated.run("INSERT INTO vaults (user_id, name) VALUES (1, 'New')").id).toBe(1003);
     expect(migrated.all("SELECT seq FROM sqlite_sequence WHERE name = 'mounts'")).toEqual([{ seq: 1002 }]);
-    // The deletion of the newest mount cascades as before, and its id is not used again.
+    // The deletion of the newest mount cascades, and its id is not used again.
     const mount = "INSERT INTO mounts (vault_id, kind, share_id, name) VALUES (2, 'share', 1, 'Trip')";
     migrated.run('DELETE FROM mounts WHERE id = 2');
     expect(count('live_grants')).toBe(0);
@@ -1077,7 +1071,7 @@ describe('file sizes', () => {
     const commit = (changes: unknown[]) =>
       s.call<{ error: string }>('marcel', 'POST', `/mounts/${marcelRoot}/changes`, { changes });
 
-    // 8.6 MiB in total. This is below the body limit, which has space for the JSON, but above the content limit.
+    // This is below the body limit, which has space for the JSON, but above the content limit.
     const split = await commit([
       { op: 'create', path: 'Media/a.png', content: mib(4.3, 2) },
       { op: 'create', path: 'Media/b.png', content: mib(4.3, 3) },
@@ -1166,7 +1160,7 @@ describe('file sizes', () => {
 describe('paths in the tree of the owner', () => {
   const s = useService({ people: ['marcel', 'anna'] });
 
-  /** A commit with a tree that Git never writes from a working tree. The test makes it object by object. */
+  /** A commit with a tree that Git never writes from a working tree. */
   async function craftedCommit(remote: string): Promise<{ escapeSha: string }> {
     const object = async (args: string[], input: string) =>
       (await git(args, { cwd: remote, input })).stdout.toString().trim();

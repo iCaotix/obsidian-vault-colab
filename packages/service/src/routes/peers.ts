@@ -6,9 +6,7 @@ import { body, type Deps, type Env, param } from '../http/context.ts';
 import * as S from '../http/schemas.ts';
 import { allPeers, peerById } from '../store/peers.ts';
 
-// Peers (design doc: Federation between services). The admin makes peerings
-// with other services. Users get the assertions and the directory, which are
-// necessary for access to folders that are shared across the services.
+// Design doc: Federation between services.
 
 export function peerRoutes(deps: Deps) {
   const r = new Hono<Env>();
@@ -40,17 +38,13 @@ export function peerRoutes(deps: Deps) {
     return c.json(ended);
   });
 
-  /** An assertion for a peer. The plugin exchanges it there for a session of this user (federation). */
   r.post('/peers/:id/assertion', (c) => {
     const user = c.get('user');
     if (user.peer_id !== null) throw forbidden('users of peers get assertions from their own service');
     return c.json(makeAssertion(federation, param(c, 'id'), user.username));
   });
 
-  /**
-   * The users of all the peers, for the share dialog. This is not for a remote
-   * user, because they share from their home service.
-   */
+  /** Not for a remote user, because they share from their home service. */
   r.get('/peers/users', async (c) => {
     if (c.get('user').peer_id !== null) throw forbidden('users of peers share from their own service');
     return c.json(await directory.all());

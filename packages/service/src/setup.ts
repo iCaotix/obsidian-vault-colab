@@ -7,22 +7,14 @@ import { insertSetupCode, markSetupCodeUsed, workingSetupCode } from './store/se
 import { userById } from './store/users.ts';
 import { vaultById } from './store/vaults.ts';
 
-// Setup links (design doc: Accounts). An admin makes a link for an account, or
-// a user makes one for a device of their own. The link logs the device on which
-// it opens in, without a password.
-//
-// The code operates one time, and the service stores only its hash. A link from
-// the admin is valid for SETUP_DAYS, the same as an invite, because it goes out
-// on paper or by mail. A link from the user is valid for OWN_SETUP_MINUTES,
-// because the user has the second device with them.
+// Setup links (design doc: Accounts). A link from the admin is valid for
+// SETUP_DAYS, because it goes out on paper or by mail. A link from the user is
+// valid for OWN_SETUP_MINUTES, because the user has the second device with them.
 
 export const SETUP_DAYS = 7;
 export const OWN_SETUP_MINUTES = 15;
 
-/**
- * The link as a QR code: the number of modules on each side, and one SVG path
- * of the dark modules, without the empty border.
- */
+/** The number of modules on each side, and one SVG path of the dark modules, without the empty border. */
 export function qrCode(text: string): { size: number; path: string } {
   // Error correction M: a scanner can read a printed sheet with a fold or a mark on it.
   const q = qrcode(0, 'M');
@@ -43,10 +35,7 @@ export function qrCode(text: string): { size: number; path: string } {
   return { size, path: parts.join('') };
 }
 
-/**
- * Makes a new setup code for a user, and its link. The code is only in this
- * answer, and the table contains its hash.
- */
+/** The code is only in this answer. The table contains its hash. */
 export function createSetupLink(
   db: Db,
   serviceUrl: string,
@@ -73,10 +62,9 @@ export function createSetupLink(
 }
 
 /**
- * Uses a setup code. Returns its row, with this device as its user, if the code
- * is known, not used and not expired. Its account must be an active account of
- * this service. If not, returns null. Runs inside the transaction of the
- * caller.
+ * Returns the row of the code, with this device as its user. Null if the code is
+ * not valid, or if its account is not an active account of this service. Runs
+ * inside the transaction of the caller.
  */
 export function takeSetupCode(db: Db, code: string, deviceName: string): SetupCodeRow | null {
   const row = workingSetupCode(db, tokenHash(code));

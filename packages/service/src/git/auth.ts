@@ -2,11 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-/**
- * The authentication of the service at the host of one repo. A credential
- * belongs to the repo, never to the user who started the operation (design doc:
- * Credentials).
- */
+/** A credential belongs to the repo, never to the user who started the operation (design doc: Credentials). */
 export type RepoAuth =
   /** Local paths and file:// remotes, for tests. */
   | { kind: 'none' }
@@ -16,14 +12,12 @@ export type RepoAuth =
 /**
  * Runs `fn` with the environment variables that make git use `auth`.
  *
- * During the call, the SSH data is in a private temporary folder, which the
- * code removes after the call. Thus there is no key without encryption on the
- * disk between operations. HTTPS tokens are in GIT_CONFIG_* variables. Thus
- * they are not in the process list.
+ * The SSH data is in a private temporary folder only during the call. Thus there
+ * is no key without encryption on the disk between operations. HTTPS tokens are
+ * in GIT_CONFIG_* variables. Thus they are not in the process list.
  *
- * Git uses only the protocol of the repo, and stops if a host does not answer
- * any more. This is necessary because an operation has the lock of the repo,
- * and the nightly save goes from repo to repo.
+ * Git stops if a host does not answer. This is necessary because an operation has
+ * the lock of the repo, and the nightly save goes from repo to repo.
  */
 export async function withAuth<T>(auth: RepoAuth, fn: (env: Record<string, string>) => Promise<T>): Promise<T> {
   if (auth.kind === 'none') return fn({});
@@ -40,8 +34,8 @@ export async function withAuth<T>(auth: RepoAuth, fn: (env: Record<string, strin
       GIT_CONFIG_VALUE_0: `Authorization: Basic ${basic}`,
       GIT_CONFIG_KEY_1: 'http.followRedirects',
       GIT_CONFIG_VALUE_1: 'false',
-      // Less than one byte each second for two minutes. Git hosts send a
-      // keep-alive message at intervals of some seconds.
+      // In bytes for each second, for two minutes. Git hosts send a keep-alive
+      // message at intervals of some seconds.
       GIT_CONFIG_KEY_2: 'http.lowSpeedLimit',
       GIT_CONFIG_VALUE_2: '1',
       GIT_CONFIG_KEY_3: 'http.lowSpeedTime',

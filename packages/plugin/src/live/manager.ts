@@ -4,8 +4,7 @@ import type { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 
 // Live co-editing on the device (design doc: Live co-editing): one WebSocket to
-// the service for all the live notes, and one Hocuspocus provider for each
-// note.
+// the service, and one Hocuspocus provider for each note.
 //
 // The code never uses a Yjs document again on a new connection. When the
 // service starts again, or unloads a note that all users closed, it makes the
@@ -14,30 +13,29 @@ import * as Y from 'yjs';
 // a lost connection ends all the live notes, and a new binding starts from a
 // new document.
 
-/** The reason for the end of a live note. Its editors remove their binding. They try again only after `offline`. */
+/** After `offline`, the editors of the note try again. */
 export type EndReason = 'gone' | 'revoked' | 'offline' | 'closed';
 
 export interface LiveUser {
   name: string;
-  /** Hex, for the cursor. colorLight is for the selection. */
+  /** Hex. colorLight is for the selection. */
   color: string;
   colorLight?: string;
 }
 
-/** One live note. All the editors that show the note share it. */
+/** All the editors that show the note share it. */
 export class LiveNote {
   readonly id: string;
   readonly path: string;
   readonly ydoc = new Y.Doc();
   readonly text: Y.Text = this.ydoc.getText(LIVE_TEXT);
-  /** Undo in a live note removes only the edits of this user. */
   readonly undoManager = new Y.UndoManager(this.text);
   readonly provider: HocuspocusProvider;
   mode: ShareMode;
   ended: EndReason | null = null;
   /**
-   * The text when the service last had all the changes of this device. It is
-   * the base to add the text that the user typed after the connection was lost.
+   * The text when the service last had all the changes of this device. It is the
+   * base for the text that the user types without a connection.
    */
   synced = '';
   private readonly listeners = new Set<(note: LiveNote) => void>();
@@ -53,10 +51,7 @@ export class LiveNote {
     return this.provider.awareness!;
   }
 
-  /**
-   * `listener` runs when the note ends or changes its mode. It also runs when a
-   * user joins, leaves or moves their cursor.
-   */
+  /** `listener` also runs when a user joins, leaves or moves their cursor. */
   onChange(listener: (note: LiveNote) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -66,7 +61,6 @@ export class LiveNote {
     for (const listener of [...this.listeners]) listener(this);
   }
 
-  /** The names of the other users who are in this note now. */
   others(): string[] {
     const names: string[] = [];
     for (const [client, state] of this.awareness.getStates()) {
@@ -78,25 +72,23 @@ export class LiveNote {
 }
 
 export interface LiveManagerOptions {
-  /** The base URL of the service. The WebSocket is at its /live path. */
+  /** The base URL. The WebSocket is at its /live path. */
   serviceUrl: () => string;
   token: () => string | null;
   user: () => LiveUser;
-  /** POST /mounts/{id}/live. */
   live: (mountId: number, path: string) => Promise<LiveResponse>;
-  /** Runs when a note ends, with the reason. For example, the plugin then tells the user. */
   ended?: (note: LiveNote, reason: EndReason) => void;
   /** Runs when the mode of a note changes, or the group of people in it. */
   changed?: (note: LiveNote) => void;
 }
 
-/** The maximum time for a note to connect and sync. After that, the note is offline. */
+/** After this time, a note that does not sync is offline. */
 const SYNC_TIMEOUT_MS = 15_000;
 
 export class LiveManager {
   private readonly opts: LiveManagerOptions;
   private socket: HocuspocusProviderWebsocket | null = null;
-  /** Open notes by document id, with the number of editors that use each note. */
+  /** By document id. `holders` is the number of editors that use the note. */
   private readonly notes = new Map<string, { note: Promise<LiveNote>; holders: number }>();
   /** The connected notes, by document id. */
   private readonly ready = new Map<string, LiveNote>();
@@ -105,10 +97,7 @@ export class LiveManager {
     this.opts = opts;
   }
 
-  /**
-   * The live note for a note in a mount, connected and synced. All the editors
-   * that ask get the same one. Throws when the note cannot be live now.
-   */
+  /** All the editors that ask get the same note. Throws when the note cannot be live now. */
   async open(mountId: number, mountPath: string, vaultPath: string): Promise<LiveNote> {
     const token = this.opts.token();
     if (!token) throw new Error('not logged in');
@@ -126,18 +115,17 @@ export class LiveManager {
 
   private readonly waiting = new Set<() => void>();
 
-  /** An editor that waits for a new binding asks for a call when the app or the network comes back. */
+  /** For an editor that waits for a new binding. */
   onWake(listener: () => void): () => void {
     this.waiting.add(listener);
     return () => this.waiting.delete(listener);
   }
 
   /**
-   * The app is in the foreground again, or the network is back. After a long
-   * time in the background, the WebSocket can be lost and give no signal, for
-   * example on a phone. `reconnect` closes the WebSocket. Thus all the live
-   * notes end, and their editors bind again to new documents. Editors that wait
-   * for a binding try immediately. They do not wait for their next retry.
+   * The app is in the foreground again, or the network is back. After a long time
+   * in the background, the WebSocket can be lost and give no signal, for example
+   * on a phone. `reconnect` closes it. Thus all the live notes end, and their
+   * editors bind again to new documents, without a wait for their next retry.
    */
   wake(reconnect: boolean): void {
     if (reconnect && this.socket) {
@@ -156,13 +144,12 @@ export class LiveManager {
     });
   }
 
-  /** The connected live note at a vault path, or null. */
   find(path: string): LiveNote | null {
     for (const note of this.ready.values()) if (note.path === path && !note.ended) return note;
     return null;
   }
 
-  /** An editor stops its use of a note. The last editor closes the note. */
+  /** The last editor closes the note. */
   release(note: LiveNote): void {
     const held = this.notes.get(note.id);
     if (!held) return;
@@ -170,7 +157,6 @@ export class LiveManager {
     this.end(note, 'closed');
   }
 
-  /** Close all the live notes and the WebSocket, at a logout or when the plugin unloads. */
   closeAll(): void {
     for (const { note } of [...this.notes.values()])
       void note.then(
@@ -186,9 +172,7 @@ export class LiveManager {
     if (this.socket) return this.socket;
     const url = `${this.opts.serviceUrl().replace(/^http/, 'ws').replace(/\/+$/, '')}${LIVE_PATH}`;
     const socket = new HocuspocusProviderWebsocket({ url, maxAttempts: 1 });
-    // An old document must not connect again, because the service can have new
-    // documents for the notes. Thus all the notes end, and their editors bind
-    // again to new documents.
+    // An old document must not connect again (see the top of this file).
     socket.on('disconnect', () => {
       if (this.socket !== socket) return;
       this.socket = null;

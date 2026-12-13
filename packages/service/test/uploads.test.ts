@@ -15,9 +15,7 @@ import type { RepoRow } from '../src/store/rows.ts';
 import { UPLOAD_TTL_MS, Uploads } from '../src/uploads.ts';
 import { b64, gitSha, sendPiece, useService } from './service.ts';
 
-// Large files (design doc: Commit request). A device uploads them as raw bytes,
-// and the service streams them to the disk and into the clone. A change then
-// identifies them, and a read streams them back.
+// Design doc: Large files.
 
 const MIB = 1024 * 1024;
 

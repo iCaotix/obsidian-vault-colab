@@ -11,28 +11,25 @@ import { mib } from './http/context.ts';
 import type { RepoManager } from './repos.ts';
 import type { RepoRow } from './store/rows.ts';
 
-// Files that a device uploads as raw bytes and in pieces, before the change
-// that identifies them (design doc: Commit request, large files). The bytes go
-// to a file below the data folder when they come, and from there into the
-// clone. Thus the service never has the full file in memory. After that, a
-// change by the same user can identify the blob by its sha.
+// Files that a device uploads as raw bytes and in pieces (design doc: Large
+// files). The bytes go to a file below the data folder when they come, and from
+// there into the clone. Thus the service never has the full file in memory.
 
 /**
- * The time during which a change can use an upload, and the maximum time that
- * an upload waits for its next piece. A sync takes some seconds.
+ * The time during which a change can use an upload, and the maximum time that an
+ * upload waits for its next piece.
  */
 export const UPLOAD_TTL_MS = 60 * 60 * 1000;
 
-/** An upload that has some of its pieces. */
 interface Transfer {
   file: string;
   size: number;
-  /** The length of the file: the pieces that came fully. */
+  /** The pieces that came fully, in bytes. */
   received: number;
   until: number;
 }
 
-/** A piece as a device sends it: its position in the file, and the total number of bytes. */
+/** `offset` is the position of the piece in the file. `size` is the length of the file. */
 interface Piece {
   sha: string;
   size: number;
@@ -44,10 +41,7 @@ export class Uploads {
   private readonly dir: string;
   private readonly repos: RepoManager;
   private readonly now: () => number;
-  /**
-   * `user:repo:sha`, with the blob and the time when its upload expires. This
-   * map is in memory. After a restart, the service asks for the file again.
-   */
+  /** The key is `user:repo:sha`. After a restart, the service asks for the file again. */
   private readonly held = new Map<string, { blob: StoredBlob; until: number }>();
   /** Uploads in progress, with the same keys. */
   private readonly transfers = new Map<string, Transfer>();
@@ -66,10 +60,7 @@ export class Uploads {
     await rm(this.dir, { recursive: true, force: true });
   }
 
-  /**
-   * Deletes the uploads that no change used, and that no device continued, in
-   * the time limit (main.ts, at intervals of some minutes).
-   */
+  /** Deletes the uploads that no change used and that no device continued in the time limit. */
   async sweep(): Promise<void> {
     const t = this.now();
     for (const [k, v] of this.held) if (v.until < t) this.held.delete(k);
@@ -82,14 +73,13 @@ export class Uploads {
   }
 
   /**
-   * Accepts one piece of a file. The sha of the full file identifies it.
-   * Returns the number of bytes that are here, or the blob after the last
-   * piece. If a piece does not start where the last one ended, the service
-   * rejects it and gives the correct position. Thus a device can continue an
-   * upload, also after a lost answer.
+   * Returns the number of bytes that are here, or the blob after the last piece.
+   * If a piece does not start where the last one ended, the service rejects it and
+   * gives the correct position. Thus a device can continue an upload, also after a
+   * lost answer.
    *
-   * The answer does not tell if the clone has the blob already. With that data,
-   * a recipient can find the contents of the repo outside their folder.
+   * The answer does not tell if the clone has the blob already. With that data, a
+   * recipient can find the contents of the repo outside their folder.
    */
   async receivePiece(
     row: RepoRow,
@@ -149,9 +139,8 @@ export class Uploads {
   }
 
   /**
-   * A blob that this user uploaded to this repo less than one hour ago, or
-   * undefined. A change can use only such a blob. A sha from a different source
-   * must never copy a file from outside a shared folder into it.
+   * Only a blob that this user uploaded to this repo. A sha from a different
+   * source must never copy a file from outside a shared folder into it.
    */
   uploaded(userId: number, repoId: number, sha: string): StoredBlob | undefined {
     const entry = this.held.get(key(userId, repoId, sha));
@@ -168,10 +157,8 @@ export class Uploads {
 const key = (userId: number, repoId: number, sha: string) => `${userId}:${repoId}:${sha}`;
 
 /**
- * Adds the body of a request to a file and returns the number of bytes. Rejects
- * the body immediately when it is larger than `max`. bodyLimit of Hono is not
- * applicable here. It keeps a body without a Content-Length in memory to count
- * it.
+ * Rejects the body immediately when it is larger than `max`. bodyLimit of Hono
+ * keeps a body without a Content-Length in memory to count it.
  */
 async function append(file: string, body: AsyncIterable<Uint8Array> | null, max: number): Promise<number> {
   if (!body) throw badRequest('the request has no body');
@@ -190,8 +177,7 @@ async function append(file: string, body: AsyncIterable<Uint8Array> | null, max:
 /**
  * Reads a piece that is not necessary to its end. If the service answers
  * earlier, the connection closes while the device still sends. The device then
- * sees a network error and not the answer. The service does not wait for more
- * than the size of one piece.
+ * sees a network error and not the answer.
  */
 async function discard(body: AsyncIterable<Uint8Array> | null): Promise<void> {
   if (!body) return;

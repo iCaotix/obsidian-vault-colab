@@ -17,13 +17,10 @@ import { AcceptSharesModal } from './modals/accept-shares.ts';
 import { confirm } from './modals/confirm.ts';
 import { ShareModal } from './modals/share.ts';
 
-// Shared folders (design doc: Sharing a folder). This code shares a folder of
-// this vault, adds a folder that is shared with the user, and changes or ends
-// shares. It also does the necessary steps after a rename in the vault.
+// Design doc: Sharing a folder.
 
 export class ShareCommands {
   private readonly core: Core;
-  /** Runs Sync now, after a shared folder is added to the vault. */
   private readonly syncNow: () => Promise<void>;
 
   constructor(core: Core, syncNow: () => Promise<void>) {
@@ -31,7 +28,6 @@ export class ShareCommands {
     this.syncNow = syncNow;
   }
 
-  /** The items in the menu of a folder: share it, manage its shares, or leave a folder that is shared with the user. */
   folderMenu(menu: Menu, path: string): void {
     const sharing = folderSharing(this.core.currentVault(), this.core.me?.shares_owned ?? [], path);
     const add = (title: string, icon: string, action: () => unknown) =>
@@ -60,7 +56,6 @@ export class ShareCommands {
     }
   }
 
-  /** Share a folder of this vault, and change or end its shares. */
   async shareFolder(path: string): Promise<void> {
     if (!this.core.requireVault()) return;
     const root = shareableRoot((await this.core.refreshMe()) && this.core.currentVault(), path);
@@ -95,15 +90,12 @@ export class ShareCommands {
     }).open();
   }
 
-  /** All the folders that are shared with the user, from the last /me answer. */
+  /** From the last /me answer. */
   incoming(): IncomingShare[] {
     return incomingShares(this.core.me, this.core.currentVault());
   }
 
-  /**
-   * Add a folder that is shared with the user to this vault: one of the folders
-   * that it does not have, or only this one.
-   */
+  /** One of the folders that this vault does not have, or only this one. */
   async acceptShares(only?: IncomingShare): Promise<void> {
     if (!this.core.requireVault()) return;
     if (!(await this.core.refreshMe())) return;
@@ -123,7 +115,7 @@ export class ShareCommands {
     }
   }
 
-  /** An owner changes the access of a recipient. Returns false after an error. */
+  /** Returns false after an error. */
   setMode(share: OwnedShareInfo, mode: ShareMode): Promise<boolean> {
     return this.change(
       () => this.core.api.setShareMode(share.id, mode),
@@ -131,10 +123,7 @@ export class ShareCommands {
     );
   }
 
-  /**
-   * An owner stops the share of a folder, with one person or with all its
-   * recipients. Returns false if the user cancels it, or after an error.
-   */
+  /** Returns false if the user cancels it, or after an error. */
   async stop(shares: OwnedShareInfo[]): Promise<boolean> {
     const people = shares.map((s) => s.recipient).join(', ');
     const text = t('share.stopConfirm', { path: sharedPath(shares[0]!), recipient: people });
@@ -144,7 +133,7 @@ export class ShareCommands {
     }, t('share.stopped'));
   }
 
-  /** The recipient leaves a share. This removes the folder from all their vaults. */
+  /** This removes the folder from all the vaults of the recipient. */
   async leave(share: IncomingShare): Promise<void> {
     const text = t('share.leaveConfirm', { folder: share.folder ?? share.folder_name, owner: share.shared_by });
     if (!(await confirm(this.core.app, text, t('shares.leave'), { destructive: true }))) return;
@@ -156,10 +145,7 @@ export class ShareCommands {
     if (left && share.folder !== null) await this.syncNow();
   }
 
-  /**
-   * Change a share and show a notice. Always ask /me again after that, because
-   * some shares can be changed before an error occurs.
-   */
+  /** Always ask /me again after the action, because some shares can be changed before an error occurs. */
   private async change(action: () => Promise<unknown>, done: string): Promise<boolean> {
     let ok = true;
     try {
@@ -173,7 +159,7 @@ export class ShareCommands {
     return ok;
   }
 
-  /** Design doc: Rules for edge cases, the three rename rows. */
+  /** Design doc: Rules for edge cases, the rename rows. */
   async renamed(file: TAbstractFile, oldPath: string): Promise<void> {
     // The plugin's own files: a large download that goes to its path, and the
     // old file that it replaces (sync/incoming.ts).
@@ -214,7 +200,6 @@ export class ShareCommands {
   }
 }
 
-/** The reason why a folder cannot be shared, for the recipient field of the dialog. */
 function shareProblem(e: unknown, recipient: string): string {
   switch (e instanceof ApiError ? e.code : '') {
     case 'user_not_found':

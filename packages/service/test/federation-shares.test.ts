@@ -13,10 +13,8 @@ import { serviceIdentity, signBytes } from '../src/federation/identity.ts';
 import { git } from '../src/git/exec.ts';
 import { type Answer, b64, federated, peer, type Service, useService } from './service.ts';
 
-// Federation, steps 6 to 8 (docs/federation-plan.md). Marcel is on
-// marcels-server and shares folders with Jenny, who is on jennys-server. She
-// adds them to a vault at her home service. A session from her home service
-// gives her access to them.
+// Marcel is on marcels-server and shares folders with Jenny, who is on
+// jennys-server.
 
 const marcels = useService(federated('marcels-server', ['marcel']));
 const jennys = useService(federated('jennys-server', ['jenny']));

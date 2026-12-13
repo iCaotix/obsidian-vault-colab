@@ -1,10 +1,6 @@
 import { isIP } from 'node:net';
 
-// Functions for IP addresses that two files use: to find the address that a
-// different one represents (git/hosts.ts), and to find the client of an address
-// (upgrades.ts).
-
-/** An IPv6 address as its eight groups. Null for all other text. */
+/** Null if the text is not an IPv6 address. */
 function groups(address: string): number[] | null {
   const bare = address.replace(/%.*$/, '');
   if (isIP(bare) !== 6) return null;
@@ -19,10 +15,7 @@ function groups(address: string): number[] | null {
   return [...start, ...new Array<number>(8 - start.length - end.length).fill(0), ...end];
 }
 
-/**
- * The IPv4 address that an IPv6 address represents: mapped (`::ffff:…`) or
- * through NAT64 (`64:ff9b::…`). Null for all other addresses.
- */
+/** Mapped (`::ffff:…`) or through NAT64 (`64:ff9b::…`). Null for all other addresses. */
 export function embeddedIpv4(address: string): string | null {
   const g = groups(address);
   if (!g) return null;

@@ -1,13 +1,12 @@
-// Runs the tests one by one and records the name of each test before it starts.
-// Thus, if a test closes Obsidian, its name is known, and the next run
-// continues after it. This code does not use Obsidian.
+// Records the name of each test before it starts. Thus, if a test closes
+// Obsidian, its name is known, and the next run continues after it.
 
 export type Facts = Record<string, unknown>;
 
 export interface Test {
   id: string;
   title: string;
-  /** Returns the results. `stage` gives the name of the current part, because Obsidian can close during it. */
+  /** `stage` gives the name of the current part, because Obsidian can close during it. */
   run(stage: (name: string) => Promise<void>): Promise<Facts>;
   /** If a test takes longer than this, that is also a result. */
   timeoutMs?: number;
@@ -16,7 +15,6 @@ export interface Test {
 export interface Result {
   id: string;
   outcome: 'ok' | 'failed' | 'no answer' | 'Obsidian closed';
-  /** The last part that the test started, if it has more than one part. */
   stage?: string;
   ms?: number;
   facts?: Facts;
@@ -38,7 +36,7 @@ export interface Store {
 const TIMEOUT_MS = 3 * 60_000;
 const NO_ANSWER = Symbol('no answer');
 
-/** If a test still has the mark for a test in progress, it was interrupted: Obsidian crashed, or the user closed it. */
+/** If a test still has the mark for a test in progress, Obsidian crashed, or the user closed it. */
 export function closeOff(progress: Progress): Result | null {
   if (!progress.running) return null;
   const { id, stage } = progress.running;
@@ -88,7 +86,6 @@ export async function runTests(tests: readonly Test[], store: Store, show: (text
   return progress;
 }
 
-/** The results as text, with one line for each. */
 export function report(progress: Progress): string {
   const lines = progress.results.map((r) => {
     const facts = Object.entries(r.facts ?? {}).map(

@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ignoreMatcher, mountIgnore } from '../src/ignore.ts';
 
-// The part of a repo's ignore list that applies inside a share mount. A device
-// must ignore all the paths that the service rejects. It must not get data
-// about the owner's other folders.
+// A device must ignore all the paths that the service rejects. It must not get
+// data about the owner's other folders.
 
 const LIST = [
   '# the repo',
@@ -66,7 +65,6 @@ describe('mountIgnore', () => {
     ]) {
       if (service(prefix + path)) expect(device(path), path).toBe(true);
     }
-    // Here, the device does not ignore more than that.
     expect(device('Plan.md')).toBe(false);
     expect(device('Day 1/drafts/a.md')).toBe(false);
     expect(device('secret.md')).toBe(false);
@@ -79,7 +77,7 @@ describe('a pattern with many wildcards', () => {
     const started = performance.now();
     expect(matcher('a'.repeat(4000))).toBe(false);
     expect(matcher(`folder/${'xa'.repeat(250)}b`)).toBe(true);
-    // As a regular expression, eight wildcards were sufficient for a time of ten seconds.
+    // As a regular expression, this pattern takes many seconds.
     expect(performance.now() - started).toBeLessThan(5000);
   });
 

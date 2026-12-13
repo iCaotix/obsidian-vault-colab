@@ -19,10 +19,6 @@ import {
   Warning,
 } from '../ui.tsx';
 
-// The Repos page: all the repos with their condition, the panel of a repo that
-// the admin owns, and the form to connect a repo. The panel has the key, the
-// verify step, the location, the owners and the disconnect button.
-
 const AUTOSAVE: Record<string, string> = {
   night: 'automatic save at night',
   idle: 'automatic save after a time without changes',
@@ -37,7 +33,7 @@ export function ReposPage(props: {
 }) {
   const { refresh, notify, showError } = useApp();
   const [connecting, setConnecting] = useState(false);
-  // The type of access that the form shows. The submitted form contains its own type.
+  // Only for the form. The submitted form contains its own type.
   const [kind, setKind] = useState('ssh');
   const [open, setOpen] = useState<number | null>(null);
   const openRepo = props.ownRepos.find((r) => r.id === open);
@@ -57,7 +53,7 @@ export function ReposPage(props: {
       setConnecting(false);
       setKind('ssh');
       setOpen(repo.id);
-      // For an SSH repo, the deploy key must be on the host first. The panel shows the key.
+      // For an SSH repo, the deploy key must be on the host first.
       if (repo.auth_kind !== 'ssh') {
         await api('POST', `/repos/${repo.id}/verify`).catch((err: Error) => notify(err.message));
       }
@@ -165,13 +161,11 @@ export function ReposPage(props: {
   );
 }
 
-/** The panel of the open repo, for a repo that the admin owns: key, verify, move, owners, disconnect. */
 function RepoPanel(props: { repo: RepoInfo; users: AdminUserInfo[]; onClose: () => void }) {
   const { me, notify } = useApp();
   const { repo } = props;
   const https = repo.auth_kind === 'https';
   // The verify step found a history without the last head that the service saw.
-  // The panel then shows the button to accept it.
   const [mismatch, setMismatch] = useState(false);
   const [url, setUrl] = useState(repo.url);
   const [branch, setBranch] = useState(repo.branch);

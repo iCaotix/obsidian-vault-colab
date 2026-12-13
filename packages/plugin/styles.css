@@ -1,5 +1,4 @@
-/* The dialogs and the settings tab of the plugin. Obsidian shows them as rows of
-   settings. `vault-colab` is on each dialog and on the tab. */
+/* `vault-colab` is on each dialog and on the settings tab. */
 
 .vault-colab-file-details > p {
   margin: 0;
@@ -103,7 +102,6 @@ body:not(.is-phone) .vault-colab .setting-item:not(.vault-colab-stacked) > .sett
   margin-inline-start: auto;
 }
 
-/* Fields in a column have the same width, for all lengths of the adjacent text. */
 body:not(.is-phone)
   .vault-colab
   > .modal-content
@@ -115,7 +113,7 @@ body:not(.is-phone)
   max-width: 100%;
 }
 
-/* The shares in the settings are a list. Obsidian does not stack the rows of a list. */
+/* Obsidian does not stack the rows of a list. */
 .is-phone .modal .vault-colab .setting-group.mod-list .setting-items .setting-item.vault-colab-person {
   flex-direction: column;
   align-items: stretch;
@@ -144,7 +142,6 @@ body:not(.is-phone)
   vertical-align: top;
 }
 
-/* One unsaved file: its checkbox and path, the type of change below them, and its diff. */
 .vault-colab-file {
   padding: var(--size-4-2) 0;
   border-top: 1px solid var(--background-modifier-border);
@@ -213,9 +210,8 @@ body:not(.is-phone)
   max-width: 100%;
 }
 
-/* The view that resolves a conflict (src/obsidian/conflict-view.ts). Its layout
-   depends on its own width, not on the width of the window. There are two columns
-   in a wide tab, and one on a phone, in a side pane or in a narrow split. */
+/* The layout of the conflict view depends on its own width, not on the width of
+   the window. */
 
 .workspace-leaf-content .vault-colab-conflict {
   container: vault-colab-conflict / inline-size;

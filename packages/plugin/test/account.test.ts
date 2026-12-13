@@ -17,11 +17,8 @@ import { mountContexts } from '../src/sync/contexts.ts';
 import { SyncEngine } from '../src/sync/engine.ts';
 import { diskAdapter } from './disk-adapter.ts';
 
-// Tests the login and the selection of a vault (obsidian/account.ts) with real
-// files, against two real services. The setup of the two services is the same.
-// Thus their ids are the same.
+// The setup of the two services is the same. Thus their ids are the same.
 
-/** The answers of the dialogs. */
 const answers = vi.hoisted(() => ({
   login: {} as object,
   vault: null as object | null,
@@ -63,14 +60,12 @@ const transport = async (req: HttpRequest) => {
   return { status: res.status, bytes: new Uint8Array(await res.arrayBuffer()) };
 };
 
-/** A client that is logged in as a user of a service. */
 async function user(url: string, name: string): Promise<ApiClient> {
   const api = new ApiClient(url, null, transport);
   api.token = (await api.login(name, `${name}-password`, 'test')).token;
   return api;
 }
 
-/** A vault with a repo of its own. */
 async function newVault(api: ApiClient, name: string): Promise<number> {
   const remote = join(root, `${new URL(api.baseUrl).host}-${name}.git`);
   await git(['init', '--quiet', '--bare', '--initial-branch=main', remote]);
@@ -88,7 +83,6 @@ async function paths(api: ApiClient, vaultId: number): Promise<string[]> {
 
 let devices = 0;
 
-/** An Obsidian vault with the plugin: its settings, files and commands. */
 async function newDevice() {
   const dir = join(root, `device-${++devices}`);
   await mkdir(dir);
@@ -128,7 +122,6 @@ async function newDevice() {
       answers.login = { serviceUrl: url, username: name, password: `${name}-password`, ...more };
       return account.logIn();
     },
-    /** The same as in the class Syncing. */
     async sync() {
       await core.refreshMe();
       settings.service ??= await api.service();

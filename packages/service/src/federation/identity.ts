@@ -5,29 +5,23 @@ import { decryptSecret, encryptSecret } from '../security.ts';
 import { insertServiceKey, serviceKey, setServiceName } from '../store/federation.ts';
 import { activePeerCount } from '../store/peers.ts';
 
-// Federation (design doc: Federation between services): the identity of this
-// service for its peers. It has a name that its admin sets, and an Ed25519 key
-// pair that the service makes at the first start. The master key encrypts the
-// private key, the same as a repo credential. Peers use the public key to
-// verify the requests of this service.
+// The identity of this service for its peers (design doc: Federation between
+// services). Peers use the public key to verify the requests of this service.
 
-/**
- * The name of a service: lower-case letters, digits, dots and dashes. It is not
- * a domain, and a domain is not necessary.
- */
+/** It is not a domain, and a domain is not necessary. */
 export const SERVER_NAME = /^[a-z0-9]([a-z0-9.-]{0,62}[a-z0-9])?$/;
 
 export interface ServiceIdentity {
   name: string;
-  /** The raw 32-byte Ed25519 public key, base64url. */
+  /** Raw 32 bytes, base64url. */
   publicKey: string;
   privateKey: KeyObject;
 }
 
 /**
- * The name and the key pair of this service. The first use makes and stores the
- * pair. Throws if the name changed while there are active peers, because they
- * identify the service and its users by the old name.
+ * The first use makes and stores the key pair. Throws if the name changed while
+ * there are active peers, because they identify the service and its users by the
+ * stored name.
  */
 export function serviceIdentity(db: Db, config: Config): ServiceIdentity {
   const name = config.serverName ?? config.publicHost;
@@ -57,12 +51,12 @@ export function serviceIdentity(db: Db, config: Config): ServiceIdentity {
   return { name, publicKey: raw, privateKey };
 }
 
-/** Signs bytes with the key of this service. Returns the signature in base64url. */
+/** Returns base64url. */
 export function signBytes(identity: ServiceIdentity, data: Uint8Array): string {
   return sign(null, data, identity.privateKey).toString('base64url');
 }
 
-/** True when `signature` (base64url) is a valid signature of `data` with `publicKey` (raw, base64url). */
+/** `publicKey` is raw. It and `signature` are base64url. */
 export function verifyBytes(publicKey: string, data: Uint8Array, signature: string): boolean {
   try {
     const key = createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: publicKey }, format: 'jwk' });

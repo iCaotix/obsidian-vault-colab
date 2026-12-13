@@ -4,15 +4,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildSync, stop } from 'esbuild';
 
-// The admin page (design doc: Accounts, admin page): admin/index.html, its
-// style, and one script. esbuild bundles the script from admin/main.tsx, with
-// Preact and the shared package. Each process makes the bundle one time, at the
-// first createApp, in approximately 10 ms. Thus the service has no build step.
-// If the page does not compile, the service stops when it starts.
+// The admin page (design doc: Accounts, admin page). esbuild bundles its script
+// from admin/main.tsx at the first createApp of a process. Thus the service has
+// no build step. If the page does not compile, the service stops when it starts.
 //
 // After the build, esbuild stops. If not, buildSync keeps a worker thread and
-// the esbuild process for later calls. These use more than 100 MiB in the
-// container with no function.
+// the esbuild process for later calls, which use much of the memory of the
+// container.
 
 export interface AdminPage {
   html: Uint8Array;
@@ -33,7 +31,7 @@ export function adminPage(): AdminPage {
   return page;
 }
 
-/** The folder of lucide-preact with one module for each icon, in all install locations of the package. */
+/** This operates for all install locations of the package. */
 function lucideIcons(): string {
   const main = createRequire(import.meta.url).resolve('lucide-preact'); // …/dist/cjs/lucide-preact.js
   return join(dirname(main), '..', 'esm', 'icons');

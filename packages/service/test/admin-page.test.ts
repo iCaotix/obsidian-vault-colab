@@ -5,10 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { adminPage } from '../src/admin-page.ts';
 import { ADMIN_PASSWORD, passwordOf, type Service, until, useService } from './service.ts';
 
-// The admin page in a browser. jsdom runs the bundle that the service gives,
-// and the service of the block answers its requests. Each test opens the page
-// again, logged out. It uses the page as a person does: it types, clicks, and
-// waits for the result.
+// jsdom runs the bundle that the service gives, and the service of the block
+// answers its requests. Each test opens the page again, logged out.
 
 const windows: JSDOM[] = [];
 
@@ -16,7 +14,7 @@ afterEach(() => {
   for (const dom of windows.splice(0)) dom.window.close();
 });
 
-/** The second click of a button with a confirmation is valid only half a second after the first. */
+/** The second click of a button with a confirmation is valid only after this time (admin/ui.tsx). */
 const CONFIRM_MIN_MS = 500;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -33,13 +31,13 @@ async function openPage(s: Service) {
   w.fetch = ((path: string, init?: RequestInit) => Promise.resolve(s.app.request(path, init))) as typeof fetch;
   // These functions are not in jsdom.
   w.HTMLElement.prototype.scrollIntoView = () => {};
-  // The clock of the page. The test changes it, because the second click of a button with a confirmation uses it.
+  // The test changes the clock, because the second click of a button with a confirmation uses it.
   let clock = Date.now();
   w.Date.now = () => clock;
   w.eval(script);
   const d = w.document;
 
-  // The text that a person sees, without the contents of hidden elements, for example the pages that are not selected.
+  // Without the contents of hidden elements, for example the pages that are not selected.
   const shown = (node: Element) => node.closest('[hidden]') === null;
   const visibleText = (node: Node): string =>
     node.nodeType === w.Node.TEXT_NODE
@@ -48,10 +46,8 @@ async function openPage(s: Service) {
         ? ''
         : [...node.childNodes].map(visibleText).join('');
   const text = () => visibleText(d.body);
-  /** The first visible element that `selector` matches. */
   const first = <T extends Element>(selector: string) => [...d.querySelectorAll<T>(selector)].find(shown);
   const buttons = (within: ParentNode = d) => [...within.querySelectorAll('button')].filter(shown);
-  /** The visible setting row that contains `words`. */
   const row = (words: string) =>
     [...d.querySelectorAll<HTMLElement>('.setting-item')].find((r) => shown(r) && r.textContent?.includes(words));
 
@@ -68,7 +64,6 @@ async function openPage(s: Service) {
     async lacks(words: string) {
       expect(await until(() => !text().includes(words)), `the page no longer shows "${words}"`).toBe(true);
     },
-    /** A button by its label, when the page has it. If a row is given, the button is in that row. */
     async button(label: string, within?: () => ParentNode | undefined): Promise<HTMLButtonElement> {
       const find = () => buttons(within?.() ?? d).find((b) => b.textContent?.trim() === label);
       const found = await until(() => find() !== undefined);
@@ -78,7 +73,6 @@ async function openPage(s: Service) {
     async click(label: string, within?: () => ParentNode | undefined) {
       (await page.button(label, within)).click();
     },
-    /** Sets the value of a field, as when a person types. */
     type(selector: string, value: string) {
       const field = first<HTMLInputElement | HTMLSelectElement>(selector);
       if (!field) throw new Error(`no ${selector}`);
@@ -90,7 +84,7 @@ async function openPage(s: Service) {
       if (!form) throw new Error(`no ${selector}`);
       form.requestSubmit();
     },
-    /** Moves the clock of the page forward by `ms`. Other timers do not wait for it. */
+    /** Moves the clock of the page forward. Other timers do not wait for it. */
     later(ms: number) {
       clock += ms;
     },
@@ -109,7 +103,7 @@ async function openPage(s: Service) {
 describe('the bundle', () => {
   it('leaves no esbuild process after the page is bundled', () => {
     expect(adminPage().script.byteLength).toBeGreaterThan(0);
-    // The worker of buildSync and its process use more than 100 MiB while the service runs.
+    // The worker of buildSync and its process use much memory while the service runs.
     const children = execFileSync('ps', ['-A', '-o', 'ppid=,command='])
       .toString()
       .split('\n')
@@ -118,7 +112,7 @@ describe('the bundle', () => {
   });
 
   it('uses the module of each icon, never the index of lucide-preact', () => {
-    // With the index, esbuild parses 2000 icons: 200 MiB at the start, in a container of 256 MiB.
+    // With the index, esbuild parses all the icons at the start, which uses most of the memory of the container.
     const dir = new URL('../src/admin/', import.meta.url);
     const sources = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f));
     const barrel = sources.filter((f) =>
@@ -196,7 +190,7 @@ describe('the admin page in a browser', () => {
 
     const inRow = () => page.row("Anna's phone");
     await page.click('End', inRow);
-    // After the first click, the button asks. A second click in less than half a second is a double click.
+    // After the first click, the button asks. A second click that is too early is a double click.
     page.later(CONFIRM_MIN_MS - 100);
     await page.click('End?', inRow);
     await wait(100);

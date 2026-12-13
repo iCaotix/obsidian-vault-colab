@@ -1,15 +1,13 @@
 import { type App, FileView, type TFile, type WorkspaceLeaf } from 'obsidian';
 
 // A large download replaces a file with two moves (sync/incoming.ts). Obsidian
-// sees that the old file goes away, and empties the tabs that show it, on all
-// platforms (docs/large-files-plan.md, step 1). This code shows the new file in
-// these tabs again.
+// sees that the old file goes away, and empties the tabs that show it.
 
-/** On an iPad, Obsidian finds a new file after almost one second. */
+/** On some devices, Obsidian finds a new file only after some time. */
 const WAIT_MS = 5_000;
 const CHECK_MS = 50;
 
-/** Records the tabs that show a file. Call the returned function when the new file is there. */
+/** Call the returned function when the new file is there. */
 export function keepTabs(app: App, path: string): () => void {
   const old = app.vault.getFileByPath(path);
   const tabs: { leaf: WorkspaceLeaf; state: unknown }[] = [];
@@ -34,7 +32,7 @@ async function reopen(
     // Obsidian lists the old file until it finds that the file went away.
     if (file && file !== old) {
       for (const { leaf, state } of tabs) {
-        // The user closed the tab or opened a different file in it. Do not change it.
+        // The user closed the tab or opened a different file in it.
         if (leaf.view.getViewType() !== 'empty' || !isOpen(app, leaf)) continue;
         await leaf.openFile(file, { active: false, eState: state as Record<string, unknown> }).catch(() => undefined);
       }

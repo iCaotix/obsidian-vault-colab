@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Smoke test for the container image of the service. It builds the image, starts
-# it on a loopback port, and does one change and one save through git in the
-# container. After that, it removes the container and its volume. Docker, curl
-# and node must be installed.
+# Smoke test for the container image of the service: one change and one save
+# through git in the container. Docker, curl and node must be installed.
 #
 #   npm run docker:smoke
 set -euo pipefail
@@ -35,8 +33,7 @@ docker build -q -t "$image" . >/dev/null
 step 'start'
 # Only this test permits local remotes. Thus a bare repo in the container can
 # replace a Git host. Production never sets VAULT_COLAB_ALLOW_LOCAL_REMOTES.
-# The security options are the same as in compose.yaml, and all the steps below
-# must operate with them.
+# The security options are the same as in compose.yaml.
 docker run -d --name "$name" -p "127.0.0.1:$port:8080" -v "$name:/data" \
   --read-only --tmpfs /tmp:size=64m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 \
   -e VAULT_COLAB_MASTER_KEY="$(openssl rand -base64 32)" \
@@ -84,7 +81,7 @@ step 'live documents on the same port'
 out=$(node scripts/docker/live-client.ts "$base" "$user" "$mount" Hello.md) || fail "live: $out"
 [[ "$out" == *'loaded "hello from the container\n"'* ]] || fail "live did not load from Git: $out"
 [[ "$(curl -sS "$base/healthz")" == '{"ok":true}' ]] || fail 'healthz after live'
-# When the clients leave, the service writes the note into the working copy. A save commits it.
+# When the clients leave, the service writes the note into the working copy.
 for _ in $(seq 1 25); do
   [[ "$(api POST "/mounts/$mount/save" "$user" | json .saved)" == 1 ]] && break
   sleep 0.2

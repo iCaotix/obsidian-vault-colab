@@ -3,14 +3,7 @@ import { de } from '../src/i18n/de.ts';
 import { en } from '../src/i18n/en.ts';
 import { setLanguage, stateText, type TextKey, t, tn } from '../src/i18n/index.ts';
 
-// The texts of the plugin in English and German (i18n/). They have the same
-// keys, and each text has the same {placeholders}. Thus a translation does not
-// lose a value.
-
-/**
- * The placeholders in a text. A placeholder can occur more than one time,
- * because this is sometimes necessary for the German word sequence.
- */
+/** A placeholder can occur more than one time, because this is sometimes necessary for the German word sequence. */
 const placeholders = (text: string) => [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort();
 
 afterEach(() => setLanguage('en'));

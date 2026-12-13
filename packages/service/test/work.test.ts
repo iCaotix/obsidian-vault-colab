@@ -5,10 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { git } from '../src/git/exec.ts';
 import { b64, type Service, useService } from './service.ts';
 
-// The working copy (design doc: Working copy and Save). The tests include a
-// branch that a different Git client changed, and the copy on the host. They
-// also include the data that stays after a clone is lost or replaced. Each
-// block has its own service.
+// Design doc: Working copy and Save.
 
 const author = { GIT_AUTHOR_NAME: 'O', GIT_AUTHOR_EMAIL: 'o@x', GIT_COMMITTER_NAME: 'O', GIT_COMMITTER_EMAIL: 'o@x' };
 
@@ -21,13 +18,12 @@ async function blob(s: Service, who: string, mount: number, path: string): Promi
   return res.text();
 }
 
-/** A repo of Marcel with a vault: its remote, its repo id and its root mount. */
 async function vault(s: Service, name: string) {
   const v = await s.vaultWithRepo('marcel', name);
   return { remote: v.remote, repoId: v.repo.id, vaultId: v.vault.id, mount: v.mount };
 }
 
-/** A different Git client: clone, change, push. */
+/** A push from a different Git client. */
 async function pushFromOutside(s: Service, remote: string, files: Record<string, string | null>) {
   const clone = await mkdtemp(join(s.root, 'outside-'));
   await git(['clone', '--quiet', remote, clone]);
@@ -416,11 +412,10 @@ describe('an automatic save', () => {
     const later = new Date(Date.now() + 31 * 60_000);
     expect(await s.parts.autosave.due(soon, null)).not.toContain(idle.repoId);
     expect(await s.parts.autosave.due(later, null)).toContain(idle.repoId);
-    // After an error, the next attempt is 15 minutes later.
+    // After an error, the next attempt waits.
     s.parts.autosave.failed(idle.repoId, later);
     expect(await s.parts.autosave.due(new Date(later.getTime() + 60_000), null)).not.toContain(idle.repoId);
     expect(await s.parts.autosave.due(new Date(later.getTime() + 16 * 60_000), null)).toContain(idle.repoId);
-    // The changes are saved. There is nothing more to do.
     await s.parts.repos.save(s.parts.repos.row(idle.repoId)!, () => true, null);
     expect(await s.parts.autosave.due(new Date(later.getTime() + 20 * 60_000), null)).not.toContain(idle.repoId);
     // Never: not at night, and not after a time without changes.

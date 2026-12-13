@@ -1,6 +1,6 @@
 import { type BareRepo, type Content, type Identity, type IndexChange, PushRejectedError } from './repo.ts';
 
-/** A change in repo paths, with the blob that the client expects to replace. */
+/** The paths are repo paths. The sha is the blob that the client expects to replace. */
 export type CheckedChange =
   | { op: 'create'; path: string; content: Content }
   | { op: 'update'; path: string; sha: string; content: Content }
@@ -29,21 +29,17 @@ export interface CommitChangesOptions {
   author: Identity;
   committer: Identity;
   message: string;
-  /**
-   * The total number of attempts, with the first one (design doc: a maximum of
-   * three retries after a rejected push).
-   */
+  /** The total number of attempts, with the first one. */
   maxAttempts?: number;
   /** Runs with the head after each fetch, before the code uses it. */
   afterFetch?: (head: string | null) => Promise<void>;
-  /** A hook for tests. It runs after the code makes the commit and before it pushes the commit. */
+  /** For tests. It runs after the code makes the commit and before it pushes the commit. */
   beforePush?: (attempt: number) => Promise<void>;
 }
 
 /**
- * Fetch, verify all the expected shas, make the commit and push it. If the host
- * rejects the push, start again (design doc: How the service commits, steps 2
- * to 5). The caller has the lock of the repo.
+ * If the host rejects the push, start again (design doc: How the service
+ * commits). The caller has the lock of the repo.
  */
 export async function commitChanges(repo: BareRepo, opts: CommitChangesOptions): Promise<string> {
   const maxAttempts = opts.maxAttempts ?? 4;
@@ -101,7 +97,7 @@ export function toIndexChange(c: CheckedChange): IndexChange {
   }
 }
 
-/** Runs asynchronous work for each key in sequence: only one commit for each repo at a time. */
+/** Runs asynchronous work for each key in sequence. */
 export class KeyedMutex {
   private tails = new Map<string, Promise<unknown>>();
 

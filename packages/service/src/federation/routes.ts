@@ -36,9 +36,8 @@ function id(raw: string | undefined): number {
 }
 
 /**
- * /federation/v1/: the requests of peers to this service (design doc:
- * Federation between services). These routes are before the session check,
- * because a peer has no session. It signs its requests.
+ * /federation/v1/ (design doc: Federation between services). These routes are
+ * before the session check, because a peer has no session. It signs its requests.
  */
 export function federationRoutes(f: Federation) {
   const { db, identity } = f;
@@ -46,18 +45,16 @@ export function federationRoutes(f: Federation) {
 
   // --- without a signature, or signed with a key that is not stored -----------
 
-  // The identity of this service, for a service that will peer with it.
   fed.get('/about', (c) =>
     c.json({ name: identity.name, public_key: identity.publicKey, version: 1 } satisfies FederationAbout),
   );
 
-  // A different service uses a peer invite of this service.
   fed.post('/peer', async (c) => {
     const req = await signedRequest(c);
     return c.json(await acceptPeering(f, req, await body(c, PeerRequestBody)), 201);
   });
 
-  // A session for a user of a peer, from an assertion that the service of the user signed.
+  // The service of the user signed the assertion. Thus the request has no signature.
   fed.post('/session', async (c) => c.json(redeemAssertion(f, await body(c, SessionBody)), 201));
 
   // --- signed by an active peer ----------------------------------------------
@@ -67,17 +64,14 @@ export function federationRoutes(f: Federation) {
   // Shows that the peering operates in the two directions: each side has the name and the key of the other.
   fed.get('/ping', (c) => c.json({ name: identity.name, peer: c.get('peer').name } satisfies FederationPing));
 
-  // The directory: all the active users here. Thus the users of the peer can share with them.
   fed.get('/users', (c) => c.json(localDirectory(db)));
 
-  // The peer ended the peering.
   fed.delete('/peer', (c) => {
     endPeering(db, c.get('peer').id);
     f.accessChanged();
     return c.body(null, 204);
   });
 
-  // A user of the peer was disabled there. Their sessions here end.
   fed.post('/users/:name/disabled', (c) => {
     remoteUserDisabled(f, c.get('peer'), c.req.param('name'));
     return c.body(null, 204);
@@ -85,10 +79,8 @@ export function federationRoutes(f: Federation) {
 
   // --- shares, at the service of the recipient ---------------------------------
 
-  // A share from a user of the peer to a user here.
   fed.post('/offers', async (c) => c.json(receiveOffer(f, c.get('peer'), await body(c, OfferBody)), 201));
 
-  // The owner changed the mode of the share, or ended it.
   fed.post('/offers/:share_id', async (c) => {
     changeOffer(f, c.get('peer'), id(c.req.param('share_id')), await body(c, OfferChangeBody));
     return c.body(null, 204);
@@ -96,13 +88,11 @@ export function federationRoutes(f: Federation) {
 
   // --- shares, at the service that owns them -------------------------------------
 
-  // The recipient added the share to a vault at their home service. Mount it for them here.
   fed.post('/shares/:id/accept', async (c) => {
     const { recipient } = await body(c, RecipientBody);
     return c.json(acceptShare(f, c.get('peer'), id(c.req.param('id')), recipient));
   });
 
-  // The recipient left the share.
   fed.post('/shares/:id/leave', async (c) => {
     const { recipient } = await body(c, RecipientBody);
     leaveShare(f, c.get('peer'), id(c.req.param('id')), recipient);

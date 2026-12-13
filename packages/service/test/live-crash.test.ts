@@ -10,9 +10,8 @@ import * as Y from 'yjs';
 import { git } from '../src/git/exec.ts';
 import { removeRoot } from './service.ts';
 
-// Design doc: Live co-editing, crash safety. The service runs as its own
-// process, as in production. The test stops it with SIGKILL during an edit,
-// before its pause of 10 s ends.
+// The service runs as its own process. The test stops it with SIGKILL during an
+// edit, before its pause ends.
 
 let root: string;
 let remote: string;
@@ -71,10 +70,7 @@ async function api<T>(method: string, path: string, body?: unknown, auth = token
   return (await res.json()) as T;
 }
 
-/**
- * Two editors in one note. Resolves when the second editor sees the edit of the
- * first. Thus the service has the edit.
- */
+/** Resolves when the second editor sees the edit of the first. Thus the service has the edit. */
 async function typeIntoPlan(text: string) {
   const { id } = await api<LiveResponse>('POST', `/mounts/${mount}/live`, { path: 'Plan.md' });
   const clients = [0, 1].map(() => {
@@ -103,7 +99,7 @@ const inGit = async (path: string) =>
     await git(['show', `main:${path}`], { cwd: remote }).catch(() => ({ stdout: Buffer.from('<missing>') }))
   ).stdout.toString();
 
-/** The file in the working copy of the service, saved or not saved. */
+/** The file in the working copy, saved or not saved. */
 const inWork = async (path: string) => {
   const tree = await api<{ files: { path: string; sha: string }[] }>('GET', `/mounts/${mount}/tree`);
   const file = tree.files.find((f) => f.path === path);

@@ -4,10 +4,6 @@ import type * as S from '../../http/schemas.ts';
 import { api, type Body } from '../api.ts';
 import { Action, Dropdown, Field, FormGroup, Group, Items, Manage, Panel, Row, useApp } from '../ui.tsx';
 
-// The Vaults page: all the vaults, the panel of the open vault, and the form
-// for a new vault of an account. The panel has the name, the repo, and the
-// deletion while the vault is empty.
-
 export function VaultsPage(props: { vaults: AdminVaultInfo[]; ownRepos: RepoInfo[]; users: AdminUserInfo[] }) {
   const { refresh, showError } = useApp();
   const [creating, setCreating] = useState(false);
@@ -83,7 +79,6 @@ export function VaultsPage(props: { vaults: AdminVaultInfo[]; ownRepos: RepoInfo
   );
 }
 
-/** The panel of the open vault: its name, its repo, and its deletion while it is empty. */
 function VaultPanel(props: { vault: AdminVaultInfo; ownRepos: RepoInfo[]; onClose: () => void }) {
   const { vault, ownRepos } = props;
   const [name, setName] = useState(vault.name);

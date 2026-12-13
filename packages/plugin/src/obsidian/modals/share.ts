@@ -4,7 +4,6 @@ import { stateText, t } from '../../i18n/index.ts';
 import { suggestRecipients } from '../../shares.ts';
 import { SCOPE } from './form.ts';
 
-/** Suggests recipients for a folder while the user types. */
 class RecipientSuggest extends AbstractInputSuggest<Recipient> {
   private readonly find: (query: string) => Recipient[];
 
@@ -37,10 +36,6 @@ export interface SharingActions {
   stop(shares: OwnedShareInfo[]): Promise<boolean>;
 }
 
-/**
- * One recipient of a folder, in the share dialog and in the settings. The
- * controls change the access of the recipient or stop the share.
- */
 export function shareControls(row: Setting, share: OwnedShareInfo, actions: SharingActions, done?: () => void): void {
   row.settingEl.addClass('vault-colab-person');
   row
@@ -65,23 +60,17 @@ export function shareControls(row: Setting, share: OwnedShareInfo, actions: Shar
 }
 
 export interface ShareDialogParts extends SharingActions {
-  /** The current recipients of the folder. */
   shares(): OwnedShareInfo[];
-  /**
-   * The users of this service and those of its peers. Each list comes when it
-   * is available. The dialog also operates without them.
-   */
+  /** Each list comes when it is available. The dialog also operates without them. */
   people: Promise<Recipient[]>[];
   /** Null when the folder is shared, or the reason why it is not. */
   share(recipient: string, mode: ShareMode): Promise<string | null>;
 }
 
-/** Share a folder: the current recipients, and a field for one more person. */
 export class ShareModal extends Modal {
   private readonly folder: string;
   private readonly parts: ShareDialogParts;
   private people: Recipient[] = [];
-  /** The rows of the current recipients, with their headings. */
   private current: Setting[] = [];
 
   constructor(app: App, folder: string, parts: ShareDialogParts) {
@@ -145,10 +134,7 @@ export class ShareModal extends Modal {
     );
   }
 
-  /**
-   * The rows go above the row `before`, directly in the dialog. An empty box
-   * there is also the first row for the styles.
-   */
+  /** The rows go directly in the dialog. An empty box there is also the first row for the styles. */
   private showCurrent(before: HTMLElement): void {
     for (const row of this.current) row.settingEl.remove();
     const shares = this.parts.shares();

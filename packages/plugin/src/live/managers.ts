@@ -1,9 +1,7 @@
 import type { LiveManager, LiveNote } from './manager.ts';
 
-// Live co-editing with more than one service (federation). There is one
-// LiveManager, and thus one WebSocket, for each service that has open notes.
-// The home service has the key ''. For the editors, the managers are one
-// object.
+// One LiveManager for each service that has open notes (federation). The home
+// service has the key ''. For the editors, the managers are one object.
 
 export class LiveManagers {
   private readonly make: (service: string) => LiveManager;
@@ -14,7 +12,6 @@ export class LiveManagers {
     this.make = make;
   }
 
-  /** The manager of a service ('' for the home service). The first use makes it. */
   get(service: string): LiveManager {
     let m = this.managers.get(service);
     if (!m) {
@@ -37,7 +34,7 @@ export class LiveManagers {
     for (const m of this.managers.values()) m.release(note);
   }
 
-  /** An editor that waits for a new binding. It gets a call when the app or the network comes back. */
+  /** For an editor that waits for a new binding. */
   onWake(listener: () => void): () => void {
     this.waiting.add(listener);
     return () => this.waiting.delete(listener);
@@ -51,7 +48,7 @@ export class LiveManagers {
     });
   }
 
-  /** Close all the notes of all the services, or only of `service` if it is given. */
+  /** All the services, or only `service` if it is given. */
   closeAll(service?: string): void {
     for (const [key, m] of this.managers) {
       if (service === undefined || key === service) m.closeAll();

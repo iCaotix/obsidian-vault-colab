@@ -7,7 +7,6 @@ import { type RepoAuth, withAuth } from './auth.ts';
 import { GitError, git, gitStream } from './exec.ts';
 
 export interface TreeEntry {
-  /** The full path in the repo. */
   path: string;
   mode: string;
   sha: string;
@@ -19,25 +18,25 @@ export interface Identity {
   email: string;
 }
 
-/** A blob that is already in the clone, for example a file that a device uploaded: its sha and size. */
+/** A blob that is already in the clone, for example a file that a device uploaded. */
 export interface StoredBlob {
   sha: string;
   size: number;
 }
 
-/** The new content of a file: bytes to write as a blob, or a blob that is already in the clone. */
+/** Bytes to write as a blob, or a blob that is already in the clone. */
 export type Content = Uint8Array | StoredBlob;
 
 export const contentSize = (c: Content): number => (c instanceof Uint8Array ? c.byteLength : c.size);
 
-/** A change to the index, in repo paths. `set` uses a blob that is already in the clone. */
+/** In repo paths. `set` uses a blob that is already in the clone. */
 export type IndexChange =
   | { op: 'upsert'; path: string; content: Content }
   | { op: 'set'; path: string; mode: string; sha: string }
   | { op: 'delete'; path: string }
   | { op: 'rename'; fromPath: string; path: string; content?: Content };
 
-/** One path that is different between two commits. A null sha is a missing file. */
+/** A path that is different between two commits. A null sha is a missing file. */
 export interface TreeChange {
   path: string;
   oldSha: string | null;
@@ -65,28 +64,21 @@ export class PushRejectedError extends Error {
   }
 }
 
-/** Only regular files. The service does not sync symlinks (120000) and submodules (160000). */
+/** The service does not sync symlinks (120000) and submodules (160000). */
 const FILE_MODES = new Set(['100644', '100755']);
 
 /** The empty tree of Git. All repos know it, also when they do not store it. */
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 
-/**
- * The working copy (design doc: Working copy and Save): one commit. Its parent
- * is the branch head on which it is based. Its tree contains all the changes
- * that are synced but not saved.
- */
+/** The working copy (design doc: Working copy and Save). Its parent is the branch head on which it is based. */
 export const WORK_REF = 'refs/vault-colab/work';
 /** The working copy on the host at the last fetch: its backup. */
 export const HOST_WORK_REF = 'refs/vault-colab-host/work';
 
 /**
- * The service's bare clone of one connected repo (design doc: Data model,
- * Clones).
- *
- * refs/remotes/origin/<branch> contains the state of the branch at the last
- * fetch or push. This class has no lock. The callers do the writes for each
- * repo in sequence.
+ * The service's bare clone of one repo. refs/remotes/origin/<branch> contains
+ * the state of the branch at the last fetch or push. This class has no lock. The
+ * callers do the writes for each repo in sequence.
  */
 export class BareRepo {
   readonly dir: string;
@@ -114,10 +106,7 @@ export class BareRepo {
     return repo;
   }
 
-  /**
-   * Fetches all the branches from origin, and the backup of the working copy.
-   * Returns the head of the branch, or null if it has none.
-   */
+  /** Also fetches the backup of the working copy. Returns the head of the branch, or null if it has none. */
   async fetch(): Promise<string | null> {
     await withAuth(this.auth, (env) =>
       git(
@@ -135,7 +124,6 @@ export class BareRepo {
     return this.head();
   }
 
-  /** The commit of a ref, or null when the ref does not exist. */
   async resolve(ref: string): Promise<string | null> {
     try {
       const { stdout } = await git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { cwd: this.dir });
@@ -150,7 +138,7 @@ export class BareRepo {
     await git(commit ? ['update-ref', ref, commit] : ['update-ref', '-d', ref], { cwd: this.dir });
   }
 
-  /** The first parent of a commit, or null for a root commit. */
+  /** Null for a root commit. */
   async parentOf(commit: string): Promise<string | null> {
     const { stdout } = await git(['rev-list', '--parents', '-n', '1', commit], { cwd: this.dir });
     return stdout.toString('utf8').trim().split(' ')[1] ?? null;
@@ -161,9 +149,8 @@ export class BareRepo {
   }
 
   /**
-   * The paths that are different between two commits, only for regular files.
-   * If `from` is null, the comparison is with an empty tree. A rename is a
-   * deletion and a new file.
+   * Only for regular files. If `from` is null, the comparison is with an empty
+   * tree. A rename is a deletion and a new file.
    */
   async diff(from: string | null, to: string): Promise<TreeChange[]> {
     const { stdout } = await git(['diff-tree', '-r', '-z', '--no-renames', '--raw', from ?? EMPTY_TREE, to], {
@@ -186,11 +173,7 @@ export class BareRepo {
     return changes;
   }
 
-  /**
-   * The renames between two commits that Git finds by content (a similarity of
-   * 50%, as for `git log`). The map goes from the new path to the old path,
-   * only for regular files.
-   */
+  /** The renames that Git finds by content, from the new path to the old path, only for regular files. */
   async renames(from: string | null, to: string): Promise<Map<string, string>> {
     const { stdout } = await git(['diff-tree', '-r', '-z', '-M', '--diff-filter=R', '--raw', from ?? EMPTY_TREE, to], {
       cwd: this.dir,
@@ -207,7 +190,6 @@ export class BareRepo {
     return renames;
   }
 
-  /** Makes a commit of an existing tree. A root commit has no parent. */
   async commitTree(tree: string, parent: string | null, message: string, author: Identity, committer: Identity) {
     const args = ['commit-tree', tree];
     if (parent) args.push('-p', parent);
@@ -226,9 +208,8 @@ export class BareRepo {
   }
 
   /**
-   * Pushes the working copy to WORK_REF on the host, as its backup. The push
-   * uses force, because each working copy replaces the last one. The service
-   * never pushes a branch with force.
+   * The push uses force, because each working copy replaces the last one. The
+   * service never pushes a branch with force.
    */
   async pushWork(commit: string): Promise<void> {
     await withAuth(this.auth, (env) =>
@@ -249,7 +230,7 @@ export class BareRepo {
     }
   }
 
-  /** All the regular files in `commit`. `prefix` can limit them to a folder ("a/b/"). */
+  /** Only regular files. `prefix` can limit them to a folder ("a/b/"). */
   async listTree(commit: string, prefix = ''): Promise<TreeEntry[]> {
     const args = ['ls-tree', '-r', '-l', '-z', '--full-tree', commit];
     if (prefix !== '') args.push('--', prefix);
@@ -257,7 +238,7 @@ export class BareRepo {
     return parseLsTree(stdout).filter((e) => e.path.startsWith(prefix));
   }
 
-  /** The entries at these exact paths in `commit`. Missing paths are not in the map. */
+  /** Missing paths are not in the map. */
   async entriesAt(commit: string, paths: readonly string[]): Promise<Map<string, TreeEntry>> {
     const result = new Map<string, TreeEntry>();
     if (paths.length === 0) return result;
@@ -276,7 +257,7 @@ export class BareRepo {
     return stdout;
   }
 
-  /** The sizes of blobs, by sha. One git process gets all of them. */
+  /** One git process gets all of them. */
   async blobSizes(shas: readonly string[]): Promise<Map<string, number>> {
     if (shas.length === 0) return new Map();
     const input = `${[...new Set(shas)].join('\n')}\n`;
@@ -285,11 +266,7 @@ export class BareRepo {
     return new Map(lines.map((l) => l.split(' ')).map(([sha, size]) => [sha!, Number(size)]));
   }
 
-  /**
-   * The content of a blob as a stream, for the download to a device, with its
-   * size. The full blob is never in memory. With `part`, the stream contains
-   * only that part, or less at the end of the blob.
-   */
+  /** With `part`, the stream contains only that part, or less at the end of the blob. */
   async streamBlob(
     sha: string,
     part = { offset: 0, length: Number.POSITIVE_INFINITY },
@@ -305,11 +282,7 @@ export class BareRepo {
     return stdout.toString('utf8').trim();
   }
 
-  /**
-   * Stores a file from the disk as a blob and returns its sha. Git streams the
-   * file into a pack (above core.bigFileThreshold, exec.ts). Thus the file is
-   * never fully in memory. With stdin, it is.
-   */
+  /** Git streams a file from the disk (exec.ts). With stdin, the full file is in memory. */
   async writeBlobFrom(file: string): Promise<string> {
     const { stdout } = await git(['hash-object', '-w', '--no-filters', '--', file], { cwd: this.dir });
     return stdout.toString('utf8').trim();
@@ -319,11 +292,7 @@ export class BareRepo {
     return content instanceof Uint8Array ? this.writeBlob(content) : Promise.resolve(content.sha);
   }
 
-  /**
-   * Makes a commit on `parent` without a working tree. It reads a temporary
-   * index from the parent, changes it with update-index, and then uses
-   * write-tree and commit-tree (design doc: How the service commits, step 3).
-   */
+  /** Makes a commit on `parent` without a working tree (design doc: How the service commits, step 3). */
   async buildCommit(opts: BuildCommitOptions): Promise<string> {
     const indexFile = join(this.dir, `vault-colab-index-${randomUUID()}`);
     const env = { GIT_INDEX_FILE: indexFile };
@@ -361,11 +330,7 @@ export class BareRepo {
     }
   }
 
-  /**
-   * Pushes `commit` to the branch, never with force. The host accepts it only
-   * as a fast-forward. This is the compare-and-swap that the commit procedure
-   * uses.
-   */
+  /** Without force, the host accepts only a fast-forward. This is the compare-and-swap of the commit procedure. */
   async push(commit: string): Promise<void> {
     try {
       await withAuth(this.auth, (env) =>
@@ -381,10 +346,7 @@ export class BareRepo {
     await git(['update-ref', this.trackingRef, commit], { cwd: this.dir });
   }
 
-  /**
-   * Pushes a ref and deletes it again, to make sure that there is write access
-   * (design doc: Connecting a repo, step 4).
-   */
+  /** Makes sure that there is write access (design doc: Connecting a repo, step 4). */
   async probePush(ref: string): Promise<void> {
     await withAuth(this.auth, async (env) => {
       const head = await this.head();
@@ -409,7 +371,6 @@ export class BareRepo {
     return stdout.toString('utf8').trim();
   }
 
-  /** True when the clone has this commit. */
   async hasCommit(sha: string): Promise<boolean> {
     try {
       await git(['cat-file', '-e', `${sha}^{commit}`], { cwd: this.dir });
@@ -420,7 +381,7 @@ export class BareRepo {
     }
   }
 
-  /** True when `ancestor` is in the history of `commit`. False when the clone does not have `ancestor`. */
+  /** False when the clone does not have `ancestor`. */
   async isAncestor(ancestor: string, commit: string): Promise<boolean> {
     if (!(await this.hasCommit(ancestor))) return false;
     try {
@@ -432,7 +393,7 @@ export class BareRepo {
     }
   }
 
-  /** The size of the packed and loose objects in bytes, from `git count-objects -v`. */
+  /** The packed and loose objects, in bytes. */
   async packedSize(): Promise<number> {
     const { stdout } = await git(['count-objects', '-v'], { cwd: this.dir });
     let kib = 0;
@@ -450,16 +411,12 @@ function isRejection(e: GitError): boolean {
 }
 
 /**
- * Parses the output of `git ls-tree -r -l -z`: "<mode> <type> <sha>
- * <size>\t<path>\0".
+ * Each entry is "<mode> <type> <sha> <size>\t<path>\0".
  *
- * The path check applies to all the paths from clients (design doc: Access
- * rules). Entries with a path that is not valid are not in the result. Thus no
- * tree, blob read or share contains them.
- *
- * Git stores the data that it gets. All persons with push access can write tree
- * entries with the name `..` or `.git`, or with a backslash. A host that does
- * not run fsck accepts them. Without this check, such an entry goes to a
+ * Entries with a path that is not valid are not in the result. Thus no tree,
+ * blob read or share contains them. All persons with push access can write tree
+ * entries with the name `..` or `.git`, or with a backslash, and a host that
+ * does not run fsck accepts them. Without this check, such an entry goes to a
  * recipient as `../file`, outside the shared folder.
  */
 function parseLsTree(out: Buffer): TreeEntry[] {
@@ -477,10 +434,9 @@ function parseLsTree(out: Buffer): TreeEntry[] {
 }
 
 /**
- * The bytes `offset` to `offset + length` of a stream. Git cannot seek in a
- * blob. Thus this function reads and discards the bytes before the part, and
- * never reads the bytes after it. The end of the loop ends git. Git starts at
- * the first read. Thus a stream without a reader leaves no process.
+ * Git cannot seek in a blob. Thus this function reads and discards the bytes
+ * before the part. The end of the loop ends git. Git starts at the first read.
+ * Thus a stream without a reader leaves no process.
  */
 function partOf(open: () => Readable, offset: number, length: number): Readable {
   async function* bytes() {

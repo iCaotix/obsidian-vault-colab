@@ -3,8 +3,6 @@ import { historyAlerts, sizeAlerts } from '../src/alerts.ts';
 import { setLanguage } from '../src/i18n/index.ts';
 import { repo } from './fixtures.ts';
 
-// Alerts that each device shows one time (alerts.ts).
-
 beforeEach(() => setLanguage('en'));
 
 const GIB = 1024 ** 3;

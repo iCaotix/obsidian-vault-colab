@@ -3,8 +3,6 @@ import { api } from '../api.ts';
 import { ago, dots, when } from '../format.ts';
 import { Action, Group, Items, Row } from '../ui.tsx';
 
-// The Sessions page: all the logged-in devices, with a button to end each session.
-
 export function SessionsPage({ sessions }: { sessions: AdminSessionInfo[] }) {
   return (
     <Group

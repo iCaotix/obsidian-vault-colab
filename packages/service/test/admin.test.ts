@@ -12,10 +12,6 @@ import { ADMIN_PASSWORD, passwordOf, type Service, useService } from './service.
 // jsqr is CommonJS. The decoder is in module.exports and also in its `default`.
 const jsQR = jsqr.default;
 
-// The accounts on the admin page (design doc: Accounts): accounts that the
-// admin makes, and the setup links that log their devices in. Each block has
-// its own service.
-
 type User = { id: number; username: string };
 
 function setup(s: Service, code: string, device = 'phone') {
@@ -25,14 +21,14 @@ function setup(s: Service, code: string, device = 'phone') {
 const userId = async (s: Service, name: string) =>
   (await s.ok<User[]>('admin', 'GET', '/admin/users')).find((u) => u.username === name)!.id;
 
-/** An account that the admin makes. Its first device logs in through its link, and gets the token of `name`. */
+/** The admin makes the account. Its first device logs in through its link, and gets the token of `name`. */
 async function created(s: Service, name: string, vault?: string): Promise<SetupLinkInfo> {
   const link = await s.ok<SetupLinkInfo>('admin', 'POST', '/admin/users', { username: name, author_name: name, vault });
   s.tokens[name] = (await setup(s, link.code, `${name}’s phone`)).json.token;
   return link;
 }
 
-/** The QR code as pixels, with four pixels for each module and an empty border of four modules. A decoder reads it. */
+/** The QR code as pixels, with an empty border, for a decoder. */
 function decodeQr(qr: { size: number; path: string }): string | null {
   const dark = Array.from({ length: qr.size }, () => new Array<boolean>(qr.size).fill(false));
   for (const m of qr.path.matchAll(/M(\d+) (\d+)h(\d+)v1h-\d+z/g)) {
