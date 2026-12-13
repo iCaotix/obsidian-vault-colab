@@ -146,6 +146,10 @@ Everything runs on this machine: the service, two local bare repos as the Git
 hosts, and two test vaults, Alice and Bob, with the plugin installed. All of it
 lives in `dev/`, which Git ignores.
 
+After a change that users can see, try it here before it counts as done, with
+the steps it touches: Obsidian's file functions differ from Node's, and the
+automated tests run against a stand-in for them.
+
 ```sh
 npm run dev:server      # terminal 1: the service on http://localhost:8787, admin / admin-password
 npm run dev:setup       # terminal 2: build the plugin, create repos, vaults and accounts
@@ -154,6 +158,16 @@ npm run dev:setup       # terminal 2: build the plugin, create repos, vaults and
 In Obsidian, **Open folder as vault** on `dev/vaults/Alice`, and again on
 `dev/vaults/Bob`, each in its own window. Trust the author when asked, so the
 plugin loads. The commands are in the command palette under *Vault Colab*.
+
+To keep the test vaults out of your own Obsidian, which may stay open, start a
+second one with a profile of its own:
+
+```sh
+/Applications/Obsidian.app/Contents/MacOS/Obsidian --user-data-dir=/tmp/obsidian-dev
+```
+
+Paste setup links under **Log in** there. Opened as a link, `obsidian://…` goes
+to your own Obsidian.
 
 | Step | In | Do | Expect |
 | --- | --- | --- | --- |

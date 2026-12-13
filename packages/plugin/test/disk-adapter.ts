@@ -1,6 +1,8 @@
 // A DataAdapter on real disk with the semantics the plugin relies on from
 // Obsidian's desktop adapter: vault paths without a leading slash, "/" for
 // the root, hidden folders listed, and a mkdir that does NOT create parents.
+// Where it looks wrong, it may be Obsidian that is: before changing it, try
+// the same call in the real app, or the tests pass for code that fails there.
 import { constants, existsSync } from 'node:fs';
 import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
