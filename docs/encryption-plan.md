@@ -229,8 +229,8 @@ branch and continues.
 
 ### The Git client
 
-It is our own code. The first version was made for the test on the devices. The test plugin was
-temporary, and it is not in this repo. The client does not have a clone
+It is our own code. The first version is `git-client.ts` in the test plugin, on the branch
+`spikes/git-on-devices`. The client does not have a clone
 on the device and never checks out files. Thus it cannot replace a note in the vault. The sync already
 knows the files that changed. Thus it also does not have to compare the full vault with Git.
 
@@ -270,7 +270,7 @@ before the next step. Steps 1 to 8 make the first release, for one person with m
 
 **0. Push to GitHub from a phone** (`S`, with the owner)
 
-- Use the test plugin, with a temporary repo and a token for only this repo.
+- Use the test plugin of the branch `spikes/git-on-devices`, with a temporary repo and a token for only this repo.
 - Add the WebCrypto functions of steps 2 and 4 to the test plugin. Run it on the phone and the iPad.
 - **If GitHub does not accept the pieces,** set a limit for the size of a file in a sealed repo. Do
   not start step 1 before this result.
