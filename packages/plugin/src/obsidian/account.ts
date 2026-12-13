@@ -1,8 +1,8 @@
-import { parseSetupLink } from '@vault-colab/shared';
+import { parseSetupLink, type VaultInfo } from '@vault-colab/shared';
 import { Notice } from 'obsidian';
-import { ApiClient } from '../api.ts';
+import type { ApiClient } from '../api.ts';
 import { t } from '../i18n/index.ts';
-import { obsidianTransport } from './adapters.ts';
+import { lockedVault, sameService } from '../synced-vault.ts';
 import { type Core, message } from './core.ts';
 import type { EventSockets } from './events.ts';
 import { AddDeviceModal } from './modals/add-device.ts';
@@ -24,6 +24,10 @@ export interface AccountParts {
   repos: RepoCommands;
   /** Automatic sync, to run at once: a vault was chosen. */
   syncSoon(): void;
+  /** A client of a service, for a login that may fail: the session this device has stays until one worked. */
+  connect(url: string, token: string | null): ApiClient;
+  /** Drops what the last syncs left in the plugin's state, before another vault syncs here. */
+  forgetSynced(): Promise<void>;
 }
 
 export class AccountCommands {
@@ -44,40 +48,72 @@ export class AccountCommands {
       else await this.useSetupCode(link.service ?? input.serviceUrl, link.code);
       return;
     }
-    this.core.api.baseUrl = input.serviceUrl.replace(/\/+$/, '');
-    this.core.api.token = null;
+    const there = this.parts.connect(input.serviceUrl, null);
     try {
+      const service = await there.service();
+      // An invite makes a new account, which no vault synced here can be of.
+      if (input.invite && this.core.settings.syncedVault) throw this.otherAccount();
+      this.checkService(there, service);
       if (input.invite) {
-        await this.core.api.register({
+        await there.register({
           invite: input.invite,
           username: input.username,
           password: input.password,
           author_name: input.authorName || input.username,
         });
       }
-      const { token, user } = await this.core.api.login(input.username, input.password, this.core.settings.deviceName);
-      await this.startSession(token, user.username);
-      await this.chooseVault();
+      const { token, user } = await there.login(input.username, input.password, this.core.settings.deviceName);
+      there.token = token;
+      await this.checkUser(there, user.username, t('vault.otherAccount', this.syncedAccount()));
+      await this.startSession(there, service, user.username);
+      await this.settleVault(null, user.username);
     } catch (e) {
       new Notice(t(input.invite ? 'login.failedCreate' : 'login.failed', { error: message(e) }), 10_000);
     }
     this.parts.status.render();
   }
 
-  /** A session just made at `this.core.api.baseUrl`: it replaces the last one, and its events start. */
-  private async startSession(token: string, username: string): Promise<void> {
+  /** Whose vault this Obsidian vault syncs, for a notice. */
+  private syncedAccount(): { user: string; url: string } {
+    const synced = this.core.settings.syncedVault;
+    return { user: synced?.username ?? '', url: synced?.url ?? '' };
+  }
+
+  private otherAccount = () => new Error(t('vault.otherAccount', this.syncedAccount()));
+
+  /** Before logging in, so that a one-time code or an invite is not used up: another service has none of the vault synced here. */
+  private checkService(there: ApiClient, service: string | null): void {
+    const synced = this.core.settings.syncedVault;
+    if (synced && !sameService(synced, { service, url: there.baseUrl })) throw this.otherAccount();
+  }
+
+  /** Another user's vaults never sync here: the session just made ends again, and the device keeps the one it had. */
+  private async checkUser(there: ApiClient, username: string, refusal: string): Promise<void> {
+    const synced = this.core.settings.syncedVault;
+    if (!synced || synced.username === username) return;
+    await there.logout().catch(() => {});
+    throw new Error(refusal);
+  }
+
+  /** A session just made `there`: it replaces the last one, and its events start. */
+  private async startSession(there: ApiClient, service: string | null, username: string): Promise<void> {
+    const { core } = this;
     // The session this one replaces ends at its service, and so do the
     // sessions at peers that came from it: a token the device forgot must
     // not stay valid for the rest of its 90 days.
-    const replaced = { url: this.core.settings.serviceUrl, token: this.core.settings.token };
-    this.core.api.token = token;
+    const replaced = { url: core.settings.serviceUrl, token: core.settings.token };
+    const { token, baseUrl } = there;
     this.parts.events.stopRemote();
-    await this.core.services.logout().catch(() => {});
+    await core.services.logout().catch(() => {});
     if (replaced.token && replaced.token !== token) {
-      await new ApiClient(replaced.url, replaced.token, obsidianTransport).logout().catch(() => {});
+      await this.parts
+        .connect(replaced.url, replaced.token)
+        .logout()
+        .catch(() => {});
     }
-    Object.assign(this.core.settings, { serviceUrl: this.core.api.baseUrl, username, token });
-    await this.core.saveSettings();
+    Object.assign(core.api, { baseUrl, token });
+    Object.assign(core.settings, { serviceUrl: baseUrl, service, username, token });
+    await core.saveSettings();
     this.parts.events.restart();
   }
 
@@ -100,23 +136,16 @@ export class AccountCommands {
 
   /** Log this device in with a setup code, and take the vault the link names, or ask for one. */
   private async useSetupCode(serviceUrl: string, code: string): Promise<void> {
-    const before = { url: this.core.api.baseUrl, token: this.core.api.token };
-    this.core.api.baseUrl = serviceUrl.replace(/\/+$/, '');
-    this.core.api.token = null;
+    const there = this.parts.connect(serviceUrl, null);
     try {
-      const { token, user, vault_id } = await this.core.api.setup(code, this.core.settings.deviceName);
-      await this.startSession(token, user.username);
-      const vault =
-        vault_id === null ? undefined : (await this.core.refreshMe())?.vaults.find((v) => v.id === vault_id);
-      if (vault) {
-        this.core.settings.vaultId = vault.id;
-        await this.core.saveSettings();
-        new Notice(t('setup.done', { user: user.username, vault: vault.name }));
-        await this.vaultChosen();
-      } else await this.chooseVault();
+      const service = await there.service();
+      this.checkService(there, service);
+      const { token, user, vault_id } = await there.setup(code, this.core.settings.deviceName);
+      there.token = token;
+      await this.checkUser(there, user.username, t('setup.otherAccount', this.syncedAccount()));
+      await this.startSession(there, service, user.username);
+      await this.settleVault(vault_id, user.username);
     } catch (e) {
-      // The link did not work: the login this device had stays.
-      if (this.core.settings.token === before.token) Object.assign(this.core.api, before);
       new Notice(t('setup.failed', { error: message(e) }), 10_000);
     }
     this.parts.status.render();
@@ -189,14 +218,51 @@ export class AccountCommands {
     await this.core.forgetSession();
   }
 
-  async chooseVault(): Promise<void> {
+  /** Just logged in: the vault synced here before goes on, else the one a setup link names, or the user picks one. */
+  private async settleVault(wanted: number | null, user: string): Promise<void> {
     const me = await this.core.refreshMe();
     if (!me) return;
-    const choice = await new VaultPickerModal(this.core.app, me.vaults, this.core.app.vault.getName()).ask();
-    if (!choice) return;
-    this.core.settings.vaultId = 'id' in choice ? choice.id : (await this.core.api.createVault(choice.create)).id;
-    await this.core.saveSettings();
+    const locked = lockedVault(this.core.settings.syncedVault, me.vaults);
+    const vault = locked ?? me.vaults.find((v) => v.id === wanted);
+    if (!vault) {
+      await this.chooseVault();
+      return;
+    }
+    await this.takeVault(vault);
+    new Notice(t('setup.done', { user, vault: vault.name }));
+    if (wanted !== null && wanted !== vault.id) new Notice(t('setup.otherVault', { vault: vault.name }), 20_000);
     await this.vaultChosen();
+  }
+
+  async chooseVault(): Promise<void> {
+    const me = await this.core.refreshMe();
+    if (!me || this.refuseAnother(me.vaults)) return;
+    const choice = await new VaultPickerModal(this.core.app, me.vaults, this.core.app.vault.getName()).ask();
+    // The one chosen before may have synced for the first time while the dialog was open.
+    if (!choice || this.refuseAnother(me.vaults)) return;
+    await this.takeVault('id' in choice ? choice : await this.core.api.createVault(choice.create));
+    await this.vaultChosen();
+  }
+
+  /** True, and says so, when this Obsidian vault synced one that still exists. */
+  private refuseAnother(vaults: VaultInfo[]): boolean {
+    const locked = lockedVault(this.core.settings.syncedVault, vaults);
+    if (locked) new Notice(t('vault.locked', { vault: locked.name }), 20_000);
+    return locked !== null;
+  }
+
+  /**
+   * This vault from now on. What is known of another goes first: one that was
+   * deleted, or else the new one's files would be compared with its.
+   */
+  private async takeVault({ id }: { id: number }): Promise<void> {
+    const { settings } = this.core;
+    if (settings.syncedVault && settings.syncedVault.id !== id) {
+      await this.parts.forgetSynced();
+      settings.syncedVault = null;
+    }
+    if (settings.vaultId !== id) Object.assign(settings, { vaultId: id, pendingRenames: [], liveBases: {} });
+    await this.core.saveSettings();
   }
 
   /** After a vault was chosen: offer to connect a repo when it has none, and sync. */

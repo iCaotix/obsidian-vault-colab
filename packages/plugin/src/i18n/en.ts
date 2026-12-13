@@ -49,6 +49,10 @@ export const en = {
   'setup.logIn': 'Log in with the link',
   'setup.failed': 'Logging in with the setup link failed: {error}',
   'setup.done': 'Logged in as {user}. This vault syncs as {vault}.',
+  'setup.otherAccount':
+    'this Obsidian vault syncs a vault of {user} at {url}. To use another account, create a new Obsidian vault, and get a new setup link for it: this one is used up.',
+  'setup.otherVault':
+    'The setup link is for another vault, but this Obsidian vault goes on syncing {vault}. To sync the other one, create a new Obsidian vault, and get a new setup link for it.',
   'need.login': 'Log in to Vault Colab first.',
   'invite.adminOnly': 'Only the admin can create invites.',
   'invite.failed': 'Could not create an invite: {error}',
@@ -57,6 +61,10 @@ export const en = {
   'sessions.failed': 'Could not change the sessions: {error}',
   'vault.noRepo': 'This vault has no repo yet. Connect one now? Without it only folders shared with you sync.',
   'vault.connectRepo': 'Connect a repo',
+  'vault.locked':
+    'This Obsidian vault syncs {vault}. To sync another vault, create a new Obsidian vault and log in there.',
+  'vault.otherAccount':
+    'this Obsidian vault syncs a vault of {user} at {url}. To use another account or service, create a new Obsidian vault and log in there.',
   'repo.notVerified': 'The repo is connected but not verified. Verify it from the settings when the key is added.',
   'repo.connectFailed': 'Could not connect the repo: {error}',
   'repo.historyMismatch':

@@ -12,6 +12,7 @@ import { stateText, t } from '../i18n/index.ts';
 import type { Settings } from '../settings.ts';
 import { type IncomingShare, sharedPath } from '../shares.ts';
 import { ignoreProblems } from '../sync/ignore.ts';
+import { lockedVault } from '../synced-vault.ts';
 import type { AccountCommands } from './account.ts';
 import { type Core, message } from './core.ts';
 import { SCOPE, stacked } from './modals/form.ts';
@@ -75,6 +76,7 @@ export class VaultColabSettingTab extends PluginSettingTab {
       s.username,
       this.core.me?.user.is_admin,
       vault?.name,
+      s.syncedVault?.id,
       root?.id,
       repo?.url,
       repo?.state,
@@ -271,17 +273,20 @@ export class VaultColabSettingTab extends PluginSettingTab {
     const root = vault?.mounts.find((m) => m.kind === 'root');
     const repo = this.core.me?.repos.find((r) => r.id === root?.repo_id);
     const pending = this.parts.repos.managedRepo();
+    const locked = lockedVault(this.core.settings.syncedVault, this.core.me?.vaults ?? []);
     return [
       {
         name: t('settings.thisVault'),
-        desc: vault ? vault.name : t('settings.notChosen'),
-        render: (row) =>
-          void row.addButton((b) =>
+        desc: locked ? t('vault.locked', { vault: locked.name }) : vault ? vault.name : t('settings.notChosen'),
+        render: (row) => {
+          if (locked) return;
+          row.addButton((b) =>
             b.setButtonText(t('button.choose')).onClick(async () => {
               await this.parts.account.chooseVault();
               this.update();
             }),
-          ),
+          );
+        },
       },
       {
         name: t('settings.repo'),

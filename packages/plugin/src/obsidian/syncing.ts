@@ -83,6 +83,8 @@ export class Syncing {
     let ok = false;
     try {
       const me = await core.refreshMe();
+      // A session from before the plugin asked for it.
+      if (me) settings.service ??= await core.api.service();
       const vault = me && core.currentVault();
       if (!me || !vault) {
         // No answer at all, or one that ended this device's session (refreshMe forgot it).
@@ -105,6 +107,8 @@ export class Syncing {
         progress: (transfer) => this.showTransfer(transfer),
         replacing: (path) => keepTabs(core.app, path),
       });
+
+      if (contexts.length > 0) await core.rememberSynced(vault);
 
       const results: MountResult[] = [];
       const errors: string[] = [];

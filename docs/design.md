@@ -90,6 +90,8 @@ Accounts are invite-only, and the service doesn't depend on any one Git host. Ea
 **Vaults**
 
 - After logging in inside an Obsidian vault, the plugin asks which of the user's vaults this is, or creates a new one. The choice is stored in `data.json`, so each device picks once per Obsidian vault.
+- **An Obsidian vault syncs one vault for good** (ruled on 2026-12-13). Syncing another into the same folder would upload every note of the first one there, folders shared by others included. Going back to a vault synced before, with its notes gone from the folder, would delete them on every device, since the device still has its base. So the first sync writes down the vault in `data.json` (`syncedVault`, `synced-vault.ts`), and nothing else is taken while that one exists: **Choose** goes from the settings, a setup link that names another vault of the same user logs in but keeps this one, and a login to another account or service is refused before it replaces the session. The way to another vault is a new Obsidian vault. A service is known by its public key (`GET /federation/v1/about`), not its address, so it may move to another one, while a new service at the old address, whose ids start over and would match, counts as another. Once the vault was deleted at the service, its user may choose another: the device then drops all of `state/`, the recorded renames and the live bases first, and its files go to the new vault as on any first sync.
+- A failed or refused login leaves the session the device has as it was: it runs on a client of its own until it worked.
 - A vault without a root repo is allowed. Its own files stay on the device, and only its share mounts sync.
 
 **Connecting a repo**
@@ -244,7 +246,7 @@ Both are emptied for a document once it is committed and closed.
 
 **Clones.** One full bare clone per repo, with all history and blobs, at `clones/<repo id>.git` in the service's data directory. A device's upload ([Large files](#large-files)) waits in `uploads/` there only while it arrives, and the service empties that folder when it starts. Each clone also holds its repo's working copy, the changes synced but not saved ([Working copy and Save](#working-copy-and-save)), whose backup is a ref on the repo's host. A lost clone is fetched again, that ref included.
 
-**Plugin state, per device.** The plugin keeps its state in its own plugin folder, `<config dir>/plugins/vault-colab/`: `data.json` (vault id, settings such as the ignore list) and `state/`. The session tokens, the home one and those at peers, are in Obsidian's keychain as the entry `vault-colab-tokens`, not in `data.json`. Both are excluded from sync. The plugin's code files (`main.js`, `manifest.json`, `styles.css`) sync like any other file. `state/` holds:
+**Plugin state, per device.** The plugin keeps its state in its own plugin folder, `<config dir>/plugins/vault-colab/`: `data.json` (vault id, the vault it synced, settings such as the ignore list) and `state/`. The session tokens, the home one and those at peers, are in Obsidian's keychain as the entry `vault-colab-tokens`, not in `data.json`. Both are excluded from sync. The plugin's code files (`main.js`, `manifest.json`, `styles.css`) sync like any other file. `state/` holds:
 
 - for each mount: the head commit as of the last sync, plus a map `path → {sha, size, mtime}`;
 - for text files: a copy of the base content, so merges work offline;

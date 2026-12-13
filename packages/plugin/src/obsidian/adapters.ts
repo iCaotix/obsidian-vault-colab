@@ -141,6 +141,17 @@ export class AdapterState implements StateStore {
     if (await this.adapter.exists(file)) await this.adapter.remove(file);
   }
 
+  /** Whether any mount was synced here. */
+  async any(): Promise<boolean> {
+    if (!(await this.adapter.exists(this.dir))) return false;
+    return (await this.adapter.list(this.dir)).files.some((f) => /\/mount-\d+\.json$/.test(f));
+  }
+
+  /** Everything about every mount, for another vault to start from nothing. */
+  async forget(): Promise<void> {
+    if (await this.adapter.exists(this.dir)) await this.adapter.rmdir(this.dir, true);
+  }
+
   async readBase(sha: string): Promise<Uint8Array | null> {
     const file = `${this.dir}/base/${sha}`;
     if (!(await this.adapter.exists(file))) return null;

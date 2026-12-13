@@ -1,5 +1,6 @@
 import { t } from './i18n/index.ts';
 import type { RemoteSession } from './services.ts';
+import type { SyncedVault } from './synced-vault.ts';
 
 // The plugin's settings, kept in data.json, which never syncs (design doc:
 // Plugin state). The session tokens, the home one and those at peers, are
@@ -14,6 +15,10 @@ export interface Settings {
   deviceName: string;
   /** The service vault this Obsidian vault is. */
   vaultId: number | null;
+  /** The public key of the service logged in to; null when it is not known yet. */
+  service: string | null;
+  /** The vault this Obsidian vault has synced, the only one it may; null before its first sync. */
+  syncedVault: SyncedVault | null;
   /** Renames seen since the last sync, as vault paths. */
   pendingRenames: [string, string][];
   /** Highest size step already warned about, per repo id. */
@@ -61,6 +66,8 @@ export function defaultSettings(isMobile: boolean): Settings {
     token: null,
     deviceName: t('device.default', { kind: t(isMobile ? 'device.mobile' : 'device.desktop') }),
     vaultId: null,
+    service: null,
+    syncedVault: null,
     pendingRenames: [],
     sizeWarned: {},
     historyWarned: {},

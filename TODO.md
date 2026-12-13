@@ -91,9 +91,6 @@ large files, and in the smoke test of 0.11.0.
       others. Instead: the same for a local file without a remote one, when its sha is the
       live base. **Check:** a test beside "right after typing in it live" in `sync.test.ts`,
       then both dev vaults.
-- [ ] `S` **Keep the session when a new login fails.** `AccountCommands.logIn` drops the token
-      before it asks the service, so a mistyped password in **Log in** logs out a device that
-      was logged in. `useSetupCode` puts the old login back; do the same here.
 - [ ] `S` **Send uploaded files together in one change request.** `SyncEngine.push` counts an
       uploaded file toward the 8 MiB of a request, though the design doc says it counts toward
       neither limit: 100 photos of 5 MiB make 100 requests instead of 2, each with its own new

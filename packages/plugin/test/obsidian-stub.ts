@@ -8,7 +8,13 @@ export class Modal {}
 export class Plugin {}
 export class PluginSettingTab {}
 export class Setting {}
-export class Notice {}
+export class Notice {
+  /** Every notice's text, for tests of what the user is told. */
+  static readonly shown: string[] = [];
+  constructor(text = '') {
+    Notice.shown.push(text);
+  }
+}
 export class TFile {}
 export class TFolder {}
 export class MarkdownView {}

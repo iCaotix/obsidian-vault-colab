@@ -55,6 +55,10 @@ export const de: Texts = {
   'setup.logIn': 'Mit dem Link anmelden',
   'setup.failed': 'Die Anmeldung mit dem Einrichtungslink ist fehlgeschlagen: {error}',
   'setup.done': 'Angemeldet als {user}. Dieser Vault wird als {vault} synchronisiert.',
+  'setup.otherAccount':
+    'Dieser Obsidian-Vault synchronisiert einen Vault von {user} bei {url}. Für ein anderes Konto lege einen neuen Obsidian-Vault an und hol dir dafür einen neuen Einrichtungslink: Dieser ist verbraucht.',
+  'setup.otherVault':
+    'Der Einrichtungslink ist für einen anderen Vault, aber dieser Obsidian-Vault synchronisiert weiterhin {vault}. Für den anderen lege einen neuen Obsidian-Vault an und hol dir dafür einen neuen Einrichtungslink.',
   'need.login': 'Melde dich zuerst bei Vault Colab an.',
   'invite.adminOnly': 'Nur der Admin kann Einladungen erstellen.',
   'invite.failed': 'Die Einladung konnte nicht erstellt werden: {error}',
@@ -63,6 +67,10 @@ export const de: Texts = {
   'sessions.failed': 'Die Sitzungen konnten nicht geändert werden: {error}',
   'vault.noRepo':
     'Dieser Vault hat noch kein Repo. Jetzt eines verbinden? Ohne Repo werden nur mit dir geteilte Ordner synchronisiert.',
+  'vault.locked':
+    'Dieser Obsidian-Vault synchronisiert {vault}. Für einen anderen Vault lege einen neuen Obsidian-Vault an und melde dich dort an.',
+  'vault.otherAccount':
+    'Dieser Obsidian-Vault synchronisiert einen Vault von {user} bei {url}. Für ein anderes Konto oder einen anderen Dienst lege einen neuen Obsidian-Vault an und melde dich dort an.',
   'vault.connectRepo': 'Repo verbinden',
   'repo.notVerified':
     'Das Repo ist verbunden, aber nicht verifiziert. Verifiziere es in den Einstellungen, sobald der Key eingetragen ist.',

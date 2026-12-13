@@ -45,6 +45,11 @@ export default class VaultColabPlugin extends Plugin {
     const adapter = this.app.vault.adapter;
     const files = new AdapterFiles(adapter);
     const state = new AdapterState(adapter, this.pluginDir);
+    // Synced by a plugin that did not write down which vault it was.
+    if (!settings.syncedVault && settings.vaultId !== null && (await state.any())) {
+      const { serviceUrl: url, username, vaultId: id } = settings;
+      settings.syncedVault = { service: null, url, username, id };
+    }
     ApiClient.version = this.manifest.version;
     const api = new ApiClient(settings.serviceUrl, settings.token, obsidianTransport);
     const services = new Services({
@@ -147,7 +152,14 @@ export default class VaultColabPlugin extends Plugin {
 
     const syncSoon = () => this.auto.now();
     const repos = new RepoCommands(core, syncSoon);
-    const account = new AccountCommands(core, { status: this.status, events: this.events, repos, syncSoon });
+    const account = new AccountCommands(core, {
+      status: this.status,
+      events: this.events,
+      repos,
+      syncSoon,
+      connect: (url, token) => new ApiClient(url, token, obsidianTransport),
+      forgetSynced: () => state.forget(),
+    });
     const shares = new ShareCommands(core, () => syncing.syncNow());
     const marks = new FolderMarks(core);
     this.register(() => marks.remove());

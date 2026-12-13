@@ -68,6 +68,15 @@ export class Core {
     return this.me?.vaults.find((v) => v.id === this.settings.vaultId) ?? null;
   }
 
+  /** About to sync this vault: from now on, this Obsidian vault syncs no other (synced-vault.ts). */
+  async rememberSynced(vault: VaultInfo): Promise<void> {
+    const { service, serviceUrl: url, username, syncedVault: before } = this.settings;
+    const now = { service: service ?? before?.service ?? null, url, username, id: vault.id };
+    if (JSON.stringify(now) === JSON.stringify(before)) return;
+    this.settings.syncedVault = now;
+    await this.saveSettings();
+  }
+
   /** Ask /me again; null when the service can't be reached, or ended this device's session, which is then forgotten. */
   async refreshMe(): Promise<MeResponse | null> {
     try {

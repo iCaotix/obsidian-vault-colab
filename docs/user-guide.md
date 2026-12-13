@@ -29,6 +29,12 @@ it is logged in as you, so show it to no one else. On a device without a camera,
 link instead and paste it under **Log in**, *I have a setup link*. A device you no longer
 have is logged out under **Logged-in devices**.
 
+**Another vault on the same device.** An Obsidian vault that has synced keeps to its vault and
+your account; otherwise the notes of both would end up in one. For another vault, or another
+account, create a new, empty Obsidian vault, install the plugin there and log in. Copying the
+folder of the first one does not work, since the copy syncs the same vault. Only when your vault
+was deleted at the service can you choose another in the settings, and your files then go there.
+
 ## Syncing and saving
 
 Your devices sync by themselves, against a working copy that the service keeps for each

@@ -4,6 +4,7 @@ import {
   type CommitRequest,
   type CommitResponse,
   type ErrorResponse,
+  type FederationAbout,
   type FederationSession,
   type HeadsResponse,
   type InviteResponse,
@@ -152,6 +153,16 @@ export class ApiClient implements SyncApi {
     const res = await this.request(method, path, body);
     const text = decoder.decode(res.bytes);
     return (text ? JSON.parse(text) : null) as T;
+  }
+
+  /** The service's public key, which tells it from any other at whatever address; null when it answers none. */
+  async service(): Promise<string | null> {
+    try {
+      return (await this.json<Partial<FederationAbout>>('GET', '/federation/v1/about')).public_key ?? null;
+    } catch (e) {
+      if (e instanceof ApiError) return null;
+      throw e;
+    }
   }
 
   // --- accounts ---
