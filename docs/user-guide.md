@@ -1,9 +1,10 @@
 # Vault Colab: a guide for users
 
-For people who use the Vault Colab plugin in Obsidian: owners of a vault's repo, and
-people with a folder shared with them. The plugin speaks English, or German when Obsidian
-is set to Deutsch; this guide names its commands in English. How to run the service is in the
-[README](../README.md); how it works inside, in the [design doc](design.md).
+This guide is for people who use the Vault Colab plugin in Obsidian. They are owners of the
+repo of a vault, or people with whom a folder is shared. The plugin shows its texts in
+English, or in German when the language of Obsidian is Deutsch. This guide uses the English
+names of the commands. The [README](../README.md) tells you how to run the service. The
+[design doc](design.md) tells you how the service operates internally.
 
 **Contents**
 
@@ -16,190 +17,240 @@ is set to Deutsch; this guide names its commands in English. How to run the serv
 
 ## Adding a phone or tablet
 
-Install Obsidian and the Vault Colab plugin on the new device first, and open a vault there,
-an empty one will do. Then, on a device that is logged in, run **Add a device**, or click
-it under Devices in the plugin's settings. It shows a QR code: scan it with the new
-device's camera. Obsidian opens and logs the device in as you, without a password, and it
-syncs the same vault as the device that showed the code. On that first sync it takes the
-vault's settings and plugins in place of its own, and a notice names them; plugins only the
-new device has go to the vault. Obsidian then offers to reload, to use them.
+1. Install Obsidian and the Vault Colab plugin on the new device.
+2. On the new device, open a vault. An empty vault is sufficient.
+3. On a device that is logged in, run **Add a device**. You can also click it under Devices
+   in the settings of the plugin. The plugin shows a QR code.
+4. Scan the QR code with the camera of the new device.
 
-The code works once and for 15 minutes, and showing a new one stops the last. Whoever scans
-it is logged in as you, so show it to no one else. On a device without a camera, copy the
-link instead and paste it under **Log in**, *I have a setup link*. A device you no longer
-have is logged out under **Logged-in devices**.
+Obsidian opens and logs the device in as you. A password is not necessary. The new device
+syncs the same vault as the device that showed the code.
 
-**Another vault on the same device.** An Obsidian vault that has synced keeps to its vault and
-your account; otherwise the notes of both would end up in one. For another vault, or another
-account, create a new, empty Obsidian vault, install the plugin there and log in. Copying the
-folder of the first one does not work, since the copy syncs the same vault. Only when your vault
-was deleted at the service can you choose another in the settings, and your files then go there.
+On the first sync, the settings and plugins of the vault replace those of the new device. A
+notice lists them. Plugins that only the new device has go to the vault. Obsidian then
+offers to reload. Reload it to use the new settings and plugins.
+
+You can use the code one time, for 15 minutes. A new code replaces the previous code. Do not
+show the code to other persons, because a person who scans it is logged in as you.
+
+If the new device has no camera, copy the link. On the new device, paste it under **Log
+in**, *I have a setup link*. If you no longer have a device, end its session under
+**Logged-in devices**.
+
+**Another vault on the same device.** After its first sync, an Obsidian vault always uses
+the same vault and the same account. This prevents a mixture of the notes of two vaults. To
+use a different vault or a different account, do these steps:
+
+1. Create a new, empty Obsidian vault.
+2. Install the plugin there.
+3. Log in.
+
+Do not copy the folder of the first vault, because the copy syncs the same vault. You can
+select a different vault in the settings only if your vault was deleted at the service. Your
+files then go to the vault that you select.
 
 ## Syncing and saving
 
-Your devices sync by themselves, against a working copy that the service keeps for each
-repo. A change you make reaches everyone else with access within seconds, but it is not
-in Git yet: it is **unsaved**, and the status bar counts it, for example `3 unsaved`.
+Your devices sync automatically with a working copy. The service keeps one working copy for
+each repo. All other users with access get your change in some seconds, but the change is not
+in Git at that time. It is **unsaved**. The status bar shows the number of unsaved files, for
+example `3 unsaved`.
 
-**Save** (a command, and the ribbon button) commits every unsaved change of the vault to
-the repo's branch, as one commit with whoever changed most as its author and everyone
-else as co-authors. You can put it on Mod-S in Obsidian's hotkey settings. Whatever
-nobody saved is saved by the service every night, at 3:00 in the service's time zone; a
-repo's owners can change that in **Manage this vault's repo**, to after some hours without
-changes, or to never.
+**Save** is a command and also a button in the ribbon. It commits all the unsaved changes of
+the vault to the branch of the repo, as one commit. The author is the user who changed the
+most. The other users who made changes are co-authors. You can set Mod-S as the hotkey for
+Save in the settings of Obsidian.
 
-In the plugin's settings, **Delay before sending changes** makes automatic sync wait longer
-after your last change, for attachments added in bursts or a metered connection, and
-**Largest file this device syncs** keeps big files off a phone: they stay on the other
-devices.
+The service also saves unsaved changes automatically each night, at 3:00 in the time zone of
+the service. The owners of a repo can change this in **Manage this vault's repo**. The
+service can then save after some hours without changes, or never.
 
-A large file, such as a video, goes in pieces. The status bar says how far it is, and a phone
-shows a notice. Close Obsidian or lose the connection halfway, and the next sync goes on where
-it stopped; a phone syncs only while Obsidian is open in front. Notes you changed go out before
-the large files of the same sync.
+The settings of the plugin contain these two values:
 
-**Pause automatic sync**, for an hour or until you resume it, when a phone is on a bad
-connection or you move many files around: a command, or a click on the status bar. Sync
-now and Save still sync while it is paused.
+- **Delay before the plugin sends changes** is the time between your last change and the
+  automatic sync. Use a longer delay if you add many attachments at the same time, or if
+  your connection has a data limit.
+- **Largest file this device syncs** prevents the download of large files, for example to a
+  phone. These files stay on the other devices.
 
-**Show unsaved changes** (a command, or a click on the status bar) lists what the next Save
-commits: every unsaved file, who changed it, and when; a renamed file shows as
-`old → new`, and is saved or reverted whole. A field below takes a commit
-message; turn on **Ask for a message on Save** in the settings to be asked on every Save. Click a file to see what changed
-against Git. Tick files to save only those (**Save ticked**), or to throw their unsaved
-changes away and go back to the version in Git (**Revert ticked…**). A revert does that for
-everyone, also for changes other people made, and it can't be undone. In a folder shared
-with you, you see and act on that folder only, and in a read-only share you can only look.
-**Tick all** ticks every file at once.
+The plugin sends and receives a large file, for example a video, in pieces. The status bar
+shows the progress. On a phone, a notice shows it. If you close Obsidian or lose the
+connection during the transfer, the next sync continues where it stopped. A phone syncs only
+while Obsidian is open in the foreground. In each sync, your changed notes go before the
+large files.
 
-**Revert all unsaved changes…** puts the whole vault back to the last save, after one
-confirmation that names the files: every unsaved file, in every folder you may change. It
-is for a mistake that reached everyone, such as a folder emptied by accident on a phone,
-whose deletions synced to all devices. It only helps while those deletions are unsaved:
-once someone saves, or the repo saves by itself, they are in Git, and the files come back
-from Git's history instead (below).
+**Pause automatic sync** stops automatic sync for one hour or until you resume it. Use it
+when a phone has a bad connection, or when you move many files. It is a command, and it is
+also in the menu of the status bar. You can still use Sync now and Save during the pause.
+
+**Show unsaved changes** shows the changes that the next Save commits. It is a command, and
+it is also in the menu of the status bar. The list contains all the unsaved files, the user
+who changed each file, and the time. A renamed file shows as `old → new`. A save or a revert
+always includes the two names.
+
+- To see the changes of a file against Git, click the file.
+- To write a commit message, use the field below the list. To get this question at each
+  Save, set **Ask for a message on Save** to on in the settings.
+- To save only some files, select them and click **Save selected**.
+- To change files back to the version in Git, select them and click **Revert selected…**.
+- To select all the files, click **Select all**.
+
+CAUTION: A revert deletes the unsaved changes of the files for all users, also the changes
+that other users made. You cannot undo it.
+
+In a folder that is shared with you, you see and change only that folder. In a read-only
+share, you can only look at the changes.
+
+**Revert all unsaved changes…** changes the full vault back to the last save. This includes
+all the unsaved files in all the folders that you can change. One confirmation first shows
+the names of the files. Use this command after an error that went to all the devices. For
+example, a user deleted the contents of a folder on a phone, and the deletions synced.
+
+This command is applicable only while the deletions are unsaved. After a save by a user or
+an automatic save, the deletions are in Git. Then you must get the files back from the
+history of Git (see below).
 
 ## Sharing a folder
 
-Right-click a folder of your own (on a phone, press and hold it) and choose **Share
-folder…**. Start typing a name and pick the person, choose whether they can edit or only
-read, and click **Share**. They add it to their vault with **Add a folder shared with
-you**, or in the plugin's settings under *Shared with you*.
+1. Right-click one of your folders. On a phone, press and hold the folder.
+2. Click **Share folder…**.
+3. Type a name and select the person.
+4. Select if the person can edit the folder or only read it.
+5. Click **Share**.
 
-The file explorer marks shared folders with an icon at the end of the row: a share sign
-for a folder you share, two people for one shared with you.
+The person adds the folder to their vault with **Add a folder shared with you**. This is also
+possible in the settings of the plugin, under *Shared with you*.
 
-To change who has a folder, choose **Manage sharing…** in its menu: it lists everyone who
-has it, with their access, and adds another person. **Stop sharing…** ends it for all of
-them. The plugin's settings list every folder you share under *Shared by you*, and every
-folder shared with you under *Shared with you*; **Manage shares** opens them.
+The file explorer shows an icon at the end of the row of a shared folder. A share icon is for
+a folder that you share. An icon with two people is for a folder that is shared with you.
 
-When you stop sharing a folder, it leaves the other person's vault at their next sync, and
-yours stays as it is. To give up a folder someone shares with you, choose **Leave folder
-shared by …** in its menu: it goes from all your vaults, and only its owner can share it
-with you again.
+To change the recipients of a folder, click **Manage sharing…** in its menu. The dialog lists
+all the recipients and their access. You can also add a person there. To stop the share for
+all the recipients, click **Stop sharing…**.
 
-**Pictures in a shared note.** Only files inside the shared folder are shared. A picture a
-shared note embeds from elsewhere in your vault, such as `Attachments/`, does not go along,
-and the other person sees a broken embed. Put the picture into the shared folder, and both
-of you have it, as one file.
+The settings of the plugin list all the folders that you share under *Shared by you*. They
+list all the folders that are shared with you under *Shared with you*. The command **Manage
+shares** opens these settings.
 
-There is one exception. Obsidian finds an embed such as `![[beach.jpg]]` by its name, each
-in its own vault. If you both already have a `beach.jpg`, the note shows it to both of you,
-though neither copy is shared. Know what that means:
+When you stop a share, the next sync of the recipient removes the folder from their vault.
+Your folder does not change. To leave a folder that a person shares with you, click **Leave
+folder shared by …** in its menu. The folder goes away from all your vaults. Only its owner
+can share it with you again.
 
-- They are two files. If one of you edits the picture, the other still sees the old one.
-- Obsidian compares the name only. With two different pictures of the same name, such as
-  `IMG_0001.jpg`, each of you sees your own, and nothing warns you.
-- If one of you renames the picture in Obsidian, the embed in the shared note is usually
-  changed with it, and no longer finds the other's copy.
-- An embed that names a folder, such as `![[Attachments/beach.jpg]]`, is less reliable when
-  your folders differ.
+**Pictures in a shared note.** Only files in the shared folder are shared. A shared note can
+embed a picture from a different folder of your vault, for example `Attachments/`. That
+picture is not shared, and the other person sees a broken embed. Put the picture into the
+shared folder. Then the two of you have the same file.
+
+There is one exception. Obsidian finds an embed, for example `![[beach.jpg]]`, by its name in
+each vault. If each of you already has a `beach.jpg`, the note shows a picture to each of
+you, although the pictures are not shared. This has these effects:
+
+- There are two files. If one person edits the picture, the other person still sees the old
+  picture.
+- Obsidian compares only the name. If two different pictures have the same name, for example
+  `IMG_0001.jpg`, each person sees their own picture. There is no warning.
+- If one person renames the picture in Obsidian, the embed in the shared note usually also
+  changes. Then the embed does not find the picture of the other person.
+- An embed with a folder name, for example `![[Attachments/beach.jpg]]`, is less reliable if
+  the folders in the two vaults are different.
 
 ## Commits from other Git clients
 
-You may commit to the repo from anywhere else: the command line, a Git app, the host's
-web page. The service picks the commit up and brings it to every device.
+You can commit to the repo from a different client: the command line, a Git app, or the web
+page of the host. The service finds the commit and sends it to all the devices.
 
-**When.** The service looks for new commits when a device syncs, but at most once a minute
-per repo. Once it has found one, every connected device gets it within seconds. So it takes:
+**When.** The service looks for new commits when a device syncs, but a maximum of one time
+each minute for each repo. After it finds a commit, all the connected devices get the commit
+in some seconds. The table shows how long this takes:
 
-| Meanwhile… | A commit arrives after |
+| Condition | The commit comes after |
 | --- | --- |
-| someone has a live note of that repo open | about a minute |
-| someone with access to the repo is working in it | about a minute, with their next sync |
-| Obsidian is open somewhere, and nobody does anything | up to 5 minutes, when a device syncs by itself |
-| no device is open | as soon as one is opened |
+| A user has a live note of that repo open | approximately one minute |
+| A user with access to the repo works in it | approximately one minute, with their next sync |
+| Obsidian is open on a device, and no user works in it | a maximum of 5 minutes, when a device syncs automatically |
+| No device is open | the time when a device opens |
 
-**To get it sooner,** run **Sync now**. If the service already looked within the last minute,
-it does not look again yet: run it once more a minute later. A **Save** with unsaved changes
-always looks first, since it commits on top of what is there.
+**To get it sooner,** run **Sync now**. If the service looked for commits less than one minute
+before, it does not look again. In that condition, run **Sync now** again one minute later. A
+**Save** with unsaved changes always looks for commits first, because it puts its commit on
+the last commit of the branch.
 
-**What happens to unsaved changes.** They stay. The service moves the working copy onto
-the new commit, file by file:
+**What happens to unsaved changes.** They stay. The service applies the working copy to the new
+commit, file by file:
 
 | The commit… | Your unsaved change… | Result |
 | --- | --- | --- |
-| left the file alone | any | Your unsaved version stays. |
-| changed the file the same way | edited it | Nothing to do: it is no longer unsaved. |
-| changed other lines of a `.md` or `.txt` file | edited it | Both merge, and the result stays unsaved. |
-| changed the same lines, or a file that is not text | edited it | The commit's version is at the path, and yours sits next to it as a conflict copy, such as `Packing (conflict 2026-12-09 anna).md`. |
-| deleted the file | edited it | Your edit wins: the file stays. |
-| edited the file | deleted it | The commit's edit wins: the file comes back. |
+| did not change the file | all changes | Your unsaved version stays. |
+| made the same change to the file | edited it | The file is no longer unsaved. You do not have to do anything. |
+| changed different lines of a `.md` or `.txt` file | edited it | The two changes merge, and the result stays unsaved. |
+| changed the same lines, or a file that is not text | edited it | The version of the commit is at the path. Your version is a conflict copy in the same folder, for example `Packing (conflict 2026-12-09 anna).md`. |
+| deleted the file | edited it | Your edit has priority, and the file stays. |
+| edited the file | deleted it | The edit of the commit has priority, and the file comes back. |
 
-A conflict copy is an ordinary unsaved file. [Resolving a conflict](#resolving-a-conflict)
-puts the two back together.
+A conflict copy is a usual unsaved file. To join the two versions again, see [Resolving a
+conflict](#resolving-a-conflict).
 
-**Live notes** take the commit in live: whoever has the note open sees the text change.
+**Live notes** receive the commit live. All users who have the note open see the text change.
 
-**Your next Save** commits on top of the new commit. Vault Colab never force-pushes the
-branch.
+**Your next Save** puts its commit on the new commit. Vault Colab never pushes the branch with
+force.
 
 ## Resolving a conflict
 
-Run **Show conflicts**, or choose **Resolve conflict** in a conflict copy's menu in the file
-explorer. The view shows the original and the copy side by side, or one above the other on a
-phone, with the words that differ marked. With several conflicts, a list at the top picks one.
+Run **Show conflicts**, or click **Resolve conflict** in the menu of a conflict copy in the
+file explorer. The view shows the original and the copy side by side. On a phone, it shows one
+above the other. The words that are different have a mark. If there is more than one
+conflict, select one from the list at the top.
 
-- **A note or another text file:** choose **Original**, **Copy** or **Both** for each change,
-  or for all of them at once. Both puts the original's lines first. Canvases, Bases and JSON
-  files have no Both, and **Done** waits while the choices don't make a readable file.
-- **A picture, a PDF or any other file:** choose the version to keep.
-- **The original is gone,** renamed or deleted: keep the copy under its name, or delete it.
-- **A folder shared with you read only:** the original stays as it is. Take what you need out
-  of your copy; Done deletes it.
+- **A note or a different text file:** click **Original**, **Copy** or **Both** for each
+  change, or for all the changes together. Both puts the lines of the original first.
+  Canvases, Bases and JSON files do not have Both. You can click **Done** only when your
+  choices make a valid file.
+- **A picture, a PDF or a different type of file:** select the version to keep.
+- **The original does not exist,** because it was renamed or deleted: keep the copy with its
+  name, or delete the copy.
+- **A folder that is shared with you as read only:** the original does not change. First, copy
+  the text that you want to keep from your copy. Done deletes the copy.
 
-**Done** writes the result to the original and deletes the copy, to wherever Obsidian puts
-deleted files. Both changes sync like any other and are part of the next Save. If someone
-changes one of the versions while you choose, the view follows and keeps the choices that
-still apply.
+**Done** writes the result to the original and deletes the copy. The copy goes to the location
+that Obsidian uses for deleted files. The two changes sync as usual and are part of the next
+Save. If a user changes one of the versions while you make your choices, the view also
+changes. It keeps the choices that still apply.
 
 ## When something goes wrong
 
-**History rewritten (force push).** Someone rewrote the branch: a rebase, an amend, or
-`reset --hard` and a force push. The service takes the new history as it is, so every
-file the rewrite dropped is deleted on every device. The repo's owners get a notice that
-names the files and the old commit that still has them, for example `a1b2c3d4e5f6`. To
-get them back, in a clone that has that commit (whoever force-pushed has it in
-`git reflog`), run `git checkout a1b2c3d4e5f6 -- <file>…`, commit and push. The admin of
-the service can also find it in the service's clone, until Git cleans it up.
+**History rewritten (force push).** A person rewrote the branch with a rebase, an amend, or
+`reset --hard` and a force push. The service accepts the new history. Thus all the devices
+delete the files that are not in the new history. The owners of the repo get a notice. It
+gives the names of the files and the old commit that contains them, for example
+`a1b2c3d4e5f6`.
 
-**Branch deleted or renamed on the host.** Devices keep syncing with each other, and
-nothing is lost, but every Save fails with `branch_missing` until the branch is back.
-Either push the branch back, or, as an owner, set the new branch in **Manage this
-vault's repo**, under Location. Unsaved changes move to the new branch.
+To get the files back, do these steps:
 
-**A shared folder moved or renamed outside Obsidian.** Obsidian refuses to move a shared
-folder; Git does not. The share pauses: its recipients' devices stop syncing it and change
-nothing. It resumes when the folder is back at its path, or the owner stops sharing it and
-shares the new path.
+1. Find a clone that contains the old commit. The person who did the force push has it in
+   `git reflog`. The admin of the service can also find it in the clone of the service, until
+   Git removes it.
+2. In that clone, run `git checkout a1b2c3d4e5f6 -- <file>…`.
+3. Commit the files and push the commit.
 
-**Paths a repo ignores.** A repo's owners can list paths, such as `.trash/` or `*.tmp`, in
-**Manage this vault's repo**. Those stay on each device and never reach the others or Git.
+**Branch deleted or renamed on the host.** The devices continue to sync with each other, and no
+data is lost. But each Save gives the error `branch_missing` until the branch is there again.
+Push the branch to the host again. As an alternative, an owner can set the new branch in
+**Manage this vault's repo**, under Location. The unsaved changes then move to the new branch.
 
-**A file larger than the service's maximum** (25 MiB unless the admin changed it). It
-stays in Git, and devices skip it with a notice that names the limit.
+**A shared folder moved or renamed outside Obsidian.** In Obsidian, the plugin does not let you
+move a shared folder. Git does not prevent this. The share then pauses. The devices of the
+recipients do not sync the folder and do not change it. To continue the share, put the folder
+back at its path. As an alternative, the owner can stop the share and share the new path.
 
-**The same file edited in Obsidian and in Git within a minute.** The service may not have
-seen the commit yet when your edit arrives. Then the usual rules above apply, and you may
+**Paths a repo ignores.** The owners of a repo can list paths, for example `.trash/` or
+`*.tmp`, in **Manage this vault's repo**. These files stay on each device. They do not go to
+the other devices or to Git.
+
+**A file larger than the service's maximum.** The maximum is 25 MiB if the admin did not
+change it. The file stays in Git. The devices skip it and show a notice with the limit.
+
+**The same file edited in Obsidian and in Git within a minute.** It is possible that the
+service did not see the commit before your edit came. Then the rules above apply, and you can
 get a conflict copy.

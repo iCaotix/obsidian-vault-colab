@@ -2,11 +2,12 @@ import { getLanguage } from 'obsidian';
 import { de } from './de.ts';
 import { en } from './en.ts';
 
-// The plugin's texts in the language Obsidian shows (Settings → General →
-// Language): German for `de`, English otherwise. Each text is a key in en.ts;
-// de.ts has every key, which the type checker enforces. `{name}` in a text is
-// filled from the values given to t(). A count picks `<key>.one` or
-// `<key>.other`, as tn() does, which German and English agree on.
+// The texts of the plugin in the language that Obsidian uses (Settings →
+// General → Language). `de` gives German, and all other languages give English.
+// Each text is a key in en.ts. The type checker makes sure that de.ts has all
+// the keys. The values given to t() replace `{name}` in a text. A count selects
+// `<key>.one` or `<key>.other`, as in tn(). This rule is the same for German
+// and English.
 
 export type TextKey = keyof typeof en;
 export type Texts = { readonly [K in TextKey]: string };
@@ -16,7 +17,10 @@ const LANGUAGES: Record<string, Texts> = { en, de };
 
 let texts: Texts | null = null;
 
-/** Use this language from now on, such as `de` or `en-GB`; for tests, and when Obsidian's changes. */
+/**
+ * Use this language from now on, for example `de` or `en-GB`. This is for
+ * tests, and for a change of the language in Obsidian.
+ */
 export function setLanguage(code: string): void {
   texts = LANGUAGES[code.toLowerCase().split(/[-_]/)[0] ?? 'en'] ?? en;
 }
@@ -30,14 +34,17 @@ function fill(text: string, values: Values = {}): string {
   return text.replace(/\{(\w+)\}/g, (all, name: string) => (name in values ? String(values[name]) : all));
 }
 
-/** The text for `key` in the current language, `{name}` filled from `values`. */
+/** The text for `key` in the current language. `values` replace each `{name}`. */
 export function t(key: TextKey, values?: Values): string {
   return fill(current()[key] ?? en[key], values);
 }
 
 type CountKey = TextKey extends infer K ? (K extends `${infer B}.one` ? B : never) : never;
 
-/** The text for `count` of something: `<key>.one` for 1, `<key>.other` for any other count, with `{n}` filled. */
+/**
+ * The text for a number of items: `<key>.one` for 1 and `<key>.other` for all
+ * other counts. The count replaces `{n}`.
+ */
 export function tn(key: CountKey, count: number, values: Values = {}): string {
   return t(`${key}.${count === 1 ? 'one' : 'other'}` as TextKey, { n: count, ...values });
 }
@@ -50,7 +57,7 @@ export function sizeText(bytes: number): string {
   return `${(bytes / 1024 ** 3).toFixed(2)} GiB`;
 }
 
-/** A repo's or a share's state, such as `ok` or `broken`, in words; unknown ones as they are. */
+/** The state of a repo or a share in words, for example `ok` or `broken`. An unknown state stays as it is. */
 export function stateText(state: string): string {
   const key = `state.${state}`;
   return key in en ? t(key as TextKey) : state;

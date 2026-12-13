@@ -1,8 +1,9 @@
 /**
- * Token buckets, one per key (design doc: Trust boundaries, rate limits). A
- * bucket holds up to `perMinute` tokens and refills evenly over a minute, so
- * a client can burst up to the limit and then goes on at the refill rate.
- * In memory: a restart forgets every bucket, which only ever helps a client.
+ * Token buckets, one for each key (design doc: Trust boundaries, rate limits).
+ * A bucket contains a maximum of `perMinute` tokens and fills again
+ * continuously in one minute. Thus a client can send a group of requests up to
+ * the limit, and then continues at the fill rate. The buckets are in memory. A
+ * restart deletes them, which is never a disadvantage for a client.
  */
 export class RateLimiter {
   private readonly buckets = new Map<string, { tokens: number; at: number }>();
@@ -14,7 +15,7 @@ export class RateLimiter {
     this.now = now;
   }
 
-  /** Takes a token for `key`. Returns 0 when allowed, else the seconds until a token is free. */
+  /** Uses a token for `key`. Returns 0 if a token is available. If not, returns the number of seconds until one is. */
   take(key: string): number {
     const perMs = this.perMinute / 60_000;
     const t = this.now();
@@ -31,7 +32,10 @@ export class RateLimiter {
     return Math.max(1, Math.ceil((1 - b.tokens) / perMs / 1000));
   }
 
-  /** Drop buckets nobody took from for a minute: they are full again, like new ones. The oldest come first. */
+  /**
+   * Delete the buckets that were not used for one minute. They are full again,
+   * the same as new ones. The oldest buckets are first.
+   */
   private forgetFull(t: number): void {
     for (const [key, b] of this.buckets) {
       if (t - b.at < 60_000) return;
@@ -40,7 +44,7 @@ export class RateLimiter {
   }
 }
 
-/** Things of one kind under way at once: so many for a key, and so many for all of them together. */
+/** A limit on concurrent operations of one type: a maximum for each key, and a maximum for all the keys together. */
 export class Slots<K> {
   private readonly perKey: number;
   private readonly total: number;
@@ -52,7 +56,10 @@ export class Slots<K> {
     this.total = total;
   }
 
-  /** Takes a slot and answers how to give it back, to be called once; null when none is free. */
+  /**
+   * Uses a slot and returns the function that releases it. Call that function
+   * one time. Returns null when there is no free slot.
+   */
   take(key: K): (() => void) | null {
     const mine = this.held.get(key) ?? 0;
     if (mine >= this.perKey || this.underWay >= this.total) return null;
@@ -68,11 +75,11 @@ export class Slots<K> {
 }
 
 export interface RateLimits {
-  /** Commit requests per user and minute. */
+  /** Commit requests for each user in one minute. */
   commitsPerMinute: number;
-  /** Every other authenticated request, per user and minute. */
+  /** All other authenticated requests, for each user in one minute. */
   readsPerMinute: number;
-  /** /login and /register attempts per client address, and /login per username, per minute. */
+  /** Attempts in one minute for /login and /register from each client address, and for /login with each username. */
   loginsPerMinute: number;
 }
 

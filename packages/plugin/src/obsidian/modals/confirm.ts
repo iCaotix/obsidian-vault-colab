@@ -2,10 +2,11 @@ import { type App, ConfirmationModal } from 'obsidian';
 import { t } from '../../i18n/index.ts';
 
 /**
- * Ask before an action: true once the user clicks it, false for Not now or a
- * dialog closed without it. A destructive action, one that deletes or is hard
- * to undo, has its button styled so, and Not now has the focus, so Enter never
- * takes it.
+ * Asks before an action. The result is true after the user clicks the button of
+ * the action. It is false for Not now, or if the user closes the dialog. An
+ * action that deletes data, or that is difficult to undo, has a button with the
+ * warning style. Then Not now has the focus. Thus Enter does not start the
+ * action.
  */
 export function confirm(
   app: App,

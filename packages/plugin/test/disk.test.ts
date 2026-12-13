@@ -14,8 +14,9 @@ import { mountContexts } from '../src/sync/contexts.ts';
 import { SyncEngine } from '../src/sync/engine.ts';
 import { diskAdapter } from './disk-adapter.ts';
 
-// The plugin's real Obsidian file and state layer (AdapterFiles, AdapterState)
-// on real disk, against the real service and local bare repos.
+// The real file layer and state layer of the plugin (AdapterFiles,
+// AdapterState) on the real disk, against the real service and local bare
+// repos.
 
 const PLUGIN_DIR = '.obsidian/plugins/vault-colab';
 let root: string;
@@ -64,7 +65,7 @@ class DiskVault {
   }
 }
 
-/** What the plugin's Save does: commit every writable mount's unsaved changes. */
+/** The same as Save in the plugin: commit the unsaved changes of all the mounts with write access. */
 async function saveAll(device: { api: ApiClient; vaultId: number }): Promise<void> {
   const vault = (await device.api.me()).vaults.find((v) => v.id === device.vaultId)!;
   for (const m of vault.mounts) if (m.mode === 'rw') await device.api.save(m.id);
@@ -133,7 +134,7 @@ afterAll(async () => {
 });
 
 describe('the plugin file layer on disk', () => {
-  it('uploads every file but its own state and Finder junk', async () => {
+  it('uploads all the files, without its own state and the metadata files of Finder', async () => {
     await alice.put('Welcome.md', 'hi\n');
     await alice.put('Projects/Trip/Packing.md', '- tent\n');
     await alice.put('Projects/Trip/Maps/route.txt', 'north\n');
@@ -155,7 +156,7 @@ describe('the plugin file layer on disk', () => {
     expect(existsSync(join(alice.dir, PLUGIN_DIR, 'state'))).toBe(true);
   });
 
-  it('writes a share mount into nested folders that do not exist yet', async () => {
+  it('writes a share mount into nested folders that do not exist', async () => {
     const repoId = (await alice.api.me()).repos[0]!.id;
     await alice.api.createShare(repoId, 'Projects/Trip', 'bob', 'rw');
     const offered = (await bob.api.me()).shares_offered[0]!;
@@ -165,7 +166,7 @@ describe('the plugin file layer on disk', () => {
     expect(await bob.text('Trip/Packing.md')).toBe('- tent\n');
   });
 
-  it("round-trips an edit through the owner's repo", async () => {
+  it("sends an edit through the owner's repo and back", async () => {
     await bob.put('Trip/Packing.md', '- tent\n- stove\n');
     await bob.sync();
     await alice.sync();
@@ -177,7 +178,7 @@ describe('the plugin file layer on disk', () => {
     expect(log).toBe('bob|Vault Colab');
   });
 
-  it('sends and takes a large file in pieces, replaces it, and keeps both of two new versions', async () => {
+  it('sends and receives a large file in pieces, replaces it, and keeps two new versions', async () => {
     const laptop = new DiskVault('alice', join(root, 'vaults', 'alice-laptop'));
     await mkdir(laptop.dir, { recursive: true });
     laptop.api.token = alice.api.token;
@@ -204,7 +205,7 @@ describe('the plugin file layer on disk', () => {
     }
   });
 
-  describe('folders a sync emptied', () => {
+  describe('folders that a sync made empty', () => {
     let laptop: DiskVault;
     const at = (v: DiskVault, path: string) => join(v.dir, path);
     const folders = async (v: DiskVault, path = '') =>
@@ -217,27 +218,27 @@ describe('the plugin file layer on disk', () => {
       laptop.vaultId = alice.vaultId;
     });
 
-    /** Both of Alice's devices have these files. */
+    /** The two devices of Alice have these files. */
     async function both(...paths: string[]) {
       for (const p of paths) await alice.put(p, `${p}\n`);
       await alice.sync();
       await laptop.sync();
     }
 
-    it('go with their subfolders when the folder was renamed, and count as its own changes', async () => {
+    it('go away with their subfolders after a rename of the folder, and are in the list of changes of the sync', async () => {
       await both('Old/a.md', 'Old/Sub/Deep/b.md');
-      // Finder writes these into every folder it shows.
+      // Finder writes these files into each folder that it shows.
       await laptop.put('Old/.DS_Store', 'finder');
       await rename(at(alice, 'Old'), at(alice, 'New'));
       await alice.sync();
       const [r] = await laptop.sync();
       expect(existsSync(at(laptop, 'Old'))).toBe(false);
       expect(await laptop.text('New/Sub/Deep/b.md')).toBe('Old/Sub/Deep/b.md\n');
-      // Automatic sync would take their deletion for the user's, and sync again.
+      // If not, automatic sync uses their deletion as a change by the user, and syncs again.
       expect(r!.changedLocally).toEqual(expect.arrayContaining(['Old', 'Old/Sub', 'Old/Sub/Deep']));
     });
 
-    it('stay when they were empty before, or hold something that does not sync', async () => {
+    it('stay if they were empty before, or if they contain a file that does not sync', async () => {
       await both('Left/Full/a.md', 'Kept/a.md');
       await mkdir(at(laptop, 'Left/Empty'));
       await laptop.put('Kept/.git/config', 'a repo of its own');
@@ -250,7 +251,7 @@ describe('the plugin file layer on disk', () => {
       expect(existsSync(at(laptop, 'Kept/a.md'))).toBe(false);
     });
 
-    it('stay where another file takes the place of the last one', async () => {
+    it('stay if a different file replaces the last one', async () => {
       await both('Swap/a.md');
       await rm(at(alice, 'Swap/a.md'));
       await alice.put('Swap/b.md', 'b\n');
@@ -261,20 +262,20 @@ describe('the plugin file layer on disk', () => {
       expect(r!.changedLocally).not.toContain('Swap');
     });
 
-    it('take a new name that differs in letter case only', async () => {
+    it('get a new name when only the letter case is different', async () => {
       await both('case/a.md', 'case/b.md');
       await rename(at(alice, 'case'), at(alice, 'Case'));
       await alice.sync();
       await laptop.sync();
       expect((await folders(laptop)).filter((f) => f.toLowerCase() === 'case')).toEqual(['Case']);
-      // Nothing to send back, which would undo the rename everywhere.
+      // There is nothing to send back. A change here undoes the rename on all the devices.
       const [r] = await laptop.sync();
       expect(r).toMatchObject({ pushed: 0, pulled: 0, deletedLocally: 0 });
       expect((await alice.sync())[0]).toMatchObject({ pushed: 0, pulled: 0, deletedLocally: 0 });
     });
   });
 
-  it('removes a revoked mount folder from disk', async () => {
+  it('removes the folder of a revoked mount from the disk', async () => {
     const share = (await alice.api.me()).shares_owned[0]!;
     await transport({
       method: 'DELETE',

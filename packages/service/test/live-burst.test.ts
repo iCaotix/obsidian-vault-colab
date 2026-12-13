@@ -7,11 +7,12 @@ import { b64, useService } from './service.ts';
 
 const s = useService({ serve: { live: {} } });
 
-// After a lost connection every open note binds again at once, on one new
-// socket. Each sends its sync step and its cursor right behind the token,
-// before the service has answered, and all of that waits in one queue. Notes
-// past the limit are refused, and do not close the socket for the rest.
-it('keeps the socket when more notes than it may have open at once', async () => {
+// After a lost connection, all the open notes bind again at the same time, on
+// one new socket. Each note sends its sync step and its cursor immediately
+// after the token, before the answer of the service. All of these messages wait
+// in one queue. The service rejects the notes above the limit, but does not
+// close the socket for the others.
+it('keeps the socket when more notes open together than the limit permits', async () => {
   const { mount } = await s.vaultWithRepo('admin', 'Notes');
   const paths = Array.from({ length: DEFAULT_LIVE_LIMITS.documentsPerSocket + 5 }, (_, i) => `${i}.md`);
   for (let i = 0; i < paths.length; i += 40) {

@@ -1,12 +1,13 @@
-// Builds the plugin of step 1 of docs/large-files-plan.md, puts it into a
-// vault on this Mac, and waits for it: the phone gets the plugin with its next
-// sync, sends and downloads test data here, and leaves its results in
+// Builds the plugin of step 1 of docs/large-files-plan.md, puts it into a vault
+// on this Mac, and waits for the phone. The phone gets the plugin with its next
+// sync. The plugin sends and downloads test data here, and its results go to
 // dev/spike-large/.
 //
 //   npm run spike:large -- <vault folder>        build, install, wait
-//   npm run spike:large                          only wait, for a plugin installed before
+//   npm run spike:large                          only wait, for a plugin that is already installed
 //
-// PORT and HOST (the address the phone reaches this Mac at) override what it finds.
+// PORT and HOST replace the default values. HOST is the address at which the
+// phone connects to this Mac.
 import { randomBytes } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -24,7 +25,10 @@ const MAX_RESULTS_BYTES = 1024 * 1024;
 
 mkdirSync(OUT, { recursive: true });
 
-/** In every URL, so that nobody else on the network uses this; kept, as the installed plugin has it built in. */
+/**
+ * A key in each URL, to prevent use by other persons on the network. The script
+ * keeps it, because it is part of the installed plugin.
+ */
 function key(): string {
   const file = join(OUT, 'key');
   if (!existsSync(file)) writeFileSync(file, randomBytes(12).toString('hex'), { mode: 0o600 });
@@ -45,7 +49,7 @@ const KEY = key();
 const vault = process.argv[2];
 if (vault) {
   if (!existsSync(join(vault, '.obsidian'))) {
-    console.error(`${vault} is not a vault: it has no .obsidian folder.`);
+    console.error(`${vault} is not a vault, because it has no .obsidian folder.`);
     process.exit(1);
   }
   const server = `http://${lanAddress()}:${PORT}/${KEY}`;
@@ -63,7 +67,7 @@ if (vault) {
   });
   copyFileSync(join(HERE, 'manifest.json'), join(target, 'manifest.json'));
   console.log(`Installed in ${target}`);
-  console.log(`The plugin reaches this Mac at http://${lanAddress()}:${PORT}`);
+  console.log(`The plugin connects to this Mac at http://${lanAddress()}:${PORT}`);
 }
 
 const chunk = randomBytes(1024 * 1024);
@@ -120,11 +124,11 @@ const server = createServer(async (req, res) => {
     }
     return answer(404);
   } catch {
-    // The phone went away halfway, or sent something else.
+    // The phone closed the connection too early, or sent incorrect data.
     if (!res.headersSent) answer(400);
     else res.destroy();
   }
 });
 server.listen(PORT, () =>
-  console.log(`Waiting for the phone on port ${PORT}. Results go to ${OUT}. Ctrl+C ends this.`),
+  console.log(`This script waits for the phone on port ${PORT}. Results go to ${OUT}. To stop, press Ctrl+C.`),
 );

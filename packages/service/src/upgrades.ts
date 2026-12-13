@@ -3,21 +3,23 @@ import type { Duplex } from 'node:stream';
 import { limitKey } from './addresses.ts';
 import { Slots } from './ratelimit.ts';
 
-// WebSockets on the service's own port: Hono's node-server answers HTTP, and
-// the server's upgrade requests go by path to the live documents (/live) or
-// the events (/events). Any other path gets 404.
+// WebSockets on the same port as the service. The node-server of Hono answers
+// HTTP. The upgrade requests of the server go by path to the live documents
+// (/live) or the events (/events). All other paths get 404.
 
 export type UpgradeHandler = (req: IncomingMessage, socket: Duplex, head: Buffer) => void;
 
-/** The parts of a Node server this needs: its upgrade requests. */
+/** The part of a Node server that this code uses: its upgrade requests. */
 export interface UpgradeSource {
   on(event: 'upgrade', listener: (req: IncomingMessage, socket: Duplex, head: Buffer) => void): unknown;
 }
 
 /**
- * A client's address, as the limits count it (limitKey): the last X-Forwarded-For entry behind a proxy that sets
- * it (VAULT_COLAB_TRUST_PROXY; Caddy replaces the header from untrusted
- * clients, so its last entry is the client), else the connection's own.
+ * The address of a client, as the limits count it (limitKey). Behind a proxy
+ * that sets X-Forwarded-For, it is the last entry of that header
+ * (VAULT_COLAB_TRUST_PROXY). Caddy replaces the header from clients that it
+ * does not trust, thus its last entry is the client. Without a proxy, it is the
+ * address of the connection.
  */
 export function clientAddressOf(
   forwardedFor: string | undefined,
@@ -32,12 +34,12 @@ export function clientAddressOf(
 }
 
 /**
- * The path of an upgrade request's target, without its query, or null when
- * it is not a plain path (`http://…`, `//…`, `*`) or no URL can be made of it.
- * Never throws.
+ * The path of the target of an upgrade request, without its query. Null when
+ * the target is not a simple path (`http://…`, `//…`, `*`) or is not a valid
+ * URL. Never throws.
  */
 export function upgradePath(target: string | undefined): string | null {
-  // `//host/path` would resolve to another host's path.
+  // `//host/path` becomes the path of a different host.
   if (!target?.startsWith('/') || target.startsWith('//')) return null;
   const end = target.search(/[?#]/);
   const path = end === -1 ? target : target.slice(0, end);
@@ -49,19 +51,22 @@ export function upgradePath(target: string | undefined): string | null {
 }
 
 export interface UpgradeLimit {
-  /** Most WebSockets open at once from one client address, logged in or not. */
+  /** The maximum number of concurrent WebSockets from one client address, with and without a login. */
   perAddress: number;
   trustProxy: boolean;
 }
 
-/** The service's limit: far above a household's devices, at one socket each for /events and /live. */
+/**
+ * The limit of the service. It is much more than the devices of one household
+ * use, with one socket each for /events and /live.
+ */
 export const UPGRADE_LIMIT_PER_ADDRESS = 100;
 
 /**
- * Route upgrades by path. With `limit`, a client address gets at most so many
- * WebSockets at once: one that has not logged in yet costs the service
- * memory until its 10 seconds are up, and the per-user limits start only
- * after login. Past the limit an upgrade is answered 429.
+ * Routes upgrades by path. `limit` is the maximum number of concurrent
+ * WebSockets for one client address. A socket without a login uses memory of
+ * the service for up to 10 seconds. The limits for each user start only after
+ * the login. Above the limit, the answer to an upgrade is 429.
  */
 export function routeUpgrades(
   server: UpgradeSource,
@@ -70,12 +75,13 @@ export function routeUpgrades(
 ): void {
   const open = limit && new Slots<string>(limit.perAddress);
   server.on('upgrade', (req, socket, head) => {
-    // Node takes its own error listener off a socket it hands over, and an
-    // 'error' nobody listens to ends the process: a client that resets the
-    // connection before its answer would be enough. The socket closes by itself.
+    // Node removes its own error listener from a socket that it gives to this
+    // code. An 'error' event without a listener ends the process. For example,
+    // this occurs when a client resets the connection before its answer. The
+    // socket closes automatically.
     socket.on('error', () => {});
-    // Nothing catches a throw in this listener either: `new URL` throws for a
-    // target such as `//`.
+    // No code catches an error in this listener, and `new URL` throws for some
+    // targets, for example `//`.
     const path = upgradePath(req.url);
     const route = path !== null && Object.hasOwn(routes, path) ? routes[path] : undefined;
     if (!route) {
@@ -99,13 +105,16 @@ export function routeUpgrades(
     try {
       route(req, socket, head);
     } catch (e) {
-      console.error(`upgrade to ${path} failed:`, e);
+      console.error(`error in the upgrade to ${path}:`, e);
       socket.destroy();
     }
   });
 }
 
-/** Answer an upgrade without one, and close: a client that keeps its side open must not keep the socket. */
+/**
+ * Answers an upgrade without a WebSocket, and closes the socket. If a client
+ * keeps its side open, the socket must not stay open.
+ */
 function refuse(socket: Duplex, status: string): void {
   socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`, () => socket.destroy());
 }

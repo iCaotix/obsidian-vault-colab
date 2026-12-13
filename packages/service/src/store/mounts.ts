@@ -1,24 +1,25 @@
 import type { Db } from '../db.ts';
 import type { MountRow } from './rows.ts';
 
-// The mounts table: what a vault holds. Its root, a repo; shares, a folder
-// of another user's repo; remote mounts, a share from a peer's user.
+// The mounts table: the contents of a vault. The root mount is a repo. A share
+// mount is a folder of a different user's repo. A remote mount is a share from
+// a user of a peer.
 
-/** A mount, with the user whose vault holds it. */
+/** A mount, with the user of its vault. */
 export const mountWithUser = (db: Db, id: number) =>
   db.get<MountRow & { user_id: number }>(
     'SELECT m.*, v.user_id FROM mounts m JOIN vaults v ON v.id = m.vault_id WHERE m.id = ?',
     id,
   );
 
-/** A vault's mounts: remote, root, share, each kind by name. */
+/** The mounts of a vault: remote, root, share, with each type sorted by name. */
 export const mountsInVault = (db: Db, vaultId: number): MountRow[] =>
   db.all<MountRow>('SELECT * FROM mounts WHERE vault_id = ? ORDER BY kind, name', vaultId);
 
 export const rootMountOf = (db: Db, vaultId: number): MountRow | undefined =>
   db.get<MountRow>("SELECT * FROM mounts WHERE vault_id = ? AND kind = 'root'", vaultId);
 
-/** The names of a vault's top-level folders that are mounts of their own. */
+/** The names of the top-level folders of a vault that are mounts. */
 export const shareMountNames = (db: Db, vaultId: number): string[] =>
   db
     .all<{ name: string }>("SELECT name FROM mounts WHERE vault_id = ? AND kind IN ('share', 'remote')", vaultId)
@@ -27,15 +28,15 @@ export const shareMountNames = (db: Db, vaultId: number): string[] =>
 export const vaultHasMounts = (db: Db, vaultId: number): boolean =>
   db.get('SELECT 1 AS x FROM mounts WHERE vault_id = ?', vaultId) !== undefined;
 
-/** A vault's mount of a share, if it has one. */
+/** The mount of a share in a vault, if there is one. */
 export const shareMountIn = (db: Db, vaultId: number, shareId: number): number | undefined =>
   db.get<{ id: number }>('SELECT id FROM mounts WHERE vault_id = ? AND share_id = ?', vaultId, shareId)?.id;
 
-/** A vault's mount of an offer from a peer, if it has one. */
+/** The mount of an offer from a peer in a vault, if there is one. */
 export const offerMountIn = (db: Db, vaultId: number, offerId: number): number | undefined =>
   db.get<{ id: number }>('SELECT id FROM mounts WHERE vault_id = ? AND offer_id = ?', vaultId, offerId)?.id;
 
-/** Make a repo a vault's root, in place of the one it had. Runs inside the caller's transaction. */
+/** Makes a repo the root of a vault and replaces the previous root. Runs inside the transaction of the caller. */
 export function setRootMount(db: Db, vaultId: number, repoId: number): void {
   clearRootMount(db, vaultId);
   db.run("INSERT INTO mounts (vault_id, kind, repo_id) VALUES (?, 'root', ?)", vaultId, repoId);
@@ -44,7 +45,7 @@ export function setRootMount(db: Db, vaultId: number, repoId: number): void {
 export const clearRootMount = (db: Db, vaultId: number): void =>
   void db.run("DELETE FROM mounts WHERE vault_id = ? AND kind = 'root'", vaultId);
 
-/** A user's vaults lose a repo as their root, when the user stops owning it. */
+/** Removes a repo as the root of a user's vaults, when the user is no longer its owner. */
 export const deleteRootMountsOf = (db: Db, repoId: number, userId: number): void =>
   void db.run(
     "DELETE FROM mounts WHERE kind = 'root' AND repo_id = ? AND vault_id IN (SELECT id FROM vaults WHERE user_id = ?)",
@@ -76,9 +77,9 @@ export const renameMount = (db: Db, id: number, name: string): void =>
 export const deleteMount = (db: Db, id: number): void => void db.run('DELETE FROM mounts WHERE id = ?', id);
 
 /**
- * The mounts that reach a repo under the access rules, with their user: its
- * owners' root mounts, and the mounts of its accepted shares with the shared
- * folder as `prefix`.
+ * The mounts that have access to a repo under the access rules, with their
+ * user. These are the root mounts of its owners, and the mounts of its accepted
+ * shares with the shared folder as `prefix`.
  */
 export const mountsReaching = (db: Db, repoId: number) =>
   db.all<{ mount_id: number; user_id: number; prefix: string | null }>(

@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   resolve: {
     alias: {
-      // Types-only package; the plugin's Obsidian layer runs against a stub in tests.
+      // This package contains only types. In tests, the Obsidian layer of the plugin uses a stub.
       obsidian: fileURLToPath(new URL('./packages/plugin/test/obsidian-stub.ts', import.meta.url)),
     },
   },
@@ -20,8 +20,9 @@ export default defineConfig({
         },
       },
       {
-        // The plugin's sync with Uint8Array's own base64 and hex, as on
-        // Obsidian 1.15's runtimes (see the setup file for Node 24).
+        // The sync of the plugin with the native base64 and hex functions of
+        // Uint8Array, as in the runtimes of Obsidian 1.15. For Node 24, see the
+        // setup file.
         extends: true,
         test: {
           name: 'native-encoding',

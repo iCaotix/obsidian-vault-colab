@@ -1,7 +1,8 @@
 import type { Texts } from './index.ts';
 
-// The plugin's texts in German, for Obsidian set to Deutsch: informal, as Obsidian's own
-// German is, with Vault and Repo kept. Every key of en.ts; the type checker sees to it.
+// The texts of the plugin in German, for Obsidian with the language Deutsch.
+// They are informal, as is the German text of Obsidian, and use the words Vault
+// and Repo. The type checker makes sure that all the keys of en.ts are here.
 
 export const de: Texts = {
   'device.default': 'Obsidian {kind}',

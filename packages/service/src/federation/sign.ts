@@ -9,28 +9,32 @@ import { activeRemoteUser } from '../store/users.ts';
 import { SERVER_NAME, type ServiceIdentity, signBytes, verifyBytes } from './identity.ts';
 
 // Federation (design doc: Federation between services): requests between
-// services at /federation/v1/…, signed with the sender's Ed25519 key over
-// the receiver's name, method, path and query, a timestamp and the body's
-// SHA-256. A small scheme of our own rather than RFC 9421. A signature proves
-// which peer sent the request, to whom, and that nothing in it changed: a
-// peer cannot pass a request it got on to another one as the sender's; the timestamp bounds how long a
-// captured request stays good. Over plain HTTP a request can be replayed
-// within that window, so what peers send each other is idempotent.
+// services at /federation/v1/…. The Ed25519 key of the sender signs each
+// request. The signed data is the name of the receiver, the method, the path
+// with the query, a timestamp and the SHA-256 of the body. This is a small
+// scheme of this project, and not RFC 9421.
+//
+// A signature proves which peer sent the request and to which service, and that
+// the request did not change. A peer cannot send a received request to a third
+// service as a request of the first sender. The timestamp limits the time that
+// a copied request is valid. With plain HTTP, a person can send a copied
+// request again in that time. Thus a repeated request between peers always has
+// the same result.
 
 export const PEER_HEADER = 'vault-colab-peer';
 export const CREATED_HEADER = 'vault-colab-created';
 export const SIGNATURE_HEADER = 'vault-colab-signature';
 
-/** How far a request's timestamp may be from this service's clock, either way. */
+/** The maximum difference between the timestamp of a request and the clock of this service, in the two directions. */
 export const MAX_SKEW_SECONDS = 300;
 
-/** How long a request to a peer may take before it counts as unreachable. */
+/** The maximum time for a request to a peer. After that, there is no connection to the peer. */
 const PEER_TIMEOUT_MS = 15_000;
 
-/** The longest answer taken from a peer: room for a directory of 10,000 users. */
+/** The longest answer that this service accepts from a peer. This is sufficient for a directory of 10,000 users. */
 const MAX_PEER_ANSWER_BYTES = 4 * 1024 * 1024;
 
-/** What is signed: `receiver \n method \n path-and-query \n created \n sha256(body) hex`. */
+/** The signed data: `receiver \n method \n path-and-query \n created \n sha256(body) hex`. */
 export function signingInput(
   to: string,
   method: string,
@@ -44,7 +48,7 @@ export function signingInput(
   );
 }
 
-/** The headers that sign one request as this service's, to the service named `to`. */
+/** The headers that sign one request of this service to the service with the name `to`. */
 export function signRequest(
   identity: ServiceIdentity,
   to: string,
@@ -62,7 +66,7 @@ export function signRequest(
 
 const refused = (code: string, message: string) => new HttpError(401, code, message);
 
-/** A request as the signature check sees it. */
+/** A request in the form for the signature check. */
 export interface SignedRequest {
   method: string;
   pathAndQuery: string;
@@ -71,9 +75,10 @@ export interface SignedRequest {
 }
 
 /**
- * Checks a request's signature against `publicKey`, as one to the service
- * named `own`, and answers the peer name it carries. Refuses a request without the headers, a timestamp more than
- * MAX_SKEW_SECONDS away, and a signature that does not verify.
+ * Examines the signature of a request against `publicKey`. The request must be
+ * for the service with the name `own`. Returns the peer name in the request.
+ * Rejects a request without the headers, with an incorrect signature, or with a
+ * timestamp that is more than MAX_SKEW_SECONDS from the clock.
  */
 export function checkSignature(
   own: string,
@@ -84,21 +89,25 @@ export function checkSignature(
   const name = req.header(PEER_HEADER);
   const createdText = req.header(CREATED_HEADER);
   const signature = req.header(SIGNATURE_HEADER);
-  if (!name || !createdText || !signature) throw refused('unsigned', 'the request is not signed by a peer');
+  if (!name || !createdText || !signature) throw refused('unsigned', 'the request has no signature of a peer');
   if (!/^\d{1,12}$/.test(createdText)) throw refused('bad_signature', 'the request time is not a number');
   const created = Number(createdText);
   if (Math.abs(nowSeconds - created) > MAX_SKEW_SECONDS) {
-    throw refused('stale_request', `the request time is more than ${MAX_SKEW_SECONDS} s from this service's clock`);
+    throw refused(
+      'stale_request',
+      `the difference between the request time and the clock of this service is more than ${MAX_SKEW_SECONDS} s`,
+    );
   }
   if (!verifyBytes(publicKey, signingInput(own, req.method, req.pathAndQuery, created, req.body), signature)) {
-    throw refused('bad_signature', `the signature is not ${name}'s for a request to ${own}`);
+    throw refused('bad_signature', `this is not the signature of ${name} for a request to ${own}`);
   }
   return name;
 }
 
 /**
- * Checks a request against the stored key of the active peer it names, and
- * answers that peer: checkSignature, and an unknown or ended peer refused.
+ * Examines a request against the stored key of its active peer, and returns
+ * that peer. Uses checkSignature, and rejects a peer that is not known or that
+ * ended.
  */
 export function verifyRequest(
   db: Db,
@@ -107,14 +116,14 @@ export function verifyRequest(
   nowSeconds = Math.floor(Date.now() / 1000),
 ): PeerRow {
   const name = req.header(PEER_HEADER);
-  if (!name) throw refused('unsigned', 'the request is not signed by a peer');
+  if (!name) throw refused('unsigned', 'the request has no signature of a peer');
   const peer = activePeerByName(db, name);
   if (!peer) throw refused('unknown_peer', `no active peering with ${name}`);
   checkSignature(own, peer.public_key, req, nowSeconds);
   return peer;
 }
 
-/** The request in a Hono context, for the signature check; Hono caches the body, so routes still read it. */
+/** The request in a Hono context, for the signature check. Hono caches the body. Thus the routes can still read it. */
 export async function signedRequest(c: Context): Promise<SignedRequest> {
   const url = new URL(c.req.url);
   return {
@@ -126,8 +135,8 @@ export async function signedRequest(c: Context): Promise<SignedRequest> {
 }
 
 /**
- * Middleware for the signed part of /federation/v1/: sets `peer`. Routes
- * registered before it, such as `about`, stay unsigned.
+ * Middleware for the signed part of /federation/v1/. It sets `peer`. Routes
+ * that are registered before it, for example `about`, have no signature.
  */
 export function requirePeer(db: Db, own: string): MiddlewareHandler<{ Variables: { peer: PeerRow } }> {
   return async (c, next) => {
@@ -137,9 +146,9 @@ export function requirePeer(db: Db, own: string): MiddlewareHandler<{ Variables:
 }
 
 /**
- * The remote user a peer's request names: `jenny` from jennys-server is the
- * row `jenny@jennys-server` of that peer, and never a local user or another
- * peer's. Undefined when there is none.
+ * The remote user in the request of a peer. `jenny` from jennys-server is the
+ * row `jenny@jennys-server` of that peer, and never a local user or a user of a
+ * different peer. Undefined when there is none.
  */
 export function peerUser(db: Db, peer: PeerRow, username: string): UserRow | undefined {
   if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{1,38}$/.test(username)) return undefined;
@@ -147,9 +156,9 @@ export function peerUser(db: Db, peer: PeerRow, username: string): UserRow | und
 }
 
 /**
- * Sends a signed request to a peer and answers its JSON. A peer that cannot
- * be reached, or answers an error, becomes a 502 whose `peer_status` and
- * `peer_error` say what the peer answered.
+ * Sends a signed request to a peer and returns the JSON of the answer. If there
+ * is no connection to the peer, or the peer answers with an error, this throws
+ * a 502. Its `peer_status` and `peer_error` contain the answer of the peer.
  */
 export function fetchPeer<T = unknown>(
   identity: ServiceIdentity,
@@ -168,7 +177,7 @@ export function fetchPeer<T = unknown>(
   });
 }
 
-/** GET /federation/v1/about of a service at `url`, unsigned: before a peering, its name and key. */
+/** GET /federation/v1/about of a service at `url`, without a signature: its name and its key, before a peering. */
 export async function fetchAbout(url: string): Promise<FederationAbout> {
   const about = await send<Partial<FederationAbout> | undefined>(url, new URL('/federation/v1/about', url), {
     method: 'GET',
@@ -185,7 +194,7 @@ export async function fetchAbout(url: string): Promise<FederationAbout> {
   return about as FederationAbout;
 }
 
-/** An answer's text; an answer past MAX_PEER_ANSWER_BYTES is cut off, and throws. */
+/** The text of an answer. If an answer is longer than MAX_PEER_ANSWER_BYTES, this stops and throws. */
 async function limitedText(res: Response): Promise<string> {
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -205,7 +214,7 @@ async function send<T>(who: string, url: URL, init: RequestInit): Promise<T> {
     text = await limitedText(res);
   } catch (err) {
     const why = err instanceof Error ? (err.cause instanceof Error ? err.cause.message : err.message) : String(err);
-    throw new HttpError(502, 'peer_unreachable', `${who} could not be reached: ${why}`.slice(0, 500));
+    throw new HttpError(502, 'peer_unreachable', `there is no connection to ${who}: ${why}`.slice(0, 500));
   }
   let parsed: unknown;
   try {

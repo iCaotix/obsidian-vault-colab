@@ -1,27 +1,37 @@
-// Automatic sync (design doc: Working copy and Save, the plugin; Events). When
-// the device syncs by itself: shortly after a local change, as soon as an
-// event says another device's change moved the service's working copy (or a
-// check finds it moved, while there are no events), every few minutes in any
-// case, and at once at startup and when the app or the network comes back.
-// One sync runs at a time. Obsidian-free, so it runs under test with fake timers.
+// Automatic sync (design doc: Working copy and Save, Events). The device syncs
+// automatically in these conditions:
+//
+// - a short time after a local change
+// - immediately after an event tells that a different device changed the
+//   working copy on the service
+// - while there are no events, when a check finds such a change
+// - at intervals of some minutes, in all conditions
+// - immediately when the plugin starts, and when the app or the network comes
+//   back
+//
+// Only one sync runs at a time. This code does not use Obsidian. Thus tests can
+// run it with fake timers.
 
 export interface AutoSyncHost {
-  /** Automatic sync is on, the device logged in with a vault chosen, and on a phone the app in the foreground. */
+  /**
+   * True if automatic sync is on and the device is logged in with a vault. On a
+   * phone, the app must also be in the foreground.
+   */
   enabled(): boolean;
-  /** One quiet sync of every mount: the vault paths it wrote itself, or null when it failed. */
+  /** One quiet sync of all the mounts. Returns the vault paths that it wrote, or null for an error. */
   sync(): Promise<string[] | null>;
-  /** True when a mount's working copy moved since this device last synced it. */
+  /** True when the working copy of a mount changed after the last sync of this device. */
   moved(): Promise<boolean>;
 }
 
 export interface AutoSyncTimes {
-  /** After the last local change. */
+  /** The delay after the last local change. */
   afterChangeMs: number;
-  /** After an event, so that a burst of them makes one sync. */
+  /** The delay after an event. Thus a group of events causes only one sync. */
   afterEventMs: number;
-  /** Between two checks for others' changes, while there are no events. */
+  /** The time between two checks for changes from other devices, while there are no events. */
   checkMs: number;
-  /** Between two syncs in any case, for changes no event reports, such as in `.obsidian/`. */
+  /** The maximum time between two syncs, for changes without an event, for example in `.obsidian/`. */
   fullMs: number;
 }
 
@@ -38,11 +48,11 @@ export class AutoSync {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private intervals: ReturnType<typeof setInterval>[] = [];
   private running = false;
-  /** Another sync is wanted once the running one ends. */
+  /** A new sync is necessary after the sync that runs now. */
   private again = false;
-  /** Paths changed while a sync ran; the ones it did not write itself call for another. */
+  /** Paths that changed while a sync ran. If the sync did not write all of them, a new sync is necessary. */
   private readonly changedMeanwhile = new Set<string>();
-  /** Events reach this device: the checks wait. */
+  /** This device gets events. The checks are off. */
   private eventsUp = false;
 
   constructor(host: AutoSyncHost, times: AutoSyncTimes = AUTO_SYNC_TIMES) {
@@ -50,7 +60,7 @@ export class AutoSync {
     this.times = { ...times };
   }
 
-  /** The pause after the last local change, from the setting "Delay before sending changes". */
+  /** The delay after the last local change, from the setting "Delay before the plugin sends changes". */
   setChangeDelay(ms: number): void {
     this.times.afterChangeMs = ms;
   }
@@ -72,7 +82,7 @@ export class AutoSync {
     this.timer = null;
   }
 
-  /** A file changed on this device: sync once changes have paused. */
+  /** A file changed on this device. Sync when the changes stop. */
   changed(path: string): void {
     if (this.running) {
       this.changedMeanwhile.add(path);
@@ -81,34 +91,37 @@ export class AutoSync {
     this.schedule(this.times.afterChangeMs);
   }
 
-  /** An event: another device's change moved a working copy this device syncs. */
+  /** An event: a different device changed a working copy that this device syncs. */
   remoteChanged(): void {
     if (this.timer || this.running) {
-      // A sync is due or under way; one more after a running one picks the change up.
+      // A sync waits or runs. One more sync after this one includes the change.
       if (this.running) this.again = true;
       return;
     }
     this.schedule(this.times.afterEventMs);
   }
 
-  /** Events reach this device, or no longer do; once they do, a check catches up with what they missed. */
+  /**
+   * This device now gets events, or no longer gets them. When events start
+   * again, a check finds the changes that had no event.
+   */
   eventsConnected(up: boolean): void {
     this.eventsUp = up;
     if (up) void this.check();
   }
 
-  /** Sync as soon as possible: startup, the app back in the foreground, the network back. */
+  /** Sync as soon as possible: the plugin starts, the app is in the foreground again, or the network is back. */
   now(): void {
     this.schedule(0);
   }
 
-  /** Others' changes: sync when the working copy moved. */
+  /** Changes from other devices: sync when the working copy changed. */
   async check(): Promise<void> {
     if (this.running || !this.host.enabled()) return;
     try {
       if (await this.host.moved()) this.now();
     } catch {
-      // Out of reach: the next check tries again.
+      // No connection: the next check tries again.
     }
   }
 
@@ -133,7 +146,7 @@ export class AutoSync {
     } finally {
       this.running = false;
     }
-    // The sync's own writes come back as change events; only the others call for another sync.
+    // The files that the sync wrote also cause change events. Only other paths cause a new sync.
     const own = new Set(wrote ?? []);
     const left = [...this.changedMeanwhile].some((p) => !own.has(p));
     this.changedMeanwhile.clear();

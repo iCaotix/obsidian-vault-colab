@@ -1,9 +1,10 @@
 # Large files in pieces: implementation plan
 
-The steps to send and download large files a few MiB at a time, in order, each one committed
-with its tests before the next. Written on 2026-12-12 against the code at `7fa7b1e`, and built the
-same day: steps 1 to 7 are done, and part of the check on the devices. How it works
-now is under *Large files* in the [design doc](design.md#service-api).
+This document contains the steps to send and download large files in pieces of some MiB, in
+sequence. Each step was committed with its tests before the next step. The plan was written on
+2026-12-12 against the code at `7fa7b1e`, and built on the same day. Steps 1 to 7 are done, and also
+some of the tests on the devices. The current operation is under *Large files* in the [design
+doc](design.md#service-api).
 
 **Contents**
 
@@ -17,196 +18,215 @@ now is under *Large files* in the [design doc](design.md#service-api).
 
 ## Why
 
-The service streams a large file, but the plugin holds it whole, and Obsidian's `requestUrl`
-adds copies of its own. An Android app may use 256 MB.
+The service streams a large file. But the plugin has the full file in memory, and `requestUrl` of
+Obsidian makes more copies. An Android app can use 256 MB.
 
-Tried on 2026-12-12 with the plugin of step 1, on a Galaxy S23 (Android 17), an iPad and a Mac:
+The plugin of step 1 gave these results on 2026-12-12, on a Galaxy S23 (Android 17), an iPad and a
+Mac:
 
-| In one go | Android | iPad | Mac |
+| In one step | Android | iPad | Mac |
 | --- | --- | --- | --- |
-| Send 16 / 50 / 100 MiB | works / works / **crashes** | works / **crashes** / out of memory | works |
-| Download 16 / 50 / 100 MiB | works / **crashes** / **crashes** | works | works |
-| Read 100 MiB whole and hash it | works, 0.8 s | works, 0.4 s | works |
-| Write 100 MiB in pieces | works, 4 s | works, 5 s | works |
-| Read 100 MiB as a stream | works, 1,477 chunks | works, but in one chunk | works, 51 chunks |
-| **Send 100 MiB in pieces of 4** | **works, 11 s** | **works, 8 s** | works |
-| **Download 100 MiB in pieces of 4 and write them** | **works, 23 s** | **works, 12 s** | works |
+| Send 16 / 50 / 100 MiB | OK / OK / **crash** | OK / **crash** / out of memory | OK |
+| Download 16 / 50 / 100 MiB | OK / **crash** / **crash** | OK | OK |
+| Read 100 MiB fully and hash it | OK, 0.8 s | OK, 0.4 s | OK |
+| Write 100 MiB in pieces | OK, 4 s | OK, 5 s | OK |
+| Read 100 MiB as a stream | OK, 1,477 parts | OK, but in one part | OK, 51 parts |
+| **Send 100 MiB in pieces of 4** | **OK, 11 s** | **OK, 8 s** | OK |
+| **Download 100 MiB in pieces of 4 and write them** | **OK, 23 s** | **OK, 12 s** | OK |
 
-So only `requestUrl` is in the way, each system in its own direction. Reading, hashing and
-writing are not: the phone that crashed at every start did so while sending.
+Thus only `requestUrl` causes the problem, in a different direction on each system. The read, the hash
+and the write of a file cause no problem. The phone that crashed at each start crashed while it sent a
+file.
 
-**Goal:** a file of 100 MiB goes both ways on an Android phone and an iPad. That is also the most
-GitHub takes without Git LFS. The plugin still holds the file whole while it reads it.
+**Goal:** a file of 100 MiB goes in the two directions on an Android phone and on an iPad. This is also
+the maximum size on GitHub without Git LFS. The plugin still has the full file in memory while it reads
+the file.
 
-**Not part of it:** skipping a file that crashed Obsidian (ruled out on 2026-12-12), syncing
-other files while a large one is under way, and showing a large video in Obsidian, which is
-Obsidian's own business.
+**Not included:**
+
+- a function that skips a file that crashed Obsidian (rejected on 2026-12-12)
+- the sync of other files during the transfer of a large one
+- the display of a large video in Obsidian, because Obsidian controls this
 
 ## The design in short
 
-- **Large means more than one piece.** Such a file is never merged, so it needs no base content
-  and never has to be in memory beside another version. Smaller files are downloaded whole.
-- **A piece is 4 MiB**, both ways. Pieces of 16 download 100 MiB only 2 s sooner on both
-  devices, for four times the memory and a progress that moves in jumps. 100 MiB are 25
-  requests, far below the 600 a minute a user has.
-- **The sha names the transfer**, both ways. The scan has hashed the file before it is sent,
-  and the tree names the sha of a file to download. So there are no transfer ids, and one that
-  broke off goes on where it stopped, also after Obsidian was closed.
-- **Nothing counts until the whole sha is right.** The service checks it before a change can
-  name the upload, the plugin before a download leaves its state folder.
-- **One way for all platforms.** Desktop gains nothing, but a second path would be tested less.
+- **Large means more than one piece.** The sync never merges such a file. Thus it has no base content,
+  and it is never in memory together with a second version. Smaller files are downloaded in one
+  request.
+- **A piece is 4 MiB** in the two directions. With pieces of 16 MiB, a download of 100 MiB is only 2 s
+  shorter on the two devices. It uses four times the memory, and the progress moves in large steps.
+  100 MiB are 25 requests. The limit for a user is 600 requests in one minute.
+- **The sha identifies the transfer** in the two directions. The scan already hashed a file before the
+  plugin sends it. The tree contains the sha of a file to download. Thus there are no transfer ids. An
+  interrupted transfer continues where it stopped, also after Obsidian was closed.
+- **A file is valid only when the full sha is correct.** The service makes sure of this before a change
+  can use the upload. The plugin makes sure of this before a download leaves its state folder.
+- **All platforms use the same method.** It has no advantage on desktop, but a second method gets fewer
+  tests.
 
 ## The protocol
 
 ### Sending
 
-`POST /mounts/{id}/blobs/{sha}?size=<whole>&offset=<n>`, the piece as the raw body. It
-replaces `POST /mounts/{id}/blobs`. A file between 1 and 4 MiB uses it too.
+`POST /mounts/{id}/blobs/{sha}?size=<total>&offset=<n>`, with the piece as the raw body. It replaces
+`POST /mounts/{id}/blobs`. A file between 1 MiB and 4 MiB also uses it.
 
-| Answer | When | The plugin |
+| Answer | Condition | The plugin |
 | --- | --- | --- |
-| `200 {"received": n}` | the piece is stored, more are missing | sends the piece at `n` |
-| `201 {"sha", "size"}` | that was the last one, and the sha is right | names the sha in its change |
-| `409 upload_offset {"received": n}` | the service holds more or less than `offset` | goes on at `n`: how a transfer resumes, and how a lost answer is made good |
-| `409 upload_mismatch` | the whole has another sha; the service drops it | leaves the change to the next sync: the file changed meanwhile |
+| `200 {"received": n}` | The piece is stored, and more pieces are missing | sends the piece at `n` |
+| `201 {"sha", "size"}` | This was the last piece, and the sha is correct | puts the sha in its change |
+| `409 upload_offset {"received": n}` | The service has more or less data than `offset` | continues at `n`. A transfer continues in this way after an interruption or a lost answer |
+| `409 upload_mismatch` | The full file has a different sha, and the service deletes it | leaves the change for the next sync, because the file changed during the transfer |
 | `413 file_too_large` | `size` is above the maximum | skips such files before it sends them |
-| `413 piece_too_large` | the piece has more than 4 MiB, or goes past `size` | never sends one |
+| `413 piece_too_large` | The piece has more than 4 MiB, or ends after `size` | never sends such a piece |
 
-- **Only one's own upload**, as today: what the service holds is keyed by user, repo and sha.
-  It never answers `201` because the clone has the blob already. That would tell a recipient
-  what is in the repo outside their folder, and let them copy it in.
-- **A transfer nobody goes on with** ends an hour after its last piece, as a finished one does.
-  A restart of the service drops all of them, and the plugin starts over at `received: 0`.
-- **Two devices of one user sending the same file** add to the same transfer. The second gets
-  `upload_offset` and goes on from there. One piece per transfer is written at a time.
+- **Only the user's own upload**, as before. The key of the stored data is the user, the repo and the
+  sha. The service never answers `201` because the clone already has the blob. With that answer, a
+  recipient can find the contents of the repo outside their folder, and can copy them into it.
+- **A transfer that no device continues** ends one hour after its last piece, the same as a complete
+  one. A restart of the service deletes all the transfers. The plugin then starts again at `received:
+  0`.
+- **Two devices of one user that send the same file** add to the same transfer. The second device gets
+  `upload_offset` and continues from there. The service writes only one piece of each transfer at a
+  time.
 
 ### Downloading
 
-`GET /mounts/{id}/blob/{sha}?offset=<n>&length=<n>` answers that part, with the same checks as
-the whole blob. Without the two, it answers the whole, as today. The size is in the tree.
+`GET /mounts/{id}/blob/{sha}?offset=<n>&length=<n>` answers that part, with the same checks as for the
+full blob. Without the two parameters, it answers the full blob, as before. The size is in the tree.
 
-A sha that leaves the working copy halfway answers `404 blob_not_in_mount`, which the engine
-handles already: the file is skipped, and the run starts over with a new tree.
+If the working copy loses a sha during a download, the answer is `404 blob_not_in_mount`. The engine
+already handles this: it skips the file and starts the run again with a new tree.
 
 ## Steps
 
-**1. Find out what the phone can do** (`S`, needs the owner's Android phone; an iPhone after)
+**1. Find out what the phone can do** (`S`, with the owner's Android phone, and later an iPhone)
 
-A throwaway plugin in `packages/plugin/scripts/spike-large/`, as `spike-gitea` was for Git;
-built on 2026-12-12 and run on desktop, where every test passes. `npm run spike:large -- <vault
-folder>` builds it, puts it into a vault on this Mac, from where Vault Colab takes it to the
-phone, and then waits: the phone sends and downloads test data there, and its results go to
-`dev/spike-large/`. It writes down which test runs before it starts, so one that closes Obsidian
-names itself, and the next run goes on after it. Its large files lie in Vault Colab's `state/`,
-which never syncs, and go at the end.
+This is a temporary plugin in `packages/plugin/scripts/spike-large/`, the same as `spike-gitea` was for
+Git. It was built on 2026-12-12. On desktop, all the tests are successful.
 
-| Test | What depends on it |
+`npm run spike:large -- <vault folder>` builds the plugin and puts it into a vault on this Mac. Vault
+Colab then syncs it to the phone. The command waits while the phone sends and downloads test data. The
+results go to `dev/spike-large/`.
+
+The plugin records the name of each test before the test starts. Thus, if a test closes Obsidian, its
+name is known, and the next run continues after it. The large files are in `state/` of Vault Colab,
+which never syncs. The plugin deletes them at the end.
+
+| Test | Why it is necessary |
 | --- | --- |
-| `readBinary` of 50 and 100 MB, then `gitBlobSha` | Which part crashed |
-| `fetch(adapter.getResourcePath(path))`, read as a stream, 100 and 500 MB | Reading in pieces at all |
-| The same for a file in a hidden folder | Checking a download before it is moved |
-| `appendBinary`, 25 times 4 MiB, then size and sha | Writing in pieces. A user [saw](https://forum.obsidian.md/t/obsidian-mobile-android-adapter-writebinary-on-large-files-never-resolves-and-repeatedly-appends-data/108554) `writeBinary` repeat 50 MB without end on 1.10.5 |
-| `rename` from the plugin's state folder into the vault | Moving a download into place, and whether Obsidian notices the new file |
-| `requestUrl` sending 4, 8 and 16 MiB | The size of a piece |
+| `readBinary` of 50 and 100 MB, then `gitBlobSha` | To find the part that crashed |
+| `fetch(adapter.getResourcePath(path))`, read as a stream, 100 and 500 MB | To find if a read in pieces is possible |
+| The same for a file in a hidden folder | To verify a download before the move |
+| `appendBinary`, 25 times 4 MiB, then the size and the sha | For a write in pieces. A user [saw](https://forum.obsidian.md/t/obsidian-mobile-android-adapter-writebinary-on-large-files-never-resolves-and-repeatedly-appends-data/108554) that `writeBinary` wrote 50 MB again and again on 1.10.5 |
+| `rename` from the state folder of the plugin into the vault | To move a download to its path, and to find if Obsidian sees the new file |
+| `requestUrl` that sends 4, 8 and 16 MiB | To find the size of a piece |
 
-**Found**, beside the table under [Why](#why):
+**Results**, in addition to the table under [Why](#why):
 
-- **Never ask for a range of a local file.** The iPad answers with the file's start instead,
-  and status `200`.
-- `rename` from the plugin's folder into the vault works everywhere, and Obsidian notices the
-  file: within 0.1 s on Android and the Mac, 0.8 s on the iPad. It refuses to replace a file.
-- A tab that shows the old file goes empty when the file is moved away and a new one comes,
-  on all three.
-- Many pieces in a row stay within memory, and the last takes no longer than the first. Android
-  downloads at about 6 MiB/s and the iPad at 15; a single slow download of 4 MiB in the first
-  run did not come back.
+- **Never ask for a range of a local file.** The iPad answers with the start of the file and the status
+  `200`.
+- `rename` from the folder of the plugin into the vault is successful on all the devices. Obsidian sees
+  the file in 0.1 s on Android and on the Mac, and in 0.8 s on the iPad. `rename` does not replace a
+  file.
+- If a tab shows the old file, the tab becomes empty when the file moves away and a new one comes. This
+  occurs on all three devices.
+- Many pieces one after the other do not use more memory, and the last piece is as fast as the first.
+  Android downloads at approximately 6 MiB/s, and the iPad at 15 MiB/s. One slow download of 4 MiB in
+  the first run did not occur again.
 
-**2. A hash that takes pieces:** left out since step 1. All three devices read and hashed
-100 MiB whole. It comes back with reading as a stream, should files above 100 MiB, or phones
-with less memory, need it: `sha1` of `@noble/hashes` took 0.2 to 0.5 s for 100 MiB on them.
+**2. A hash that takes pieces:** not included after step 1. All three devices read and hashed 100 MiB
+in one step. This step is necessary together with a read as a stream, for files above 100 MiB or for
+phones with less memory. `sha1` of `@noble/hashes` took 0.2 s to 0.5 s for 100 MiB on these devices.
 
-**3. The service takes and gives pieces** (`M`, done: `uploads.ts`, `routes/mounts.ts`,
-`git/repo.ts`, tests in `uploads.test.ts`)
+**3. The service takes and gives pieces** (`M`, done: `uploads.ts`, `routes/mounts.ts`, `git/repo.ts`,
+tests in `uploads.test.ts`)
 
-As planned, and found on the way:
+This agrees with the plan. These results came during the work:
 
-- An answer that does not want the piece has to read it to its end first, or the connection is
-  cut and the device sees a network error in place of "go on at 8 MiB".
-- The routes a peer's users may call are a list in `app.ts`, which needed the new one.
-- A piece takes nobody's access away, so it does not make the service check every live
-  connection again, as other requests that change something do.
+- If the service does not use a piece, it must still read the piece to its end before it answers. If
+  not, the connection closes, and the device sees a network error and not "continue at 8 MiB".
+- The routes that the users of a peer can call are in a list in `app.ts`. The new route must be in that
+  list.
+- A piece does not remove access. Thus the service does not examine all the live connections again, as it
+  does for other requests that change data.
 
 **4. The plugin sends in pieces** (`M`, done: `sync/engine.ts`, `api.ts`)
 
-As planned. Small changes go first, except for deletions: sent alone, they may empty a shared
-folder, which the service refuses, and the sync would never get past that.
+This agrees with the plan. Small changes go first, but not deletions. If the sync sends only deletions,
+they can make a shared folder empty. The service rejects this, and the sync then always stops there.
 
-**5. The plugin downloads in pieces** (`! M`, done: `sync/incoming.ts`, tests in
-`incoming.test.ts`, which stop a sync after each of its writes)
+**5. The plugin downloads in pieces** (`! M`, done: `sync/incoming.ts`, tests in `incoming.test.ts`,
+which stop a sync after each of its writes)
 
-`!` because half a file taken for an edit would go to every device, and a file missing for a
-moment would be deleted on all of them. As planned, with these changes:
+The `!` is there because of two possible mistakes. An incomplete file that looks like an edit goes to all
+the devices. A file that is missing for a moment is deleted on all the devices. This agrees with the
+plan, with these changes:
 
-- Each mount has its own folder for downloads, and the note holds the path inside the mount: the
-  folder in the vault may have another name by the next start.
-- The base is on disk before the note goes. Later, and a version that came meanwhile would make a
-  conflict copy of a file nobody edited.
-- The old file may still lie aside when a stop came right after the note went. It has to go
-  before the next move, or every later sync fails; the tests found that.
-- Obsidian may report the moves as renames: those in the plugin's state folder are not recorded.
+- Each mount has its own folder for downloads. The move record contains the path in the mount, because
+  the folder in the vault can have a different name at the next start.
+- The base is on the disk before the move record is deleted. If it comes later, a version that comes at
+  the same time makes a conflict copy of a file without edits.
+- If a stop occurs immediately after the deletion of the move record, the old file can still be there.
+  The code must remove it before the next move. If not, all later syncs stop with an error. The tests
+  found this.
+- Obsidian can report the moves as renames. The plugin does not record the renames in its state folder.
 
 **6. The other places that hold a file whole** (`S`, done: `review.ts`, `obsidian/conflict-view.ts`)
 
-**Show unsaved changes** read both versions of any file, a video too, to show two sizes. The
-service now tells the sizes, and only text and pictures up to 16 MiB are read. **Show conflicts**
-reads large files only when they have the same size, and gives the copy the original's name
-instead of writing it through memory.
+**Show unsaved changes** read the two versions of each file, also of a video, to show two sizes. Now the
+service gives the sizes. The plugin reads only text, and pictures up to 16 MiB. **Show conflicts** reads
+large files only if they have the same size. It gives the copy the name of the original, and does not
+write the file through memory.
 
 **7. Show that something is going on** (`S`, done: `status.ts`, `obsidian/syncing.ts`,
 `obsidian/open-tabs.ts`)
 
-**Checked in desktop Obsidian** on 2026-12-12 against a service on the same Mac: 100 MiB replaced
-while its tab was open, a conflict of 60 and 50 MB resolved to the copy, and Obsidian killed at 44
-of 180 MiB, which fetched the other 34 pieces at the next start.
+These tests were done **in desktop Obsidian** on 2026-12-12, with a service on the same Mac:
+
+- 100 MiB were replaced while the tab of the file was open.
+- A conflict of 60 MB and 50 MB was resolved to the copy.
+- Obsidian was stopped at 44 of 180 MiB. At the next start, it fetched the other 34 pieces.
 
 **8. Documents and release** (`S`)
 
-- The design doc: Large files, the endpoints, Sync algorithm, Memory. The user guide: what a
-  large file does on a phone. The READMEs, here and of the role: the warning goes.
-- Plugin and service go out together, as Upgrades rules: an older plugin can't send a file
-  above 1 MiB to the new service. **Peered services are upgraded together**, since a device
-  sends to the service the folder is at.
+- The design doc: Large files, the endpoints, Sync algorithm, Memory. The user guide: what a large file
+  does on a phone. The READMEs, here and of the role: remove the warning.
+- Release the plugin and the service together, as Upgrades tells. An older plugin cannot send a file
+  above 1 MiB to the new service. **Upgrade peer services together**, because a device sends to the
+  service that has the folder.
 
 ## Order, sizes and checks
 
-**On the devices**, plugin 0.10.0 with the service on `fiddler`, its maximum raised for it:
+**On the devices**, with plugin 0.10.0 and the service on `fiddler`, where the maximum was increased for
+this:
 
-| Do | Expect | |
+| Do | Expected result | Status |
 | --- | --- | --- |
-| Add 100 MiB on the Android phone | It arrives on the Mac with the same sha | **works**, 2026-12-12: sent in 43 s, 18 of them storing it after the last piece |
-| The same file, on the iPad | It arrives | **works**, 2026-12-12, at the same time as on the Mac, 52 s for both |
-| 100 and 50 MiB from another device | They arrive on the Android phone | **works**, 2026-12-12: in 26 and 11 s, after a move of both to another folder |
-| Add 250 MiB on the Android phone | It arrives on the Mac and the iPad with the same sha | **works**, 2026-12-12: sent in 2 minutes, 55 s of them storing it after the last piece; taken by both at once in 4 and a half |
-| Add 100 MiB on the iPad | It arrives on the Mac | left |
-| Close Obsidian on the phone halfway, both ways | The next start goes on where it stopped | left; works on the Mac |
-| Type in a note on the phone before a large file goes out | The note arrives first | left |
-| Replace the 100 MiB file on the Mac, and close the phone's Obsidian as it arrives | The phone has the old or the new one, and the Mac never loses it | left |
-| A large file in a folder from a peer | It arrives | left |
+| Add 100 MiB on the Android phone | The file comes to the Mac with the same sha | **OK**, 2026-12-12. The phone sent it in 43 s. For 18 s of this time, the service stored it after the last piece |
+| The same file, on the iPad | The file comes | **OK**, 2026-12-12, at the same time as on the Mac, in 52 s for the two |
+| 100 and 50 MiB from a different device | The files come to the Android phone | **OK**, 2026-12-12, in 26 s and 11 s, after a move of the two files to a different folder |
+| Add 250 MiB on the Android phone | The file comes to the Mac and the iPad with the same sha | **OK**, 2026-12-12. The phone sent it in 2 minutes. For 55 s of this time, the service stored it after the last piece. The two devices received it at the same time in 4.5 minutes |
+| Add 100 MiB on the iPad | The file comes to the Mac | not done |
+| Close Obsidian on the phone during a transfer, in the two directions | The next start continues where it stopped | not done. OK on the Mac |
+| Type in a note on the phone before a large file goes out | The note comes first | not done |
+| Replace the 100 MiB file on the Mac. Close Obsidian on the phone when the file comes | The phone has the old file or the new file, and the Mac never loses the file | not done |
+| A large file in a folder from a peer | The file comes | not done |
 
 ## Decided against
 
-| Instead | Why not |
+| Alternative | Reason against it |
 | --- | --- |
-| `fetch` from the plugin straight to the service, which streams without `requestUrl` | The service would have to allow other origins, and it goes on the public internet. iOS may refuse plain HTTP on the LAN. It helps downloads only |
-| A standard for resumable uploads, such as tus | Ids, headers and a library for what the sha gives us |
-| The `Range` header for downloads | Query parameters match the upload and pass any proxy and WebView as they are |
-| A copy of each blob on the service's disk, to seek in | More state to clean up, for seconds saved below 100 MB |
-| Writing pieces straight to the file's place in the vault | A sync or Obsidian would see half a file |
+| `fetch` from the plugin directly to the service, which streams without `requestUrl` | The service must then permit other origins, and it goes on the public internet. It is possible that iOS rejects plain HTTP on the LAN. It helps only for downloads |
+| A standard for uploads that can continue, for example tus | It uses ids, headers and a library for a function that the sha already has |
+| The `Range` header for downloads | Query parameters are the same as for the upload, and go through all proxies and WebViews without changes |
+| A copy of each blob on the disk of the service, for a seek | More data to remove, and it saves only some seconds below 100 MB |
+| A write of the pieces directly to the path of the file in the vault | A sync or Obsidian then sees an incomplete file |
 
 ## Open questions
 
-- How long does `requestUrl` wait for the last piece's answer, while the service stores the file?
-  Android waited 55 s for 250 MiB on `fiddler`. If it gives up on a larger one, the last piece
-  answers `received`, and the plugin asks again until the file is stored.
-- Should the plugin stop a large transfer between two pieces when a note has changed? It could,
-  since every transfer resumes. Not planned until it is missed.
+- How long does `requestUrl` wait for the answer to the last piece, while the service stores the file?
+  Android waited 55 s for 250 MiB on `fiddler`. If it stops for a larger file, the last piece can
+  answer `received`. The plugin then asks again until the file is stored.
+- Must the plugin stop a large transfer between two pieces when a note changed? This is possible,
+  because each transfer can continue. There is no plan for this until it is necessary.

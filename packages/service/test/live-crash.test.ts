@@ -11,8 +11,8 @@ import { git } from '../src/git/exec.ts';
 import { removeRoot } from './service.ts';
 
 // Design doc: Live co-editing, crash safety. The service runs as its own
-// process, as in production, and is killed with SIGKILL in the middle of an
-// edit, before its 10 s pause is over.
+// process, as in production. The test stops it with SIGKILL during an edit,
+// before its pause of 10 s ends.
 
 let root: string;
 let remote: string;
@@ -71,7 +71,10 @@ async function api<T>(method: string, path: string, body?: unknown, auth = token
   return (await res.json()) as T;
 }
 
-/** Two editors in one note; resolves once the second sees the first's edit, so the service has it. */
+/**
+ * Two editors in one note. Resolves when the second editor sees the edit of the
+ * first. Thus the service has the edit.
+ */
 async function typeIntoPlan(text: string) {
   const { id } = await api<LiveResponse>('POST', `/mounts/${mount}/live`, { path: 'Plan.md' });
   const clients = [0, 1].map(() => {
@@ -100,7 +103,7 @@ const inGit = async (path: string) =>
     await git(['show', `main:${path}`], { cwd: remote }).catch(() => ({ stdout: Buffer.from('<missing>') }))
   ).stdout.toString();
 
-/** The file in the service's working copy, saved or not. */
+/** The file in the working copy of the service, saved or not saved. */
 const inWork = async (path: string) => {
   const tree = await api<{ files: { path: string; sha: string }[] }>('GET', `/mounts/${mount}/tree`);
   const file = tree.files.find((f) => f.path === path);
@@ -167,7 +170,7 @@ afterAll(async () => {
   await removeRoot(root);
 });
 
-describe('a service killed in the middle of a live edit', () => {
+describe('a service that is stopped during a live edit', () => {
   it('writes the edit into the working copy when it starts again', async () => {
     const leave = await typeIntoPlan('typed before the crash\n');
     await kill();
@@ -181,12 +184,12 @@ describe('a service killed in the middle of a live edit', () => {
     expect(author).toBe('Marcel|marcel: saved 1 file via Vault Colab');
   });
 
-  it('keeps the edit as a conflict copy when the file changed in Git meanwhile', async () => {
+  it('keeps the edit as a conflict copy when the file changed in Git at the same time', async () => {
     const leave = await typeIntoPlan('typed before the second crash\n');
     await kill();
     leave();
 
-    // Another Git client changes the note while the service is down.
+    // A different Git client changes the note while the service is stopped.
     const clone = join(root, 'outside');
     await git(['clone', '--quiet', remote, clone]);
     const env = { GIT_AUTHOR_NAME: 'O', GIT_AUTHOR_EMAIL: 'o@x', GIT_COMMITTER_NAME: 'O', GIT_COMMITTER_EMAIL: 'o@x' };

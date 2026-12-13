@@ -3,15 +3,16 @@ import { t } from '../i18n/index.ts';
 import { activePause, type Pause, statusText, unsavedTotal } from '../status.ts';
 import type { Core } from './core.ts';
 
-// The status bar (TODO: Settings, "Pause automatic sync"): when the vault
-// last synced, how many files are unsaved, and a menu with the unsaved
-// changes, syncing, saving and the pause of automatic sync, which lives here.
+// The status bar (TODO: Settings, "Pause automatic sync"). It shows the time of
+// the last sync and the number of unsaved files. Its menu has the unsaved
+// changes, Sync now, Save, and the pause of automatic sync, which this file
+// controls.
 
 export interface StatusActions {
   showUnsaved(): void;
   syncNow(): void;
   saveNow(): void;
-  /** Automatic sync, to run at once after a pause ends. */
+  /** Starts automatic sync immediately after a pause ends. */
   syncSoon(): void;
 }
 
@@ -20,7 +21,7 @@ export class StatusBar {
   private readonly el: HTMLElement;
   private readonly actions: StatusActions;
   private lastSync: Date | null = null;
-  /** Files synced but not saved, in every mount of the vault, as of the last check. */
+  /** The number of files that are synced but not saved, in all the mounts of the vault, at the last check. */
   private unsaved = 0;
   private resumeTimer: number | null = null;
 
@@ -28,7 +29,7 @@ export class StatusBar {
     this.core = core;
     this.el = el;
     this.actions = actions;
-    // A click shows what the next Save commits, among other things.
+    // A click opens a menu, which includes the changes that the next Save commits.
     el.addClass('mod-clickable');
     el.setAttr('aria-label', 'Vault Colab');
     core.onForget(() => this.render());
@@ -36,7 +37,7 @@ export class StatusBar {
     this.resumeLater();
   }
 
-  /** The line for the state as it is, or `text` while something runs, such as a sync. */
+  /** Shows the line for the current state, or `text` while a task runs, for example a sync. */
   render(text?: string): void {
     if (text) {
       this.el.setText(t('status.text', { text }));
@@ -52,18 +53,18 @@ export class StatusBar {
     );
   }
 
-  /** A sync of the whole vault ended. */
+  /** A sync of the full vault ended. */
   synced(at: Date): void {
     this.lastSync = at;
   }
 
-  /** Every mount's working copy as the service reported it: their unsaved files. */
+  /** The working copies of all the mounts, as the service gave them, with their unsaved files. */
   heads(mounts: readonly { unsaved: number }[]): void {
     this.unsaved = unsavedTotal(mounts);
     this.render();
   }
 
-  /** The pause of automatic sync, while it lasts. */
+  /** The current pause of automatic sync, or null. */
   paused(): Pause | null {
     return activePause(this.core.settings.autoSyncPause);
   }
@@ -86,7 +87,7 @@ export class StatusBar {
     this.actions.syncSoon();
   }
 
-  /** When a pause for a time ends, sync at once rather than at the next timer. */
+  /** When a timed pause ends, sync immediately and do not wait for the next timer. */
   private resumeLater(): void {
     this.stop();
     const until = this.core.settings.autoSyncPause?.until;
@@ -103,13 +104,13 @@ export class StatusBar {
     );
   }
 
-  /** For unloading: the timer that ends a pause goes. */
+  /** Runs when the plugin unloads: stops the timer that ends a pause. */
   stop(): void {
     if (this.resumeTimer !== null) window.clearTimeout(this.resumeTimer);
     this.resumeTimer = null;
   }
 
-  /** The menu a click opens: the unsaved changes, syncing and saving, and the pause. */
+  /** The menu that opens after a click: the unsaved changes, Sync now, Save, and the pause. */
   menu(e: MouseEvent): void {
     const menu = new Menu();
     menu.addItem((i) => i.setTitle(t('command.showUnsaved')).onClick(() => this.actions.showUnsaved()));

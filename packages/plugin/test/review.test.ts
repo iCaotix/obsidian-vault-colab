@@ -31,7 +31,7 @@ describe('lineDiff', () => {
 });
 
 describe('withContext', () => {
-  it('keeps three lines around each change and counts what it leaves out', () => {
+  it('keeps three lines before and after each change, and counts the lines that it does not show', () => {
     const before = Array.from({ length: 20 }, (_, i) => `line ${i}`).join('\n');
     const after = before.replace('line 10', 'line ten');
     const shown = withContext(lineDiff(before, after));
@@ -42,7 +42,7 @@ describe('withContext', () => {
 });
 
 describe('preview', () => {
-  it('diffs text, shows both versions of an image, and sizes of anything else', async () => {
+  it('shows the diff of text, the two versions of an image, and the sizes of other files', async () => {
     const read = blobs({
       o: 'a\n',
       n: 'a\nb\n',
@@ -62,11 +62,11 @@ describe('preview', () => {
       type: 'image/png',
     });
     expect(await preview(file('x.pdf', 'bin', null, [3, 0]), read)).toEqual({ kind: 'other', before: 3, after: null });
-    // A .md that is not UTF-8 text gets sizes, not a diff.
+    // A .md file that is not UTF-8 text shows its sizes, not a diff.
     expect(await preview(file('odd.md', 'bin', 'n', [3, 4]), read)).toEqual({ kind: 'other', before: 3, after: 4 });
   });
 
-  it('reads nothing of a video, nor of a picture too large for a phone', async () => {
+  it('does not read videos, or pictures that are too large for a phone', async () => {
     const read = async (): Promise<Uint8Array> => {
       throw new Error('read');
     };
@@ -82,7 +82,7 @@ describe('preview', () => {
 });
 
 describe('changedByText', () => {
-  it('names who changed a file, most first', () => {
+  it('gives the users who changed a file, with the largest change first', () => {
     const f = file('a.md', 'o', 'n');
     const by = (username: string) => ({ username, author_name: username, bytes: 1, changed_at: '' });
     expect(changedByText({ ...f, changed_by: [by('anna'), by('marcel'), by('jo')] })).toBe('anna, marcel and jo');
@@ -101,7 +101,7 @@ describe('revertConfirmText', () => {
     files: files.map(([path, by]) => ({ ...file(path, 'a', 'b'), changed_by: by.map(changer) })),
   });
 
-  it("names the ticked files, the first ten, and whose changes besides one's own go", () => {
+  it('gives the names of the first ten selected files, and the other users whose changes are deleted', () => {
     setLanguage('en');
     const groups = [
       group(1, '', [
@@ -120,7 +120,7 @@ describe('revertConfirmText', () => {
     );
     expect(text).toContain('2 files');
     expect(text).toContain('a.md, Trip/c.md');
-    expect(text).toContain('That includes changes by carl.');
+    expect(text).toContain('This includes changes by carl.');
     expect(text).not.toContain('b.md');
     const many = group(
       1,
@@ -134,7 +134,7 @@ describe('revertConfirmText', () => {
 });
 
 describe('revertAllPlan', () => {
-  it('takes every unsaved file of the folders one may change, and names those it could not list', () => {
+  it('includes all the unsaved files of the folders that the user can change, and tells which folders are not available', () => {
     setLanguage('en');
     const groups = [
       { mountId: 1, label: 'This vault', folder: '', readOnly: false, files: [file('a.md', 'x', 'y')] },

@@ -11,47 +11,54 @@ import { sessionActive, sessionUser } from './session.ts';
 import { type LiveBase, LiveStore } from './store/live.ts';
 import { routeUpgrades, type UpgradeSource } from './upgrades.ts';
 
-// Live co-editing (design doc: Live co-editing): Hocuspocus serves Yjs
-// documents over a WebSocket at /live, on the service's own port. Hono's
-// node-server answers HTTP; this module takes the server's upgrade requests,
-// through crossws's Node adapter, which Hocuspocus itself is built on. Git
-// stays the source of truth: a document is built from the file at the head,
-// and its text is committed back after a pause.
+// Live co-editing (design doc: Live co-editing). Hocuspocus gives access to Yjs
+// documents through a WebSocket at /live, on the same port as the service. The
+// node-server of Hono answers HTTP. This module gets the upgrade requests of
+// the server through the Node adapter of crossws, which Hocuspocus also uses.
+// Git contains the authoritative data. The service makes a document from the
+// file at the head, and commits its text to Git after a pause.
 
-/** A user's access to a live document now. */
+/** The current access of a user to a live document. */
 export interface LiveGrant {
   repoId: number;
-  /** Repo path of the document's file. */
+  /** The repo path of the file of the document. */
   path: string;
   mode: ShareMode;
 }
 
-/** What a live connection knows about its user and document, set when it authenticates. */
+/** The data of a live connection about its user and its document. Authentication sets it. */
 export interface LiveContext extends LiveGrant {
   userId: number;
   username: string;
   sessionHash: string;
 }
 
-/** The service's side of live documents: access rules, reading and committing files (createApp). */
+/** The functions of the service for live documents: access rules, and the read and the commit of files (createApp). */
 export interface LiveBackend {
   access(userId: number, documentId: string): LiveGrant | null;
-  /** The file behind a document id, or null when the id is unknown. */
+  /** The file for a document id, or null when the id is not known. */
   locate(documentId: string): { repoId: number; path: string } | null;
   username(userId: number): string | null;
-  /** Called whenever a fetch or a commit moves a repo's head; the listener must not wait for the repo. */
+  /**
+   * Calls `listener` each time that a fetch or a commit changes the head of a
+   * repo. The listener must not wait for the repo.
+   */
   onHeadChange(listener: (repoId: number) => void): void;
-  /** Called after any change that may take access away: shares, owners, accounts, sessions, mounts. */
+  /** Calls `listener` after each change that can remove access: shares, owners, accounts, sessions, mounts. */
   onAccessChange(listener: () => void): void;
-  /** Fetch the repo, at most once per fetch interval; a new head reaches onHeadChange. */
+  /** Fetch the repo, with a maximum of one fetch in each fetch interval. onHeadChange gets a new head. */
   refresh(repoId: number): Promise<void>;
-  /** The file's text and blob sha at the branch head; empty text and a null sha when it is missing. */
+  /**
+   * The text and the blob sha of the file at the head of the branch. If the
+   * file does not exist, the text is empty and the sha is null.
+   */
   load(repoId: number, path: string): Promise<{ text: string; sha: string | null }>;
   /**
-   * Write `text` as the file into the working copy, expecting the blob `base`
-   * there (null: the file must not exist). `typed` is the bytes each user typed
-   * since the last write, for the save's authors. Throws ConflictError when the
-   * file moved on; answers the new blob sha.
+   * Writes `text` as the file into the working copy. The file there must have
+   * the blob `base`. If `base` is null, the file must not exist. `typed` is the
+   * number of bytes that each user typed after the last write, for the authors
+   * of the save. Throws ConflictError when the file changed. Returns the new
+   * blob sha.
    */
   commit(
     repoId: number,
@@ -63,26 +70,32 @@ export interface LiveBackend {
 }
 
 export interface LiveOptions {
-  /** Write into the working copy this long after the last edit (design doc: 2 seconds). */
+  /** The delay after the last edit before a write into the working copy (design doc: 2 seconds). */
   debounceMs?: number;
-  /** At most this long between writes while typing goes on (design doc: 10 seconds). */
+  /** The maximum time between two writes while users continue to type (design doc: 10 seconds). */
   maxDebounceMs?: number;
-  /** Try a failed commit again after this long. */
+  /** The delay before a new attempt, after a commit was not successful. */
   retryMs?: number;
-  /** Fetch every repo with an open document this often, for pushes from other Git clients. */
+  /** The time between two fetches of each repo with an open document, for pushes from other Git clients. */
   pollMs?: number;
   limits?: Partial<LiveLimits>;
 }
 
 /** Design doc: Access over the WebSocket, step 5. */
 export interface LiveLimits {
-  /** Documents one WebSocket may have open. */
+  /** The maximum number of open documents for one WebSocket. */
   documentsPerSocket: number;
-  /** WebSockets one user may have open, across devices. */
+  /** The maximum number of open WebSockets for one user, on all devices. */
   socketsPerUser: number;
-  /** Messages per WebSocket and minute, typing and cursors together, as a token bucket. */
+  /**
+   * The maximum number of messages for each WebSocket in one minute, for text
+   * and cursors together, as a token bucket.
+   */
   messagesPerMinute: number;
-  /** Characters of one live note; a longer note is not live, and a document past it takes no more edits. */
+  /**
+   * The maximum number of characters in one live note. A longer note is not
+   * live. A document above the limit accepts no more edits.
+   */
   maxDocumentChars: number;
 }
 
@@ -94,57 +107,59 @@ export const DEFAULT_LIVE_LIMITS: LiveLimits = {
 };
 
 /**
- * A stateless message to a document's editors. `gone`: the file was renamed
- * or deleted in Git, and the document closes. `revoked`: this user lost access
- * to it, and the connection closes. `mode`: the share became read-only, or
- * editable again.
+ * A stateless message to the editors of a document. `gone`: the file was
+ * renamed or deleted in Git, and the document closes. `revoked`: this user no
+ * longer has access to the document, and the connection closes. `mode`: the
+ * share is now read-only, or editable again.
  */
 export type LiveNotice = { event: 'gone' } | { event: 'revoked' } | { event: 'mode'; mode: ShareMode };
 
-/** An open document's link to Git. */
+/** The relation of an open document to Git. */
 interface OpenDocument {
   repoId: number;
   path: string;
-  /** The blob the document's text was last in step with, and its text. */
+  /** The last blob that agreed with the text of the document, and its text. */
   base: LiveBase;
-  /** Bytes of updates per user since the last commit, to pick the author. */
+  /** The number of bytes of updates from each user after the last commit, to select the author. */
   typed: Map<number, number>;
-  /** Edits arrived since the text last matched its base. */
+  /** There are edits after the last time that the text agreed with its base. */
   dirty: boolean;
 }
 
-/** Edits the service makes itself, from Git: they need no commit of their own. */
+/** Edits from Git that the service makes. They do not cause a commit. */
 const FROM_GIT: LocalTransactionOrigin = { source: 'local', skipStoreHooks: true };
 
-/** Hocuspocus's Forbidden close event, from @hocuspocus/common. */
+/** The Forbidden close event of Hocuspocus, from @hocuspocus/common. */
 const FORBIDDEN = { code: 4403, reason: 'Forbidden' };
 
-/** Times a commit is tried again after Git moved under it, before it waits for the retry. */
+/** The maximum number of new attempts for a commit after Git changed below it. After that, it waits for the retry. */
 const MAX_REBASES = 5;
 
 /**
- * A refusal the client sees as its reason. Hocuspocus logs a hook's error with
- * its stack when it has a message; a refusal is routine and stays quiet.
+ * A rejection with a reason that the client sees. If the error of a hook has a
+ * message, Hocuspocus logs it with its stack. A rejection is usual, thus it has
+ * no message.
  */
 const refused = (reason: 'unauthenticated' | 'forbidden' | 'too_many_documents' | 'too_many_connections') =>
   Object.assign(new Error(), { reason });
 
-/** Closes one document's connection, with a code and reason the client sees. */
+/** Closes the connection of one document, with a code and a reason that the client sees. */
 const closing = (code: number, reason: 'rate_limited' | 'too_large') =>
   Object.assign(new Error(reason), { code, reason });
 
-/** The largest WebSocket message; it applies before authentication, too. */
+/** The largest WebSocket message. This limit also applies before authentication. */
 const MAX_MESSAGE_BYTES = 4 * 1024 * 1024;
 
 /**
- * Bytes a socket may send before its first document is authenticated; past
- * them it is cut off. The WebSocket layer holds an unfinished message in
- * memory, up to MAX_MESSAGE_BYTES, before anyone can look at it: without this,
- * the sockets one address may have could fill the container's memory.
+ * The maximum number of bytes that a socket can send before the authentication
+ * of its first document. Above this, the service closes the socket. The
+ * WebSocket layer keeps an incomplete message in memory, up to
+ * MAX_MESSAGE_BYTES, before other code can examine it. Without this limit, the
+ * sockets of one address can fill the memory of the container.
  */
 const MAX_BYTES_BEFORE_LOGIN = 256 * 1024;
 
-/** Names the socket of an upgrade to onAuthenticate. Set by the service, over whatever a client sent. */
+/** Identifies the socket of an upgrade for onAuthenticate. The service sets it and replaces a value from the client. */
 const SOCKET_HEADER = 'vault-colab-socket';
 
 export class LiveServer {
@@ -152,26 +167,30 @@ export class LiveServer {
   private readonly ws: ReturnType<typeof nodeAdapter>;
   private readonly backend: LiveBackend;
   private readonly open = new Map<string, OpenDocument>();
-  /** Commits under way, so shutdown can wait for them. */
+  /** The commits in progress. Thus a shutdown can wait for them. */
   private readonly storing = new Set<Promise<void>>();
   private readonly store: LiveStore;
-  /** Recoveries under way, by document, so one is never run twice. */
+  /** The recoveries in progress, by document. Thus a recovery never runs two times. */
   private readonly recovering = new Map<string, Promise<void>>();
   private readonly poll: NodeJS.Timeout;
-  /** Set when close() starts: documents no longer follow Git, which its own last commits would set off. */
+  /**
+   * Set when close() starts. From then on, documents do not follow Git, because
+   * the last commits of the service also change the head.
+   */
   private stopping = false;
-  /** Set once close() has committed what was pending: no more work that would reach Git or the database. */
+  /** Set after close() committed all the edits. After that, the code must not use Git or the database. */
   private closed = false;
-  /** Sockets on which nobody has logged in yet, by SOCKET_HEADER: lifts the limit on what they may send. */
+  /** Sockets without a login, by SOCKET_HEADER. The function removes the limit on the bytes that they can send. */
   private readonly beforeLogin = new Map<string, () => void>();
   /**
-   * WebSockets someone logged in on, by SOCKET_HEADER: their user and the
-   * documents they have open or are opening, for the limits. A document counts
-   * from its login, not from when it has loaded: many at once would all pass.
+   * WebSockets with a login, by SOCKET_HEADER: their user, and their documents
+   * that are open or in the process to open, for the limits. A document counts
+   * from its login, not from the end of its load. If not, many concurrent
+   * documents can pass the limit.
    */
   private readonly sockets = new Map<string, { userId: number; documents: Set<string> }>();
 
-  /** For the admin page's status: documents loaded, and WebSockets with a document open. */
+  /** For the status on the admin page: the number of loaded documents, and of WebSockets with an open document. */
   stats(): { documents: number; sockets: number } {
     return { documents: this.hocuspocus.getDocumentsCount(), sockets: this.sockets.size };
   }
@@ -187,22 +206,26 @@ export class LiveServer {
       quiet: true,
       debounce: options.debounceMs ?? 2_000,
       maxDebounce: options.maxDebounceMs ?? 10_000,
-      // A socket that has not authenticated within this time is closed.
+      // The service closes a socket that does not authenticate in this time.
       authenticationTimeout: 10_000,
-      // What a socket sends for documents that are not open yet waits in
-      // memory, before login too. Hocuspocus allows 5 MiB of it per socket;
-      // with the sockets one address may have, that is more than the
-      // container's memory. A device sends little: a sync step and its cursor
-      // right behind each document's token, for every open note at once after
-      // a reconnect. Past either limit the whole socket closes, so the count
-      // leaves room for more documents than a socket may keep.
+      // Data that a socket sends for documents that are not open waits in
+      // memory, also before the login. Hocuspocus permits 5 MiB of this data
+      // for each socket. With the maximum number of sockets for one address,
+      // this is more than the memory of the container.
+      //
+      // A device sends only a small quantity: a sync step and its cursor
+      // immediately after the token of each document. After a new connection,
+      // it sends this for all the open notes at the same time. Above one of the
+      // two limits, the full socket closes. Thus the count permits more
+      // documents than the maximum for one socket.
       maxUnauthenticatedQueueSize: 128 * 1024,
       maxUnauthenticatedQueueMessages: limits.documentsPerSocket * 5,
 
-      // Design doc: Access over the WebSocket. Every document a connection opens
-      // is authenticated on its own: the session token from Hocuspocus's first
-      // message, never the URL; an id issued to this user through a mount that
-      // still reaches the file; read-only for a read-only share.
+      // Design doc: Access over the WebSocket. Each document that a connection
+      // opens has its own authentication. The session token comes from the
+      // first message of Hocuspocus, never from the URL. The id must be one
+      // that this user received through a mount that still has access to the
+      // file. The connection is read-only for a read-only share.
       onAuthenticate: async ({ token, documentName, connectionConfig, requestHeaders }): Promise<LiveContext> => {
         const session = sessionUser(db, token);
         if (!session) throw refused('unauthenticated');
@@ -234,8 +257,9 @@ export class LiveServer {
         if (document.getText(LIVE_TEXT).length > limits.maxDocumentChars) throw closing(4413, 'too_large');
       },
 
-      // Load: the file's blob at the head, noted as the document's base. What
-      // a crash left of the document is saved to Git first.
+      // Load: the blob of the file at the head becomes the base of the
+      // document. If a crash left data of the document, the service first saves
+      // that data to Git.
       onLoadDocument: async ({ documentName, document, context, requestHeaders }) => {
         const { repoId, path } = context as LiveContext;
         let base: LiveBase;
@@ -244,7 +268,7 @@ export class LiveServer {
           base = await backend.load(repoId, path);
           if (base.text.length > limits.maxDocumentChars) throw closing(4413, 'too_large');
         } catch (e) {
-          // It never opens, so it never disconnects either.
+          // This document never opens. Thus there is no disconnect event for it.
           this.forgetDocument(requestHeaders, documentName);
           throw e;
         }
@@ -259,28 +283,29 @@ export class LiveServer {
         const doc = this.open.get(documentName);
         if (!doc) return;
         const userId = connection ? (context as Partial<LiveContext>).userId : undefined;
-        // Every update is kept, the service's own from Git too, so a crash can replay them in order.
-        // Hocuspocus does not wait for this hook, so a throw would end the process. The edit
-        // itself is in the document, and goes to Git with the next commit.
+        // The service keeps each update, also its own updates from Git. Thus it
+        // can apply them again in sequence after a crash. Hocuspocus does not
+        // wait for this hook. Thus an error here ends the process. The edit is
+        // in the document, and goes to Git with the next commit.
         try {
           this.store.append(documentName, userId ?? null, update);
         } catch (e) {
-          console.error(`live document ${documentName}: an update was not kept for a crash:`, e);
+          console.error(`live document ${documentName}: could not keep an update for recovery after a crash:`, e);
         }
         if (userId === undefined) return;
         doc.typed.set(userId, (doc.typed.get(userId) ?? 0) + update.byteLength);
         doc.dirty = true;
       },
 
-      // After a pause, at most every maxDebounce while typing goes on, and when
-      // the last editor leaves (Hocuspocus's debounced store).
+      // This runs after a pause, at intervals of maxDebounce while users type,
+      // and when the last editor leaves (the debounced store of Hocuspocus).
       onStoreDocument: async (payload) => {
         const run = this.commit(payload.documentName, payload.document);
         this.storing.add(run);
         try {
           await run;
         } catch (e) {
-          // Hocuspocus keeps the document in memory; try again later.
+          // Hocuspocus keeps the document in memory. Try again later.
           setTimeout(() => this.hocuspocus.storeDocumentHooks(payload.document, payload, true), retryMs).unref();
           throw e;
         } finally {
@@ -291,37 +316,42 @@ export class LiveServer {
       afterUnloadDocument: async ({ documentName }) => {
         const doc = this.open.get(documentName);
         this.open.delete(documentName);
-        // Committed: nothing left to keep. Otherwise the kept state is recovered at the next start,
-        // as is what close() leaves: the database may be closed by now, and there is nothing to save in it.
+        // After the commit, there is no data to keep. If there was no commit,
+        // the next start recovers the kept state. This also applies to the data
+        // that close() leaves. At this time, the database can be closed, and
+        // there is nothing to save in it.
         if (!doc || doc.dirty || this.closed) return;
-        // Not waited for either. What stays is compared with Git by the next recovery.
+        // Hocuspocus also does not wait for this hook. The next recovery compares the data that stays with Git.
         try {
           this.store.clear(documentName);
         } catch (e) {
-          console.error(`live document ${documentName}: its kept state was not cleared:`, e);
+          console.error(`live document ${documentName}: could not clear its kept state:`, e);
         }
       },
     });
 
-    // Design doc: Git moved meanwhile. A new head from any fetch or commit is
-    // checked against every open document of the repo, and repos with open
-    // documents are fetched regularly, so a push from another client shows too.
+    // Design doc: Git moved meanwhile. For each new head from a fetch or a
+    // commit, the service examines all the open documents of the repo. It also
+    // fetches repos with open documents at regular intervals. Thus a push from
+    // a different client also shows.
     backend.onHeadChange((repoId) => void this.followGit(repoId));
-    // Access over the WebSocket, step 4: changes act on open connections at once.
+    // Access over the WebSocket, step 4: changes apply to open connections immediately.
     backend.onAccessChange(() => this.recheck(db));
     this.poll = setInterval(() => {
       for (const repoId of new Set([...this.open.values()].map((d) => d.repoId))) {
         backend.refresh(repoId).catch(() => {});
       }
-      // Kept state of documents that are not open: a recovery that failed before.
+      // The kept state of documents that are not open, from a recovery that was not successful before.
       try {
         for (const id of this.store.kept()) {
           if (!this.open.has(id) && !this.hocuspocus.loadingDocuments.has(id)) {
-            this.recoverOne(id).catch((e: unknown) => console.error(`live document ${id}: recovery failed:`, e));
+            this.recoverOne(id).catch((e: unknown) =>
+              console.error(`live document ${id}: the recovery was not successful:`, e),
+            );
           }
         }
       } catch (e) {
-        console.error('looking for live documents to recover failed:', e);
+        console.error('could not look for live documents to recover:', e);
       }
     }, options.pollMs ?? 15_000);
     this.poll.unref();
@@ -334,7 +364,7 @@ export class LiveServer {
           const socket = peer.websocket as unknown as WebSocketLike & { on?(event: 'pong', fn: () => void): void };
           const connection = this.hocuspocus.handleConnection(socket, peer.request as Request);
           connections.set(peer, connection);
-          // Pongs count as activity, so a quiet but healthy client is not timed out.
+          // A pong counts as activity. Thus a client that sends nothing but is connected does not get a timeout.
           socket.on?.('pong', () => connection.touch());
         },
         message: (peer, message) => connections.get(peer)?.handleMessage(message.uint8Array()),
@@ -346,9 +376,10 @@ export class LiveServer {
   }
 
   /**
-   * Commit the document's text if it differs from its base. When Git moved
-   * meanwhile, the change from the base to the new blob goes into the document
-   * as an edit of its own, which every editor sees, and the commit is tried again.
+   * Commits the text of the document if it is different from its base. If Git
+   * changed at the same time, the change from the base to the new blob goes
+   * into the document as a separate edit. All the editors see this edit. Then
+   * the service tries the commit again.
    */
   private async commit(documentName: string, document: Document): Promise<void> {
     const doc = this.open.get(documentName);
@@ -371,7 +402,7 @@ export class LiveServer {
           if (left > 0) doc.typed.set(id, left);
           else doc.typed.delete(id);
         }
-        // Edits that came in while the commit ran stay for the next one.
+        // Edits that occurred during the commit wait for the next one.
         doc.dirty = document.getText(LIVE_TEXT).toString() !== text;
         this.store.snapshot(documentName, doc.base, document, doc.typed);
         return;
@@ -380,13 +411,14 @@ export class LiveServer {
         this.takeFromGit(documentName, document, doc, await this.backend.load(doc.repoId, doc.path));
       }
     }
-    throw new Error(`live document ${doc.repoId}:${doc.path} kept changing in Git`);
+    throw new Error(`live document ${doc.repoId}:${doc.path} changed in Git at each attempt`);
   }
 
   /**
-   * Run the access rules again for every open connection: one whose session
-   * ended or whose user lost the document is closed, and one whose share
-   * became read-only turns read-only, or editable again.
+   * Applies the access rules again to all the open connections. A connection
+   * closes if its session ended or its user has no access to the document. If
+   * the share is now read-only, the connection becomes read-only. It can also
+   * become editable again.
    */
   private recheck(db: Db): void {
     if (this.closed) return;
@@ -408,38 +440,38 @@ export class LiveServer {
     }
   }
 
-  /** After the repo's head moved: bring each open document of it up to date with Git. */
+  /** After the head of the repo changed: update all its open documents from Git. */
   private async followGit(repoId: number): Promise<void> {
     for (const [name, doc] of this.open) {
-      // A commit on an older base finds out by itself that Git moved, and is rebased.
+      // A commit with an older base finds the change in Git, and then uses the new base.
       if (this.stopping) return;
       const document = this.hocuspocus.documents.get(name);
       if (doc.repoId !== repoId || !document) continue;
       try {
-        // After any commit of this document under way, which moves its base.
+        // This runs after a commit of this document that is in progress, because that commit changes the base.
         await document.saveMutex.runExclusive(async () => {
           const remote = await this.backend.load(doc.repoId, doc.path);
           if (remote.sha === doc.base.sha) return;
           const unsaved = document.getText(LIVE_TEXT).toString() !== doc.base.text;
           if (remote.sha === null && !unsaved) {
-            // Renamed or deleted in Git: the editors are told, and the document closes.
+            // Renamed or deleted in Git: tell the editors, and close the document.
             document.broadcastStateless(JSON.stringify({ event: 'gone' } satisfies LiveNotice));
             this.hocuspocus.closeConnections(name);
             return;
           }
-          // With live edits not committed yet, a delete loses to them, as in Sync now.
+          // If there are live edits without a commit, they have priority over a deletion, as in Sync now.
           this.takeFromGit(name, document, doc, remote);
         });
       } catch (e) {
-        console.error(`live document ${doc.repoId}:${doc.path}: following Git failed:`, e);
+        console.error(`live document ${doc.repoId}:${doc.path}: could not follow Git:`, e);
       }
     }
   }
 
-  /** Bring a newer blob of the file into the open document, keeping every live edit. */
+  /** Applies a newer blob of the file to the open document, and keeps all the live edits. */
   private takeFromGit(documentName: string, document: Document, doc: OpenDocument, remote: LiveBase): void {
     if (remote.sha === null) {
-      // Deleted in Git: the edit wins over the delete, as in Sync now.
+      // Deleted in Git: the edit has priority over the deletion, as in Sync now.
       doc.base = remote;
       this.store.rebase(documentName, remote);
       return;
@@ -458,13 +490,16 @@ export class LiveServer {
   }
 
   /**
-   * At startup, and before a document is loaded: save what a crash left of
-   * each document to Git. Committed as it was when its base is still the
-   * blob at the head; otherwise as a conflict copy next to the file.
+   * Saves the data that a crash left of each document to Git. This runs at the
+   * start of the service, and before a document loads. If the base is still the
+   * blob at the head, the service commits the text to the file. If not, it
+   * writes a conflict copy adjacent to the file.
    */
   async recover(): Promise<void> {
     for (const id of this.store.kept()) {
-      await this.recoverOne(id).catch((e: unknown) => console.error(`live document ${id}: recovery failed:`, e));
+      await this.recoverOne(id).catch((e: unknown) =>
+        console.error(`live document ${id}: the recovery was not successful:`, e),
+      );
     }
   }
 
@@ -515,12 +550,12 @@ export class LiveServer {
       .handleUpgrade(req, socket, head)
       .then(() => this.limitUntilLogin(id, socket))
       .catch((e: unknown) => {
-        console.error('live upgrade failed:', e);
+        console.error('live upgrade error:', e);
         socket.destroy();
       });
   };
 
-  /** A document is no longer open on a socket. */
+  /** A socket no longer has a document open. */
   private forgetDocument(requestHeaders: Headers, documentName: string): void {
     const socketId = requestHeaders.get(SOCKET_HEADER) ?? '';
     const socket = this.sockets.get(socketId);
@@ -528,7 +563,7 @@ export class LiveServer {
     if (socket?.documents.size === 0) this.sockets.delete(socketId);
   }
 
-  /** Cut a socket off that sends more than MAX_BYTES_BEFORE_LOGIN before anyone logged in on it. */
+  /** Closes a socket that sends more than MAX_BYTES_BEFORE_LOGIN before a login. */
   private limitUntilLogin(id: string, socket: Duplex): void {
     if (socket.destroyed) return;
     let received = 0;
@@ -548,12 +583,12 @@ export class LiveServer {
     });
   }
 
-  /** Take the server's WebSocket upgrades with /live only; main.ts routes /events too. */
+  /** Handles the WebSocket upgrades of the server only for /live. main.ts also routes /events. */
   attach(server: UpgradeSource): void {
     routeUpgrades(server, { [LIVE_PATH]: this.upgrade });
   }
 
-  /** For shutdown: commit every document with pending edits, then close every connection. */
+  /** For the shutdown: commit all the documents with edits, then close all the connections. */
   async close(): Promise<void> {
     clearInterval(this.poll);
     if (this.closed) return;
@@ -565,6 +600,6 @@ export class LiveServer {
     await Promise.allSettled([...this.storing]);
     this.closed = true;
     this.hocuspocus.closeConnections();
-    this.ws.closeAll(1001, 'service stopping');
+    this.ws.closeAll(1001, 'the service stops');
   }
 }

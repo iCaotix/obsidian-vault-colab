@@ -10,19 +10,23 @@ import { liveStatusText } from '../status.ts';
 import type { AdapterState } from './adapters.ts';
 import type { Core } from './core.ts';
 
-// Live co-editing in Obsidian (design doc: Live co-editing): the editor
-// extension that makes an open Markdown note live, one live manager per
-// service, the base a note keeps for when it leaves live, and the status of
-// the active note: in the status bar, or on a phone in the note's header.
+// Live co-editing in Obsidian (design doc: Live co-editing). This includes the
+// editor extension that makes an open Markdown note live, and one live manager
+// for each service. It also includes the base that a note keeps for the end of
+// its live state, and the status of the active note. The status is in the
+// status bar, or on a phone in the header of the note.
 
 export class LiveNotes {
   private readonly core: Core;
   private readonly state: AdapterState;
   private readonly el: HTMLElement;
   private readonly managers: LiveManagers;
-  /** Live editor bindings, told of renames: a note renamed while live follows to its new name at once. */
+  /** Functions of the live editor bindings that run after a rename. Thus a live note gets its new name immediately. */
   private readonly renameListeners = new Set<(from: string) => void>();
-  /** Mobile: an icon in the active note's header while it is live; tapping it says who else is in it. */
+  /**
+   * Mobile: an icon in the header of the active note while it is live. When the
+   * user taps it, it shows who else is in the note.
+   */
   private action: { view: MarkdownView; el: HTMLElement; text: string } | null = null;
 
   constructor(core: Core, state: AdapterState, el: HTMLElement) {
@@ -30,13 +34,13 @@ export class LiveNotes {
     this.state = state;
     this.el = el;
     const remote = (service: string) => core.settings.remoteSessions[service];
-    // One live manager per service: home under '', a peer's under its name.
+    // One live manager for each service: '' is the key of the home service, and its name is the key of a peer.
     this.managers = new LiveManagers(
       (service) =>
         new LiveManager({
           serviceUrl: () => (service ? (remote(service)?.url ?? '') : core.api.baseUrl),
           token: () => (service ? (remote(service)?.token ?? null) : core.settings.token),
-          // At a peer, others see jenny@jennys-server, in the colour she has at home.
+          // At a peer, other users see jenny@jennys-server, in the color that the user has at home.
           user: () =>
             liveUser((service && remote(service)?.username) || core.settings.username, core.settings.username),
           live: (mountId, path) => core.services.live(mountId, path),
@@ -50,7 +54,7 @@ export class LiveNotes {
   /** The editor extension that makes open notes live. */
   editorExtension() {
     return liveEditor({
-      // obsidian.d.ts and this file see @codemirror/state's typings twice, as CJS and ESM.
+      // obsidian.d.ts and this file use the types of @codemirror/state in two forms, CJS and ESM.
       fileOf: (state: EditorState) =>
         (state.field(editorInfoField as never, false) as MarkdownFileInfo | undefined)?.file?.path ?? null,
       acquire: (path) => this.acquire(path),
@@ -68,31 +72,31 @@ export class LiveNotes {
     });
   }
 
-  /** The live note open at a vault path, if any. */
+  /** The live note that is open at a vault path, or null. */
   find(path: string): LiveNote | null {
     return this.managers.find(path);
   }
 
-  /** A file was renamed in the vault: a live note there follows it. */
+  /** The user renamed a file in the vault. A live note at that path gets the new path. */
   renamed(oldPath: string): void {
     for (const listener of [...this.renameListeners]) listener(oldPath);
   }
 
-  /** The app came back to the foreground, or online; `fresh` drops the sockets and opens them anew. */
+  /** The app is in the foreground or online again. `fresh` closes the sockets and opens new ones. */
   wake(fresh: boolean): void {
     this.managers.wake(fresh);
   }
 
-  /** For unloading: every live note closes, and the header icon goes. */
+  /** Runs when the plugin unloads: all the live notes close, and the header icon goes away. */
   close(): void {
     this.managers.closeAll();
     this.action?.el.remove();
   }
 
   /**
-   * The live note for a vault path, when it is a Markdown note in one of this
-   * vault's mounts and the service lets it be live; rejects when the service
-   * can't be reached, so the editor tries again.
+   * The live note for a vault path. The path must be a Markdown note in one of
+   * the mounts of this vault, and the service must accept it. Rejects when
+   * there is no connection to the service. Then the editor tries again.
    */
   private async acquire(path: string): Promise<LiveNote | null> {
     const { settings, services } = this.core;
@@ -102,21 +106,22 @@ export class LiveNotes {
     if (!mount) return null;
     const remote = services.remoteOf(mount.id)?.service;
     try {
-      // A folder from a peer service: live there, with a session there.
+      // A folder from a peer service is live at that service, with a session there.
       if (remote) await services.ensureSession(remote);
       const note = await this.managers.get(remote?.name ?? '').open(mount.id, mount.mountPath, path);
       this.render();
       return note;
     } catch (e) {
-      // Refused by the service: not live. Out of reach: the editor tries again later.
+      // If the service rejects the note, it is not live. If there is no connection, the editor tries again later.
       if (liveRefused(e)) return null;
       throw e;
     }
   }
 
   /**
-   * The last text a note had in common with others: what it had with its
-   * live document when it left live, or else its text at the last Sync now.
+   * The last text that a note had in common with other devices. This is the
+   * text of its live document at the end of its live state, or its text at the
+   * last Sync now.
    */
   private async baseText(path: string): Promise<string | null> {
     const mount = this.core.mountOf(path);
@@ -145,12 +150,12 @@ export class LiveNotes {
     this.render();
   }
 
-  /** The status of the active note: live, read only, and who else is in it. */
+  /** Shows the status of the active note: live, read only, and the other users who are in it. */
   render(): void {
     const path = this.core.app.workspace.getActiveFile()?.path;
     const text = liveStatusText(path ? this.managers.find(path) : null);
     this.el.setText(text ? `● ${text}` : '');
-    // Obsidian mobile has no status bar: the note's header carries it there.
+    // Obsidian mobile has no status bar. There, the header of the note shows the status.
     if (Platform.isMobile) this.renderAction(text);
   }
 

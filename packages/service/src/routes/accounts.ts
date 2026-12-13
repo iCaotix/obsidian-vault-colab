@@ -21,11 +21,11 @@ import { sharesOfferedTo, sharesOwnedBy } from '../store/shares.ts';
 import { localDirectory } from '../store/users.ts';
 import { vaultsOf } from '../store/vaults.ts';
 
-// Accounts and sessions (design doc: Accounts): registering with an invite,
-// logging in with a password or a setup link, and what a logged-in user
-// does with their own account. The rules are in domain/accounts.ts.
+// Accounts and sessions (design doc: Accounts): registration with an invite,
+// the login with a password or a setup link, and the actions of a user on their
+// own account. The rules are in domain/accounts.ts.
 
-/** Before the session check: registering, logging in, and setup links. */
+/** Before the session check: registration, login, and setup links. */
 export function publicAccountRoutes(deps: Deps) {
   const r = new Hono<Env>();
   const { rate } = deps;
@@ -45,8 +45,9 @@ export function publicAccountRoutes(deps: Deps) {
   });
 
   /**
-   * A setup link, opened on a device: its one-time code for a session there,
-   * and the vault the admin made it for (design doc: Accounts, setup links).
+   * A setup link that opened on a device. Exchanges its one-time code for a
+   * session there, and gives the vault that the admin selected (design doc:
+   * Accounts, setup links).
    */
   r.post('/setup', async (c) => {
     rate.byAddress(c);
@@ -58,7 +59,7 @@ export function publicAccountRoutes(deps: Deps) {
   return r;
 }
 
-/** After it: the user's own account, sessions and vaults. */
+/** After the session check: the account, the sessions and the vaults of the user. */
 export function accountRoutes(deps: Deps) {
   const r = new Hono<Env>();
   const { db, config, repos, rate } = deps;
@@ -68,7 +69,11 @@ export function accountRoutes(deps: Deps) {
     return c.body(null, 204);
   });
 
-  /** Whom this user can share a folder with here; users of peers are GET /peers/users. No author emails. */
+  /**
+   * The users of this service with whom this user can share a folder. GET
+   * /peers/users gives the users of peers. The answer contains no email
+   * addresses.
+   */
   r.get('/users', (c) => {
     const others = localDirectory<FederationUser>(db).filter((u) => u.username !== c.get('user').username);
     return c.json(others.map((u) => ({ address: u.username, author_name: u.author_name })) satisfies UsersResponse);
@@ -81,13 +86,16 @@ export function accountRoutes(deps: Deps) {
     return c.json(sessions);
   });
 
-  /** End one of my sessions, e.g. of a lost device; ending the current one is a logout. */
+  /** Ends a session of the user, for example of a lost device. If it is the current session, this is a logout. */
   r.delete('/sessions/:id', (c) => {
     endSession(deps, c.get('user'), param(c, 'id'), 'own');
     return c.body(null, 204);
   });
 
-  /** A setup link for another device of mine, as a QR code to scan with it (design doc: Accounts, setup links). */
+  /**
+   * A setup link for a second device of the user, as a QR code that the device
+   * scans (design doc: Accounts, setup links).
+   */
   r.post('/setup-links', async (c) => {
     const b = await optionalBody(c, S.OwnSetupLinkBody);
     return c.json(ownSetupLink(deps, c.get('user'), b), 201);
@@ -136,7 +144,7 @@ export function accountRoutes(deps: Deps) {
 
   r.patch('/me', async (c) => {
     const b = await body(c, S.PatchMeBody);
-    // A stolen session must not try passwords at the rate of other requests.
+    // A stolen session must not try passwords as frequently as other requests.
     if (b.password) rate.byName(`password of ${c.get('user').username}`);
     return c.json(userInfo(await changeOwnAccount(deps, c.get('user'), c.get('sessionHash'), b)));
   });

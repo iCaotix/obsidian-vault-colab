@@ -4,14 +4,14 @@ import { allowedHosts, privateHostProblem, repoHost, repoUrlProblem } from '../g
 import { generateDeployKey } from '../git/ssh.ts';
 import { encryptSecret } from '../security.ts';
 
-// A repo's access to its host (design doc: Connecting a repo, Credentials):
-// the hosts it may reach, and the credential the service keeps for it,
-// encrypted under the master key.
+// The access of a repo to its host (design doc: Connecting a repo,
+// Credentials): the permitted hosts, and the credential that the service keeps
+// for the repo. The master key encrypts the credential.
 
 /**
- * Refuse a repo URL that git could read in another way, and one whose host
- * is a private address, as far as the URL
- * itself says; verify checks what the name resolves to as well.
+ * Rejects a repo URL that git can read in a different way. Also rejects a URL
+ * with a private address as its host, if the URL shows this. The verify step
+ * also examines the addresses of the host name.
  */
 export async function checkHost(config: Config, authKind: 'ssh' | 'https' | 'none', url: string) {
   const bad = repoUrlProblem(url, authKind);
@@ -34,14 +34,14 @@ export async function credential(
     const key = await generateDeployKey(`vault-colab@${config.publicHost}`);
     return { secret: encryptSecret(config.masterKey, key.privateKey), publicKey: key.publicKey };
   }
-  if (!b.username || !b.token) throw badRequest('an HTTPS repo needs username and token');
+  if (!b.username || !b.token) throw badRequest('an HTTPS repo must have a username and a token');
   return {
     secret: encryptSecret(config.masterKey, JSON.stringify({ username: b.username, token: b.token })),
     publicKey: null,
   };
 }
 
-/** Scheme, host and port of a URL; the URL itself when it does not parse. */
+/** The scheme, host and port of a URL. If the URL does not parse, returns the URL. */
 export function origin(url: string): string {
   try {
     return new URL(url).origin;

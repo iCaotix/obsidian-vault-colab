@@ -3,16 +3,20 @@ import { de } from '../src/i18n/de.ts';
 import { en } from '../src/i18n/en.ts';
 import { setLanguage, stateText, type TextKey, t, tn } from '../src/i18n/index.ts';
 
-// The plugin's texts in English and German (i18n/): the same keys, and in
-// each text the same {placeholders}, so a translation never drops a value.
+// The texts of the plugin in English and German (i18n/). They have the same
+// keys, and each text has the same {placeholders}. Thus a translation does not
+// lose a value.
 
-/** Which placeholders a text uses; one may appear more than once, as German word order needs. */
+/**
+ * The placeholders in a text. A placeholder can occur more than one time,
+ * because this is sometimes necessary for the German word sequence.
+ */
 const placeholders = (text: string) => [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort();
 
 afterEach(() => setLanguage('en'));
 
 describe('the German texts', () => {
-  it('have every key of the English ones, each with the same placeholders', () => {
+  it('have all the keys of the English texts, each with the same placeholders', () => {
     expect(Object.keys(de).sort()).toEqual(Object.keys(en).sort());
     for (const key of Object.keys(en) as TextKey[]) {
       expect(placeholders(de[key]), key).toEqual(placeholders(en[key]));
@@ -20,7 +24,7 @@ describe('the German texts', () => {
     }
   });
 
-  it('come in pairs for a count: each .one has its .other', () => {
+  it('have pairs for a count: each .one has its .other', () => {
     for (const key of Object.keys(en).filter((k) => k.endsWith('.one'))) {
       expect(Object.keys(en), key).toContain(key.replace(/\.one$/, '.other'));
     }
@@ -28,7 +32,7 @@ describe('the German texts', () => {
 });
 
 describe('t', () => {
-  it('follows the language: German for de and its regions, English for anything else', () => {
+  it('uses the language: German for de and its regions, English for all other languages', () => {
     setLanguage('de');
     expect(t('command.save')).toBe('Speichern');
     setLanguage('de-AT');
@@ -37,7 +41,7 @@ describe('t', () => {
     expect(t('command.save')).toBe('Save');
   });
 
-  it('fills placeholders, leaves a missing one visible, and picks the form for a count', () => {
+  it('replaces placeholders, shows a placeholder that has no value, and selects the form for a count', () => {
     setLanguage('de');
     expect(t('share.done', { path: 'Trip', recipient: 'bob' })).toBe('Trip mit bob geteilt.');
     expect(t('share.done', { path: 'Trip' })).toBe('Trip mit {recipient} geteilt.');

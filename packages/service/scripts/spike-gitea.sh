@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Milestone 1 spike against a real Gitea: deploy key, pinned host key, push
-# over SSH, a lost push race, and a refused unknown host key.
+# The spike of milestone 1 against a real Gitea. It tests the deploy key, the
+# recorded host key, a push through SSH, a push that a different push rejects,
+# and an unknown host key.
 #
-# Starts a throwaway Gitea container on loopback ports and removes it again.
-# Needs Docker, ssh-keygen and ssh-keyscan.
+# Starts a temporary Gitea container on loopback ports and removes it again.
+# Docker, ssh-keygen and ssh-keyscan must be installed.
 set -euo pipefail
 
 IMAGE="gitea/gitea:28.4.0"
@@ -29,7 +30,7 @@ docker run -d --name "$NAME" \
   -e GITEA__service__DISABLE_REGISTRATION=true \
   "$IMAGE" >/dev/null
 
-echo "waiting for Gitea..."
+echo "This script waits for Gitea..."
 for _ in $(seq 1 60); do
   curl -fsS "http://127.0.0.1:${HTTP_PORT}/api/healthz" >/dev/null 2>&1 && break
   sleep 1

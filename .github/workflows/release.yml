@@ -1,9 +1,10 @@
 name: Release Obsidian plugin
 
-# A tag plugin-<version> builds the plugin and creates a draft GitHub release
-# with main.js, manifest.json and styles.css, the assets BRAT installs from. BRAT
-# reads the version from the tag (it ignores the plugin- prefix), so the tag has to match
-# packages/plugin/manifest.json; the first step checks that.
+# A tag plugin-<version> builds the plugin and makes a draft GitHub release with
+# main.js, manifest.json and styles.css. BRAT installs the plugin from these
+# files. BRAT reads the version from the tag and ignores the plugin- prefix. Thus
+# the tag must agree with packages/plugin/manifest.json. The first step makes sure
+# that it does.
 
 on:
   push:
@@ -20,11 +21,11 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Check tag against manifest version
+      - name: Compare the tag with the manifest version
         run: |
           version="$(node -p "require('./packages/plugin/manifest.json').version")"
           if [ "$GITHUB_REF_NAME" != "plugin-$version" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match manifest version $version (expected plugin-$version)"
+            echo "::error::The tag $GITHUB_REF_NAME does not agree with the manifest version $version. The correct tag is plugin-$version."
             exit 1
           fi
 
@@ -34,9 +35,9 @@ jobs:
           node-version-file: .node-version
           cache: "npm"
 
-      # The tag arrives here through the push mirror from Gitea, so nothing
-      # has necessarily run against this commit before now. Lint, types and
-      # tests first: a draft release built from a red tree is worse than none.
+      # The tag comes here through the push mirror from Gitea. Thus it is possible
+      # that no checks ran on this commit before. Do the lint, the type check and
+      # the tests first, because a draft release with errors is not acceptable.
       - name: Build plugin
         run: |
           npm ci

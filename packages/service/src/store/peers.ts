@@ -1,10 +1,10 @@
 import { type Db, now } from '../db.ts';
 import type { PeerInviteRow, PeerRow } from './rows.ts';
 
-// The peers and peer_invites tables (design doc: Federation between
-// services): the services this one is peered with, and the invites an admin
-// made for peering, their codes only as hashes. A peer's name is unique
-// among the active ones, in any letter case.
+// The tables peers and peer_invites (design doc: Federation between services).
+// They contain the peers of this service, and the peer invites that an admin
+// made, with only the hashes of their codes. The name of an active peer is
+// unique. Letter case has no effect.
 
 export const peerById = (db: Db, id: number): PeerRow | undefined =>
   db.get<PeerRow>('SELECT * FROM peers WHERE id = ?', id);
@@ -22,7 +22,7 @@ export const activePeers = (db: Db): PeerRow[] =>
 export const activePeerCount = (db: Db): number =>
   db.get<{ n: number }>("SELECT COUNT(*) AS n FROM peers WHERE state = 'active'")!.n;
 
-/** Every peer, the active ones first, for the admin page. */
+/** All the peers, for the admin page. The active peers are first. */
 export const allPeers = (db: Db): PeerRow[] => db.all<PeerRow>("SELECT * FROM peers ORDER BY state = 'ended', name");
 
 export const insertPeer = (

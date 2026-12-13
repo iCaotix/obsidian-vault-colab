@@ -46,12 +46,12 @@ import { VaultsPage } from './pages/vaults.tsx';
 import { usePrintReset, WelcomeSheet } from './setup.tsx';
 import { App, type AppActions, Filter, Row, useApp } from './ui.tsx';
 
-// The admin page (design doc: Accounts, admin page), laid out like Obsidian's
-// settings: a sidebar of pages, and groups of setting rows. This module logs
-// in and out, and loads the service's answers that every page draws from;
-// after each action, all of them again.
+// The admin page (design doc: Accounts, admin page), with the layout of the
+// Obsidian settings: a sidebar of pages, and groups of setting rows. This
+// module does the login and the logout. It also loads the answers of the
+// service for all the pages. After each action, it loads all of them again.
 
-/** Everything the pages show, from the service. */
+/** All the data that the pages show, from the service. */
 interface Answers {
   mine: MeResponse;
   status: AdminStatus;
@@ -81,7 +81,7 @@ async function load(): Promise<Answers> {
   return { mine, status, invites, setupLinks, users, sessions, overview, peers, about, audit };
 }
 
-// --- the sidebar's pages ------------------------------------------------------------------
+// --- the pages in the sidebar -------------------------------------------------------------
 
 type Tab =
   | 'status'
@@ -123,7 +123,7 @@ const GROUPS: { title: string; tabs: [Tab, string, LucideIcon][] }[] = [
 ];
 const TABS = new Set<string>([...GROUPS.flatMap((g) => g.tabs.map(([id]) => id)), 'password']);
 
-/** The page the address names, or Status. */
+/** The page in the address, or Status. */
 function useTab(): Tab {
   const read = () => {
     const wanted = location.hash.slice(1);
@@ -149,7 +149,7 @@ function NavItem({ tab, title, icon: Icon, active }: { tab: Tab; title: string; 
   );
 }
 
-// --- the logged-in page -------------------------------------------------------------------
+// --- the page after the login -------------------------------------------------------------
 
 function AdminApp(props: {
   answers: Answers | null;
@@ -159,20 +159,21 @@ function AdminApp(props: {
 }) {
   const { me } = useApp();
   const tab = useTab();
-  // The search belongs to the page it was typed on: another page starts unfiltered.
+  // The search belongs to the page on which the user typed it. A different page starts without a filter.
   const [search, setSearch] = useState({ tab, text: '' });
   const filter = search.tab === tab ? search.text : '';
   const words = useMemo(() => filter.trim().toLowerCase().split(/\s+/).filter(Boolean), [filter]);
   const content = useRef<HTMLElement>(null);
-  // Another page starts at its top, and on a narrow screen its name scrolls into the row of pages.
+  // A different page starts at its top. On a narrow screen, its name scrolls into view in the row of pages.
   useLayoutEffect(() => {
     if (content.current) content.current.scrollTop = 0;
     document.querySelector('.vertical-tab-nav-item.is-active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [tab]);
 
   const a = props.answers;
-  // Every page is drawn, and the one on show is shown: an open panel or a form
-  // half filled in stays on the others, as the settings window's pages do.
+  // The app draws all the pages, but shows only the selected one. Thus an open
+  // panel or an incomplete form stays on the other pages, as in the settings
+  // window.
   const pages: Record<Tab, JSX.Element> | null = a
     ? {
         status: <StatusPage status={a.status.service} />,
@@ -245,9 +246,9 @@ function AdminApp(props: {
   );
 }
 
-// --- logging in ---------------------------------------------------------------------------
+// --- the login ----------------------------------------------------------------------------
 
-/** The login, showing `message` until the next try; a new message comes with a new Login (its key). */
+/** The login. It shows `message` until the next attempt. A new message comes with a new Login (its key). */
 function Login(props: { message: string; onToken: (token: string) => void }) {
   const [error, setError] = useState(props.message);
   const submit = async (e: Event & { currentTarget: HTMLFormElement }) => {
@@ -257,12 +258,12 @@ function Login(props: { message: string; onToken: (token: string) => void }) {
     setError('');
     const setup = text('setup').trim();
     if (!setup && (!text('username') || !text('password'))) {
-      setError('Enter a username and password, or a setup link.');
+      setError('Enter a username and a password, or a setup link.');
       return;
     }
     const parsed = setup ? parseSetupLink(setup) : null;
     if (setup && !parsed) {
-      setError('That is not a setup link, nor the code of one.');
+      setError('This is not a setup link and not the code of a setup link.');
       return;
     }
     try {
@@ -289,7 +290,7 @@ function Login(props: { message: string; onToken: (token: string) => void }) {
           <Row name="Password">
             <input name="password" type="password" autocomplete="current-password" />
           </Row>
-          <Row name="Setup link" desc="Instead, for an account without a password.">
+          <Row name="Setup link" desc="For an account without a password.">
             <input name="setup" autocomplete="off" placeholder="obsidian://vault-colab-setup?…" />
           </Row>
         </div>
@@ -306,7 +307,7 @@ function Login(props: { message: string; onToken: (token: string) => void }) {
   );
 }
 
-/** The session's device name, in Sessions and Activity. */
+/** The device name of the session, for Sessions and Activity. */
 const DEVICE = 'Admin page';
 
 // --- notices --------------------------------------------------------------------------------
@@ -322,9 +323,9 @@ let nextNotice = 0;
 // --- the page -----------------------------------------------------------------------------
 
 export function Root() {
-  /** The admin logged in, or null while the login shows. */
+  /** The username of the logged-in admin, or null while the login shows. */
   const [me, setMe] = useState<string | null>(null);
-  /** Why the login shows, and a count that gives each showing a Login of its own. */
+  /** The reason for the login, and a counter. Thus each login gets a new Login component. */
   const [login, setLogin] = useState({ message: '', shown: 0 });
   const [answers, setAnswers] = useState<Answers | null>(null);
   const [setupLink, setSetupLink] = useState<SetupLinkInfo | null>(null);
@@ -345,18 +346,18 @@ export function Root() {
     setLogin((l) => ({ message, shown: l.shown + 1 }));
   }, []);
 
-  /** With a session: on to the page, for an admin only. */
+  /** If there is a session, continue to the page, but only for an admin. */
   const start = useCallback(async () => {
     const info = await api<MeResponse>('GET', '/me');
     if (!info.user.is_admin) {
       await api('POST', '/logout').catch(() => {});
-      showLogin('This page is for the admin only.');
+      showLogin('This page is only for the admin.');
       return;
     }
     setMe(info.user.username);
   }, [showLogin]);
 
-  // A session this tab kept goes on, for an admin; without one, the login is showing already.
+  // If this tab has a session, it continues, for an admin. Without a session, the login already shows.
   useEffect(() => {
     onSessionEnd(showLogin);
     if (loggedIn()) start().catch(() => showLogin());

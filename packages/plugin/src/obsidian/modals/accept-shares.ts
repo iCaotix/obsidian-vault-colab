@@ -3,7 +3,10 @@ import { t } from '../../i18n/index.ts';
 import type { IncomingShare } from '../../shares.ts';
 import { FormModal, stacked } from './form.ts';
 
-/** Folders shared with the user that this vault does not have: add one, under a name of their own. */
+/**
+ * The folders that are shared with the user and that this vault does not have.
+ * The user can add one, with a name of their own.
+ */
 export class AcceptSharesModal extends FormModal<{ share: IncomingShare; name: string }> {
   private readonly offered: IncomingShare[];
 

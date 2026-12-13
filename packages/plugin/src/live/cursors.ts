@@ -11,23 +11,27 @@ import {
 import type { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 
-// The others' cursors and selections in a live note, and this device's own
-// cursor sent to them, through Yjs awareness (design doc: Live co-editing,
-// presence). It stands in for y-codemirror.next's remote selections, whose
-// caret puts the person's name into the editor as text: a phone's keyboard
-// that rewrites the word at the cursor reads that text as part of the word,
-// and the name ended up in the note. Here the caret is an empty element, and
-// its name and dot are CSS generated content, which is no part of the
-// editable text for CodeMirror, the browser or a keyboard.
+// The cursors and selections of other users in a live note, and the cursor of
+// this device for the other users, through Yjs awareness (design doc: Live
+// co-editing, presence).
+//
+// This code replaces the remote selections of y-codemirror.next. The caret
+// there puts the name of the person into the editor as text. A phone keyboard
+// that changes the word at the cursor reads that text as part of the word. Thus
+// the name went into the note.
+//
+// Here, the caret is an empty element. Its name and dot are CSS generated
+// content. For CodeMirror, the browser and a keyboard, that content is not part
+// of the editable text.
 
-/** What another device puts into awareness; anything in it may be missing or malformed. */
+/** The awareness data of a different device. All the fields can be missing or incorrect. */
 interface RemoteState {
   user?: { name?: unknown; color?: unknown; colorLight?: unknown };
   cursor?: { anchor?: unknown; head?: unknown } | null;
 }
 
 const DEFAULT_COLOR = '#30bced';
-/** Colours come from other devices and go into a style: hex only. */
+/** Colors come from other devices and go into a style. Thus only hex values are permitted. */
 const HEX_COLOR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 
 function hexColor(value: unknown, fallback: string): string {
@@ -119,7 +123,7 @@ function absolute(json: unknown, ydoc: Y.Doc, text: Y.Text): number | null {
   }
 }
 
-/** Sends this device's cursor to the others, and draws theirs. */
+/** Sends the cursor of this device to the other users, and draws their cursors. */
 export function liveCursors(text: Y.Text, awareness: Awareness) {
   const ydoc = text.doc!;
 
@@ -129,7 +133,8 @@ export function liveCursors(text: Y.Text, awareness: Awareness) {
 
     constructor(view: EditorView) {
       this.listener = ({ added, updated, removed }) => {
-        // Only the others' changes need drawing; this device's own come from its updates.
+        // Only changes from other devices must be drawn here. The editor
+        // updates of this device include its own changes.
         if ([...added, ...updated, ...removed].some((id) => id !== ydoc.clientID)) view.dispatch({});
       };
       awareness.on('change', this.listener);
@@ -184,7 +189,7 @@ export function liveCursors(text: Y.Text, awareness: Awareness) {
             class: 'vc-live-selection',
             attributes: { style: `background-color: ${light}` },
           });
-          // Per line, so that the selection never spans a line break.
+          // One mark for each line, because a selection mark must not include a line break.
           for (let pos = from; pos < to; ) {
             const line = doc.lineAt(pos);
             const end = Math.min(line.to, to);
@@ -194,7 +199,7 @@ export function liveCursors(text: Y.Text, awareness: Awareness) {
         }
         ranges.push(
           Decoration.widget({
-            // This device's own cursor stays outside the others' selection.
+            // The cursor of this device stays outside the selection of the other user.
             side: head - anchor > 0 ? -1 : 1,
             widget: new Caret(color, name),
           }).range(head),

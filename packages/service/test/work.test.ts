@@ -5,9 +5,10 @@ import { describe, expect, it } from 'vitest';
 import { git } from '../src/git/exec.ts';
 import { b64, type Service, useService } from './service.ts';
 
-// The working copy (design doc: Working copy and Save): following a branch
-// that another Git client moved, its copy on the host, and what survives a
-// lost or replaced clone. Each block has a service of its own.
+// The working copy (design doc: Working copy and Save). The tests include a
+// branch that a different Git client changed, and the copy on the host. They
+// also include the data that stays after a clone is lost or replaced. Each
+// block has its own service.
 
 const author = { GIT_AUTHOR_NAME: 'O', GIT_AUTHOR_EMAIL: 'o@x', GIT_COMMITTER_NAME: 'O', GIT_COMMITTER_EMAIL: 'o@x' };
 
@@ -20,13 +21,13 @@ async function blob(s: Service, who: string, mount: number, path: string): Promi
   return res.text();
 }
 
-/** A repo of Marcel's with a vault on it: its remote, repo id and root mount. */
+/** A repo of Marcel with a vault: its remote, its repo id and its root mount. */
 async function vault(s: Service, name: string) {
   const v = await s.vaultWithRepo('marcel', name);
   return { remote: v.remote, repoId: v.repo.id, vaultId: v.vault.id, mount: v.mount };
 }
 
-/** Another Git client: clone, change, push. */
+/** A different Git client: clone, change, push. */
 async function pushFromOutside(s: Service, remote: string, files: Record<string, string | null>) {
   const clone = await mkdtemp(join(s.root, 'outside-'));
   await git(['clone', '--quiet', remote, clone]);
@@ -39,10 +40,10 @@ async function pushFromOutside(s: Service, remote: string, files: Record<string,
   await git(['push', '--quiet', 'origin', 'main'], { cwd: clone });
 }
 
-describe('the working copy, when another Git client moves the branch', () => {
+describe('the working copy, when a different Git client changes the branch', () => {
   const s = useService({ people: ['marcel', 'anna'] });
 
-  it('keeps unsaved files, merges text both changed on other lines, and keeps both versions where they overlap', async () => {
+  it('keeps unsaved files, merges text with changes on different lines, and keeps the two versions where they overlap', async () => {
     const { remote, mount } = await vault(s, 'Moved');
     await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
       changes: [
@@ -54,7 +55,7 @@ describe('the working copy, when another Git client moves the branch', () => {
     });
     await s.ok('marcel', 'POST', `/mounts/${mount}/save`);
 
-    // Unsaved: an edit on line one, a clash, a delete, and an edit of a file the branch deletes.
+    // Unsaved: an edit on line one, a conflict, a deletion, and an edit of a file that the branch deletes.
     await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
       changes: [
         {
@@ -86,17 +87,17 @@ describe('the working copy, when another Git client moves the branch', () => {
     expect(await blob(s, 'marcel', mount, 'Clash.md')).toBe('theirs\n');
     const copy = conflictPath('Clash.md', 'marcel', new Date());
     expect(await blob(s, 'marcel', mount, copy)).toBe('mine\n');
-    // An edit wins over a delete, both ways.
+    // An edit has priority over a deletion, in the two directions.
     expect(await blob(s, 'marcel', mount, 'Gone.md')).toBe('gone, but edited outside\n');
     expect(await blob(s, 'marcel', mount, 'Edited.md')).toBe('edited more\n');
     expect(tree.unsaved!.sort()).toEqual([copy, 'Edited.md', 'Merge.md', 'New.md'].sort());
   });
 });
 
-describe('a canvas, when another Git client moves the branch', () => {
+describe('a canvas, when a different Git client changes the branch', () => {
   const s = useService({ people: ['marcel', 'anna'] });
 
-  it('merges by card with the unsaved version, which stays unsaved', async () => {
+  it('merges by card with the unsaved version, and the result stays unsaved', async () => {
     const line = (id: string) => `\t\t{"id":"${id}","type":"text","text":"${id}","x":0,"y":0,"width":250,"height":60}`;
     const canvas = (...ids: string[]) => `{\n\t"nodes":[\n${ids.map(line).join(',\n')}\n\t],\n\t"edges":[]\n}`;
     const { remote, mount } = await vault(s, 'Canvas');
@@ -125,7 +126,7 @@ describe('a canvas, when another Git client moves the branch', () => {
 describe('the copy on the host', () => {
   const s = useService({ people: ['marcel', 'anna'] });
 
-  it('is pushed as refs/vault-colab/work, and brings unsaved changes back to a lost clone', async () => {
+  it('is pushed as refs/vault-colab/work, and restores unsaved changes after a clone is lost', async () => {
     const { remote, repoId, mount } = await vault(s, 'Backed up');
     await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
       changes: [{ op: 'create', path: 'Unsaved.md', content: b64('only on the service\n') }],
@@ -133,7 +134,7 @@ describe('the copy on the host', () => {
     const { head } = await s.ok<TreeResponse>('marcel', 'GET', `/mounts/${mount}/tree`);
     await s.parts.repos.backups.run(repoId);
     expect((await git(['rev-parse', 'refs/vault-colab/work'], { cwd: remote })).stdout.toString().trim()).toBe(head);
-    // The branch stays as it was: nothing saved.
+    // The branch did not change, because there was no save.
     expect((await git(['for-each-ref', 'refs/heads'], { cwd: remote })).stdout.toString()).toBe('');
 
     await rm(join(s.root, 'clones', `${repoId}.git`), { recursive: true, force: true });
@@ -141,7 +142,7 @@ describe('the copy on the host', () => {
     expect((await s.ok<TreeResponse>('marcel', 'GET', `/mounts/${mount}/tree`)).unsaved).toEqual(['Unsaved.md']);
   });
 
-  it('keeps unsaved changes when the repo is verified again, which clones it afresh', async () => {
+  it('keeps unsaved changes when the repo is verified again, which makes a new clone', async () => {
     const { repoId, mount } = await vault(s, 'Verified again');
     await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
       changes: [{ op: 'create', path: 'Kept.md', content: b64('kept\n') }],
@@ -159,14 +160,14 @@ describe('the copy on the host', () => {
     await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
       changes: [{ op: 'create', path: 'Unsaved.md', content: b64('not saved yet\n') }],
     });
-    // The history moves to a new host, without refs/vault-colab/*.
+    // The history goes to a new host, without refs/vault-colab/*.
     const mirror = join(s.root, 'New-URL-mirror.git');
     await git(['init', '--quiet', '--bare', '--initial-branch=main', mirror]);
     await git(['push', '--quiet', mirror, 'main'], { cwd: remote });
     expect((await git(['for-each-ref', 'refs/vault-colab'], { cwd: mirror })).stdout.toString()).toBe('');
 
     await s.ok('marcel', 'PATCH', `/repos/${repoId}`, { url: mirror });
-    // Until verify, the clone still holds them: disconnecting is refused.
+    // Until the verify step, the clone still contains the changes. Thus the service rejects a disconnect.
     expect((await s.call<{ error: string }>('marcel', 'DELETE', `/repos/${repoId}`)).json.error).toBe(
       'unsaved_changes',
     );
@@ -202,7 +203,7 @@ describe('the copy on the host', () => {
 describe('saves', () => {
   const s = useService({ people: ['marcel', 'anna'] });
 
-  it("are counted per mount in the vault's heads, refused for a read-only share, and automatic at night", async () => {
+  it('have a count for each mount in the heads of the vault, are rejected for a read-only share, and run automatically at night', async () => {
     const { remote, repoId, vaultId, mount } = await vault(s, 'Heads');
     await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
       changes: [
@@ -227,13 +228,13 @@ describe('saves', () => {
         name: 'Shared',
       })
     ).id;
-    // Anna sees the owner's unsaved file in the folder, and only that one.
+    // Anna sees the unsaved file of the owner in the folder, and no other unsaved files.
     expect(
       (await s.ok<HeadsResponse>('anna', 'GET', `/vaults/${annaVault.id}/heads`)).mounts.map((m) => m.unsaved),
     ).toEqual([1]);
     expect((await s.call('anna', 'POST', `/mounts/${annaMount}/save`)).status).toBe(403);
 
-    // The nightly save, as main.ts runs it.
+    // The save at night, as main.ts runs it.
     expect(await s.parts.autosave.withUnsaved()).toContain(repoId);
     const saved = await s.parts.repos.save(s.parts.repos.row(repoId)!, () => true, null);
     expect(saved.saved).toBe(2);
@@ -244,10 +245,10 @@ describe('saves', () => {
   });
 });
 
-describe('what the next save commits', () => {
+describe('the changes that the next save commits', () => {
   const s = useService({ people: ['marcel', 'anna'] });
 
-  it('lists the unsaved files with who changed them, saves a choice of them, and reverts the rest', async () => {
+  it('lists the unsaved files with the users who changed them, saves some of them, and reverts the others', async () => {
     const { remote, repoId, mount } = await vault(s, 'Review');
     await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
       changes: [
@@ -259,7 +260,7 @@ describe('what the next save commits', () => {
     await s.ok('marcel', 'POST', `/mounts/${mount}/save`);
     const oldA = await s.sha('marcel', mount, 'Trip/a.md');
 
-    // Anna, with the folder shared to her, edits in it, and so does Marcel.
+    // Anna edits in the folder that is shared with her, and Marcel also edits there.
     const share = await s.ok<{ id: number }>('marcel', 'POST', '/shares', {
       repo_id: repoId,
       path: 'Trip',
@@ -299,21 +300,21 @@ describe('what the next save commits', () => {
     expect(a.changed_by[0]).toMatchObject({ author_name: 'Anna', bytes: 20 });
     expect(list.files.find((f) => f.path === 'Trip/c.md')!.old_sha).toBeNull();
 
-    // Anna sees only her folder, paths in her mount, and may read the branch's version for a diff.
+    // Anna sees only her folder, with the paths of her mount. She can read the version on the branch for a diff.
     const annas = await s.ok<UnsavedResponse>('anna', 'GET', `/mounts/${annaMount}/unsaved`);
     expect(annas.files.map((f) => f.path)).toEqual(['a.md', 'b.md', 'c.md']);
     const old = await s.app.request(`/mounts/${annaMount}/blob/${oldA}`, {
       headers: { authorization: `Bearer ${s.tokens.anna}` },
     });
     expect(await old.text()).toBe('a\n');
-    // Not the branch's version of a file outside her folder.
+    // But not the version on the branch of a file outside her folder.
     const ownOld = list.files.find((f) => f.path === 'Own.md')!.old_sha!;
     const outside = await s.app.request(`/mounts/${annaMount}/blob/${ownOld}`, {
       headers: { authorization: `Bearer ${s.tokens.anna}` },
     });
     expect(outside.status).toBe(404);
 
-    // Anna saves one file of hers: only it goes to the branch, with her as author.
+    // Anna saves one of her files. Only this file goes to the branch, with her as the author.
     const saved = await s.ok<{ saved: number; commit: string }>('anna', 'POST', `/mounts/${annaMount}/save`, {
       paths: ['c.md', 'Own.md'],
     });
@@ -322,7 +323,7 @@ describe('what the next save commits', () => {
       'Anna\n\nTrip/c.md\n',
     );
 
-    // Anna reverts Marcel's delete and their edit: back as on the branch, for everyone.
+    // Anna reverts the deletion by Marcel and their edit. For all users, the files are the same as on the branch.
     const reverted = await s.ok<{ reverted: number }>('anna', 'POST', `/mounts/${annaMount}/revert`, {
       paths: ['a.md', 'b.md', 'Own.md', 'nothing.md'],
     });
@@ -333,7 +334,7 @@ describe('what the next save commits', () => {
     const after = await s.ok<UnsavedResponse>('marcel', 'GET', `/mounts/${mount}/unsaved`);
     expect(after.files.map((f) => f.path)).toEqual(['Own.md']);
 
-    // An added file reverted is gone; a read-only share can neither revert nor save.
+    // The revert of an added file removes it. A read-only share cannot revert or save.
     await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
       changes: [{ op: 'create', path: 'New.md', content: b64('new\n') }],
     });
@@ -347,7 +348,7 @@ describe('what the next save commits', () => {
     expect((await s.call('anna', 'POST', `/mounts/${annaMount}/revert`, { paths: ['a.md'] })).status).toBe(403);
     expect((await s.call('marcel', 'POST', `/mounts/${mount}/revert`, { paths: [] })).status).toBe(400);
 
-    // The next save commits what is left, and nothing reverted.
+    // The next save commits the remaining changes, without those that were reverted.
     const last = await s.ok<{ commit: string }>('marcel', 'POST', `/mounts/${mount}/save`);
     expect((await git(['show', '--name-only', '--format=', last.commit], { cwd: remote })).stdout.toString()).toBe(
       'Own.md\n',
@@ -358,7 +359,7 @@ describe('what the next save commits', () => {
 describe('a message for a save', () => {
   const s = useService({ people: ['marcel', 'anna'] });
 
-  it('becomes the commit message, and one with nothing in it does not', async () => {
+  it('becomes the commit message, but not if it is empty', async () => {
     const { remote, mount } = await vault(s, 'Messages');
     const message = async () => (await git(['log', '-1', '--format=%B', 'main'], { cwd: remote })).stdout.toString();
     await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
@@ -376,10 +377,10 @@ describe('a message for a save', () => {
   });
 });
 
-describe('saving by itself', () => {
+describe('an automatic save', () => {
   const s = useService({ people: ['marcel', 'anna'] });
 
-  it('happens at night, after a quiet time, or never, as each repo is set', async () => {
+  it('occurs at night, after a time without changes, or never, as each repo is set', async () => {
     const night = await vault(s, 'At night');
     const idle = await vault(s, 'When quiet');
     const off = await vault(s, 'Never by itself');
@@ -402,35 +403,35 @@ describe('saving by itself', () => {
       });
     }
 
-    // At night: the repos set to it, once that night.
+    // At night: the repos with this setting, one time in that night.
     const three = new Date(2099, 0, 1, 3, 5);
     const atNight = await s.parts.autosave.due(three, 3);
     expect(atNight).toContain(night.repoId);
     expect(atNight).not.toContain(off.repoId);
     expect(await s.parts.autosave.due(new Date(2099, 0, 1, 3, 6), 3)).not.toContain(night.repoId);
 
-    // When quiet: not at night by itself, nor while changes are fresh, then after the repo's time.
+    // After a time without changes: not at night, and not while changes are new, but after the time of the repo.
     expect(await s.parts.autosave.due(new Date(Date.now() + 60_000), new Date().getHours())).not.toContain(idle.repoId);
     const soon = new Date(Date.now() + 20 * 60_000);
     const later = new Date(Date.now() + 31 * 60_000);
     expect(await s.parts.autosave.due(soon, null)).not.toContain(idle.repoId);
     expect(await s.parts.autosave.due(later, null)).toContain(idle.repoId);
-    // A failed try waits 15 minutes.
+    // After an error, the next attempt is 15 minutes later.
     s.parts.autosave.failed(idle.repoId, later);
     expect(await s.parts.autosave.due(new Date(later.getTime() + 60_000), null)).not.toContain(idle.repoId);
     expect(await s.parts.autosave.due(new Date(later.getTime() + 16 * 60_000), null)).toContain(idle.repoId);
-    // Saved: nothing left to do.
+    // The changes are saved. There is nothing more to do.
     await s.parts.repos.save(s.parts.repos.row(idle.repoId)!, () => true, null);
     expect(await s.parts.autosave.due(new Date(later.getTime() + 20 * 60_000), null)).not.toContain(idle.repoId);
-    // Never: neither at night nor when quiet.
+    // Never: not at night, and not after a time without changes.
     expect(await s.parts.autosave.due(new Date(2099, 0, 2, 3, 5), 3)).not.toContain(off.repoId);
   });
 });
 
-describe("a repo's ignore list", () => {
+describe('the ignore list of a repo', () => {
   const s = useService({ people: ['marcel', 'anna'] });
 
-  it('drops changes to its paths from anyone, and tells each mount what it covers there', async () => {
+  it('discards changes to its paths from all users, and tells each mount the part that applies there', async () => {
     const { repoId, mount } = await vault(s, 'Ignoring');
     const patch = (body: unknown) =>
       s.app.request(`/repos/${repoId}`, {
@@ -461,7 +462,8 @@ describe("a repo's ignore list", () => {
     expect(tree.ignore).toBe('.trash/\n*.tmp\nTrip/drafts/\nElsewhere/x.md');
     expect((await s.call('marcel', 'POST', `/mounts/${mount}/live`, { path: 'Trip/drafts/a.md' })).status).toBe(409);
 
-    // In a folder shared from it: the list as it applies there, nothing about other folders.
+    // In a folder that is shared from the repo: only the part of the list that
+    // applies there, without data about other folders.
     const share = await s.ok<{ id: number }>('marcel', 'POST', '/shares', {
       repo_id: repoId,
       path: 'Trip',
@@ -487,7 +489,7 @@ describe("a repo's ignore list", () => {
 describe('a rename among the unsaved files', () => {
   const s = useService({ people: ['marcel', 'anna'] });
 
-  it('is one entry, and a save or revert of either path takes both halves', async () => {
+  it('is one entry, and a save or a revert of one of its paths includes the two paths', async () => {
     const { remote, mount } = await vault(s, 'Renames');
     const text = 'a note long enough that Git finds it again by its content\n'.repeat(5);
     await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
@@ -505,7 +507,7 @@ describe('a rename among the unsaved files', () => {
     ]);
     expect(list.files[0]!.old_sha).toBe(list.files[0]!.new_sha);
 
-    // Reverting the new path brings the old one back too, and the other way round for a save.
+    // A revert of the new path also restores the old path. A save of the old path also includes the new path.
     expect(
       (await s.ok<{ reverted: number }>('marcel', 'POST', `/mounts/${mount}/revert`, { paths: ['New.md'] })).reverted,
     ).toBe(2);

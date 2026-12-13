@@ -2,13 +2,13 @@ import type { AdminStatus } from '@vault-colab/shared';
 import { ago, mib, size, when } from '../format.ts';
 import { Group, Items, Row, State, useApp, Warning } from '../ui.tsx';
 
-// The Status page: the service, its memory, connections and database snapshot.
+// The Status page: the service, its memory, its connections and its database snapshot.
 
 export function StatusPage({ status: s }: { status: AdminStatus['service'] }) {
   const { refresh, showError } = useApp();
   const m = s.memory;
   const box = m.container;
-  // As a share of the limit; a use the kernel did not report counts as none.
+  // As a part of the limit. If the kernel gave no value, the use is zero.
   const used = box.limit ? (box.current ?? 0) / box.limit : 0;
   const tight = box.limit && used > 0.85;
   const containerLine =
@@ -16,7 +16,7 @@ export function StatusPage({ status: s }: { status: AdminStatus['service'] }) {
       ? `container ${mib(box.current)} of ${mib(box.limit)} (${Math.round(used * 100)} %)`
       : box.current != null
         ? `container ${mib(box.current)}, no limit`
-        : 'no container limit seen';
+        : 'no container limit found';
   const snap = s.snapshot;
   const late = snap?.at && Date.now() - Date.parse(snap.at) > 2 * snap.every_ms;
   const snapLine = snap?.at ? `${ago(snap.at)}, ${when(snap.at)}` : '';
@@ -49,7 +49,7 @@ export function StatusPage({ status: s }: { status: AdminStatus['service'] }) {
           desc={
             c
               ? `${c.live.documents} live notes open · ${c.live.sockets} live sockets · ${c.events.sockets} event sockets`
-              : 'not counted here'
+              : 'not available here'
           }
         />
         <Row
@@ -59,14 +59,17 @@ export function StatusPage({ status: s }: { status: AdminStatus['service'] }) {
               snap.at ? (
                 [late ? <Warning>{snapLine}</Warning> : snapLine, size(snap.bytes)]
               ) : (
-                <Warning>none yet</Warning>
+                <Warning>no snapshot</Warning>
               )
             ) : (
               'off'
             )
           }
         />
-        <Row name="Saves at night" desc={s.autosave_hour == null ? 'off' : `at ${s.autosave_hour}:00, service time`} />
+        <Row
+          name="Automatic saves at night"
+          desc={s.autosave_hour == null ? 'off' : `at ${s.autosave_hour}:00, in the time zone of the service`}
+        />
       </Items>
     </Group>
   );

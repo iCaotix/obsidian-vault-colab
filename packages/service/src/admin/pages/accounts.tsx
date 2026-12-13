@@ -6,9 +6,9 @@ import { dots, when } from '../format.ts';
 import { SetupResult } from '../setup.tsx';
 import { Action, Dropdown, Field, FormGroup, Group, Items, Manage, Panel, Row, State, Toggle, useApp } from '../ui.tsx';
 
-// The Accounts page: the setup link just made, every account, the panel of
-// the one open (its author, setup links, resetting its login, deleting it),
-// and creating one.
+// The Accounts page: the new setup link, all the accounts, the panel of the
+// open account, and the form for a new account. The panel has the author, the
+// setup links, the reset of the login and the deletion.
 
 export function AccountsPage(props: {
   users: AdminUserInfo[];
@@ -46,29 +46,29 @@ export function AccountsPage(props: {
           cta
           onCancel={() => setCreating(false)}
           onSubmit={create}
-          desc="The account gets no password. Its setup link logs in its first device, and each further device gets a link of its own."
+          desc="The account gets no password. Its setup link logs in its first device. Each additional device must have its own link."
         >
           <Field
             name="username"
             label="Username"
-            desc="Letters, digits, . _ and -. Peers know the account by it."
+            desc="Letters, digits, . _ and -. Peers identify the account by this name."
             required
             autoFocus
           />
-          <Field name="author_name" label="Name" desc="The author of the account's commits." required />
+          <Field name="author_name" label="Name" desc="The author of the commits of this account." required />
           <Field
             name="author_email"
             label="Email for commits"
-            desc="Left empty: a noreply address of this service."
+            desc="If the field is empty, the account gets a noreply address of this service."
             type="email"
           />
           <Field
             name="vault"
             label="First vault"
-            desc="Optional. The setup link then takes the device straight to it."
+            desc="Optional. The setup link then connects the device to this vault."
             placeholder="e.g. Notes"
           />
-          <Row name="Admin" desc="Can use this page.">
+          <Row name="Admin" desc="This user can use this page.">
             <Toggle label="Admin" name="is_admin" />
           </Row>
         </FormGroup>
@@ -93,7 +93,7 @@ export function AccountsPage(props: {
                 dots(
                   u.is_admin ? 'admin' : null,
                   u.remote
-                    ? 'logs in at their own service'
+                    ? 'logs in at a different service'
                     : u.has_password
                       ? 'logs in with a password'
                       : 'logs in with setup links',
@@ -124,7 +124,7 @@ export function AccountsPage(props: {
   );
 }
 
-/** The open account's panel: its author, setup links for it, resetting its login, deleting it. */
+/** The panel of the open account: its author, its setup links, the reset of its login, and its deletion. */
 function UserPanel(props: { user: AdminUserInfo; vaults: AdminVaultInfo[]; onClose: () => void }) {
   const { me, showSetup } = useApp();
   const { user } = props;
@@ -141,7 +141,7 @@ function UserPanel(props: { user: AdminUserInfo; vaults: AdminVaultInfo[]; onClo
 
   return (
     <Panel title={`${user.username}: ${user.author_name}`} onClose={props.onClose}>
-      <Row name="Name" desc="The author of the commits this account makes from now on.">
+      <Row name="Name" desc="The author of the commits that this account makes from now on.">
         <input aria-label="Name" autocomplete="off" value={name} onInput={(e) => setName(e.currentTarget.value)} />
       </Row>
       <Row name="Email for commits">
@@ -153,7 +153,7 @@ function UserPanel(props: { user: AdminUserInfo; vaults: AdminVaultInfo[]; onClo
           onInput={(e) => setEmail(e.currentTarget.value)}
         />
       </Row>
-      <Row name="Admin" desc={self ? 'You cannot take your own role away.' : 'Can use this page.'}>
+      <Row name="Admin" desc={self ? 'You cannot remove your own admin role.' : 'This user can use this page.'}>
         <Toggle label="Admin" checked={admin} disabled={self} onChange={setAdmin} />
       </Row>
       <Row name="">
@@ -162,7 +162,7 @@ function UserPanel(props: { user: AdminUserInfo; vaults: AdminVaultInfo[]; onClo
       {user.state !== 'active' ? (
         <Row
           name="Delete account"
-          desc="Its vaults, its ownerships and the folders shared with it go, and Activity keeps its name. Refused while it alone owns a repo, has shared folders still open, or has folders from users of peers. Enable it instead to make setup links for it."
+          desc="This also deletes its vaults, its ownerships and the shares to it. Activity keeps its name. You cannot delete the account while it is the only owner of a repo, has open shared folders, or has folders from users of peers. To make setup links for the account, enable it."
         >
           <Action
             label="Delete account"
@@ -178,10 +178,10 @@ function UserPanel(props: { user: AdminUserInfo; vaults: AdminVaultInfo[]; onClo
         <>
           <Row
             name="New setup link"
-            desc="Logs in one more device of this account, once, and takes it to the vault chosen here."
+            desc="Logs in one more device of this account, one time, and connects it to the vault that you select here."
           >
             <Dropdown aria-label="Vault" value={vault} onChange={(e) => setVault(e.currentTarget.value)}>
-              <option value="">The device picks a vault</option>
+              <option value="">The device asks for a vault</option>
               {props.vaults
                 .filter((v) => v.username === user.username)
                 .map((v) => (
@@ -201,7 +201,7 @@ function UserPanel(props: { user: AdminUserInfo; vaults: AdminVaultInfo[]; onClo
           {self ? null : (
             <Row
               name="Reset login"
-              desc="For a lost device or a password someone else knows: every session of the account ends, here and at peers, its password and open setup links stop working, and a new setup link shows."
+              desc="For a lost device, or if a different person knows the password. This ends all the sessions of the account, here and at peers. Its password and its open setup links are no longer valid, and a new setup link shows."
             >
               <Action
                 label="Reset login"

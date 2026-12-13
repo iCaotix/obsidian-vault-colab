@@ -13,9 +13,10 @@ import { serviceIdentity, signBytes } from '../src/federation/identity.ts';
 import { git } from '../src/git/exec.ts';
 import { type Answer, b64, federated, peer, type Service, useService } from './service.ts';
 
-// Federation, steps 6 to 8 (docs/federation-plan.md): Marcel, on
-// marcels-server, shares folders with Jenny, on jennys-server, who adds them
-// to a vault at home and reaches with a session from there.
+// Federation, steps 6 to 8 (docs/federation-plan.md). Marcel is on
+// marcels-server and shares folders with Jenny, who is on jennys-server. She
+// adds them to a vault at her home service. A session from her home service
+// gives her access to them.
 
 const marcels = useService(federated('marcels-server', ['marcel']));
 const jennys = useService(federated('jennys-server', ['jenny']));
@@ -49,10 +50,10 @@ beforeAll(async () => {
 const share = (path: string, recipient: string, mode = 'rw') =>
   marcels.call('marcel', 'POST', '/shares', { repo_id: repoId, path, recipient, mode });
 
-describe('offering a share to a user of a peer', () => {
+describe('the offer of a share to a user of a peer', () => {
   let shareId: number;
 
-  it('makes her a remote user here and lists the offer at her service', async () => {
+  it('makes a remote user for her here, and lists the offer at her service', async () => {
     const res = await share('Projects/Trip', 'jenny@jennys-server');
     expect(res.status).toBe(201);
     const info = res.json as OwnedShareInfo;
@@ -83,7 +84,7 @@ describe('offering a share to a user of a peer', () => {
     ]);
   });
 
-  it('refuses a user or a service the directory does not know', async () => {
+  it('rejects a user or a service that is not in the directory', async () => {
     for (const recipient of ['nobody@jennys-server', 'jenny@elsewhere']) {
       const res = await share('Projects/Garden', recipient);
       expect(res.status, recipient).toBe(404);
@@ -92,7 +93,7 @@ describe('offering a share to a user of a peer', () => {
     expect(marcels.db.get("SELECT COUNT(*) AS n FROM users WHERE username LIKE 'nobody%'")).toEqual({ n: 0 });
   });
 
-  it('carries a change of mode to her service', async () => {
+  it('sends a change of the mode to her service', async () => {
     await marcels.ok('marcel', 'PATCH', `/shares/${shareId}`, { mode: 'ro' });
     expect((await meOf(jennys, 'jenny')).remote_offers![0]!.mode).toBe('ro');
     await marcels.ok('marcel', 'PATCH', `/shares/${shareId}`, { mode: 'rw' });
@@ -100,11 +101,11 @@ describe('offering a share to a user of a peer', () => {
   });
 });
 
-describe('adding a share from a peer to a vault', () => {
+describe('the addition of a share from a peer to a vault', () => {
   let offerId: number;
   let mount: MountInfo;
 
-  it('mounts it at the owning service, in her hidden vault, and at home as a remote mount', async () => {
+  it('mounts it at the service that owns it, in her hidden vault, and at the home service as a remote mount', async () => {
     offerId = (await meOf(jennys, 'jenny')).remote_offers![0]!.id;
     const res = await jennys.call('jenny', 'POST', `/offers/${offerId}/mounts`, { vault_id: jennyVault, name: 'Trip' });
     expect(res.status).toBe(201);
@@ -130,11 +131,11 @@ describe('adding a share from a peer to a vault', () => {
     expect(me.remote_offers![0]!.state).toBe('active');
   });
 
-  it('serves nothing of it at home: the files are at the owning service', async () => {
+  it('gives no data from it at the home service, because the files are at the service that owns it', async () => {
     expect((await jennys.call('jenny', 'GET', `/mounts/${mount.id}/tree`)).status).toBe(404);
   });
 
-  it('refuses it twice in one vault, and a name the vault has already', async () => {
+  it('rejects a second mount in one vault, and a name that the vault already has', async () => {
     const twice = await jennys.call('jenny', 'POST', `/offers/${offerId}/mounts`, {
       vault_id: jennyVault,
       name: 'Trip2',
@@ -144,7 +145,7 @@ describe('adding a share from a peer to a vault', () => {
 
     expect((await share('Projects/Garden', 'jenny@jennys-server')).status).toBe(201);
     const garden = (await meOf(jennys, 'jenny')).remote_offers!.find((o) => o.folder_name === 'Garden')!;
-    // Her repo has a folder Garden already.
+    // Her repo already has a folder Garden.
     const clash = await jennys.call('jenny', 'POST', `/offers/${garden.id}/mounts`, {
       vault_id: jennyVault,
       name: 'Garden',
@@ -158,13 +159,13 @@ describe('adding a share from a peer to a vault', () => {
     expect(named.status).toBe(201);
   });
 
-  it('can be renamed at home only', async () => {
+  it('can be renamed only at the home service', async () => {
     await jennys.ok('jenny', 'PATCH', `/mounts/${mount.id}`, { name: 'Our trip' });
     const me = await meOf(jennys, 'jenny');
     expect(me.vaults[0]!.mounts.find((m) => m.id === mount.id)!.name).toBe('Our trip');
   });
 
-  it('ends at home when the owner stops sharing', async () => {
+  it('ends at the home service when the owner stops the share', async () => {
     const garden = marcels.db.get<{ id: number }>("SELECT id FROM shares WHERE path = 'Projects/Garden/'")!.id;
     await marcels.ok('marcel', 'DELETE', `/shares/${garden}`);
     const me = await meOf(jennys, 'jenny');
@@ -172,13 +173,13 @@ describe('adding a share from a peer to a vault', () => {
     expect(me.vaults[0]!.mounts.find((m) => m.name === 'Marcels Garden')!.state).toBe('revoked');
   });
 
-  it('ends at the owning service when she leaves it', async () => {
+  it('ends at the service that owns it when she leaves it', async () => {
     expect((await share('Projects/Books', 'jenny@jennys-server')).status).toBe(201);
     const books = (await meOf(jennys, 'jenny')).remote_offers!.find((o) => o.folder_name === 'Books')!;
     expect(await jennys.ok('jenny', 'DELETE', `/offers/${books.id}`)).toEqual({ owner_told: true });
     expect(marcels.db.get("SELECT state FROM shares WHERE path = 'Projects/Books/'")).toEqual({ state: 'revoked' });
     expect((await meOf(jennys, 'jenny')).remote_offers!.map((o) => o.folder_name)).toEqual(['Trip']);
-    // Gone for good: adding it now is refused.
+    // This is permanent. She cannot add it now.
     const late = await jennys.call('jenny', 'POST', `/offers/${books.id}/mounts`, {
       vault_id: jennyVault,
       name: 'Books',
@@ -186,7 +187,7 @@ describe('adding a share from a peer to a vault', () => {
     expect(late.status).toBe(404);
   });
 
-  it('cannot be added once the owner ended it, even when her service missed that', async () => {
+  it('cannot be added after the owner ended it, also when her service did not get the message', async () => {
     expect((await share('Projects/Books', 'jenny@jennys-server')).status).toBe(201);
     const books = (await meOf(jennys, 'jenny')).remote_offers!.find((o) => o.folder_name === 'Books')!;
     marcels.db.run("UPDATE shares SET state = 'revoked' WHERE path = 'Projects/Books/' AND state = 'offered'");
@@ -214,12 +215,12 @@ describe('sessions for remote users', () => {
     marcelsPeer = mount.service!.id;
   });
 
-  it('trade an assertion from home for a session of the remote user at the owning service', async () => {
+  it('exchange an assertion from the home service for a session of the remote user', async () => {
     const res = await session(await assertion());
     expect(res.status).toBe(201);
     const s = res.json as FederationSession;
     expect(s).toMatchObject({ username: 'jenny@jennys-server', vault_id: expect.any(Number) });
-    // Her session at the owning service, under her name there.
+    // Her session at the service that owns the share, with her name there.
     marcels.tokens.jenny = s.token;
     const me = await meOf(marcels, 'jenny');
     expect(me.user.username).toBe('jenny@jennys-server');
@@ -231,7 +232,7 @@ describe('sessions for remote users', () => {
     });
   });
 
-  it('sync, save and go live in the shared folder, with her name on the commit', async () => {
+  it('sync, save and edit live in the shared folder, with her name on the commit', async () => {
     const tree = await marcels.ok<TreeResponse>('jenny', 'GET', `/mounts/${mount.remote_mount_id}/tree`);
     expect(tree.files.map((f) => f.path)).toEqual(['Packing.md']);
     await marcels.ok('jenny', 'POST', `/mounts/${mount.remote_mount_id}/changes`, {
@@ -248,7 +249,7 @@ describe('sessions for remote users', () => {
     expect(live.status).toBe(200);
   });
 
-  it('reach nothing else at the owning service', async () => {
+  it('have no access to other data at the service that owns the share', async () => {
     for (const [method, path, body] of [
       ['POST', '/vaults', { name: 'Mine' }],
       ['POST', '/repos', { url: '/x.git', auth_kind: 'none' }],
@@ -267,7 +268,7 @@ describe('sessions for remote users', () => {
     expect((await marcels.call('jenny', 'POST', '/vaults', { name: 'Mine' })).status).toBe(403);
   });
 
-  it('refuse an assertion used before, for another service, expired or changed', async () => {
+  it('reject an assertion that is used, expired, changed, or for a different service', async () => {
     const once = await assertion();
     expect((await session(once)).status).toBe(201);
     const again = await session(once);
@@ -290,22 +291,22 @@ describe('sessions for remote users', () => {
     const claims = { iss: 'jennys-server', aud: 'marcels-server', sub: 'jenny', jti: 'x1' };
     expect((await session(signed({ ...claims, iat: t - 600, exp: t - 540 }))).status).toBe(401);
     expect((await session(signed({ ...claims, jti: 'x2', iat: t, exp: t + 60 }))).status).toBe(201);
-    // Signed by jennys-server, then changed to name another of its users.
+    // jennys-server signed it. After that, it was changed to the name of a different user.
     const [, sig] = signed({ ...claims, jti: 'x3', iat: t, exp: t + 60 }).split('.');
     const forged = Buffer.from(JSON.stringify({ ...claims, sub: 'admin', jti: 'x3', iat: t, exp: t + 60 }));
     expect((await session(`${forged.toString('base64url')}.${sig}`)).status).toBe(401);
   });
 
-  it('are refused to a user nothing is shared with, and to a remote user at home', async () => {
+  it('are not available to a user without shares, or to a remote user at the home service', async () => {
     await jennys.register('bob');
     const res = await session(await assertion('bob'));
     expect(res.status).toBe(403);
     expect(error(res)).toBe('nothing_shared');
-    // A remote user never gets an assertion: that is her own service's to give.
+    // A remote user never gets an assertion. Only their own service can give one.
     expect((await marcels.call('jenny', 'POST', `/peers/1/assertion`)).status).toBe(403);
   });
 
-  it('end when her own service disables her', async () => {
+  it('end when her own service disables her account', async () => {
     const id = jennys.db.get<{ id: number }>("SELECT id FROM users WHERE username = 'jenny'")!.id;
     await jennys.ok('admin', 'POST', `/admin/users/${id}/disable`);
     expect((await marcels.call('jenny', 'GET', '/me')).status).toBe(401);
@@ -315,7 +316,7 @@ describe('sessions for remote users', () => {
     expect((await marcels.call('jenny', 'GET', '/me')).status).toBe(200);
   });
 
-  it('end when she changes her password at home, and come back for a device still logged in', async () => {
+  it('end when she changes her password at the home service, and start again for a device that is still logged in', async () => {
     await jennys.session('jenny', 'jenny-password', 'lost phone', 'lost');
     const change = (current: string, next: string) =>
       jennys.ok('jenny', 'PATCH', '/me', { password: { current, new: next } });
@@ -323,7 +324,7 @@ describe('sessions for remote users', () => {
     expect((await jennys.call('lost', 'GET', '/me')).status).toBe(401);
     expect((await jennys.call('jenny', 'GET', '/me')).status).toBe(200);
     expect((await marcels.call('jenny', 'GET', '/me')).status).toBe(401);
-    // The device that changed it gets a new session there, as the plugin does after a 401.
+    // The device that changed the password gets a new session there, as the plugin does after a 401.
     marcels.tokens.jenny = ((await session(await assertion())).json as FederationSession).token;
     expect((await marcels.call('jenny', 'GET', '/me')).status).toBe(200);
     await change('jenny-password-2', 'jenny-password');

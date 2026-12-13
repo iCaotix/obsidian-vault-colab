@@ -1,15 +1,15 @@
 import { extension, mergeCanvas, mergeClean } from '@vault-colab/shared';
 
-// Design doc: Conflict handling. Text files merge line by line, canvases card
-// by card first; JSON- and YAML-shaped results must still parse, or the caller
-// falls back to a conflict copy.
+// Design doc: Conflict handling. Text files merge line by line. Canvases merge
+// card by card first. Results in JSON or YAML must be valid. If they are not,
+// the caller makes a conflict copy.
 
 const TEXT_EXTENSIONS = new Set(['md', 'txt', 'canvas', 'base', 'csv', 'css', 'json']);
 const JSON_EXTENSIONS = new Set(['canvas', 'json']);
-/** Bases are YAML. */
+/** Bases are in YAML. */
 const YAML_EXTENSIONS = new Set(['base']);
 
-/** Throws on text that is not valid YAML; Obsidian's `parseYaml` in the plugin. */
+/** Throws if the text is not valid YAML. In the plugin, this is `parseYaml` of Obsidian. */
 export type ParseYaml = (text: string) => unknown;
 
 export function isTextPath(path: string): boolean {
@@ -27,13 +27,13 @@ function decode(bytes: Uint8Array): string | null {
   }
 }
 
-/** Canvases, other JSON and Bases: lines put together from two versions may not parse any more. */
+/** Canvases, other JSON files and Bases: a combination of lines from two versions can be incorrect. */
 export function isStructured(path: string): boolean {
   const ext = extension(path);
   return JSON_EXTENSIONS.has(ext) || YAML_EXTENSIONS.has(ext);
 }
 
-/** Whether a text is usable as the file at `path`: JSON and YAML have to parse, anything else always is. */
+/** True if a text is valid for the file at `path`. JSON and YAML must parse. All other text is valid. */
 export function parses(path: string, text: string, parseYaml: ParseYaml): boolean {
   const ext = extension(path);
   const parse = JSON_EXTENSIONS.has(ext) ? JSON.parse : YAML_EXTENSIONS.has(ext) ? parseYaml : null;
@@ -47,7 +47,7 @@ export function parses(path: string, text: string, parseYaml: ParseYaml): boolea
 
 /**
  * Three-way merge of `local` and `remote` against `base`. Returns the merged
- * bytes, or null when the edits overlap or the result is not usable.
+ * bytes. Returns null when the edits overlap or the result is not valid.
  */
 export function mergeText(
   path: string,
@@ -59,7 +59,7 @@ export function mergeText(
   const [b, l, r] = [decode(base), decode(local), decode(remote)];
   if (b === null || l === null || r === null) return null;
   const ext = extension(path);
-  // A canvas by card first: two cards added at the end overlap line by line.
+  // A canvas merges by card first, because two cards added at the end overlap line by line.
   if (ext === 'canvas') {
     const merged = mergeCanvas(b, l, r);
     if (merged !== null) return encoder.encode(merged);

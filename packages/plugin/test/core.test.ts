@@ -7,9 +7,10 @@ import type { Services } from '../src/services.ts';
 import { defaultSettings, type Settings } from '../src/settings.ts';
 import { mount, vault } from './fixtures.ts';
 
-// What the plugin's parts share (obsidian/core.ts): /me and the vault it
-// names, forgetting a session the service ended, and which mount a vault
-// path belongs to. Obsidian, the client and the services are stand-ins.
+// The data that the parts of the plugin share (obsidian/core.ts). The tests
+// include /me and its vault, the end of a session by the service, and the mount
+// that contains a vault path. Obsidian, the client and the services are
+// replaced with test objects.
 
 const notes = {
   ...vault(mount({ id: 1, kind: 'root', repo_id: 7 }), mount({ id: 2, kind: 'share', name: 'Trip' })),
@@ -51,7 +52,7 @@ const me = (vaults: VaultInfo[]): MeResponse =>
   }) as unknown as MeResponse;
 
 describe('Core', () => {
-  it('takes /me, gives the services this vault, and tells the parts that listen', async () => {
+  it('reads /me, gives this vault to the services, and calls the listeners', async () => {
     const { c, told } = core(async () => me([notes]));
     let heard = 0;
     c.onMe(() => heard++);
@@ -61,13 +62,13 @@ describe('Core', () => {
     expect(heard).toBe(1);
   });
 
-  it('forgets a session the service ended, and tells the parts that used it', async () => {
+  it('deletes a session that the service ended, and tells the parts that used it', async () => {
     const { c, api, saved, told } = core(async () => {
       throw new ApiError(401, { error: 'unauthenticated' });
     });
     let closed = 0;
     c.onForget(() => {
-      // The parts see the session gone already.
+      // For these parts, the session already does not exist.
       expect(c.settings.token).toBeNull();
       closed++;
     });
@@ -78,7 +79,7 @@ describe('Core', () => {
     expect(saved.at(-1)?.token).toBeNull();
   });
 
-  it('keeps the session when the service is only out of reach', async () => {
+  it('keeps the session when there is only no connection to the service', async () => {
     const { c, saved } = core(async () => {
       throw new ApiError(503, null);
     });
@@ -90,7 +91,7 @@ describe('Core', () => {
     expect(saved).toEqual([]);
   });
 
-  it('wants a login and a vault before a command runs', async () => {
+  it('makes sure that there is a login and a vault before a command runs', async () => {
     const { c } = core(async () => me([notes]));
     expect(c.requireVault()).toBe(true);
     c.settings.vaultId = null;
@@ -99,7 +100,7 @@ describe('Core', () => {
     expect(c.requireVault()).toBe(false);
   });
 
-  it('finds the mount of a vault path, and none for the plugin’s own files or ignored ones', async () => {
+  it('finds the mount of a vault path, and finds none for ignored files and the files of the plugin', async () => {
     const { c } = core(async () => me([notes]));
     expect(c.mountOf('Notes/a.md')).toBeNull();
     await c.refreshMe();

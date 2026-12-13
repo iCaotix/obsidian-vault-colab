@@ -8,9 +8,10 @@ import { SaveMessageModal } from './modals/save-message.ts';
 import { UnsavedModal } from './modals/unsaved.ts';
 import type { Syncing } from './syncing.ts';
 
-// Save and what it commits (design doc: Working copy and Save): Save syncs,
-// then commits every mount's unsaved changes; the list of unsaved files
-// saves a choice of them or reverts them; Revert all takes every one back.
+// Save and the changes that it commits (design doc: Working copy and Save).
+// Save syncs and then commits the unsaved changes of all the mounts. The list
+// of unsaved files can save or revert the selected files. Revert all reverts
+// all the files.
 
 export class Saving {
   private readonly core: Core;
@@ -21,7 +22,7 @@ export class Saving {
     this.syncing = syncing;
   }
 
-  /** Save: sync, then commit every mount's unsaved changes to its repo. */
+  /** Save: sync, then commit the unsaved changes of all the mounts to their repos. */
   async saveNow(): Promise<void> {
     const { core } = this;
     if (!core.requireVault()) return;
@@ -59,9 +60,10 @@ export class Saving {
   }
 
   /**
-   * What the next Save commits: every unsaved file of the vault, with its
-   * diff, to save a choice of them or put them back as on the branch (TODO:
-   * Features). Syncs first, so this device's own changes are in the list.
+   * Shows the changes that the next Save commits: all the unsaved files of the
+   * vault, each with its diff. The user can save or revert the selected files
+   * (TODO: Features). It syncs first. Thus the list includes the changes of
+   * this device.
    */
   async showUnsaved(): Promise<void> {
     if (!this.core.requireVault()) return;
@@ -77,10 +79,11 @@ export class Saving {
   }
 
   /**
-   * Put every unsaved file of this vault back to the version last saved, in
-   * the folders this user may change, after one confirmation that names them.
-   * For a mistake such as a folder emptied on one device, whose deletions
-   * synced to everyone: as long as nobody saved, Git still has every file.
+   * Reverts all the unsaved files of this vault to the last saved version, in
+   * the folders that this user can change. One confirmation first shows the
+   * names of the files. Use this after an error, for example after a user
+   * deleted the contents of a folder and the deletions synced to all the
+   * devices. If no user saved after that, Git still has all the files.
    */
   async revertAll(): Promise<void> {
     if (!this.core.requireVault()) return;
@@ -98,7 +101,7 @@ export class Saving {
     await this.act({ kind: 'revert', paths, message: '' }, groups);
   }
 
-  /** The vault's mounts with unsaved files, and those files; null when the service could not list them. */
+  /** The mounts of the vault that have unsaved files, with these files. Null when the service did not give the list. */
   private async unsavedGroups(vault: VaultInfo): Promise<UnsavedGroup[] | null> {
     const groups: UnsavedGroup[] = [];
     try {
@@ -127,7 +130,7 @@ export class Saving {
     return groups;
   }
 
-  /** Save or revert the ticked files, a revert after a confirmation that names them. */
+  /** Save or revert the selected files. Before a revert, a confirmation shows their names. */
   private async act(action: UnsavedAction, groups: UnsavedGroup[]): Promise<void> {
     const { core } = this;
     if (action.kind === 'revert') {
@@ -148,7 +151,7 @@ export class Saving {
         errors.push(t('sync.mountError', { label, error: message(e) }));
       }
     }
-    // This device takes the reverted versions now, not at the next event.
+    // This device gets the reverted versions immediately, and does not wait for the next event.
     if (action.kind === 'revert') await this.syncing.sync(true);
     await this.syncing.refreshUnsaved();
     const saving = action.kind === 'save';

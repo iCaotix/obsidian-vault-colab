@@ -1,7 +1,8 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
-// Schema of the design doc's Data model. Repo credentials are encrypted
-// (secret_enc); tokens are stored as SHA-256 hashes only.
+// The schema from the Data model of the design doc. Repo credentials are
+// encrypted (secret_enc). The database contains only the SHA-256 hashes of
+// tokens.
 const SCHEMA_V1 = `
 CREATE TABLE users (
   id INTEGER PRIMARY KEY,
@@ -96,8 +97,8 @@ CREATE UNIQUE INDEX mounts_root ON mounts (vault_id) WHERE kind = 'root';
 CREATE UNIQUE INDEX mounts_name ON mounts (vault_id, name COLLATE NOCASE) WHERE kind = 'share';
 `;
 
-// Sessions get an id of their own, so a session list can name one without
-// handing out its token hash.
+// Sessions get their own id. Thus a list of sessions can identify a session
+// without its token hash.
 const SCHEMA_V2 = `
 CREATE TABLE sessions_v2 (
   id INTEGER PRIMARY KEY,
@@ -115,8 +116,9 @@ ALTER TABLE sessions_v2 RENAME TO sessions;
 CREATE INDEX sessions_user ON sessions (user_id);
 `;
 
-// Live co-editing: one document per file in a repo, behind an opaque id, and
-// the ids each user was issued, through which mount (design doc: Live co-editing).
+// Live co-editing. There is one document for each file in a repo, with an
+// opaque id. The table also records the ids that each user received, and the
+// mount for each id (design doc: Live co-editing).
 const SCHEMA_V3 = `
 CREATE TABLE live_documents (
   id TEXT PRIMARY KEY,
@@ -133,8 +135,9 @@ CREATE TABLE live_grants (
 );
 `;
 
-// Crash safety for live documents: a snapshot of each open document's Yjs
-// state, taken when it is loaded or committed, and every update since.
+// Protection of live documents against a crash: a snapshot of the Yjs state of
+// each open document, from its load or its last commit, and all the updates
+// after that.
 const SCHEMA_V4 = `
 CREATE TABLE live_state (
   document_id TEXT PRIMARY KEY REFERENCES live_documents(id) ON DELETE CASCADE,
@@ -152,11 +155,14 @@ CREATE TABLE live_updates (
 CREATE INDEX live_updates_document ON live_updates (document_id, id);
 `;
 
-// Ids never come back: without AUTOINCREMENT, SQLite gives a new row the
-// highest id plus one, so deleting the newest mount handed its id to the next
-// one, and a plugin keeps its sync state, and Obsidian its HTTP cache, by
-// mount id. SQLite cannot add AUTOINCREMENT to a table, so each table with an
-// id the API hands out is rebuilt, with foreign keys off (see migrate()).
+// The database never uses an id again. Without AUTOINCREMENT, SQLite gives a
+// new row the highest id plus one. If the newest mount was deleted, the next
+// mount got its id. But the plugin keeps its sync state by mount id, and
+// Obsidian keeps its HTTP cache by mount id.
+//
+// SQLite cannot add AUTOINCREMENT to a table. Thus the migration makes a new
+// table for each table with an id that the API gives out. During this, foreign
+// keys are off (see migrate()).
 const rebuild = (table: string, columns: string, body: string, indexes = '') => `
 CREATE TABLE ${table}_v5 (${body});
 INSERT INTO ${table}_v5 (${columns}) SELECT ${columns} FROM ${table};
@@ -259,20 +265,22 @@ const SCHEMA_V5 = [
     `CREATE UNIQUE INDEX mounts_root ON mounts (vault_id) WHERE kind = 'root';
 CREATE UNIQUE INDEX mounts_name ON mounts (vault_id, name COLLATE NOCASE) WHERE kind = 'share';`,
   ),
-  // Ids deleted before this version may still be in use on devices, in plugin
-  // state or as a cached 410, and those above today's highest id are unknown.
-  // Each table goes on 1000 ids past its highest, once.
+  // Devices can still have ids that were deleted before this version, in the
+  // state of the plugin or in a cached 410. If such an id is above the current
+  // highest id, it is not known. Thus each table skips 1000 ids after its
+  // highest id, one time.
   ...['users', 'invites', 'sessions', 'vaults', 'repos', 'shares', 'mounts'].map(
-    // sqlite_sequence has no key on name: the row the rebuild wrote is replaced, not joined.
+    // sqlite_sequence has no key on name. Thus the migration replaces the row
+    // from the new table, and does not add a second one.
     (t) => `DELETE FROM sqlite_sequence WHERE name = '${t}';
 INSERT INTO sqlite_sequence (name, seq) SELECT '${t}', COALESCE(MAX(id), 0) + 1000 FROM ${t};`,
   ),
 ].join('\n');
 
 /**
- * Working copy and Save: who changed which path since it was last saved, in
- * bytes, for the author and co-authors of the save. The working copy itself
- * is a ref in each clone.
+ * Working copy and Save. The table records who changed each path after its last
+ * save, in bytes, for the author and the co-authors of the save. The working
+ * copy is a ref in each clone.
  */
 const SCHEMA_V6 = `
 CREATE TABLE work_changes (
@@ -285,8 +293,9 @@ CREATE TABLE work_changes (
 );`;
 
 /**
- * Federation: this service's Ed25519 key pair, made on first start; the
- * private key encrypted under the master key (design doc: Federation).
+ * Federation: the Ed25519 key pair of this service. The service makes it at the
+ * first start. The master key encrypts the private key (design doc:
+ * Federation).
  */
 const SCHEMA_V7 = `
 CREATE TABLE service_key (
@@ -297,11 +306,18 @@ CREATE TABLE service_key (
 );`;
 
 /**
- * Federation (docs/federation-plan.md, step 2). Peers and their invites; a
- * remote user is a `users` row with its peer, on the owning service; offers
- * from peers and the mounts of kind `remote` they become, on the home
- * service; and the assertion ids already used, against replays. `mounts` is
- * rebuilt for the new kind, keeping its id counter, so ids never come back.
+ * Federation (docs/federation-plan.md, step 2). This migration adds these
+ * items:
+ *
+ * - peers and their invites
+ * - remote users: rows in `users` with their peer, on the service that owns the
+ *   share
+ * - offers from peers, and the mounts of the type `remote` that they become, on
+ *   the home service
+ * - the assertion ids that were used, to prevent replays
+ *
+ * It makes a new `mounts` table for the new type and keeps the id counter. Thus
+ * the database never uses an id again.
  */
 const SCHEMA_V8 = `
 CREATE TABLE peers (
@@ -373,16 +389,17 @@ CREATE UNIQUE INDEX mounts_root ON mounts (vault_id) WHERE kind = 'root';
 CREATE UNIQUE INDEX mounts_name ON mounts (vault_id, name COLLATE NOCASE) WHERE kind IN ('share', 'remote');`;
 
 /**
- * Federation, step 4: the name this service had when it last started, so a
- * change of VAULT_COLAB_SERVER_NAME is refused while peers know the old one.
+ * Federation, step 4: the name of this service at its last start. Thus the
+ * service can reject a change of VAULT_COLAB_SERVER_NAME while peers know the
+ * old name.
  */
 const SCHEMA_V9 = `ALTER TABLE service_key ADD COLUMN name TEXT;`;
 
 /**
- * When a repo's unsaved changes are saved by themselves (TODO: Settings): at
+ * When the service saves the unsaved changes of a repo (TODO: Settings): at
  * night, as before, after a time without changes, or never.
  */
-/** A repo's ignore list (TODO: Settings): repo paths the working copy never takes from anyone. */
+/** The ignore list of a repo (TODO: Settings): repo paths that the working copy does not accept from any user. */
 const SCHEMA_V11 = `ALTER TABLE repos ADD COLUMN ignore TEXT NOT NULL DEFAULT '';`;
 
 const SCHEMA_V10 = `
@@ -390,9 +407,9 @@ ALTER TABLE repos ADD COLUMN autosave TEXT NOT NULL DEFAULT 'night' CHECK (autos
 ALTER TABLE repos ADD COLUMN autosave_idle_minutes INTEGER NOT NULL DEFAULT 120;`;
 
 /**
- * Setup links (design doc: Accounts): one-time codes, stored as hashes, that
- * log one device of an account in, made by the admin; the vault they name,
- * if any, is the one the device takes.
+ * Setup links (design doc: Accounts): one-time codes that the admin makes,
+ * stored as hashes. Each code logs one device of an account in. If the link
+ * contains a vault, the device uses that vault.
  */
 const SCHEMA_V12 = `
 CREATE TABLE setup_codes (
@@ -408,10 +425,13 @@ CREATE TABLE setup_codes (
 );
 CREATE INDEX setup_codes_user ON setup_codes (user_id);`;
 
-/** Each session's plugin version, as its device last reported it, for the admin page's status. */
+/** The plugin version of each session, from the last message of its device, for the status on the admin page. */
 const SCHEMA_V13 = `ALTER TABLE sessions ADD COLUMN client_version TEXT;`;
 
-/** The audit log (design doc: Accounts, admin page): who did what, kept for a year. */
+/**
+ * The audit log (design doc: Accounts, admin page): who did an action and which
+ * action. The service keeps it for one year.
+ */
 const SCHEMA_V14 = `
 CREATE TABLE audit_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -423,16 +443,22 @@ CREATE TABLE audit_log (
 );
 CREATE INDEX audit_log_at ON audit_log (at);`;
 
-/** A label on an invite, such as "for Anna", so the admin page's list says whom it was for. */
+/**
+ * A label on an invite, for example "for Anna". Thus the list on the admin page
+ * shows the person for whom the invite is.
+ */
 const SCHEMA_V15 = `ALTER TABLE invites ADD COLUMN label TEXT;`;
 
 interface Migration {
   sql: string;
-  /** Rebuilds tables that others reference: run with foreign keys off, then check them. */
+  /** Makes new tables for tables that other tables reference. Run it with foreign keys off, and then examine them. */
   rebuildsTables?: boolean;
 }
 
-/** In order; `PRAGMA user_version` counts the ones applied. Exported for the migration tests. */
+/**
+ * In sequence. `PRAGMA user_version` counts the migrations that were applied.
+ * The export is for the migration tests.
+ */
 export const MIGRATIONS: readonly Migration[] = [
   { sql: SCHEMA_V1 },
   { sql: SCHEMA_V2 },
@@ -456,14 +482,14 @@ export type Row = Record<string, SQLInputValue>;
 export class Db {
   readonly raw: DatabaseSync;
 
-  /** `upTo`: stop after this many migrations; only tests build an older schema. */
+  /** `upTo`: stop after this number of migrations. Only tests make an older schema. */
   constructor(file: string, upTo = MIGRATIONS.length) {
     this.raw = new DatabaseSync(file);
     this.raw.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
     this.migrate(upTo);
   }
 
-  /** The schema's version: how many migrations ran. */
+  /** The version of the schema: the number of migrations that ran. */
   schemaVersion(): number {
     return Number((this.raw.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
   }
@@ -472,9 +498,10 @@ export class Db {
     const current = this.schemaVersion();
     for (let v = current; v < upTo; v++) {
       const { sql, rebuildsTables } = MIGRATIONS[v]!;
-      // Dropping a table with foreign keys on would cascade into the tables
-      // that reference it. The pragma has no effect inside a transaction, so it
-      // goes around it, and every reference is checked before the commit.
+      // If foreign keys are on and a table is deleted, the deletion also
+      // applies to the tables that reference it. The pragma has no effect
+      // inside a transaction. Thus it is before and after the transaction. The
+      // code examines all the references before the commit.
       if (rebuildsTables) this.raw.exec('PRAGMA foreign_keys = OFF');
       try {
         this.tx(() => {

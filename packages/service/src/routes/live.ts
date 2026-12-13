@@ -6,8 +6,8 @@ import * as S from '../http/schemas.ts';
 import { liveDocumentId } from '../security.ts';
 import { issueLiveDocument } from '../store/live.ts';
 
-// Live co-editing (design doc: Live co-editing): the id of a note's live
-// document, issued to a user through a mount that reaches the note.
+// Live co-editing (design doc: Live co-editing): gives a user the id of the
+// live document of a note, through a mount that has access to the note.
 
 export function liveRoutes(deps: Deps) {
   const r = new Hono<Env>();
@@ -20,10 +20,10 @@ export function liveRoutes(deps: Deps) {
     const b = await body(c, S.LiveBody);
     const mountPath = normalizeRelPath(b.path);
     mounts.requireActiveShare(r);
-    if (!isMarkdown(mountPath)) throw badRequest('only Markdown notes are live');
+    if (!isMarkdown(mountPath)) throw badRequest('only Markdown notes can be live');
     const path = mounts.livePath(r, mountPath);
-    if (path === null) throw badRequest(`${mountPath} belongs to a share mount`);
-    if (ignoreMatcher(r.repo.ignore)(path)) throw conflict('ignored', `${mountPath} is on the repo's ignore list`);
+    if (path === null) throw badRequest(`${mountPath} is in a share mount`);
+    if (ignoreMatcher(r.repo.ignore)(path)) throw conflict('ignored', `${mountPath} is on the ignore list of the repo`);
     const id = liveDocumentId(config.masterKey, r.repo.id, path);
     issueLiveDocument(db, { id, repoId: r.repo.id, path }, user.id, mountId);
     return c.json({ id, mode: r.mode } satisfies LiveResponse);

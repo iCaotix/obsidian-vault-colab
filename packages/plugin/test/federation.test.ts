@@ -13,10 +13,10 @@ import { EventsClient } from '../src/sync/events.ts';
 import type { MountResult } from '../src/sync/types.ts';
 import { MemoryFiles, MemoryState } from './memory.ts';
 
-// Federation on the device (docs/federation-plan.md, step 9): Bob logs in
-// at jennys-server only, and syncs, saves and edits live a folder Alice
-// shares with him from marcels-server, through a session there that his
-// plugin gets by itself.
+// Federation on the device (docs/federation-plan.md, step 9). Bob logs in only
+// at jennys-server. Alice shares a folder with him from marcels-server. He
+// syncs, saves and edits it live through a session there, which his plugin gets
+// automatically.
 
 const marcels = useService(federated('marcels-server', ['alice']));
 const jennys = useService(federated('jennys-server', ['bob']));
@@ -27,7 +27,10 @@ const transport: Transport = async (req) => {
   return { status: res.status, bytes: new Uint8Array(await res.arrayBuffer()) };
 };
 
-/** A device as the plugin is one: home client, routing, engine, live managers; Obsidian left out. */
+/**
+ * A device with the same parts as the plugin: home client, request routes,
+ * engine and live managers. Obsidian is not included.
+ */
 class Device {
   readonly files = new MemoryFiles();
   readonly state = new MemoryState();
@@ -39,7 +42,7 @@ class Device {
   readonly username: string;
   vaultId = 0;
   renewals = 0;
-  /** The largest file sent inline, in place of the service's, so small files test uploads. */
+  /** The largest file that goes inline. It replaces the value of the service. Thus small files can test uploads. */
   maxInlineBytes: number | null = null;
 
   constructor(username: string, url: string, token: string) {
@@ -65,7 +68,7 @@ class Device {
     );
   }
 
-  /** What the plugin's sync does: /me at home, then every mount through its service. */
+  /** The same as the sync of the plugin: /me at the home service, then each mount through its service. */
   async sync(): Promise<MountResult[]> {
     const me = await this.home.me();
     const vault = me.vaults.find((v) => v.id === this.vaultId)!;
@@ -88,7 +91,7 @@ class Device {
     return results;
   }
 
-  /** What the plugin's Save does: every writable mount with unsaved changes, at its service. */
+  /** The same as Save in the plugin: each mount with write access and unsaved changes, at its service. */
   async save(): Promise<number> {
     let saved = 0;
     for (const m of await this.services.heads(this.vaultId)) {
@@ -135,7 +138,7 @@ afterAll(async () => {
 });
 
 describe('a folder from a peer service on the device', () => {
-  it('syncs down through a session the plugin gets there by itself', async () => {
+  it('downloads through a session that the plugin gets there automatically', async () => {
     const [r] = await bob.sync();
     expect(r!.pulled).toBe(1);
     expect(bob.files.text('Trip/Packing.md')).toBe('- tent\n');
@@ -145,11 +148,11 @@ describe('a folder from a peer service on the device', () => {
       username: 'bob@jennys-server',
       vaultId: expect.any(Number),
     });
-    // State is kept under the mount's id at home.
+    // The state uses the id of the mount at the home service.
     expect((await bob.state.load(bobMount))?.files['Packing.md']).toBeDefined();
   });
 
-  it('syncs up, and the owner’s save names him', async () => {
+  it('uploads, and the save by the owner contains his name', async () => {
     bob.files.set('Trip/Packing.md', '- tent\n- stove\n');
     bob.files.set('Trip/Route.md', 'north\n');
     expect((await bob.sync())[0]!.pushed).toBe(2);
@@ -161,7 +164,7 @@ describe('a folder from a peer service on the device', () => {
     expect(log).toContain('Bob');
   });
 
-  it('uploads a large file to the service the folder is at, through the session there', async () => {
+  it('uploads a large file to the service that has the folder, through the session there', async () => {
     const photo = new Uint8Array(20_000).map((_, i) => (i * 7) % 256);
     bob.maxInlineBytes = 1000;
     try {
@@ -174,7 +177,7 @@ describe('a folder from a peer service on the device', () => {
     expect(Buffer.from(alice.files.files.get('Projects/Trip/photo.jpg')!.data).equals(Buffer.from(photo))).toBe(true);
   });
 
-  it('gets a new session when the one there ended, without a login', async () => {
+  it('gets a new session when the session there ended, without a login', async () => {
     const before = bob.renewals;
     marcels.db.run("DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE username = 'bob@jennys-server')");
     alice.files.set('Projects/Trip/Packing.md', '- tent\n- stove\n- map\n');
@@ -184,7 +187,7 @@ describe('a folder from a peer service on the device', () => {
     expect(bob.renewals).toBe(before + 1);
   });
 
-  it('hears of changes there on that service’s events, by the mount’s id at home', async () => {
+  it('gets changes through the events of that service, with the id of the mount at the home service', async () => {
     const heard: number[] = [];
     const events = new EventsClient({
       serviceUrl: () => bob.sessions['marcels-server']!.url,
@@ -208,7 +211,7 @@ describe('a folder from a peer service on the device', () => {
     }
   });
 
-  it('is live with the owner, with his name from home at his cursor', async () => {
+  it('is live with the owner, and shows his name from the home service at his cursor', async () => {
     await bob.sync();
     const a = await alice.live
       .get('')
@@ -223,7 +226,7 @@ describe('a folder from a peer service on the device', () => {
     alice.live.release(a);
   });
 
-  it('leaves the device when the owner stops sharing', async () => {
+  it('goes away from the device when the owner stops the share', async () => {
     await marcels.ok('alice', 'DELETE', `/shares/${shareId}`);
     const [r] = await bob.sync();
     expect(r!.gone).toBe(true);

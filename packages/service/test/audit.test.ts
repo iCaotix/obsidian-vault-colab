@@ -2,9 +2,9 @@ import type { SetupLinkInfo } from '@vault-colab/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { b64, type Service, startService } from './service.ts';
 
-// The audit log (design doc: Accounts, admin page): each action on accounts
-// and shares writes one entry, from its domain function, and a refused one
-// writes none. Each test has a service of its own.
+// The audit log (design doc: Accounts, admin page). Each action on accounts and
+// shares writes one entry, from its domain function. A rejected action writes
+// none. Each test has its own service.
 
 interface Entry {
   action: string;
@@ -18,13 +18,13 @@ afterEach(async () => {
   for (const s of started.splice(0)) await s.close();
 });
 
-/** A fresh service with its admin logged in, and the checks on its audit log. */
+/** A new service with its admin logged in, and the checks on its audit log. */
 async function service() {
   const s = await startService();
   started.push(s);
   const { ok, call } = s;
   const entries = () => ok<Entry[]>('admin', 'GET', '/admin/audit');
-  /** Run one action: it must add exactly one entry, of this action, by this actor. */
+  /** Runs one action. It must add exactly one entry, of this action and by this actor. */
   const step = async <T>(action: string, actor: string | null, run: () => Promise<T>): Promise<T> => {
     const before = (await entries()).length;
     const result = await run();
@@ -33,13 +33,13 @@ async function service() {
     expect(after[0], action).toMatchObject({ action, actor });
     return result;
   };
-  /** A refused action: its status, and no entry. */
+  /** A rejected action: its status, and no entry. */
   const refused = async (status: number, who: string | null, method: string, path: string, body?: unknown) => {
     const before = (await entries()).length;
     expect((await call(who, method, path, body)).status, `${method} ${path}`).toBe(status);
     expect((await entries()).length, `${method} ${path}`).toBe(before);
   };
-  /** A user registered with an invite, and logged in: their id. */
+  /** Registers a user with an invite and logs them in. Returns their id. */
   const user = async (name: string) => {
     await s.register(name);
     return (await ok<{ id: number; username: string }[]>('admin', 'GET', '/admin/users')).find(
@@ -50,7 +50,7 @@ async function service() {
 }
 
 describe('the audit log', () => {
-  it('has one entry for each action on invites, logins and a user’s own account', async () => {
+  it('has one entry for each action on invites, on logins and on the account of the user', async () => {
     const { ok, call, session, step, refused } = await service();
 
     const invite = await step('invite.created', 'admin', () =>
@@ -76,7 +76,7 @@ describe('the audit log', () => {
       ok('bea', 'PATCH', '/me', { password: { current: 'bea-password', new: 'bea-password-2' } }),
     );
 
-    // The new password ended the laptop's session; only the phone's is left, and Bea ends it.
+    // The new password ended the session of the laptop. Only the session of the phone is there, and Bea ends it.
     const sessions = await ok<{ id: number; current: boolean }[]>('bea', 'GET', '/sessions');
     expect(sessions).toEqual([expect.objectContaining({ current: true })]);
     const adminSession = (await ok<{ id: number; username: string }[]>('admin', 'GET', '/admin/sessions')).find(
@@ -86,7 +86,7 @@ describe('the audit log', () => {
     await step('session.ended', 'bea', () => ok('bea', 'DELETE', `/sessions/${sessions[0]!.id}`));
   });
 
-  it('has one entry for each action of the admin on accounts and their setup links', async () => {
+  it('has one entry for each action of the admin on accounts and on their setup links', async () => {
     const { ok, step, refused, user, call } = await service();
     const link = await step('account.created', 'admin', () =>
       ok<SetupLinkInfo>('admin', 'POST', '/admin/users', { username: 'carl', author_name: 'Carl', vault: 'Notes' }),
@@ -145,7 +145,7 @@ describe('the audit log', () => {
 
     const again = await ok<{ id: number }>('admin', 'POST', '/shares', offer);
     await step('share.stopped', 'admin', () => ok('admin', 'DELETE', `/shares/${again.id}`));
-    // Stopped already: nothing more to log.
+    // The share is already stopped. There is nothing more to log.
     const before = await ok<Entry[]>('admin', 'GET', '/admin/audit');
     await ok('admin', 'DELETE', `/shares/${again.id}`);
     expect(await ok<Entry[]>('admin', 'GET', '/admin/audit')).toHaveLength(before.length);

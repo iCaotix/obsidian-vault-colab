@@ -15,8 +15,8 @@ import { hashPassword, tokenHash } from '../src/security.ts';
 import type { PeerRow } from '../src/store/rows.ts';
 import { type Answer, federated, type Service, startService } from './service.ts';
 
-// Federation (docs/federation-plan.md): the service's name and key, the
-// tables, and signed requests between services.
+// Federation (docs/federation-plan.md): the name and the key of the service,
+// the tables, and signed requests between services.
 
 let root: string;
 let config: Config;
@@ -39,13 +39,13 @@ afterAll(async () => {
 });
 
 describe('the service name', () => {
-  it('is VAULT_COLAB_SERVER_NAME, or else the public host, in lower case', () => {
+  it('is VAULT_COLAB_SERVER_NAME, or the public host, in lower case', () => {
     expect(loadConfig(env({ VAULT_COLAB_SERVER_NAME: 'Jennys-Server' })).serverName).toBe('jennys-server');
     expect(loadConfig(env({ VAULT_COLAB_PUBLIC_HOST: 'notes.example.org' })).serverName).toBe('notes.example.org');
     expect(loadConfig(env({})).serverName).toBe('localhost');
   });
 
-  it('is refused when it is not letters, digits, dots and dashes', () => {
+  it('is rejected when it contains other characters than letters, digits, dots and dashes', () => {
     for (const bad of ['jenny server', 'jenny@home', '-jenny', 'jenny.', 'jennys_server', '']) {
       expect(() => loadConfig(env({ VAULT_COLAB_SERVER_NAME: bad })), bad).toThrow(/VAULT_COLAB_SERVER_NAME/);
     }
@@ -53,7 +53,7 @@ describe('the service name', () => {
 });
 
 describe('the service key', () => {
-  it('is made once and kept, with the private key encrypted at rest', () => {
+  it('is made one time and then stays, with the private key encrypted', () => {
     const db = new Db(join(root, 'key.sqlite'));
     const first = serviceIdentity(db, config);
     const again = serviceIdentity(db, config);
@@ -65,7 +65,7 @@ describe('the service key', () => {
     db.close();
   });
 
-  it('signs what its public key verifies, and nothing else', () => {
+  it('makes signatures that only its public key verifies', () => {
     const db = new Db(join(root, 'sign.sqlite'));
     const me = serviceIdentity(db, config);
     const other = serviceIdentity(new Db(join(root, 'other.sqlite')), config);
@@ -82,7 +82,7 @@ describe('the service key', () => {
 });
 
 describe('GET /federation/v1/about', () => {
-  it('tells anyone the name and public key, with no session', async () => {
+  it('gives the name and the public key to all clients, without a session', async () => {
     const db = new Db(join(root, 'about.sqlite'));
     const { app } = createApp(db, config);
     const res = await app.request('/federation/v1/about');
@@ -96,7 +96,7 @@ describe('GET /federation/v1/about', () => {
 describe('schema version 8', () => {
   const at = '2026-12-08T00:00:00.000Z';
 
-  it('rebuilds mounts for the kind remote, keeping every row and the id counter', () => {
+  it('makes a new mounts table for the type remote, and keeps all the rows and the id counter', () => {
     const file = join(root, 'migrate.sqlite');
     const old = new Db(file, 7);
     old.run(
@@ -107,7 +107,7 @@ describe('schema version 8', () => {
     old.run("INSERT INTO repos (url, branch, auth_kind, created_at) VALUES ('/r.git', 'main', 'none', ?)", at);
     old.run("INSERT INTO mounts (vault_id, kind, repo_id) SELECT v.id, 'root', r.id FROM vaults v, repos r");
     const kept = old.get<{ id: number }>('SELECT id FROM mounts')!.id;
-    // A newer mount, deleted again: its id must not come back.
+    // A newer mount that was deleted. Its id must not be used again.
     old.run("INSERT INTO vaults (user_id, name) SELECT id, 'Other' FROM users");
     old.run(
       "INSERT INTO mounts (vault_id, kind, repo_id) SELECT v.id, 'root', r.id FROM vaults v, repos r WHERE v.name = 'Other'",
@@ -124,7 +124,7 @@ describe('schema version 8', () => {
     );
     expect(db.get<{ id: number }>('SELECT MAX(id) AS id FROM mounts')!.id).toBeGreaterThan(deleted);
 
-    // A remote mount needs its offer and the owning service's mount id.
+    // A remote mount must have its offer, and the mount id at the service that owns the share.
     const vault = db.get<{ id: number }>("SELECT id FROM vaults WHERE name = 'Notes'")!.id;
     expect(() =>
       db.run("INSERT INTO mounts (vault_id, kind, name, remote_mount_id) VALUES (?, 'remote', 'Trip', 7)", vault),
@@ -139,21 +139,21 @@ describe('schema version 8', () => {
       "INSERT INTO mounts (vault_id, kind, offer_id, remote_mount_id, name) SELECT ?, 'remote', id, 7, 'Trip' FROM remote_offers",
       vault,
     );
-    // Its name is a top-level folder of the vault like a share mount's.
+    // Its name is a top-level folder of the vault, the same as for a share mount.
     expect(() =>
       db.run(
         "INSERT INTO mounts (vault_id, kind, offer_id, remote_mount_id, name) SELECT ?, 'remote', id, 8, 'trip' FROM remote_offers",
         vault,
       ),
     ).toThrow(/UNIQUE/);
-    // Only one active peer per name.
+    // Only one active peer for each name.
     expect(() =>
       db.run("INSERT INTO peers (name, url, public_key, created_at) VALUES ('Jennys-Server', 'http://k', 'k', ?)", at),
     ).toThrow(/UNIQUE/);
     db.close();
   });
 
-  it('keeps a remote user out of /login, and a remote mount out of the mount endpoints', async () => {
+  it('gives a remote user no access to /login, and a remote mount no access to the mount endpoints', async () => {
     const db = new Db(join(root, 'remote.sqlite'));
     const { app } = createApp(db, config);
     db.run(
@@ -189,7 +189,7 @@ describe('schema version 8', () => {
       "INSERT INTO mounts (vault_id, kind, offer_id, remote_mount_id, name) SELECT v.id, 'remote', o.id, 7, 'Trip' FROM vaults v, remote_offers o",
     );
     const mount = db.get<{ id: number }>("SELECT id FROM mounts WHERE kind = 'remote'")!.id;
-    // Listed from step 7 on, with the service that serves it; this one serves nothing of it.
+    // From step 7 on, it is in the list, with its service. This service gives no data from it.
     const me = (await (await app.request('/me', { headers: auth })).json()) as {
       vaults: { mounts: { kind: string; remote_mount_id: number }[] }[];
     };
@@ -234,11 +234,11 @@ describe('signed requests', () => {
     signRequest(marcels, 'jennys-server', method, path, encode(body), created);
   const error = async (res: Response) => ((await res.json()) as { error: string }).error;
 
-  it('pass with the peer’s key, and tell each side the other’s name', async () => {
+  it('are accepted with the key of the peer, and give each side the name of the other', async () => {
     const res = await send('/federation/v1/ping', { headers: signed('GET', '/federation/v1/ping') });
     expect(res.status).toBe(200);
     expect((await res.json()) as FederationPing).toEqual({ name: 'jennys-server', peer: 'marcels-server' });
-    // With a body, and to a path nothing answers: past the check, so 404.
+    // With a body, and to a path without a route. The signature is correct, thus the answer is 404.
     const body = JSON.stringify({ hello: 'jenny' });
     const posted = await send('/federation/v1/nothing?x=1', {
       method: 'POST',
@@ -248,13 +248,13 @@ describe('signed requests', () => {
     expect(posted.status).toBe(404);
   });
 
-  it('are refused unsigned', async () => {
+  it('are rejected without a signature', async () => {
     const res = await send('/federation/v1/ping', {});
     expect(res.status).toBe(401);
     expect(await error(res)).toBe('unsigned');
   });
 
-  it('are refused when the body, method, path or query changed', async () => {
+  it('are rejected when the body, the method, the path or the query changed', async () => {
     const body = JSON.stringify({ state: 'revoked' });
     const headers = signed('POST', '/federation/v1/nothing?x=1', body);
     for (const [method, path, sent] of [
@@ -269,28 +269,28 @@ describe('signed requests', () => {
     }
   });
 
-  it('are refused when signed with another key under the peer’s name', async () => {
+  it('are rejected when a different key signed them with the name of the peer', async () => {
     const headers = signRequest(stranger, 'jennys-server', 'GET', '/federation/v1/ping', encode(''));
     const res = await send('/federation/v1/ping', { headers });
     expect(res.status).toBe(401);
     expect(await error(res)).toBe('bad_signature');
   });
 
-  it('are refused when the peer signed them for another service', async () => {
+  it('are rejected when the peer signed them for a different service', async () => {
     const headers = signRequest(marcels, 'third-server', 'DELETE', '/federation/v1/peer', encode(''));
     const res = await send('/federation/v1/peer', { method: 'DELETE', headers });
     expect(res.status).toBe(401);
     expect(await error(res)).toBe('bad_signature');
   });
 
-  it('are refused from a name with no peering', async () => {
+  it('are rejected from a name without a peering', async () => {
     const headers = { ...signed('GET', '/federation/v1/ping'), 'vault-colab-peer': 'someone-else' };
     const res = await send('/federation/v1/ping', { headers });
     expect(res.status).toBe(401);
     expect(await error(res)).toBe('unknown_peer');
   });
 
-  it('are refused more than five minutes away from this service’s clock', async () => {
+  it('are rejected when the time is more than five minutes from the clock of this service', async () => {
     const nowSeconds = Math.floor(Date.now() / 1000);
     for (const created of [nowSeconds - 310, nowSeconds + 310]) {
       const res = await send('/federation/v1/ping', { headers: signed('GET', '/federation/v1/ping', '', created) });
@@ -303,7 +303,7 @@ describe('signed requests', () => {
     expect(close.status).toBe(200);
   });
 
-  it('are refused once the peering ended', async () => {
+  it('are rejected after the end of the peering', async () => {
     const other = serviceIdentity(new Db(join(root, 'ended.sqlite')), { ...config, serverName: 'ended-server' });
     db.run(
       "INSERT INTO peers (name, url, public_key, state, created_at, ended_at) VALUES ('ended-server', 'http://e', ?, 'ended', ?, ?)",
@@ -318,7 +318,7 @@ describe('signed requests', () => {
     expect(await error(res)).toBe('unknown_peer');
   });
 
-  it('act only for the peer’s own users', () => {
+  it('apply only to the users of the peer', () => {
     db.run("INSERT INTO peers (name, url, public_key, created_at) VALUES ('third-server', 'http://t', 'k', ?)", at);
     const third = db.get<{ id: number }>("SELECT id FROM peers WHERE name = 'third-server'")!.id;
     db.run(
@@ -340,7 +340,7 @@ describe('signed requests', () => {
 });
 
 describe('fetchPeer', () => {
-  it('signs and sends to a peer, and answers its JSON or its refusal', async () => {
+  it('signs a request, sends it to a peer, and returns its JSON or its error', async () => {
     const db = new Db(join(root, 'fetch.sqlite'));
     const { app } = createApp(db, config);
     const server = await new Promise<ReturnType<typeof serve>>((resolve) => {
@@ -353,7 +353,7 @@ describe('fetchPeer', () => {
     try {
       const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
       const jennys = { name: 'jennys-server', url };
-      // Before the peering, the peer refuses.
+      // Before the peering, the peer rejects the request.
       await expect(fetchPeer(marcels, jennys, 'GET', '/federation/v1/ping')).rejects.toMatchObject({
         status: 502,
         code: 'peer_error',
@@ -384,7 +384,7 @@ describe('fetchPeer', () => {
 describe('peering', () => {
   const services: Service[] = [];
 
-  /** A service on a real port, with its admin logged in: peering calls the other side back. */
+  /** A service on a real port, with its admin logged in, because a peering sends a request back to the other side. */
   async function service(name: string): Promise<Service> {
     const s = await startService(federated(name));
     services.push(s);
@@ -413,7 +413,7 @@ describe('peering', () => {
     jennys = await service('jennys-server');
   });
 
-  it('pairs two services from an invite, each keeping the other’s name, URL and key', async () => {
+  it('connects two services through an invite, and each one keeps the name, the URL and the key of the other', async () => {
     const i = await invite(marcels);
     expect(i).toMatchObject({ url: marcels.url, name: 'marcels-server' });
     const res = await redeem(jennys, i);
@@ -426,7 +426,7 @@ describe('peering', () => {
     });
     expect(await peers(marcels)).toMatchObject([{ name: 'jennys-server', url: jennys.url, created_by: 'admin' }]);
     expect(await peers(jennys)).toMatchObject([{ name: 'marcels-server', url: marcels.url }]);
-    // Each side's signed requests now pass at the other.
+    // Each side now accepts the signed requests of the other.
     const ids = (s: Service) => serviceIdentity(s.db, s.config);
     const peerOf = (s: Service, name: string) =>
       s.db.get<PeerRow>("SELECT * FROM peers WHERE name = ? AND state = 'active'", name)!;
@@ -440,7 +440,7 @@ describe('peering', () => {
     });
   });
 
-  it('uses an invite once, and only before it expires', async () => {
+  it('accepts an invite one time, and only before it expires', async () => {
     const i = await invite(marcels);
     const third = await service('third-server');
     expect((await redeem(third, i)).status).toBe(201);
@@ -455,31 +455,31 @@ describe('peering', () => {
     expect(wrong.status).toBe(403);
   });
 
-  it('refuses a name that clashes, on either side, saying which', async () => {
-    // A second service also named jennys-server: marcels-server has a peer of that name.
+  it('rejects a name that is already in use on one of the two sides, and tells which', async () => {
+    // A second service that also has the name jennys-server. marcels-server already has a peer with that name.
     const twin = await service('jennys-server');
     const res = await redeem(twin, await invite(marcels));
     expect(res.status).toBe(409);
     expect(error(res)).toMatchObject({ error: 'name_clash', name: 'jennys-server' });
-    // A service redeeming an invite from one with its own name.
+    // A service uses an invite from a service with the same name.
     const own = await redeem(twin, await invite(jennys));
     expect(own.status).toBe(409);
     expect(error(own)).toMatchObject({ error: 'name_clash', name: 'jennys-server' });
-    // A service redeeming a second invite from a peer it has already.
+    // A service uses a second invite from a service that is already its peer.
     const twice = await redeem(jennys, await invite(marcels));
     expect(twice.status).toBe(409);
     expect(error(twice)).toMatchObject({ error: 'name_clash', name: 'marcels-server' });
     expect((await peers(twin)).length).toBe(0);
   });
 
-  it('refuses a peer URL with a path, or that is not http', async () => {
+  it('rejects a peer URL that has a path or is not http', async () => {
     for (const url of ['ftp://x', `${marcels.url}/sub`, 'not a url', `${marcels.url}/?a=1`]) {
       const res = await jennys.call('admin', 'POST', '/admin/peers', { url, code: 'x' });
       expect(res.status, url).toBe(400);
     }
   });
 
-  it('is for admins only', async () => {
+  it('is only for admins', async () => {
     marcels.db.run(
       `INSERT INTO users (username, password_hash, author_name, author_email, created_at)
        VALUES ('marcel', ?, 'Marcel', 'm@x', ?)`,
@@ -509,7 +509,7 @@ describe('peering', () => {
     );
   });
 
-  it('lists each side’s own active users to the other, and to its users as name@server', async () => {
+  it('gives the active users of each side to the other side, and to its users as name@server', async () => {
     const at = new Date().toISOString();
     const jennysPeer = marcels.db.get<{ id: number }>("SELECT id FROM peers WHERE name = 'jennys-server'")!.id;
     marcels.db.run(
@@ -542,7 +542,7 @@ describe('peering', () => {
       unreachable: [],
     });
 
-    // Fetched once a minute per peer.
+    // The service fetches this one time each minute from each peer.
     const f = { db: jennys.db, identity: serviceIdentity(jennys.db, asJennys), url: jennys.url, accessChanged() {} };
     const cached = new Directory(f);
     const addresses = async (d: Directory) => (await d.all()).users.map((u) => u.address);
@@ -554,7 +554,7 @@ describe('peering', () => {
     expect(await addresses(cached)).not.toContain('nina@marcels-server');
     expect(await addresses(new Directory(f, 0))).toContain('nina@marcels-server');
 
-    // A remote user's session does not reach the directory of the owning service's peers.
+    // The session of a remote user has no access to the directory of the peers of this service.
     marcels.db.run(
       `INSERT INTO sessions (token_hash, user_id, device_name, created_at, last_used_at, expires_at)
        SELECT ?, id, 'phone', ?, ?, '2999-01-01T00:00:00.000Z' FROM users WHERE username = 'bob@jennys-server'`,
@@ -567,12 +567,12 @@ describe('peering', () => {
     expect(bob.status).toBe(403);
   });
 
-  it('ends on either side, for both, with every share, session and offer across it', async () => {
+  it('ends for the two services, with all the shares, sessions and offers between them', async () => {
     const at = new Date().toISOString();
     const jennysPeer = marcels.db.get<{ id: number }>(
       "SELECT id FROM peers WHERE name = 'jennys-server' AND state = 'active'",
     )!.id;
-    // On marcels-server: jenny, a remote user, with a share and a session.
+    // On marcels-server: jenny, a remote user with a share and a session.
     marcels.db.run(
       `INSERT INTO users (username, password_hash, author_name, author_email, peer_id, created_at)
        VALUES ('jenny@jennys-server', '!', 'Jenny', 'j@x', ?, ?)`,
@@ -618,7 +618,7 @@ describe('peering', () => {
     expect(marcels.db.get('SELECT state FROM users WHERE id = ?', jenny)).toEqual({ state: 'disabled' });
     expect(jennys.db.get('SELECT state FROM remote_offers')).toEqual({ state: 'revoked' });
 
-    // Their requests no longer pass, and the name may change once no peer knows it.
+    // Their requests are no longer accepted. The name can change when no peer knows it.
     const id = serviceIdentity(jennys.db, jennys.config);
     await expect(
       fetchPeer(id, { name: 'marcels-server', url: marcels.url }, 'GET', '/federation/v1/ping'),
@@ -626,7 +626,7 @@ describe('peering', () => {
     expect(() => serviceIdentity(jennys.db, { ...jennys.config, serverName: 'jenny-renamed' })).not.toThrow();
   });
 
-  it('ends here even when the peer cannot be told', async () => {
+  it('ends here also when there is no connection to the peer', async () => {
     const lonely = await service('lonely-server');
     const gone = await service('gone-server');
     expect((await redeem(lonely, await invite(gone))).status).toBe(201);

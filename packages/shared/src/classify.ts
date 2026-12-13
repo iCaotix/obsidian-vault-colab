@@ -1,25 +1,26 @@
-// The per-file decision of the three-way sync (design doc: Sync algorithm,
-// the classification table). Every argument is a Git blob sha, or null when
-// the file does not exist on that side (or, for the base, was never synced).
+// The decision for each file in the three-way sync (design doc: Sync algorithm,
+// the classification table). Each argument is a Git blob sha. It is null when
+// the file does not exist on that side. A null base means that no sync included
+// the file.
 
 export type SyncAction =
-  /** Nothing to do. */
+  /** No action is necessary. */
   | 'none'
-  /** Local changed, remote did not: send an update. */
+  /** The local file changed and the remote file did not change: send an update. */
   | 'push-update'
-  /** Local has a file the remote lacks: send a create. */
+  /** The file is local but not remote: send a create. */
   | 'push-create'
-  /** Local deleted, remote unchanged: send a delete. */
+  /** The local file is deleted and the remote file did not change: send a delete. */
   | 'push-delete'
-  /** Remote changed (or reappeared), local did not change: download it. */
+  /** The remote file changed (or is there again) and the local file did not change: download it. */
   | 'pull'
-  /** Remote deleted, local unchanged: delete the local file. */
+  /** The remote file is deleted and the local file did not change: delete the local file. */
   | 'delete-local'
-  /** Both sides reached the same content: record it as the new base. */
+  /** The two sides have the same content: record it as the new base. */
   | 'record-base'
-  /** Both sides deleted it: forget the base. */
+  /** The two sides deleted the file: remove the base. */
   | 'drop-base'
-  /** Both sides changed to different content: three-way merge or conflict copy. */
+  /** The two sides changed to different content: three-way merge or conflict copy. */
   | 'merge';
 
 export function classify(base: string | null, local: string | null, remote: string | null): SyncAction {
@@ -40,7 +41,7 @@ export function classify(base: string | null, local: string | null, remote: stri
   if (localChanged && !remoteChanged) return local === null ? 'push-delete' : 'push-update';
   if (!localChanged && remoteChanged) return remote === null ? 'delete-local' : 'pull';
 
-  // Both changed, to different results. An edit wins over a delete.
+  // The two sides changed, with different results. An edit has priority over a deletion.
   if (local === null) return 'pull';
   if (remote === null) return 'push-create';
   return 'merge';

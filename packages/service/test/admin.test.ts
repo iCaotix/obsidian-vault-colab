@@ -9,12 +9,12 @@ import { qrCode } from '../src/setup.ts';
 import { cgroupMemory } from '../src/status.ts';
 import { ADMIN_PASSWORD, passwordOf, type Service, useService } from './service.ts';
 
-// jsqr is CommonJS, with the decoder on module.exports and as its `default`.
+// jsqr is CommonJS. The decoder is in module.exports and also in its `default`.
 const jsQR = jsqr.default;
 
-// The admin page's accounts (design doc: Accounts): accounts the admin
-// creates, and the setup links that log their devices in. Each block has a
-// service of its own.
+// The accounts on the admin page (design doc: Accounts): accounts that the
+// admin makes, and the setup links that log their devices in. Each block has
+// its own service.
 
 type User = { id: number; username: string };
 
@@ -25,14 +25,14 @@ function setup(s: Service, code: string, device = 'phone') {
 const userId = async (s: Service, name: string) =>
   (await s.ok<User[]>('admin', 'GET', '/admin/users')).find((u) => u.username === name)!.id;
 
-/** An account the admin creates, its first device set up through its link as `name`'s token. */
+/** An account that the admin makes. Its first device logs in through its link, and gets the token of `name`. */
 async function created(s: Service, name: string, vault?: string): Promise<SetupLinkInfo> {
   const link = await s.ok<SetupLinkInfo>('admin', 'POST', '/admin/users', { username: name, author_name: name, vault });
   s.tokens[name] = (await setup(s, link.code, `${name}’s phone`)).json.token;
   return link;
 }
 
-/** The QR code as pixels, four per module and a quiet zone of four modules, read back by a decoder. */
+/** The QR code as pixels, with four pixels for each module and an empty border of four modules. A decoder reads it. */
 function decodeQr(qr: { size: number; path: string }): string | null {
   const dark = Array.from({ length: qr.size }, () => new Array<boolean>(qr.size).fill(false));
   for (const m of qr.path.matchAll(/M(\d+) (\d+)h(\d+)v1h-\d+z/g)) {
@@ -55,8 +55,8 @@ function decodeQr(qr: { size: number; path: string }): string | null {
 describe('the admin routes', () => {
   const s = useService({ people: ['nadia'] });
 
-  it('refuse everyone but the admin, on every route under /admin and on invites', async () => {
-    // The admin page's own files are served to anyone; everything else under /admin is the admin's.
+  it('reject all users but the admin, on all the routes below /admin and on invites', async () => {
+    // All clients get the files of the admin page. Only the admin gets access to the other routes below /admin.
     const page = (path: string) => ['/admin', '/admin/'].includes(path) || /^\/admin\/[\w-]+\.(js|css)$/.test(path);
     const guarded = s.app.routes
       .filter((r) => r.method !== 'ALL' && (r.path.startsWith('/admin') || r.path.startsWith('/invites')))
@@ -70,11 +70,11 @@ describe('the admin routes', () => {
   });
 });
 
-describe('accounts the admin creates', () => {
+describe('accounts that the admin makes', () => {
   const s = useService();
   let anna: SetupLinkInfo;
 
-  it('have no password, and a setup link that names their first vault', async () => {
+  it('have no password, but a setup link that contains their first vault', async () => {
     anna = await s.ok<SetupLinkInfo>('admin', 'POST', '/admin/users', {
       username: 'anna',
       author_name: 'Anna Example',
@@ -98,7 +98,7 @@ describe('accounts the admin creates', () => {
     expect(users.find((u) => u.username === 'admin')?.has_password).toBe(1);
   });
 
-  it('log one device in per link, which then takes the vault the link names', async () => {
+  it('log in one device with each link, and the device then uses the vault of the link', async () => {
     const r = await setup(s, anna.code, 'Anna’s phone');
     expect(r.status).toBe(200);
     s.tokens.anna = r.json.token;
@@ -113,14 +113,14 @@ describe('accounts the admin creates', () => {
     expect(JSON.stringify(links)).not.toMatch(/hash/);
   });
 
-  it('are for the admin only, and take a username once, in any letter case', async () => {
+  it('are only for the admin, and use a username only one time in all letter cases', async () => {
     expect((await s.call('anna', 'POST', '/admin/users', { username: 'bob', author_name: 'Bob' })).status).toBe(403);
     expect((await s.call('anna', 'GET', '/admin/setup-links')).status).toBe(403);
     expect((await s.call('admin', 'POST', '/admin/users', { username: 'ANNA', author_name: 'A' })).status).toBe(409);
     expect((await s.call('admin', 'POST', '/admin/users', { username: 'x', author_name: 'X' })).status).toBe(400);
   });
 
-  it('get more setup links, for a vault of their own only, while they are enabled', async () => {
+  it('get more setup links while they are enabled, only for their own vaults', async () => {
     const vaultId = (await s.ok<{ vaults: { id: number }[] }>('anna', 'GET', '/me')).vaults[0]!.id;
     const bob = await s.ok<SetupLinkInfo>('admin', 'POST', '/admin/users', { username: 'bob', author_name: 'Bob' });
     expect(bob.vault).toBeNull();
@@ -136,13 +136,13 @@ describe('accounts the admin creates', () => {
 
     await s.ok('admin', 'POST', `/admin/users/${bobId}/disable`);
     expect((await s.call('admin', 'POST', `/admin/users/${bobId}/setup-links`)).status).toBe(409);
-    // A link made before the account was disabled does not work while it is.
+    // A link from before the account was disabled is not valid while the account is disabled.
     expect((await setup(s, bob.code)).status).toBe(403);
     await s.ok('admin', 'POST', `/admin/users/${bobId}/enable`);
     expect((await setup(s, bob.code)).status).toBe(200);
   });
 
-  it('refuse a link that expired, and one the admin revoked; a used one stays', async () => {
+  it('reject an expired link and a revoked link, and keep a used link', async () => {
     const annaId = await userId(s, 'anna');
     const expired = await s.ok<SetupLinkInfo>('admin', 'POST', `/admin/users/${annaId}/setup-links`);
     s.db.run('UPDATE setup_codes SET expires_at = ? WHERE id = ?', '2000-01-01T00:00:00.000Z', expired.id);
@@ -155,11 +155,11 @@ describe('accounts the admin creates', () => {
   });
 });
 
-describe('setup links for a device of one’s own', () => {
+describe('setup links for a device of the same user', () => {
   const s = useService({ people: ['dana', 'erik'] });
   type Session = { device_name: string; current: boolean };
 
-  it('log the device in like a magic link, without the password the account has, and take the vault', async () => {
+  it('log the device in without the password of the account, and select the vault', async () => {
     const vault = await s.ok<{ id: number }>('dana', 'POST', '/vaults', { name: 'Notes' });
     const before = Date.now();
     const link = await s.ok<SetupLinkInfo>('dana', 'POST', '/setup-links', { vault_id: vault.id });
@@ -192,7 +192,7 @@ describe('setup links for a device of one’s own', () => {
     expect(JSON.stringify(audit)).not.toContain(link.code);
   });
 
-  it('name a vault of the user’s own only, or none, which lets the device choose', async () => {
+  it('contain only a vault of the user, or no vault, and the device then asks', async () => {
     const danas = (await s.ok<{ vaults: { id: number }[] }>('dana', 'GET', '/me')).vaults[0]!.id;
     expect((await s.call('erik', 'POST', '/setup-links', { vault_id: danas })).status).toBe(404);
     const link = await s.ok<SetupLinkInfo>('erik', 'POST', '/setup-links');
@@ -200,7 +200,7 @@ describe('setup links for a device of one’s own', () => {
     expect((await setup(s, link.code)).json).toMatchObject({ user: { username: 'erik' }, vault_id: null });
   });
 
-  it('work only as the one made last, while the admin’s for the same account stay', async () => {
+  it('are valid only if they are the last one, while the links from the admin stay valid', async () => {
     const erikId = await userId(s, 'erik');
     const admins = await s.ok<SetupLinkInfo>('admin', 'POST', `/admin/users/${erikId}/setup-links`);
     const first = await s.ok<SetupLinkInfo>('erik', 'POST', '/setup-links');
@@ -210,15 +210,15 @@ describe('setup links for a device of one’s own', () => {
     expect((await setup(s, admins.code)).status).toBe(200);
   });
 
-  it('need a session', async () => {
+  it('must have a session', async () => {
     expect((await s.call(null, 'POST', '/setup-links')).status).toBe(401);
   });
 });
 
-describe('resetting a login', () => {
+describe('the reset of a login', () => {
   const s = useService({ people: ['carla'] });
 
-  it('ends every session, clears the password and stops open links, then hands out a new link', async () => {
+  it('ends all the sessions, deletes the password, revokes open links, and gives a new link', async () => {
     const carlaId = await userId(s, 'carla');
     const open = await s.ok<SetupLinkInfo>('admin', 'POST', `/admin/users/${carlaId}/setup-links`);
 
@@ -229,7 +229,7 @@ describe('resetting a login', () => {
     expect((await setup(s, fresh.code)).status).toBe(200);
   });
 
-  it('is not for the admin’s own account, nor for an unknown one', async () => {
+  it("is not available for the admin's own account or for an unknown account", async () => {
     const adminId = await userId(s, 'admin');
     expect((await s.call('admin', 'POST', `/admin/users/${adminId}/setup-links`, { reset: true })).status).toBe(409);
     expect((await s.call('admin', 'GET', '/me')).status).toBe(200);
@@ -240,7 +240,7 @@ describe('resetting a login', () => {
 describe('the setup endpoint', () => {
   const s = useService();
 
-  it('is rate limited per client address, like logging in', async () => {
+  it('has a rate limit for each client address, the same as the login', async () => {
     const limited = createApp(s.db, { ...s.config, rateLimits: { loginsPerMinute: 2 } }).app;
     const statuses: number[] = [];
     for (let i = 0; i < 3; i++) {
@@ -256,7 +256,7 @@ describe('the setup endpoint', () => {
 });
 
 describe('QR codes', () => {
-  it('read back as the text they were made from, at the length of a long service URL too', () => {
+  it('give the same text again when a decoder reads them, also for a long service URL', () => {
     const long = `obsidian://vault-colab-setup?service=${encodeURIComponent(`https://${'notes.'.repeat(30)}example.org:8443`)}&code=${'A'.repeat(32)}`;
     for (const text of ['obsidian://vault-colab-setup?service=x&code=y', long]) {
       expect(decodeQr(qrCode(text))).toBe(text);
@@ -267,7 +267,7 @@ describe('QR codes', () => {
 describe('status', () => {
   const s = useService({ people: ['anna'] });
 
-  it('keeps the plugin version each device reports, and nothing that is not a version', async () => {
+  it('keeps the plugin version that each device sends, and rejects a value that is not a version', async () => {
     const r = await s.login('admin', ADMIN_PASSWORD);
     const report = (version: string) =>
       s.app.request('/me', { headers: { authorization: `Bearer ${r.json.token}`, 'x-vault-colab-version': version } });
@@ -282,7 +282,7 @@ describe('status', () => {
     expect(JSON.stringify(sessions)).not.toContain('not a version');
   });
 
-  it('shows how the service and each repo are doing, to the admin only', async () => {
+  it('shows the condition of the service and of each repo, only to the admin', async () => {
     const remote = await s.newRemote('status');
     const repo = await s.ok<{ id: number }>('admin', 'POST', '/repos', {
       url: remote,
@@ -313,7 +313,7 @@ describe('status', () => {
     expect(JSON.stringify(status)).not.toMatch(/secret|public_key|token/);
   });
 
-  it('reads the container memory from cgroup v2 or v1, and no limit as none', async () => {
+  it('reads the memory of the container from cgroup v2 or v1, and gives null for no limit', async () => {
     const v2 = join(s.root, 'cgroup2');
     await mkdir(v2);
     await writeFile(join(v2, 'memory.max'), '268435456\n');
@@ -334,7 +334,7 @@ describe('status', () => {
 describe('audit log', () => {
   type Entry = { id: number; actor: string | null; action: string; target: string | null; detail: string | null };
   const s = useService({ people: ['carla'] });
-  /** Every setup code handed out, to make sure none reaches the log. */
+  /** All the setup codes in the test, to make sure that no code goes into the log. */
   const codes: string[] = [];
 
   beforeAll(async () => {
@@ -364,7 +364,7 @@ describe('audit log', () => {
     await s.ok('admin', 'POST', `/repos/${repo.id}/verify`);
   });
 
-  it('records accounts, logins and repos, for the admin only, without secrets', async () => {
+  it('records accounts, logins and repos, only for the admin, without secrets', async () => {
     expect((await s.call('anna', 'GET', '/admin/audit')).status).toBe(403);
     await s.login('nobody-here', 'some-password');
     const entries = await s.ok<Entry[]>('admin', 'GET', '/admin/audit');
@@ -373,7 +373,7 @@ describe('audit log', () => {
     has({ actor: 'anna', action: 'login.setup_link', target: 'anna’s phone' });
     has({ actor: 'admin', action: 'login.reset', target: 'carla' });
     has({ actor: 'carla', action: 'account.registered', target: 'carla' });
-    has({ actor: null, action: 'login.failed', target: 'carla', detail: 'wrong password' });
+    has({ actor: null, action: 'login.failed', target: 'carla', detail: 'incorrect password' });
     has({ actor: null, action: 'login.failed', target: null, detail: 'unknown username' });
     has({ actor: 'admin', action: 'account.disabled', target: 'bob' });
     has({ actor: 'admin', action: 'setup_link.revoked', target: 'anna' });
@@ -386,16 +386,16 @@ describe('audit log', () => {
     expect(entries.map((e) => e.id)).toEqual([...entries.map((e) => e.id)].sort((a, b) => b - a));
   });
 
-  it('pages back by id, and refuses a bad one', async () => {
+  it('gives older pages by id, and rejects an incorrect id', async () => {
     const newest = await s.ok<Entry[]>('admin', 'GET', '/admin/audit');
     const older = await s.ok<Entry[]>('admin', 'GET', `/admin/audit?before=${newest[2]!.id}`);
     expect(older[0]!.id).toBe(newest[3]!.id);
     expect((await s.call('admin', 'GET', '/admin/audit?before=x')).status).toBe(400);
   });
 
-  it('forgets entries older than a year', async () => {
+  it('deletes entries that are older than one year', async () => {
     s.db.run("INSERT INTO audit_log (at, actor, action) VALUES ('2000-01-01T00:00:00.000Z', 'admin', 'old.entry')");
-    // A new service process prunes at its first entry.
+    // A new service process deletes old entries at its first entry.
     const fresh = createApp(s.db, s.config).app;
     await fresh.request('/login', {
       method: 'POST',
@@ -414,7 +414,7 @@ describe('vaults and repos from the admin page', () => {
   const s = useService();
   beforeAll(() => created(s, 'anna', 'Travel'));
 
-  it('creates, renames and deletes a user’s vault, only an empty one', async () => {
+  it('makes, renames and deletes the vault of a user, and deletes only an empty vault', async () => {
     const anna = await userId(s, 'anna');
     expect((await s.call('anna', 'POST', `/admin/users/${anna}/vaults`, { name: 'Work' })).status).toBe(403);
     const work = await s.ok<{ id: number }>('admin', 'POST', `/admin/users/${anna}/vaults`, { name: 'Work' });
@@ -428,7 +428,7 @@ describe('vaults and repos from the admin page', () => {
     expect((await s.call('admin', 'DELETE', '/admin/vaults/999999')).status).toBe(404);
   });
 
-  it('sets a repo the admin connected as a user’s vault repo, making the user an owner, who keeps it alone', async () => {
+  it("sets a repo of the admin as the repo of a user's vault, and the user becomes an owner and can keep it alone", async () => {
     const remote = await s.newRemote('anna-travel');
     const repo = await s.ok<{ id: number }>('admin', 'POST', '/repos', { url: remote, auth_kind: 'none' });
     await s.ok('admin', 'POST', `/repos/${repo.id}/verify`);
@@ -440,10 +440,10 @@ describe('vaults and repos from the admin page', () => {
     const rootMount = me.vaults.find((v) => v.id === travel.id)!.mounts.find((m) => m.kind === 'root')!;
     expect(rootMount.repo_id).toBe(repo.id);
 
-    // A vault with a repo is the user's to delete.
+    // If a vault has a repo, its user must delete it.
     expect((await s.call('admin', 'DELETE', `/admin/vaults/${travel.id}`)).status).toBe(409);
 
-    // The admin leaves the repo; Anna syncs it alone.
+    // The admin leaves the repo, and Anna syncs it alone.
     await s.ok('admin', 'DELETE', `/repos/${repo.id}/owners/admin`);
     me = await s.ok<Me>('anna', 'GET', '/me');
     expect(me.repos.find((r) => r.id === repo.id)?.owners).toEqual(['anna']);
@@ -458,7 +458,7 @@ describe('vaults and repos from the admin page', () => {
     );
   });
 
-  it('takes only a repo the admin owns, and clears a vault’s repo', async () => {
+  it('accepts only a repo that the admin owns, and clears the repo of a vault', async () => {
     const remote = await s.newRemote('annas-own');
     const own = await s.ok<{ id: number }>('anna', 'POST', '/repos', { url: remote, auth_kind: 'none' });
     const travel = (await s.ok<Me>('anna', 'GET', '/me')).vaults.find((v) => v.name === 'Travel')!;
@@ -470,11 +470,11 @@ describe('vaults and repos from the admin page', () => {
   });
 });
 
-describe('accounts, the smaller work', () => {
+describe('accounts, other actions', () => {
   const s = useService();
   beforeAll(() => created(s, 'anna', 'Travel'));
 
-  it('changes author name, email and the admin role, never the admin’s own', async () => {
+  it('changes the author name, the email and the admin role, but never the role of the same admin', async () => {
     const anna = await userId(s, 'anna');
     const changed = await s.ok<{ author_name: string; author_email: string; is_admin: boolean }>(
       'admin',
@@ -492,11 +492,11 @@ describe('accounts, the smaller work', () => {
     expect((await s.call('anna', 'PATCH', `/admin/users/${anna}`, { is_admin: true })).status).toBe(403);
     const entries = await s.ok<{ action: string; target: string; detail: string }[]>('admin', 'GET', '/admin/audit');
     expect(entries).toContainEqual(
-      expect.objectContaining({ action: 'account.changed', target: 'anna', detail: 'no longer admin' }),
+      expect.objectContaining({ action: 'account.changed', target: 'anna', detail: 'is not an admin now' }),
     );
   });
 
-  it('lets an account without a password set its first one, and then asks for it', async () => {
+  it('lets an account without a password set its first one, and after that asks for it', async () => {
     const first = { password: { current: '', new: 'anna-first-password' } };
     await s.ok('anna', 'PATCH', '/me', first);
     expect((await s.login('anna', 'anna-first-password')).status).toBe(200);
@@ -505,14 +505,14 @@ describe('accounts, the smaller work', () => {
     );
   });
 
-  it('labels invites; the plugin’s, without a body, still works', async () => {
+  it('puts a label on invites, and accepts the request of the plugin without a body', async () => {
     await s.ok('admin', 'POST', '/invites', { label: 'for Erin' });
     await s.ok('admin', 'POST', '/invites');
     const invites = await s.ok<{ label: string | null }[]>('admin', 'GET', '/admin/invites');
     expect(invites.slice(0, 2).map((i) => i.label)).toEqual([null, 'for Erin']);
   });
 
-  it('deletes only a disabled account that leaves nothing behind, and takes its vaults and ownerships', async () => {
+  it('deletes only a disabled account without dependent items, with its vaults and ownerships', async () => {
     const remote = await s.newRemote('dora');
     const repo = await s.ok<{ id: number }>('admin', 'POST', '/repos', { url: remote, auth_kind: 'none' });
     await s.ok('admin', 'POST', `/repos/${repo.id}/verify`);
@@ -534,13 +534,13 @@ describe('accounts, the smaller work', () => {
     expect(s.db.get('SELECT 1 AS x FROM vaults WHERE id = ?', vault.id)).toBeUndefined();
     const owners = await s.ok<{ repos: { id: number; owners: string[] }[] }>('admin', 'GET', '/me');
     expect(owners.repos.find((r) => r.id === repo.id)?.owners).toEqual(['admin']);
-    // The name is free again.
+    // The name is available again.
     await s.ok('admin', 'POST', '/admin/users', { username: 'dora', author_name: 'Another Dora' });
   });
 
-  it('refuses the admin’s own account, an active one, and the only owner of a repo', async () => {
+  it('rejects the account of the same admin, an active account, and the only owner of a repo', async () => {
     expect((await s.call('admin', 'DELETE', `/admin/users/${await userId(s, 'admin')}`)).status).toBe(409);
-    // Anna alone owns a repo she connected.
+    // Anna is the only owner of a repo that she connected.
     await s.ok('anna', 'POST', '/repos', { url: await s.newRemote('annas-own'), auth_kind: 'none' });
     const anna = await userId(s, 'anna');
     await s.ok('admin', 'POST', `/admin/users/${anna}/disable`);
@@ -549,7 +549,7 @@ describe('accounts, the smaller work', () => {
     await s.ok('admin', 'POST', `/admin/users/${anna}/enable`);
   });
 
-  it('never lets an invite work again once its account is deleted', async () => {
+  it('never accepts a used invite again after its account is deleted', async () => {
     const invite = await s.ok<{ token: string }>('admin', 'POST', '/invites', { label: 'for Erin' });
     const register = () =>
       s.call(null, 'POST', '/register', {

@@ -1,6 +1,6 @@
-# Runs the service from this repo's Dockerfile on http://localhost:8080.
+# Runs the service from the Dockerfile of this repo on http://localhost:8080.
 #
-#   export VAULT_COLAB_MASTER_KEY="$(openssl rand -base64 32)"   # keep it
+#   export VAULT_COLAB_MASTER_KEY="$(openssl rand -base64 32)"   # store it in a safe place
 #   VAULT_COLAB_ADMIN_PASSWORD='choose-one' docker compose up --build
 services:
   vault-colab:
@@ -9,15 +9,15 @@ services:
     ports:
       - 127.0.0.1:8080:8080
     environment:
-      VAULT_COLAB_MASTER_KEY: ${VAULT_COLAB_MASTER_KEY:?base64 of 32 random bytes; keep it}
+      VAULT_COLAB_MASTER_KEY: ${VAULT_COLAB_MASTER_KEY:?base64 of 32 random bytes. Store it in a safe place}
       VAULT_COLAB_ADMIN_PASSWORD: ${VAULT_COLAB_ADMIN_PASSWORD:-}
       VAULT_COLAB_PUBLIC_HOST: ${VAULT_COLAB_PUBLIC_HOST:-localhost}
       VAULT_COLAB_MAX_FILE_MB: ${VAULT_COLAB_MAX_FILE_MB:-25}
     volumes:
       - data:/data
     mem_limit: 256m
-    # The service writes to /data and, for SSH keys while git runs, to /tmp. It
-    # needs no capability, and nothing in it may gain privileges.
+    # The service writes to /data. While git runs, it also writes SSH keys to /tmp.
+    # It uses no capabilities, and its processes must not get more privileges.
     read_only: true
     tmpfs:
       - /tmp:size=64m,mode=1777

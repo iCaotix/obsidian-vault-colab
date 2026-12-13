@@ -21,7 +21,7 @@ let db: Db;
 let transport: Transport;
 let service: ReturnType<typeof createApp>;
 const remotes: Record<string, string> = {};
-/** Repo ids on the service, by the name of their remote. */
+/** The ids of the repos on the service, by the name of their remote. */
 const repoIds: Record<string, number> = {};
 
 class Device {
@@ -32,37 +32,40 @@ class Device {
   readonly username: string;
   vaultId = 0;
   renames: [string, string][] = [];
-  /** Makes every request with changes fail, as if the device went offline mid-sync. */
+  /** Makes all the requests with changes give an error, as if the device goes offline during a sync. */
   offlineForCommits = false;
-  /** Requests with changes this device sent. */
+  /** The requests with changes that this device sent. */
   changeRequests = 0;
-  /** Files this device uploaded raw, before the changes that name them. */
+  /** The files that this device uploaded as raw bytes, before the changes that identify them. */
   uploads = 0;
-  /** Bytes of each piece this device sent of them. */
+  /** The number of bytes of each piece of these files that this device sent. */
   pieces: number[] = [];
-  /** Fails every piece after this many in all, as if the device went offline. */
+  /** Gives an error for all the pieces after this total number, as if the device goes offline. */
   offlineAfterPieces: number | null = null;
-  /** Bytes of each piece this device asked for, of files it downloads. */
+  /** The number of bytes of each piece that this device asked for, for the files that it downloads. */
   parts: number[] = [];
-  /** Fails every further piece after this many, as if the device went offline. */
+  /** Gives an error for all the other pieces after this number, as if the device goes offline. */
   offlineAfterParts: number | null = null;
-  /** The size of a piece, in place of the service's 4 MiB. */
+  /** The size of a piece. It replaces the 4 MiB of the service. */
   pieceBytes: number | null = null;
-  /** Runs once before this device's next upload. */
+  /** Runs one time before the next upload of this device. */
   beforeUpload: (() => void) | null = null;
-  /** The largest file sent inline, in place of the service's 1 MiB, so small files test uploads. */
+  /** The largest file that goes inline. It replaces the 1 MiB of the service. Thus small files can test uploads. */
   maxInlineBytes: number | null = null;
-  /** Runs once before this device's next blob read: another device's change landing in between. */
+  /** Runs one time before the next blob read of this device, to let a change of a different device come in between. */
   beforeBlob: (() => Promise<void>) | null = null;
-  /** Vault paths of notes live on this device right now. */
+  /** The vault paths of notes that are live on this device now. */
   readonly live = new Set<string>();
-  /** This device's own limit, below the service's (the setting "Largest file this device syncs"). */
+  /** The limit of this device, below that of the service (the setting "Largest file this device syncs"). */
   maxFileBytes: number | null = null;
-  /** Told how far a large file is. */
+  /** Gets the progress of a large file. */
   progress: ((t: Transfer) => void) | null = null;
   /** The ignore list in the settings. */
   ignore = '';
-  /** Per vault path, the blob a note last had in common with its live document (the plugin's liveBases). */
+  /**
+   * For each vault path: the last blob that a note had in common with its live
+   * document (the liveBases of the plugin).
+   */
   readonly liveBases = new Map<string, string>();
 
   constructor(username: string) {
@@ -105,13 +108,13 @@ class Device {
     this.api.token = (await this.api.login(this.username, password, 'test device')).token;
   }
 
-  /** A rename as Obsidian's vault reports it. */
+  /** A rename as the vault of Obsidian reports it. */
   async rename(from: string, to: string) {
     await this.files.rename(from, to);
     this.renames.push([from, to]);
   }
 
-  /** What the plugin's Save does after its sync: commit every writable mount's unsaved changes. */
+  /** The same as Save in the plugin after its sync: commit the unsaved changes of all the mounts with write access. */
   async save(): Promise<number> {
     const me = await this.api.me();
     const vault = me.vaults.find((v) => v.id === this.vaultId)!;
@@ -120,7 +123,7 @@ class Device {
     return saved;
   }
 
-  /** What the plugin's Sync now does for the current vault; throws the first mount's error at the end. */
+  /** The same as Sync now in the plugin for the current vault. Throws the error of the first mount at the end. */
   async sync(): Promise<MountResult[]> {
     const me = await this.api.me();
     const vault = me.vaults.find((v) => v.id === this.vaultId)!;
@@ -160,7 +163,7 @@ class Device {
   }
 }
 
-/** A file as the service holds it for every device: in the repo's working copy, saved or not. */
+/** A file as the service has it for all the devices: in the working copy of the repo, saved or not saved. */
 async function remoteFile(owner: string, path: string): Promise<string | null> {
   try {
     const clone = join(root, 'clones', `${repoIds[owner]}.git`);
@@ -170,7 +173,7 @@ async function remoteFile(owner: string, path: string): Promise<string | null> {
   }
 }
 
-/** A file as the branch on the Git host has it: saved. */
+/** A file as it is on the branch on the Git host: saved. */
 async function savedFile(owner: string, path: string): Promise<string | null> {
   try {
     return (await git(['show', `main:${path}`], { cwd: remotes[owner]! })).stdout.toString();
@@ -204,7 +207,8 @@ beforeAll(async () => {
     backupDir: join(root, 'backup'),
     backupIntervalMs: 0,
     maxFileBytes: 1024 * 1024,
-    // This file sends far more than a minute's 60 changes; a 429, sent again, would count as a request too.
+    // This file sends many more than the 60 changes that are permitted in one
+    // minute. A retry after a 429 also counts as a request.
     rateLimits: { commitsPerMinute: 10_000, readsPerMinute: 100_000 },
   };
   db = new Db(config.dbFile);
@@ -271,7 +275,7 @@ afterAll(async () => {
 });
 
 describe('sync engine against the service', () => {
-  it('imports a vault, .obsidian included, but never its own state', async () => {
+  it('imports a vault with .obsidian, but never its own state', async () => {
     marcel.files.set('Projects/Trip/Packing.md', '# Packing\n- tent\n- stove\n- map\n');
     marcel.files.set('Inbox.md', 'private\n');
     marcel.files.set('.obsidian/app.json', '{"a":1}\n');
@@ -283,14 +287,14 @@ describe('sync engine against the service', () => {
     expect(await remoteFile('marcel', '.obsidian/app.json')).toBe('{"a":1}\n');
     expect(await remoteFile('marcel', '.obsidian/plugins/vault-colab/main.js')).toBe('plugin code');
     expect(await remoteFile('marcel', '.obsidian/plugins/vault-colab/data.json')).toBeNull();
-    // Synced, not saved; the save commits it all as the import.
+    // The vault is synced but not saved. The save commits all of it as the import.
     expect(await savedFile('marcel', '.obsidian/app.json')).toBeNull();
     expect(await marcel.save()).toBe(4);
     expect(await savedFile('marcel', '.obsidian/app.json')).toBe('{"a":1}\n');
     expect(await remoteLog('marcel', '%an|%cn|%s')).toBe('marcel|Vault Colab|Initial import');
   });
 
-  it('brings a second device up without pushing anything', async () => {
+  it('syncs a second device and pushes nothing', async () => {
     phone.files.set('Inbox.md', 'private\n');
     const [r] = await phone.sync();
     expect(r!.pushed).toBe(0);
@@ -298,7 +302,7 @@ describe('sync engine against the service', () => {
     expect(phone.files.text('Projects/Trip/Packing.md')).toBe('# Packing\n- tent\n- stove\n- map\n');
   });
 
-  it('mounts a shared folder for the recipient, outside her own repo', async () => {
+  it("mounts a shared folder for the recipient, outside the recipient's own repo", async () => {
     const me = await marcel.api.me();
     await marcel.api.createShare(me.repos[0]!.id, 'Projects/Trip', 'anna', 'rw');
     anna.files.set('Ideas.md', 'ideas\n');
@@ -311,7 +315,7 @@ describe('sync engine against the service', () => {
     expect(await remoteFile('anna', 'Trip/Packing.md')).toBeNull();
   });
 
-  it("commits the recipient's edit to the owner's repo under her name", async () => {
+  it("commits the edit of the recipient to the owner's repo, with the recipient as the author", async () => {
     anna.files.set('Trip/Route.md', 'north\n');
     await anna.sync();
     expect(await remoteFile('marcel', 'Projects/Trip/Route.md')).toBe('north\n');
@@ -333,7 +337,7 @@ describe('sync engine against the service', () => {
     expect(await remoteFile('marcel', 'Projects/Trip/Packing.md')).toBe(merged);
   });
 
-  it('keeps both versions when edits overlap', async () => {
+  it('keeps the two versions when edits overlap', async () => {
     await marcel.sync();
     marcel.files.set('Projects/Trip/Packing.md', '# Packing list\n- big tent\n- stove\n- map\n- compass\n');
     anna.files.set('Trip/Packing.md', '# Packing list\n- small tent\n- stove\n- map\n- compass\n');
@@ -346,7 +350,7 @@ describe('sync engine against the service', () => {
     expect(await remoteFile('marcel', 'Projects/Trip/Packing (conflict 2026-11-21 anna).md')).toContain('small tent');
   });
 
-  it('lets an edit win over a delete', async () => {
+  it('gives an edit priority over a deletion', async () => {
     await marcel.sync();
     await anna.sync();
     await marcel.files.remove('Projects/Trip/Route.md');
@@ -358,7 +362,7 @@ describe('sync engine against the service', () => {
     expect(marcel.files.text('Projects/Trip/Route.md')).toBe('north, then east\n');
   });
 
-  it('sends a clean rename as a rename', async () => {
+  it('sends a rename without other changes as a rename', async () => {
     await marcel.rename('Inbox.md', 'Archive/Inbox.md');
     const [r] = await marcel.sync();
     expect(r!.pushed).toBe(1);
@@ -371,7 +375,7 @@ describe('sync engine against the service', () => {
     expect(status).toMatch(/^R100\tInbox\.md\tArchive\/Inbox\.md/m);
   });
 
-  it('keeps a rename for the next run when the sync fails', async () => {
+  it('keeps a rename for the next run when the sync is not successful', async () => {
     await marcel.rename('Archive/Inbox.md', 'Archive/2026/Inbox.md');
     marcel.offlineForCommits = true;
     await expect(marcel.sync()).rejects.toThrow('offline');
@@ -380,12 +384,12 @@ describe('sync engine against the service', () => {
     marcel.offlineForCommits = false;
     const [r] = await marcel.sync();
     expect(marcel.renames).toEqual([]);
-    // One rename op; a lost rename would go out as a delete plus a create.
+    // One rename operation. Without the rename, the sync sends a deletion and a new file.
     expect(r!.pushed).toBe(1);
     expect(await remoteFile('marcel', 'Archive/2026/Inbox.md')).toBe('private\n');
   });
 
-  it('keeps each device its own workspace layout', async () => {
+  it('keeps the workspace layout of each device', async () => {
     await phone.sync();
     marcel.files.set('.obsidian/workspace.json', '{"laptop":true}');
     await marcel.sync();
@@ -396,7 +400,7 @@ describe('sync engine against the service', () => {
     expect(await remoteFile('marcel', '.obsidian/workspace.json')).toBe('{"phone":true}');
   });
 
-  it('leaves files on the ignore list alone in both directions', async () => {
+  it('does not change files on the ignore list, in the two directions', async () => {
     phone.files.set('Notes.tmp', 'from the phone\n');
     await phone.sync();
     marcel.ignore = '# scratch files\n*.tmp\nScratch/\n';
@@ -409,12 +413,12 @@ describe('sync engine against the service', () => {
     expect(await remoteFile('marcel', 'Notes.tmp')).toBe('from the phone\n');
     expect(await remoteFile('marcel', 'Scratch/Draft.md')).toBeNull();
 
-    // Deleted on the laptop, still ignored: the repo keeps it.
+    // Deleted on the laptop and still ignored: the repo keeps the file.
     await marcel.files.remove('Notes.tmp');
     await marcel.sync();
     expect(await remoteFile('marcel', 'Notes.tmp')).toBe('from the phone\n');
 
-    // Off the list again: the laptop catches up like any device.
+    // The file is no longer on the list: the laptop gets it, as all devices do.
     marcel.ignore = '';
     await marcel.sync();
     expect(marcel.files.text('Notes.tmp')).toBe('from the phone\n');
@@ -426,7 +430,7 @@ describe('sync engine against the service', () => {
     await phone.sync();
   });
 
-  it("leaves out what the repo's ignore list names, on every device, and sends nothing of it", async () => {
+  it('ignores the paths in the ignore list of the repo on all the devices, and sends none of them', async () => {
     await marcel.api.updateRepo(repoIds.marcel!, { ignore: '*.cache\n' });
     marcel.files.set('Index.cache', 'built on the laptop\n');
     const sent: string[] = [];
@@ -451,7 +455,7 @@ describe('sync engine against the service', () => {
     await marcel.sync();
   });
 
-  it('skips files above its own limit both ways, and leaves them to the other devices', async () => {
+  it('skips files above its own limit in the two directions, and does not change them for other devices', async () => {
     const big = 'x'.repeat(4000);
     marcel.files.set('Video.bin', big);
     await marcel.sync();
@@ -460,17 +464,17 @@ describe('sync engine against the service', () => {
       const [first] = await phone.sync();
       expect(first!.skipped).toEqual(['Video.bin']);
       expect(phone.files.text('Video.bin')).toBeUndefined();
-      // One of its own: kept here, never sent.
+      // A large file of this device: it stays here, and the sync never sends it.
       phone.files.set('Clip.bin', big);
       const [second] = await phone.sync();
       expect(second!.skipped.sort()).toEqual(['Clip.bin', 'Video.bin']);
       expect(await remoteFile('marcel', 'Clip.bin')).toBeNull();
-      // A plugin larger than the limit still arrives: the config folder is spared.
+      // A plugin that is larger than the limit still comes, because the limit does not apply to the config folder.
       marcel.files.set('.obsidian/plugins/big-plugin/main.js', big);
       await marcel.sync();
       await phone.sync();
       expect(phone.files.text('.obsidian/plugins/big-plugin/main.js')).toBe(big);
-      // The laptop's edit of the big file does not reach the phone, nor does the phone delete it.
+      // The laptop's edit of the large file does not go to the phone, and the phone does not delete the file.
       marcel.files.set('Video.bin', `${big}y`);
       await marcel.sync();
       await phone.sync();
@@ -486,7 +490,7 @@ describe('sync engine against the service', () => {
     expect(phone.files.text('Video.bin')).toBeUndefined();
   });
 
-  it("pauses a share whose folder is gone from the owner's repo, leaving the copy alone", async () => {
+  it("pauses a share when the folder is not in the owner's repo, and does not change the copy", async () => {
     await marcel.sync();
     await anna.sync();
     const tripPaths = marcel.files.paths().filter((p) => p.startsWith('Projects/Trip/'));
@@ -494,14 +498,14 @@ describe('sync engine against the service', () => {
     const annaBefore = anna.files.paths().filter((p) => p.startsWith('Trip/'));
     expect(annaBefore.length).toBeGreaterThan(0);
 
-    // The owner deletes the shared folder, e.g. outside Obsidian.
+    // The owner deletes the shared folder, for example outside Obsidian.
     for (const p of tripPaths) await marcel.files.remove(p);
     await marcel.sync();
     const [, share] = await anna.sync();
     expect(share!.paused).toBe('share_broken');
     expect(anna.files.paths().filter((p) => p.startsWith('Trip/'))).toEqual(annaBefore);
 
-    // Restoring it resumes the share with nothing lost.
+    // When the folder is there again, the share continues without loss of data.
     for (const [p, text] of saved) marcel.files.set(p, text);
     await marcel.sync();
     const [, resumed] = await anna.sync();
@@ -509,7 +513,7 @@ describe('sync engine against the service', () => {
     expect(anna.files.paths().filter((p) => p.startsWith('Trip/'))).toEqual(annaBefore);
   });
 
-  it('cleans up a revoked share, keeping unsynced local edits', async () => {
+  it('removes a revoked share, but keeps local edits that did not sync', async () => {
     await anna.sync();
     anna.files.set('Trip/Notes.md', 'not yet synced\n');
     const share = (await marcel.api.me()).shares_owned[0]!;
@@ -529,7 +533,7 @@ describe('sync engine against the service', () => {
 
 describe('mergeText', () => {
   const enc = (s: string) => new TextEncoder().encode(s);
-  it('merges a canvas by card, where both added one at the end', () => {
+  it('merges a canvas by card, when the two sides added a card at the end', () => {
     const line = (id: string) => `\t\t{"id":"${id}","type":"text","text":"${id}","x":0,"y":0,"width":250,"height":60}`;
     const canvas = (...ids: string[]) => `{\n\t"nodes":[\n${ids.map(line).join(',\n')}\n\t],\n\t"edges":[]\n}`;
     const merged = mergeText(
@@ -542,7 +546,7 @@ describe('mergeText', () => {
     expect(new TextDecoder().decode(merged!)).toBe(canvas('a', 'theirs', 'mine'));
   });
 
-  it('refuses a merge that breaks JSON', () => {
+  it('rejects a merge that gives incorrect JSON', () => {
     const base = enc('{\n"a": 1\n}\n');
     const local = enc('{\n"a": 1,\n"b": 2\n}\n');
     const remote = enc('{\n"a": 1,\n"c": 3\n}\n');
@@ -551,7 +555,7 @@ describe('mergeText', () => {
 
   const base = enc('views:\n  - type: table\n    name: All\n    limit: 10\n  - type: cards\n    name: Board\n');
 
-  it('merges edits to separate lines of a base, which is YAML', () => {
+  it('merges edits to different lines of a base, which is YAML', () => {
     const local = enc(
       'views:\n  - type: table\n    name: Everything\n    limit: 10\n  - type: cards\n    name: Board\n',
     );
@@ -562,8 +566,8 @@ describe('mergeText', () => {
     );
   });
 
-  it('refuses a merge that breaks a base', () => {
-    // Both sides give the first view an order, on lines apart: a duplicate key.
+  it('rejects a merge that gives an incorrect base', () => {
+    // The two sides give the first view an order, on different lines. The result has a duplicate key.
     const local = enc(
       'views:\n  - type: table\n    order: [file.name]\n    limit: 10\n  - type: cards\n    name: Board\n',
     );
@@ -606,18 +610,18 @@ describe('renamesToKeep', () => {
   ];
   const contexts = mountContexts(vault, { configDir: '.obsidian', pluginDir: 'p', username: 'u', renames: pending });
 
-  it("keeps a failed mount's renames and drops the rest", () => {
+  it('keeps the renames of a mount that had an error, and removes the others', () => {
     expect(renamesToKeep(pending, 3, contexts, new Set([2]))).toEqual([['Trip/a.md', 'Trip/b.md']]);
     expect(renamesToKeep(pending, 3, contexts, new Set())).toEqual([]);
   });
 
-  it('keeps renames seen while the sync ran', () => {
+  it('keeps renames that occurred while the sync ran', () => {
     expect(renamesToKeep([...pending, ['x.md', 'y.md']], 3, contexts, new Set())).toEqual([['x.md', 'y.md']]);
   });
 });
 
-describe('a branch deleted on the host', () => {
-  it("keeps the owner's devices syncing against the working copy, and saves once it is back", async () => {
+describe('a branch that is deleted on the host', () => {
+  it("continues to sync the owner's devices with the working copy, and saves when the branch is there again", async () => {
     const before = marcel.files.paths();
     expect(before.length).toBeGreaterThan(3);
     const head = (await git(['rev-parse', 'main'], { cwd: remotes.marcel! })).stdout.toString().trim();
@@ -640,7 +644,7 @@ describe('a branch deleted on the host', () => {
 });
 
 describe('a repo that lost push access', () => {
-  it('keeps syncing between devices; only a save needs the host', async () => {
+  it('continues to sync between devices, because only a save uses the host', async () => {
     await marcel.sync();
     await phone.sync();
     const repoId = (await marcel.api.me()).repos[0]!.id;
@@ -655,11 +659,11 @@ describe('a repo that lost push access', () => {
   });
 });
 
-describe('cases beyond the walkthrough', () => {
+describe('cases that are not in the walkthrough', () => {
   const commits = async () =>
     Number((await git(['rev-list', '--count', 'main'], { cwd: remotes.marcel! })).stdout.toString().trim());
 
-  it('sends more than 50 changes in several requests, which one save commits as one', async () => {
+  it('sends more than 50 changes in more than one request, and one save commits them together', async () => {
     await marcel.sync();
     await marcel.save();
     const before = await commits();
@@ -674,7 +678,7 @@ describe('cases beyond the walkthrough', () => {
     expect((await commits()) - before).toBe(1);
   });
 
-  it('merges or keeps both versions when two devices of one user edit the same note', async () => {
+  it('merges, or keeps the two versions, when two devices of one user edit the same note', async () => {
     marcel.files.set('Shared note.md', 'one\ntwo\nthree\n');
     await marcel.sync();
     await phone.sync();
@@ -699,7 +703,7 @@ describe('cases beyond the walkthrough', () => {
     expect(marcel.files.text(copy)).toBe('ONE\nphone\nTHREE\n');
   });
 
-  it('merges edits to separate lines of a base between two devices', async () => {
+  it('merges edits of two devices to different lines of a base', async () => {
     marcel.files.set(
       'Tasks.base',
       'filters:\n  and:\n    - file.hasTag("task")\nviews:\n  - type: table\n    name: Table\n',
@@ -723,8 +727,8 @@ describe('cases beyond the walkthrough', () => {
     expect(await remoteFile('marcel', 'Tasks.base')).toBe(merged);
   });
 
-  describe('a file changed on the device while a sync runs', () => {
-    /** Both devices have the note, then the laptop's version of it goes up. */
+  describe('a file that changes on the device while a sync runs', () => {
+    /** The two devices have the note. Then the laptop uploads its version. */
     const remoteChange = async (path: string, before: string, after: string) => {
       marcel.files.set(path, before);
       await marcel.sync();
@@ -736,7 +740,7 @@ describe('cases beyond the walkthrough', () => {
       phone.beforeBlob = async () => phone.files.set(path, text);
     };
 
-    it('merges what was typed while a newer version downloaded', async () => {
+    it('merges the text that the user typed during the download of a newer version', async () => {
       await remoteChange('Typed 1.md', '1\n2\n3\n', '1\n2\n3\nlaptop\n');
       typedDuringDownload('Typed 1.md', 'phone\n1\n2\n3\n');
       const [r] = await phone.sync();
@@ -745,7 +749,7 @@ describe('cases beyond the walkthrough', () => {
       expect(await remoteFile('marcel', 'Typed 1.md')).toBe('phone\n1\n2\n3\nlaptop\n');
     });
 
-    it('merges what was typed while the version to merge with downloaded', async () => {
+    it('merges the text that the user typed during the download of the version for the merge', async () => {
       await remoteChange('Typed 2.md', '1\n2\n3\n4\n5\n', '1\n2\n3\n4\n5\nlaptop\n');
       phone.files.set('Typed 2.md', 'phone\n1\n2\n3\n4\n5\n');
       typedDuringDownload('Typed 2.md', 'phone\n1\n2\nmore\n3\n4\n5\n');
@@ -756,7 +760,7 @@ describe('cases beyond the walkthrough', () => {
       expect(await remoteFile('marcel', 'Typed 2.md')).toBe(merged);
     });
 
-    it('keeps it in a conflict copy where it overlaps', async () => {
+    it('keeps the text in a conflict copy where it overlaps', async () => {
       await remoteChange('Typed 3.md', 'one\n', 'laptop\n');
       typedDuringDownload('Typed 3.md', 'phone\n');
       const [r] = await phone.sync();
@@ -766,7 +770,7 @@ describe('cases beyond the walkthrough', () => {
       expect(phone.files.text(copy)).toBe('phone\n');
     });
 
-    it('keeps a note created under the name of one that was downloading', async () => {
+    it('keeps a new note with the same name as a note in download', async () => {
       marcel.files.set('Typed 4.md', 'laptop\n');
       await marcel.sync();
       typedDuringDownload('Typed 4.md', 'phone\n');
@@ -775,7 +779,7 @@ describe('cases beyond the walkthrough', () => {
       expect(phone.files.text(r!.conflicts[0]!)).toBe('phone\n');
     });
 
-    it('leaves no out-of-date conflict copy when it changed while the copy was written', async () => {
+    it('removes a conflict copy that is out of date, because the file changed during the write of the copy', async () => {
       await remoteChange('Typed 5.md', 'one\n', 'laptop\n');
       phone.files.set('Typed 5.md', 'phone\n');
       const write = phone.files.write.bind(phone.files);
@@ -791,8 +795,8 @@ describe('cases beyond the walkthrough', () => {
       expect(phone.files.paths().filter((p) => p.startsWith('Typed 5 (conflict'))).toEqual(r!.conflicts);
     });
 
-    it('does not delete a file edited after the scan', async () => {
-      // The first file is in the base before the second, so its download comes before the delete.
+    it('does not delete a file that was edited after the scan', async () => {
+      // The first file is before the second one in the base. Thus its download comes before the deletion.
       await remoteChange('Typed 6a.md', 'one\n', 'one\n');
       await remoteChange('Typed 6b.md', 'one\n', 'one\n');
       marcel.files.set('Typed 6a.md', 'laptop\n');
@@ -805,7 +809,7 @@ describe('cases beyond the walkthrough', () => {
       expect(await remoteFile('marcel', 'Typed 6b.md')).toBe('phone\n');
     });
 
-    it('gives up without an error on one that never rests, and takes it at the next sync', async () => {
+    it('stops without an error for a file that changes continuously, and syncs it the next time', async () => {
       await remoteChange('Typed 7.md', '1\n2\n3\n', '1\n2\n3\nlaptop\n');
       let n = 0;
       const typing = async () => {
@@ -823,24 +827,25 @@ describe('cases beyond the walkthrough', () => {
     });
   });
 
-  it('leaves a live note to the service, and records its base once file and Git agree', async () => {
+  it('lets the service write a live note, and records its base when the file and Git are the same', async () => {
     marcel.files.set('Live note.md', 'a\n');
     await marcel.sync();
     await phone.sync();
-    // Live on the laptop: the editor saved the live text, and the service committed it
-    // (here through the phone, as the service's commit would land).
+    // Live on the laptop: the editor saved the live text, and the service
+    // committed it. Here, the phone sends that commit.
     marcel.live.add('Live note.md');
     marcel.files.set('Live note.md', 'a\nlive\n');
     phone.files.set('Live note.md', 'a\nlive, and more\n');
     await phone.sync();
-    // What the service holds for the note: the laptop's sync must not send its own text.
+    // The text of the note on the service. The sync of the laptop must not send its own text.
     const [whileLive] = await marcel.sync();
     expect(whileLive!.conflicts).toEqual([]);
     expect(whileLive!.pulled).toBe(0);
     expect(marcel.files.text('Live note.md')).toBe('a\nlive\n');
     expect(await remoteFile('marcel', 'Live note.md')).toBe('a\nlive, and more\n');
 
-    // The note left live with the service's text in the file: nothing to send, the base moves.
+    // The note is no longer live, and the file contains the text of the
+    // service. There is nothing to send, and the base changes.
     const sends = marcel.changeRequests;
     marcel.live.delete('Live note.md');
     marcel.files.set('Live note.md', 'a\nlive, and more\n');
@@ -853,7 +858,7 @@ describe('cases beyond the walkthrough', () => {
     expect(await remoteFile('marcel', 'Live note.md')).toBe('a\nlive, and more\nlater\n');
   });
 
-  it('sends a new note that is live and still empty, which its live document never writes', async () => {
+  it('sends a new note that is live and empty, because its live document never writes it', async () => {
     marcel.files.set('Empty new note.md', '');
     marcel.live.add('Empty new note.md');
     const [r] = await marcel.sync();
@@ -861,7 +866,7 @@ describe('cases beyond the walkthrough', () => {
     expect(await remoteFile('marcel', 'Empty new note.md')).toBe('');
     await phone.sync();
     expect(phone.files.text('Empty new note.md')).toBe('');
-    // Once on the service it is the live document's again: the sync leaves it alone.
+    // When the note is on the service, the live document writes it again. The sync does not change it.
     marcel.files.set('Empty new note.md', 'typed live\n');
     await marcel.sync();
     expect(await remoteFile('marcel', 'Empty new note.md')).toBe('');
@@ -876,7 +881,7 @@ describe('cases beyond the walkthrough', () => {
     await phone.sync();
     phone.files.set('Embedded.md', '![[photo.jpg]]\n');
     await phone.sync();
-    // While the laptop pulls the note, the phone's next change to it lands.
+    // While the laptop pulls the note, the next change of the phone comes to the service.
     marcel.beforeBlob = async () => {
       phone.files.set('Embedded.md', '![[photo.jpg]]\nA caption.\n');
       await phone.sync();
@@ -886,14 +891,15 @@ describe('cases beyond the walkthrough', () => {
     expect(r!.conflicts).toEqual([]);
   });
 
-  it('does not bring back a new note renamed right after typing in it live', async () => {
+  it('does not restore a new note that the user renamed immediately after they typed in it live', async () => {
     await marcel.sync();
-    // The laptop's live document wrote the new note into the working copy (here through the
-    // phone, as the service's write would land); the laptop never synced it.
+    // The live document of the laptop wrote the new note into the working copy.
+    // Here, the phone sends that write. The laptop never synced the note.
     phone.files.set('Draft.md', 'typed live\n');
     await phone.sync();
-    // The laptop renamed it while live: the file is at its new name, live under it, and
-    // the note left live under the old name with exactly that text.
+    // The laptop renamed the note while it was live. The file has its new name
+    // and is live with it. The live state with the old name ended with the same
+    // text.
     marcel.files.set('Final.md', 'typed live\n');
     marcel.live.add('Final.md');
     marcel.renames.push(['Draft.md', 'Final.md']);
@@ -910,19 +916,20 @@ describe('cases beyond the walkthrough', () => {
     await marcel.sync();
   });
 
-  it("deletes a note typed in live just before, but lets someone else's later edit win", async () => {
+  it('deletes a note that had live text immediately before, but gives a later edit by a different user priority', async () => {
     marcel.files.set('Typed.md', 'a\n');
     marcel.files.set('Theirs.md', 'a\n');
     await marcel.sync();
     await phone.sync();
-    // The laptop typed live in both (written into the working copy), then deleted both.
+    // The laptop typed live in the two notes, and the service wrote the text
+    // into the working copy. Then the laptop deleted the two notes.
     phone.files.set('Typed.md', 'a\nlive\n');
     phone.files.set('Theirs.md', 'a\nlive\n');
     await phone.sync();
     const sha = await gitBlobSha(new TextEncoder().encode('a\nlive\n'));
     marcel.liveBases.set('Typed.md', sha);
     marcel.liveBases.set('Theirs.md', sha);
-    // Someone else changed one of them after the laptop's live text.
+    // A different user changed one of them after the live text of the laptop.
     phone.files.set('Theirs.md', 'a\nlive\ntheirs\n');
     await phone.sync();
     await marcel.files.remove('Typed.md');
@@ -936,7 +943,7 @@ describe('cases beyond the walkthrough', () => {
 
   let roMount = 0;
 
-  it("keeps a recipient's edit in a read-only share as a local conflict copy, uploading nothing", async () => {
+  it('keeps the edit of a recipient in a read-only share as a local conflict copy, and uploads nothing', async () => {
     marcel.files.set('Projects/Plan/Plan.md', 'a\nb\nc\n');
     await marcel.sync();
     const share = await marcel.api.createShare((await marcel.api.me()).repos[0]!.id, 'Projects/Plan', 'anna', 'ro');
@@ -957,7 +964,7 @@ describe('cases beyond the walkthrough', () => {
     expect(await commits()).toBe(before);
   });
 
-  it('takes the vault’s settings on a device’s first sync, and merges or copies notes as before', async () => {
+  it('uses the settings of the vault on the first sync of a device, and merges or copies notes as before', async () => {
     const vaultApp = '{"showLineNumber":true}';
     const vaultPlugin = 'the vault’s build';
     marcel.files.set('.obsidian/app.json', vaultApp);
@@ -983,21 +990,22 @@ describe('cases beyond the walkthrough', () => {
     expect(tablet.files.text('.obsidian/app.json')).toBe(vaultApp);
     expect(tablet.files.text('.obsidian/community-plugins.json')).toBe('["vault-colab"]\n');
     expect(tablet.files.text('.obsidian/plugins/vault-colab/main.js')).toBe(vaultPlugin);
-    // What only the device has goes up, and a note stays work: both versions kept.
+    // Files that only the device has are uploaded. A note is still work of the user, thus the two versions stay.
     expect(await remoteFile('marcel', '.obsidian/plugins/obsidian42-brat/main.js')).toBe('brat');
     const copy = conflictPath('Journal.md', 'marcel', new Date('2026-11-21T12:00:00Z'));
     expect(r!.conflicts).toEqual([copy]);
     expect(tablet.files.paths().filter((p) => p.startsWith('.obsidian/') && p.includes('(conflict'))).toEqual([]);
     expect(await remoteFile('marcel', '.obsidian/community-plugins.json')).toBe('["vault-colab"]\n');
 
-    // Only the first sync: after it, the device's settings change the vault's like any file.
+    // This applies only to the first sync. After it, the settings of the device
+    // change those of the vault, as all files do.
     tablet.files.set('.obsidian/app.json', '{"vimMode":true}');
     const [later] = await tablet.sync();
     expect(later!.replaced).toEqual([]);
     expect(await remoteFile('marcel', '.obsidian/app.json')).toBe('{"vimMode":true}');
   });
 
-  it('removes a revoked share with no local changes, keeping no copy', async () => {
+  it('removes a revoked share without local changes, and keeps no copy', async () => {
     const copy = anna.files.paths().find((p) => p.startsWith('Plan/Plan (conflict'))!;
     await anna.files.remove(copy);
     await anna.sync();
@@ -1010,7 +1018,7 @@ describe('cases beyond the walkthrough', () => {
     expect((await anna.api.me()).vaults[0]!.mounts.some((m) => m.id === roMount)).toBe(false);
   });
 
-  it('leaves out names that differ only in letter case, and syncs the rest', async () => {
+  it('ignores names when only the letter case is different, and syncs the other files', async () => {
     marcel.files.set('Bulk/1.MD', 'shouting\n');
     marcel.files.set('Fine.md', 'fine\n');
     const [r] = await marcel.sync();
@@ -1026,7 +1034,7 @@ describe('cases beyond the walkthrough', () => {
 });
 
 describe('recordRename', () => {
-  it('joins a chain of renames and drops one that comes back', () => {
+  it('joins a sequence of renames, and removes one that returns to its first name', () => {
     let p = recordRename([], 'a.md', 'b.md');
     p = recordRename(p, 'x.md', 'y.md');
     p = recordRename(p, 'b.md', 'c.md');
@@ -1037,7 +1045,7 @@ describe('recordRename', () => {
     expect(recordRename(p, 'y.md', 'x.md')).toEqual([['a.md', 'c.md']]);
   });
 
-  it('leaves nothing behind for a folder rename that was reverted', () => {
+  it('keeps no entry for a folder rename that was reverted', () => {
     let p: [string, string][] = [];
     for (const f of ['Packing.md', 'Route.md']) p = recordRename(p, `Trip/${f}`, `Journey/${f}`);
     for (const f of ['Packing.md', 'Route.md']) p = recordRename(p, `Journey/${f}`, `Trip/${f}`);
@@ -1045,7 +1053,7 @@ describe('recordRename', () => {
   });
 });
 
-describe('large files, uploaded raw', () => {
+describe('large files that are uploaded as raw bytes', () => {
   const binary = (size: number, seed: number) => {
     const data = new Uint8Array(size);
     for (let i = 0; i < size; i++) data[i] = (i * seed) % 256;
@@ -1067,7 +1075,7 @@ describe('large files, uploaded raw', () => {
     phone.maxInlineBytes = null;
   });
 
-  it('uploads a file above the inline limit, after a small one that goes inline', async () => {
+  it('uploads a file above the inline limit, after a small file that goes inline', async () => {
     const photo = binary(50_000, 7);
     marcel.files.write('Large/photo.jpg', photo);
     marcel.files.set('Large/Caption.md', 'a photo\n');
@@ -1079,12 +1087,12 @@ describe('large files, uploaded raw', () => {
     expect(await remoteFile('marcel', 'Large/Caption.md')).toBe('a photo\n');
     await phone.sync();
     expect(same(phone.files.files.get('Large/photo.jpg')?.data, photo)).toBe(true);
-    // Nothing left to upload: the base took the file.
+    // There is nothing more to upload, because the file is in the base.
     await marcel.sync();
     expect(marcel.uploads - uploads).toBe(1);
   });
 
-  it('uploads the new content of a renamed file, and a conflict copy of a large one', async () => {
+  it('uploads the new content of a renamed file, and a conflict copy of a large file', async () => {
     const edited = binary(60_000, 11);
     await marcel.rename('Large/photo.jpg', 'Large/renamed.jpg');
     marcel.files.write('Large/renamed.jpg', edited);
@@ -1107,7 +1115,7 @@ describe('large files, uploaded raw', () => {
     expect(same(await remoteBytes('Large/renamed.jpg'), laptop)).toBe(true);
   });
 
-  it('leaves a file that changed after the scan for the next sync, which sends it as it is then', async () => {
+  it('does not send a file that changed after the scan, and the next sync sends its new version', async () => {
     marcel.files.write('Large/first.bin', binary(20_000, 3));
     marcel.files.write('Large/second.bin', binary(20_000, 5));
     const later = binary(30_000, 19);
@@ -1119,7 +1127,7 @@ describe('large files, uploaded raw', () => {
     expect(same(await remoteBytes('Large/second.bin'), later)).toBe(true);
   });
 
-  it('uploads again when the service no longer holds an upload, as after its restart', async () => {
+  it('uploads again when the service does not have an upload any more, for example after its restart', async () => {
     const changes = marcel.api.changes.bind(marcel.api);
     let refused = 0;
     marcel.api.changes = async (id, request) => {
@@ -1139,7 +1147,7 @@ describe('large files, uploaded raw', () => {
   });
 });
 
-describe('large files, sent in pieces', () => {
+describe('large files that are sent in pieces', () => {
   const inWork = async (owner: string, path: string) => {
     const clone = join(root, 'clones', `${repoIds[owner]}.git`);
     return (await git(['show', `refs/vault-colab/work:${path}`], { cwd: clone })).stdout;
@@ -1159,7 +1167,7 @@ describe('large files, sent in pieces', () => {
     }
   });
 
-  it('sends no more than a piece in a request, and tells how far it is', async () => {
+  it('sends a maximum of one piece in each request, and gives the progress', async () => {
     const film = random(34_567);
     marcel.files.write('Pieces/film.mp4', film);
     marcel.pieces = [];
@@ -1173,7 +1181,7 @@ describe('large files, sent in pieces', () => {
     expect(Buffer.from(film).equals(await inWork('marcel', 'Pieces/film.mp4'))).toBe(true);
   });
 
-  it('goes on where it stopped, at the next sync, with the notes there already', async () => {
+  it('continues at the next sync where it stopped, when the notes are already there', async () => {
     const film = random(50_000);
     marcel.files.write('Pieces/long.mp4', film);
     marcel.files.set('Pieces/Note.md', 'typed just now\n');
@@ -1185,12 +1193,12 @@ describe('large files, sent in pieces', () => {
     expect(await remoteFile('marcel', 'Pieces/long.mp4')).toBeNull();
     marcel.pieces = [];
     await marcel.sync();
-    // The first one asks where to go on; three were left.
+    // The first request asks for the position. There were three more pieces.
     expect(marcel.pieces).toHaveLength(4);
     expect(Buffer.from(film).equals(await inWork('marcel', 'Pieces/long.mp4'))).toBe(true);
   });
 
-  it('starts over when the service lost its part, as after a restart', async () => {
+  it('starts again when the service lost its part, for example after a restart', async () => {
     const film = random(45_000);
     marcel.files.write('Pieces/again.mp4', film);
     const before = marcel.pieces.length;
@@ -1202,7 +1210,7 @@ describe('large files, sent in pieces', () => {
     expect(Buffer.from(film).equals(await inWork('marcel', 'Pieces/again.mp4'))).toBe(true);
   });
 
-  it('replaces the only file of a shared folder by a large one under another name', async () => {
+  it('replaces the only file of a shared folder with a large file that has a different name', async () => {
     marcel.files.set('Single/only.md', 'one\n');
     await marcel.sync();
     const me = await marcel.api.me();
@@ -1218,7 +1226,7 @@ describe('large files, sent in pieces', () => {
   });
 });
 
-describe('large files, downloaded in pieces', () => {
+describe('large files that are downloaded in pieces', () => {
   const PIECE = 10_000;
   const INCOMING = '.obsidian/plugins/vault-colab/state/incoming/';
   const incoming = (d: Device) => d.files.paths().filter((p) => p.startsWith(INCOMING));
@@ -1238,7 +1246,7 @@ describe('large files, downloaded in pieces', () => {
     }
   });
 
-  it('takes a new file and a new version of it, a piece at a time, and leaves nothing behind', async () => {
+  it('downloads a new file and a new version of it in pieces, and keeps no temporary files', async () => {
     const told: Transfer[] = [];
     phone.progress = (t) => told.push(t);
     for (const size of [34_567, 2 * PIECE]) {
@@ -1256,11 +1264,11 @@ describe('large files, downloaded in pieces', () => {
     }
     phone.progress = null;
     expect(told[1]).toEqual({ direction: 'receive', vaultPath: 'Down/film.mp4', done: PIECE, size: 34_567 });
-    // Both sides agree: nothing goes either way.
+    // The two sides are the same. No data goes in the two directions.
     expect((await phone.sync())[0]).toMatchObject({ pulled: 0, pushed: 0 });
   });
 
-  it('goes on where it stopped, at the next sync', async () => {
+  it('continues at the next sync where it stopped', async () => {
     const film = random(5 * PIECE);
     marcel.files.write('Down/long.mp4', film);
     await marcel.sync();
@@ -1275,7 +1283,7 @@ describe('large files, downloaded in pieces', () => {
     expect(same(phone.files.files.get('Down/long.mp4')?.data, film)).toBe(true);
   });
 
-  it('fetches a file again that was written wrong, and never lets a damaged one into the vault', async () => {
+  it('downloads a file again if its data on the disk was incorrect, and never moves a damaged file into the vault', async () => {
     const film = random(3 * PIECE);
     marcel.files.write('Down/damaged.mp4', film);
     await marcel.sync();
@@ -1295,7 +1303,7 @@ describe('large files, downloaded in pieces', () => {
     expect(phone.files.files.has('Down/hopeless.mp4')).toBe(true);
   });
 
-  it('keeps both versions when two devices replaced the same large file', async () => {
+  it('keeps the two versions when two devices replaced the same large file', async () => {
     marcel.files.write('Down/both.mp4', random(2 * PIECE + 1));
     await marcel.sync();
     await phone.sync();
@@ -1312,7 +1320,7 @@ describe('large files, downloaded in pieces', () => {
     expect(incoming(phone)).toEqual([]);
   });
 
-  it('takes nothing from a file that changed while its new version came', async () => {
+  it('does not change a file that the user edited during the download of its new version', async () => {
     marcel.files.write('Down/busy.mp4', random(2 * PIECE + 1));
     await marcel.sync();
     await phone.sync();
@@ -1325,7 +1333,7 @@ describe('large files, downloaded in pieces', () => {
     expect(same(phone.files.files.get(r!.conflicts[0]!)?.data, mine)).toBe(true);
   });
 
-  it('puts the old file back when the new one cannot take its place', async () => {
+  it('restores the old file when the new file cannot replace it', async () => {
     const before = random(2 * PIECE + 1);
     marcel.files.write('Down/refused.mp4', before);
     await marcel.sync();
@@ -1345,8 +1353,8 @@ describe('large files, downloaded in pieces', () => {
   });
 });
 
-describe("the service's maximum file size", () => {
-  it('skips a larger file and syncs the rest', async () => {
+describe('the maximum file size of the service', () => {
+  it('skips a larger file and syncs the other files', async () => {
     marcel.files.set('Media/big.bin', 'x'.repeat(1024 * 1024 + 1));
     marcel.files.set('Media/small.bin', 'y'.repeat(1024 * 1024));
     const [r] = await marcel.sync();
@@ -1356,10 +1364,11 @@ describe("the service's maximum file size", () => {
   });
 });
 
-describe('a vault that moves to another repo', () => {
-  it('uploads its files to the new repo instead of deleting them on the device', async () => {
-    // The new root mount must not take over the old one's id, and with it the
-    // device's sync state for the old repo, where every file has a base.
+describe('a vault that moves to a different repo', () => {
+  it('uploads its files to the new repo, and does not delete them on the device', async () => {
+    // The new root mount must not get the id of the old one. With that id, it
+    // also gets the sync state of the device for the old repo. In that state,
+    // all the files have a base.
     const device = new Device('anna');
     await device.login('anna-password');
     const ids: number[] = [];
@@ -1387,8 +1396,8 @@ describe('a vault that moves to another repo', () => {
 });
 
 describe('paths from the service', () => {
-  it('never writes one that fails the path check, and names it', async () => {
-    // A service that still sends what an owner's crafted tree holds.
+  it('never writes a path that is not valid, and tells the user the path', async () => {
+    // A service that still sends the contents of an incorrect tree from an owner.
     const text = new TextEncoder();
     const blobs = new Map<string, Uint8Array>();
     const file = async (path: string, content: string) => {

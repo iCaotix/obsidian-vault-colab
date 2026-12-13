@@ -8,8 +8,8 @@ import * as S from '../http/schemas.ts';
 import { clearRootMount } from '../store/mounts.ts';
 import { deleteVault, insertVault, renameVault, vaultNamed } from '../store/vaults.ts';
 
-// A user's vaults (design doc: Vaults): created, renamed, deleted, and
-// given their repo.
+// The vaults of a user (design doc: Vaults). These routes make, rename and
+// delete vaults, and set their repo.
 
 export function vaultRoutes(deps: Deps) {
   const r = new Hono<Env>();

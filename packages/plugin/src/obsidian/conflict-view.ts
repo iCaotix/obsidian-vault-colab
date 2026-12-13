@@ -32,19 +32,22 @@ import { imageType, textOf } from '../review.ts';
 import { isStructured, parses } from '../sync/merge.ts';
 import { type Core, message } from './core.ts';
 
-// Resolving a conflict in a view of its own (design doc: Conflict handling):
-// the file and its conflict copy side by side, or one above the other where
-// the view is narrow, a choice for each change, and Done, which writes the
-// result and deletes the copy. What the choices make is conflicts.ts; the
-// looks are styles.css.
+// The view that resolves a conflict (design doc: Conflict handling). It shows
+// the file and its conflict copy side by side, or one above the other where the
+// view is narrow. The user makes a choice for each change. Done writes the
+// result and deletes the copy. conflicts.ts calculates the result, and
+// styles.css has the styles.
 
 export const CONFLICT_VIEW = 'vault-colab-conflict';
 const ICON = 'git-compare';
 
-/** Above this size a text is not compared line by line: one version is chosen whole. */
+/** Above this size, the view does not compare a text line by line. The user selects one full version. */
 const MAX_TEXT_BYTES = 1024 * 1024;
 
-/** The vault's conflict copies, by path. Those in Obsidian's hidden folders are not among its files. */
+/**
+ * The conflict copies of the vault, by path. Copies in hidden folders of
+ * Obsidian are not included, because the vault does not list them.
+ */
 function conflictCopies(app: App): TFile[] {
   return app.vault
     .getFiles()
@@ -52,7 +55,7 @@ function conflictCopies(app: App): TFile[] {
     .sort((a, b) => a.path.localeCompare(b.path));
 }
 
-/** Show conflicts: the view on `copy`, or on the first copy there is; an open view is used again. */
+/** Show conflicts: opens the view on `copy`, or on the first copy. If a view is open, it uses that view. */
 export async function showConflicts(app: App, copy?: string): Promise<void> {
   if (!copy && conflictCopies(app).length === 0) {
     new Notice(t('conflicts.none'));
@@ -60,30 +63,33 @@ export async function showConflicts(app: App, copy?: string): Promise<void> {
   }
   const open = app.workspace.getLeavesOfType(CONFLICT_VIEW)[0];
   const leaf = open ?? app.workspace.getLeaf('tab');
-  // An open view keeps the conflict it is on, unless another one is asked for.
+  // An open view keeps its conflict if the caller does not give a different one.
   if (copy || !open) await leaf.setViewState({ type: CONFLICT_VIEW, active: true, state: { copy: copy ?? null } });
   await app.workspace.revealLeaf(leaf);
 }
 
-/** The two files as last read. */
+/** The two files as the view last read them. */
 interface Conflict {
   copy: TFile;
   originalPath: string;
-  /** Null when it is gone: renamed, moved or deleted since the copy was made. */
+  /** Null when the file does not exist: it was renamed, moved or deleted after the copy was made. */
   original: TFile | null;
-  /** Both as text; null when one version is chosen whole. */
+  /** The two files as text. Null when the user selects one full version. */
   text: { original: string; copy: string } | null;
-  /** What differs; for files chosen whole, one change without lines, or none when they are the same. */
+  /**
+   * The differences. When the user selects a full file, this is one change
+   * without lines. If the two files are the same, there are no changes.
+   */
   parts: Part[];
-  /** In a folder shared read only: the file stays as it is, and only the copy can go. */
+  /** The folder is shared as read only. The file does not change, and the user can only delete the copy. */
   readOnly: boolean;
-  /** Changes when either file does. */
+  /** Changes when one of the two files changes. */
   stamp: string;
 }
 
 const WHOLE: Change = { kind: 'change', original: [], copy: [] };
 
-/** One of the files changed between the view's last look and the write. */
+/** One of the files changed after the view last read it and before the write. */
 class MovedError extends Error {}
 
 const withoutBom = (text: string) => text.replace(/^﻿/, '');
@@ -91,20 +97,23 @@ const stampOf = (f: TFile | null) => (f ? `${f.path} ${f.stat.mtime} ${f.stat.si
 
 export class ConflictView extends ItemView {
   private readonly core: Core;
-  /** The conflict copy shown; null for the first one there is. */
+  /** The conflict copy that the view shows. Null for the first copy. */
   private path: string | null = null;
   private conflict: Conflict | null = null;
   private choices: (Choice | null)[] = [];
-  /** Choices made so far per copy, for going back to one, or for a file that changed meanwhile. */
+  /** The choices for each copy. They are for a return to a copy, and for a file that changed at the same time. */
   private readonly made = new Map<string, { parts: Part[]; choices: (Choice | null)[] }>();
-  /** Bumped by every read, so that a slow one for an earlier state is dropped. */
+  /** Increases with each read. Thus the view ignores a slow read of an earlier state. */
   private generation = 0;
   private busy = false;
-  /** Whether two files chosen whole are the same, as last compared. */
+  /** The result of the last comparison of two full files. `same` is true if they are the same. */
   private compared: { stamp: string; same: boolean } | null = null;
-  /** What the view was last drawn from. */
+  /** The data that the view last drew. */
   private look = '';
-  /** Draws what depends on the choices anew: the buttons, the chosen sides and the bar with Done. */
+  /**
+   * Functions that draw all that depends on the choices again: the buttons, the
+   * selected sides and the bar with Done.
+   */
   private redraw: (() => void)[] = [];
 
   constructor(leaf: WorkspaceLeaf, core: Core) {
@@ -145,18 +154,18 @@ export class ConflictView extends ItemView {
     this.registerEvent(vault.on('modify', (f) => changed(f.path)));
     this.registerEvent(vault.on('delete', (f) => changed(f.path)));
     this.registerEvent(vault.on('rename', (f, from) => changed(f.path, from)));
-    // Whether a folder is shared read only is known from the first /me answer on.
+    // Only the first /me answer tells if a folder is shared as read only.
     this.register(this.core.onMe(refresh));
   }
 
-  /** Read the conflict again, and draw it when anything about it changed. */
+  /** Read the conflict again, and draw it if it changed. */
   private async refresh(): Promise<void> {
     if (this.busy) return;
     const generation = ++this.generation;
     const copies = conflictCopies(this.app);
     const wanted = copies.find((f) => f.path === this.path);
     if (!wanted && this.conflict && this.conflict.copy.path === this.path) {
-      // Resolved on another device, or deleted by hand.
+      // A different device resolved it, or the user deleted it.
       new Notice(t('conflict.gone', { path: this.path }));
     }
     const copy = wanted ?? copies[0] ?? null;
@@ -164,13 +173,13 @@ export class ConflictView extends ItemView {
     try {
       next = copy && (await this.read(copy));
     } catch (e) {
-      // Deleted while it was read: its event reads again.
+      // The file was deleted during the read. Its event starts a new read.
       if (generation === this.generation) new Notice(t('conflict.failed', { error: message(e) }), 10_000);
       return;
     }
     if (generation !== this.generation || this.busy) return;
     this.path = copy?.path ?? null;
-    // Every sync ends up here: without news, the view keeps its focus and selection.
+    // Each sync calls this function. If there are no changes, the view keeps its focus and its selection.
     const look = JSON.stringify([next?.stamp, next?.readOnly, copies.map((f) => f.path)]);
     if (look === this.look && (next === null) === (this.conflict === null)) return;
     this.look = look;
@@ -198,7 +207,8 @@ export class ConflictView extends ItemView {
         return { ...base, original, text: { original: ta, copy: tb }, parts: conflictParts(ta, tb), stamp };
       }
     }
-    // Read only when they may be the same, one at a time, and once for each version: they may be videos.
+    // Read the files only when they can be the same. Read one file at a time,
+    // and only one time for each version, because the files can be videos.
     if (this.compared?.stamp !== stamp) {
       const same =
         original.stat.size === copy.stat.size &&
@@ -208,7 +218,7 @@ export class ConflictView extends ItemView {
     return { ...base, original, text: null, parts: this.compared.same ? [] : [WHOLE], stamp };
   }
 
-  /** Show what was read, with the choices that still apply. */
+  /** Show the new data, with the choices that still apply. */
   private take(next: Conflict | null, copies: readonly TFile[]): void {
     const was = this.conflict;
     this.conflict = next;
@@ -219,7 +229,7 @@ export class ConflictView extends ItemView {
     const made = this.made.get(next.copy.path);
     this.choices = next.readOnly
       ? changesOf(next.parts).map(() => 'original')
-      : // A choice between whole files stands only for the versions it was made for.
+      : // A choice between full files applies only to the versions that the user saw.
         made && (next.text !== null || was?.stamp === next.stamp)
         ? carryChoices(made.parts, made.choices, next.parts)
         : changesOf(next.parts).map(() => null);
@@ -235,12 +245,13 @@ export class ConflictView extends ItemView {
     for (const draw of this.redraw) draw();
   }
 
-  /** What Done would write, and why it can't yet. */
+  /** The result that Done writes, and the reason if Done is not possible. */
   private outcome(c: Conflict): { text: string | null; ready: boolean; invalid: boolean } {
     const open = this.choices.includes(null);
     if (!c.text || open) return { text: null, ready: !open, invalid: false };
     const text = resolvedText(c.parts, this.choices)!;
-    // A version taken whole is as good as it was; lines of both may not parse together.
+    // A full version is as good as it was before. A combination of lines from
+    // the two versions can be incorrect JSON or YAML.
     const whole = text === c.text.original || text === c.text.copy;
     const invalid = !whole && !parses(c.originalPath, text, parseYaml);
     return { text, ready: !invalid, invalid };
@@ -276,16 +287,19 @@ export class ConflictView extends ItemView {
       await this.refresh();
       return;
     }
-    // The last one: its file takes the view's place.
+    // This was the last conflict. The file opens in the position of the view.
     const file = this.app.vault.getAbstractFileByPath(c.originalPath);
     if (file instanceof TFile) await this.leaf.openFile(file);
     else await this.refresh();
   }
 
-  /** Write the result, then delete the copy: in that order, so a failure in between loses nothing. */
+  /**
+   * Write the result, then delete the copy. With this sequence, an error
+   * between the two steps causes no loss of data.
+   */
   private async resolve(c: Conflict): Promise<void> {
     const { vault, fileManager } = this.app;
-    // What was typed in the last two seconds is in the editor, not in the file yet.
+    // The text that the user typed in the last two seconds is in the editor, but not in the file.
     await this.saveEditors([c.originalPath, c.copy.path]);
     const now = vault.getAbstractFileByPath(c.copy.path) === c.copy ? await this.read(c.copy) : null;
     const same =
@@ -304,7 +318,7 @@ export class ConflictView extends ItemView {
       const { text } = this.outcome(c);
       if (text !== null && text !== c.text.original) {
         const before = c.text.original;
-        // Checked again as it is written: a sync or another window may have been quicker.
+        // Compare the file again during the write, because a sync or a different window can change it first.
         await vault.process(c.original, (data) => {
           if (withoutBom(data) !== before) throw new MovedError();
           return text;
@@ -312,7 +326,9 @@ export class ConflictView extends ItemView {
       }
     } else if (this.choices[0] === 'copy') {
       if (c.copy.stat.size > LIMITS.pieceBytes) {
-        // Not through memory: the copy takes the name. The service has the original, should this stop in between.
+        // Do not read the file into memory: the copy gets the name of the
+        // original. If this stops between the two steps, the service still has
+        // the original.
         await vault.delete(c.original);
         await fileManager.renameFile(c.copy, c.originalPath);
         return;
@@ -339,7 +355,7 @@ export class ConflictView extends ItemView {
     this.redraw = [];
     this.contentEl.empty();
     this.contentEl.dataset.copy = c?.copy.path ?? '';
-    // Above the text, not below: there Obsidian's status bar, or a phone's navigation bar, would cover it.
+    // The bar is above the text. At the bottom, the status bar of Obsidian or the navigation bar of a phone hides it.
     const bar = c && this.contentEl.createDiv({ cls: 'vault-colab-conflict-actions' });
     const body = this.contentEl.createDiv({ cls: 'vault-colab-conflict-body' });
     if (!c || !bar) {
@@ -396,7 +412,7 @@ export class ConflictView extends ItemView {
     }
   }
 
-  /** The names over the two columns; where the sides are stacked, each side carries its own instead. */
+  /** The names above the two columns. Where one side is above the other, each side shows its own name. */
   private drawColumns(el: HTMLElement, c: Conflict): void {
     const row = el.createDiv({ cls: 'vault-colab-conflict-columns' });
     row.createDiv({ text: t('conflict.original') });
@@ -405,11 +421,11 @@ export class ConflictView extends ItemView {
 
   private copyDated(c: Conflict): string {
     const { day } = parseConflictPath(c.copy.path)!;
-    // Noon, so that no time zone makes it the day before.
+    // Use noon. Thus the date is correct in all time zones.
     return `${this.copyLabel(c)}, ${new Date(`${day}T12:00:00`).toLocaleDateString()}`;
   }
 
-  /** The buttons of one change, or of all of them. */
+  /** The buttons of one change, or of all the changes. */
   private drawChoices(el: HTMLElement, c: Conflict, index: number | 'all', both: boolean): void {
     const group = el.createDiv({ cls: 'vault-colab-conflict-choices', attr: { role: 'group' } });
     const label =
@@ -432,7 +448,7 @@ export class ConflictView extends ItemView {
         button.disabled = this.busy;
         if (index === 'all') return;
         const on = this.choices[index] === choice;
-        // Obsidian's own class, so that themes and phones style a chosen button too.
+        // A class of Obsidian. Thus themes and phones also apply their style to a selected button.
         button.toggleClass('mod-cta', on);
         button.setAttr('aria-pressed', String(on));
       });
@@ -472,7 +488,7 @@ export class ConflictView extends ItemView {
     return card.createDiv({ cls: 'vault-colab-conflict-sides' });
   }
 
-  /** One version of a change; marked once it is chosen, and faded when the other one is. */
+  /** One version of a change. It has a mark when the user selects it, and is dim when the other version is selected. */
   private drawSide(el: HTMLElement, index: number, side: 'original' | 'copy', label: string): HTMLElement {
     const box = el.createDiv({ cls: `vault-colab-conflict-side is-${side}` });
     box.createDiv({ cls: 'vault-colab-conflict-label', text: label });
@@ -500,7 +516,7 @@ export class ConflictView extends ItemView {
     }
   }
 
-  /** Pictures, PDFs and files that are no text: both versions, to choose one. */
+  /** Pictures, PDFs and files that are not text: show the two versions, and the user selects one. */
   private drawWhole(el: HTMLElement, c: Conflict): void {
     const sides = this.drawCard(el.createDiv({ cls: 'vault-colab-conflict-parts' }), c, 0, 1, false);
     for (const [side, file, label] of [
@@ -521,12 +537,15 @@ export class ConflictView extends ItemView {
     }
   }
 
-  /** Not called `open`: Obsidian mounts every view through a method of that name, which its typings leave out. */
+  /**
+   * Do not use the name `open`. Obsidian opens all views through a method with
+   * that name, but its types do not include it.
+   */
   private openInTab(file: TFile): void {
     void this.app.workspace.getLeaf('tab').openFile(file);
   }
 
-  /** Done first, at the left: notices come up over the view's top right corner, one after each Done. */
+  /** Done is first, at the left. Notices show above the top right corner of the view, one after each Done. */
   private drawActions(el: HTMLElement, c: Conflict, total: number): void {
     const done = new ButtonComponent(el)
       .setButtonText(t('conflict.doneButton'))

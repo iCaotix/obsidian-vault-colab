@@ -1,23 +1,27 @@
 import { EVENTS_PATH, type EventMessage } from '@vault-colab/shared';
 
-// The device's side of events (design doc: Events): one WebSocket to the
-// service's /events while logged in. The service says which mounts' working
-// copies moved; the plugin syncs them now instead of at its next check.
-// Obsidian-free, with the WebSocket class handed in, so it runs under test.
+// The events on the device (design doc: Events): one WebSocket to /events of
+// the service while the device is logged in. The service tells which mounts
+// have a changed working copy. The plugin syncs them immediately and does not
+// wait for its next check. This code does not use Obsidian, and the caller
+// gives it the WebSocket class. Thus tests can run it.
 
 export interface EventsClientOptions {
   serviceUrl: () => string;
   token: () => string | null;
-  /** Mounts whose working copies moved, with their new heads. */
+  /** The mounts with changed working copies, with their new heads. */
   changed: (mounts: { id: number; head: string | null }[]) => void;
-  /** The socket is up and authenticated, or down. */
+  /** The socket is connected and authenticated, or it is not. */
   connected: (up: boolean) => void;
   WebSocket?: typeof WebSocket;
 }
 
-/** Tries again after these, then every 60 seconds, while the service is out of reach. */
+/**
+ * The delays between retries while there is no connection to the service. After
+ * the last one, the delay is always 60 seconds.
+ */
 const RETRY_MS = [2_000, 5_000, 15_000, 30_000, 60_000];
-/** The service refused the session: no use trying again until the next login. */
+/** The service rejected the session. There are no more retries until the next login. */
 const REFUSED = new Set([4401, 4403]);
 
 /** The events URL for a service URL: ws:// or wss://, with /events. */
@@ -61,8 +65,9 @@ export class EventsClient {
   }
 
   /**
-   * The app or the network came back. Without a socket, connect at once; with
-   * `fresh`, drop the one there is, which may be dead without knowing it.
+   * The app or the network came back. Without a socket, connect immediately.
+   * With `fresh`, close the current socket, because it can be lost and give no
+   * signal.
    */
   wake(fresh: boolean): void {
     if (!this.running) return;

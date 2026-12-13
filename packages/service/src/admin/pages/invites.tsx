@@ -5,8 +5,8 @@ import { api, type Body } from '../api.ts';
 import { when } from '../format.ts';
 import { Action, copy, Group, Items, Row, State, useApp } from '../ui.tsx';
 
-// The Invites page: invites for registering, making one, and the setup links
-// made for accounts, revoked while unused.
+// The Invites page: the invites for new users, the form for a new invite, and
+// the setup links of accounts. You can revoke items that are not used.
 
 const openState = (item: { used_at: string | null; expires_at: string }, now: string) =>
   item.used_at ? 'used' : item.expires_at >= now ? 'open' : 'expired';
@@ -44,8 +44,9 @@ export function InvitesPage(props: { invites: AdminInviteInfo[]; setupLinks: Adm
               <div class="setting-item-info">
                 <div class="setting-item-name">Invite code</div>
                 <div class="setting-item-description">
-                  Shown only now, works once, and expires on {when(made.expires_at)}. Its holder creates the account in
-                  Obsidian, under <em>Log in</em>, <em>I have an invite</em>.
+                  This is the only time that the code shows. You can use it one time. It expires on{' '}
+                  {when(made.expires_at)}. Its user creates the account in Obsidian, under <em>Log in</em>,{' '}
+                  <em>I have an invite</em>.
                 </div>
                 <code>{made.token}</code>
               </div>
@@ -64,7 +65,7 @@ export function InvitesPage(props: { invites: AdminInviteInfo[]; setupLinks: Adm
           <>
             <input
               aria-label="Invite for"
-              placeholder="For whom (optional)"
+              placeholder="The person for the invite (optional)"
               autocomplete="off"
               value={label}
               onInput={(e) => setLabel(e.currentTarget.value)}
@@ -75,13 +76,13 @@ export function InvitesPage(props: { invites: AdminInviteInfo[]; setupLinks: Adm
           </>
         }
       >
-        <Items empty="No invites yet.">
+        <Items empty="There are no invites.">
           {props.invites.map((i) => (
             <Row
               key={i.id}
               name={i.label || `Invite ${i.id}`}
               desc={[
-                `created ${when(i.created_at)} by ${i.created_by} · expires ${when(i.expires_at)}`,
+                `made ${when(i.created_at)} by ${i.created_by} · expires ${when(i.expires_at)}`,
                 i.used_at ? `used by ${i.used_by ?? 'a deleted account'}, ${when(i.used_at)}` : null,
               ]}
             >
@@ -93,8 +94,11 @@ export function InvitesPage(props: { invites: AdminInviteInfo[]; setupLinks: Adm
           ))}
         </Items>
       </Group>
-      <Group title="Setup links" desc="Made under Accounts, one per device. A used link stays listed.">
-        <Items empty="No setup links yet.">
+      <Group
+        title="Setup links"
+        desc="You make them under Accounts, one for each device. A used link stays in the list."
+      >
+        <Items empty="There are no setup links.">
           {props.setupLinks.map((l) => (
             <Row
               key={l.id}

@@ -1,21 +1,22 @@
 # The Vault Colab service (design doc: Deployment). Node runs the
 # TypeScript sources directly, and the service bundles its admin page with
-# esbuild when it starts, so there is no build step.
+# esbuild when it starts. Thus there is no build step.
 #
 #   docker build -t vault-colab .
 #
-# Pinned to an exact Node release, by tag and by digest. Change both together.
+# The tag and the digest give one exact Node release. Change the two together.
 FROM node:24.22.3-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0
 
-# git does every repo operation; openssh-client brings ssh, ssh-keygen (deploy
-# keys) and ssh-keyscan (host key pinning); tini reaps the git and ssh children.
+# git does all the repo operations. openssh-client contains ssh, ssh-keygen (for
+# deploy keys) and ssh-keyscan (for host keys). tini removes the git and ssh
+# child processes after they end.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends git openssh-client ca-certificates tini \
   && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-# Every workspace's package.json, so npm ci accepts the lock file; only the
-# service's production dependencies are installed.
+# npm ci accepts the lock file only with the package.json of each workspace. It
+# installs only the production dependencies of the service.
 COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
 COPY packages/service/package.json packages/service/
@@ -25,7 +26,7 @@ RUN npm ci --omit=dev --ignore-scripts --workspace @vault-colab/service \
 COPY packages/shared/src packages/shared/src
 COPY packages/service/src packages/service/src
 
-# NO_COLOR keeps colour codes out of the access log.
+# NO_COLOR prevents color codes in the access log.
 ENV NODE_ENV=production \
   NO_COLOR=1 \
   VAULT_COLAB_DATA_DIR=/data \

@@ -7,12 +7,12 @@ import { serviceIdentity } from '../src/federation/identity.ts';
 import { fetchPeer } from '../src/federation/sign.ts';
 import { b64, passwordOf, useService } from './service.ts';
 
-// The service as an attacker on the internet, or one of its own users who
-// means harm, would try it (design doc: On the public internet).
+// Attacks on the service by a person on the internet, or by one of its own
+// users (design doc: On the public internet).
 
 const s = useService({ people: ['anna', 'ben', 'cleo'] });
 
-describe('what needs a session', () => {
+describe('the routes that must have a session', () => {
   const requests = () => {
     const seen = new Map<string, [string, string]>();
     for (const r of s.app.routes) {
@@ -21,7 +21,7 @@ describe('what needs a session', () => {
     return seen;
   };
 
-  it('is everything but the login, the admin page’s files and the federation', async () => {
+  it('are all but the login, the files of the admin page and the federation', async () => {
     const open: string[] = [];
     for (const [name, [method, path]] of requests()) {
       if (path.startsWith('/federation/')) continue;
@@ -41,7 +41,7 @@ describe('what needs a session', () => {
     ]);
   });
 
-  it('is an admin’s for every request of the admin page', async () => {
+  it('are only for an admin, for all the requests of the admin page', async () => {
     const files = new Set(['/admin', '/admin/', '/admin/admin.css', '/admin/main.js']);
     for (const [name, [method, path]] of requests()) {
       if (!/^\/(admin|invites)/.test(path) || files.has(path)) continue;
@@ -51,10 +51,10 @@ describe('what needs a session', () => {
   });
 });
 
-describe('logging in', () => {
-  it('checks a hash for every name, so its time tells nothing', async () => {
+describe('the login', () => {
+  it('verifies a hash for all names, thus the response time gives no data', async () => {
     await s.ok('admin', 'POST', '/admin/users', { username: 'linkonly', author_name: 'Link only' });
-    // Argon2id takes several ms; an answer without it well under one.
+    // Argon2id takes some ms. An answer without it takes much less than one ms.
     const time = async (username: string) => {
       const times: number[] = [];
       for (let i = 0; i < 9; i++) {
@@ -67,7 +67,7 @@ describe('logging in', () => {
     expect(await time('linkonly')).toBeGreaterThan((await time('nobody')) / 3);
   });
 
-  it('is not left open by a setup link once the password changed or the session ended', async () => {
+  it('is not possible with an old setup link after the password changed or the session ended', async () => {
     const trySetup = async (code: string) =>
       (await s.call(null, 'POST', '/setup', { code, device_name: 'thief' })).status;
     const stolen = async () => {
@@ -85,13 +85,13 @@ describe('logging in', () => {
     expect(await trySetup(second)).toBe(403);
   });
 
-  it('takes no name that breaks a commit’s lines', async () => {
+  it('rejects a name that breaks the lines of a commit', async () => {
     expect((await s.call('anna', 'PATCH', '/me', { author_name: 'Anna\nCo-authored-by: Ben' })).status).toBe(400);
   });
 });
 
 describe('large changes', () => {
-  it('wait for each other, so that many at once do not fill the memory', async () => {
+  it('wait for each other, thus many concurrent changes do not fill the memory', async () => {
     const { mount } = await s.vaultWithRepo('cleo', 'Large');
     const content = 'A'.repeat(8 * 1024 * 1024);
     const send = (path: string, text: string) =>
@@ -100,13 +100,13 @@ describe('large changes', () => {
     const taken = answers.filter((a) => a.status === 200).length;
     expect(taken).toBeGreaterThanOrEqual(1);
     expect(answers.filter((a) => a.status === 429)).toHaveLength(6 - taken);
-    // Afterwards there is room again.
+    // After that, there is space again.
     expect((await send('after.bin', content)).status).toBe(200);
   });
 });
 
-describe('a share’s recipient', () => {
-  it('never hears where the owner’s repo is, whatever fails there', async () => {
+describe('the recipient of a share', () => {
+  it("never gets the location of the owner's repo, for all errors there", async () => {
     const { mount, repo, remote } = await s.vaultWithRepo('anna', 'Private');
     await s.ok('anna', 'POST', `/mounts/${mount}/changes`, {
       changes: [{ op: 'create', path: 'Shared/a.md', content: b64('a') }],
@@ -123,13 +123,13 @@ describe('a share’s recipient', () => {
     const theirs = await s.call<{ error: string }>('ben', 'GET', `/mounts/${mounted.id}/tree`);
     expect(theirs.json.error).toBe('unreachable');
     expect(JSON.stringify(theirs.json)).not.toContain(s.root);
-    // Its owner does.
+    // The owner gets it.
     expect(JSON.stringify((await s.call('anna', 'GET', `/mounts/${mount}/tree`)).json)).toContain(remote);
   });
 });
 
 describe('a peer', () => {
-  it('cannot fill the memory with an endless answer', async () => {
+  it('cannot fill the memory with an answer that does not end', async () => {
     const server = createServer((_, res) => {
       const more = () => {
         while (res.write('x'.repeat(64 * 1024)));

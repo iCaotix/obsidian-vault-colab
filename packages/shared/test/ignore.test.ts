@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { ignoreMatcher, mountIgnore } from '../src/ignore.ts';
 
-// A repo's ignore list, as it applies inside a share mount: a device must
-// leave out at least what the service refuses, and learns nothing of the
-// owner's other folders.
+// The part of a repo's ignore list that applies inside a share mount. A device
+// must ignore all the paths that the service rejects. It must not get data
+// about the owner's other folders.
 
 const LIST = [
   '# the repo',
@@ -18,7 +18,7 @@ const LIST = [
 ].join('\n');
 
 describe('mountIgnore', () => {
-  it('is the list itself for the whole repo, without what is not supported', () => {
+  it('is the full list for the full repo, without the patterns that are not available', () => {
     expect(mountIgnore(LIST, '')).toBe(
       [
         '.trash/',
@@ -32,7 +32,7 @@ describe('mountIgnore', () => {
     );
   });
 
-  it('turns patterns into the shared folder, and leaves out those elsewhere', () => {
+  it('changes patterns to paths in the shared folder, and removes patterns for other folders', () => {
     expect(mountIgnore(LIST, 'Projects/Trip/').split('\n')).toEqual([
       '.trash/',
       '*.tmp',
@@ -42,13 +42,13 @@ describe('mountIgnore', () => {
     ]);
   });
 
-  it('ignores the whole mount when a pattern names a folder above it, or the folder itself', () => {
+  it('ignores the full mount when a pattern names a folder above it, or the folder of the mount', () => {
     expect(mountIgnore('Projects/', 'Projects/Trip/')).toBe('**');
     expect(mountIgnore('Projects/Tr*', 'Projects/Trip/')).toBe('**');
     expect(mountIgnore('Trip', 'Projects/Trip/')).toBe('**');
   });
 
-  it('leaves out on a device at least what the service refuses', () => {
+  it('ignores on a device all the paths that the service rejects', () => {
     const prefix = 'Projects/Trip/';
     const service = ignoreMatcher(LIST);
     const device = ignoreMatcher(mountIgnore(LIST, prefix));
@@ -66,7 +66,7 @@ describe('mountIgnore', () => {
     ]) {
       if (service(prefix + path)) expect(device(path), path).toBe(true);
     }
-    // And no more than that here.
+    // Here, the device does not ignore more than that.
     expect(device('Plan.md')).toBe(false);
     expect(device('Day 1/drafts/a.md')).toBe(false);
     expect(device('secret.md')).toBe(false);
@@ -74,12 +74,12 @@ describe('mountIgnore', () => {
 });
 
 describe('a pattern with many wildcards', () => {
-  it('matches as one with few, and cannot keep the service busy', () => {
+  it('matches correctly, and cannot keep the service busy', () => {
     const matcher = ignoreMatcher(`${'*a'.repeat(200)}b`);
     const started = performance.now();
     expect(matcher('a'.repeat(4000))).toBe(false);
     expect(matcher(`folder/${'xa'.repeat(250)}b`)).toBe(true);
-    // As a regular expression, eight wildcards already took ten seconds.
+    // As a regular expression, eight wildcards were sufficient for a time of ten seconds.
     expect(performance.now() - started).toBeLessThan(5000);
   });
 

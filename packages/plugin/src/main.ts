@@ -21,12 +21,12 @@ import { defaultSettings, loadSettings, type Settings, storeSettings } from './s
 import { AutoSync } from './sync/auto.ts';
 import { SyncEngine } from './sync/engine.ts';
 
-// The plugin: it loads the settings, builds its parts (obsidian/) in the
-// order they need each other, and registers what Obsidian calls: commands,
-// the status bar, the editor extension, vault and workspace events, the
-// setup link handler and the settings tab. The parts do the work.
+// The plugin. It loads the settings and makes its parts (obsidian/) in the
+// sequence of their dependencies. Then it registers the functions that Obsidian
+// calls: commands, the status bar, the editor extension, vault and workspace
+// events, the setup link handler and the settings tab. The parts do the work.
 
-/** After this long in the background, the live and events sockets are dropped and opened afresh. */
+/** After this time in the background, the plugin closes the live socket and the event socket and opens new ones. */
 const WAKE_RECONNECT_MS = 30_000;
 
 export default class VaultColabPlugin extends Plugin {
@@ -45,7 +45,7 @@ export default class VaultColabPlugin extends Plugin {
     const adapter = this.app.vault.adapter;
     const files = new AdapterFiles(adapter);
     const state = new AdapterState(adapter, this.pluginDir);
-    // Synced by a plugin that did not write down which vault it was.
+    // An older version of the plugin synced this vault and did not record its identity.
     if (!settings.syncedVault && settings.vaultId !== null && (await state.any())) {
       const { serviceUrl: url, username, vaultId: id } = settings;
       settings.syncedVault = { service: null, url, username, id };
@@ -70,7 +70,7 @@ export default class VaultColabPlugin extends Plugin {
     });
     const engine = new SyncEngine(files, services, state, parseYaml);
 
-    // The status bar first, then the live note's status beside it.
+    // The status bar is first, with the status of the live note adjacent to it.
     const statusEl = this.addStatusBarItem();
     this.status = new StatusBar(core, statusEl, {
       showUnsaved: () => void saving.showUnsaved(),
@@ -94,21 +94,22 @@ export default class VaultColabPlugin extends Plugin {
     });
     const saving = new Saving(core, syncing);
 
-    // Design doc: Working copy and Save. The device syncs by itself; Save commits.
+    // Design doc: Working copy and Save. The device syncs automatically, and Save commits.
     this.auto = new AutoSync({
       enabled: () =>
         settings.autoSync &&
         !this.status.paused() &&
         settings.token !== null &&
         settings.vaultId !== null &&
-        // A desktop window behind another app reads as hidden, and keeps syncing; a phone's app in the background does not.
+        // A desktop window behind a different app has the state hidden, but it
+        // must continue to sync. The app on a phone in the background must not.
         (!Platform.isMobile || document.visibilityState === 'visible'),
       sync: () => syncing.sync(true),
       moved: () => syncing.moved(),
     });
     this.auto.setChangeDelay(settings.sendDelaySeconds * 1000);
     const changed = (path: string) => {
-      // A live note reaches the others through the service; the plugin's own files never sync.
+      // A live note goes to the other devices through the service. The files of the plugin never sync.
       if (this.live.find(path) || !core.mountOf(path)) return;
       this.auto.changed(path);
     };
@@ -122,7 +123,7 @@ export default class VaultColabPlugin extends Plugin {
       }),
     );
 
-    // Design doc: Events. The service says when to sync; the timers stand in while it can't.
+    // Design doc: Events. The service tells the device when to sync. The timers do this while there is no connection.
     this.events = new EventSockets(core, {
       changed: (mounts) => void syncing.remoteChanged(mounts),
       connected: (allUp) => this.auto.eventsConnected(allUp),
@@ -133,7 +134,7 @@ export default class VaultColabPlugin extends Plugin {
       this.events.start();
     });
 
-    // A phone suspends the app in the background, and its sockets with it.
+    // A phone stops the app in the background, and also its sockets.
     let hiddenAt = 0;
     this.registerDomEvent(document, 'visibilitychange', () => {
       if (document.visibilityState === 'hidden') hiddenAt = Date.now();

@@ -4,8 +4,9 @@ import type * as S from '../../http/schemas.ts';
 import { api, type Body } from '../api.ts';
 import { Action, Dropdown, Field, FormGroup, Group, Items, Manage, Panel, Row, useApp } from '../ui.tsx';
 
-// The Vaults page: every vault, the panel of the one open (its name, its
-// repo, deleting it while it is empty), and creating one for an account.
+// The Vaults page: all the vaults, the panel of the open vault, and the form
+// for a new vault of an account. The panel has the name, the repo, and the
+// deletion while the vault is empty.
 
 export function VaultsPage(props: { vaults: AdminVaultInfo[]; ownRepos: RepoInfo[]; users: AdminUserInfo[] }) {
   const { refresh, showError } = useApp();
@@ -34,7 +35,7 @@ export function VaultsPage(props: { vaults: AdminVaultInfo[]; ownRepos: RepoInfo
           cta
           onCancel={() => setCreating(false)}
           onSubmit={create}
-          desc="A vault for someone, before their first device: a setup link for it takes the device straight there."
+          desc="A vault for a user, before their first device. A setup link for the vault connects the device to it."
         >
           <Row name="For">
             <Dropdown name="user" required aria-label="For">
@@ -60,7 +61,7 @@ export function VaultsPage(props: { vaults: AdminVaultInfo[]; ownRepos: RepoInfo
           )
         }
       >
-        <Items empty="No vaults.">
+        <Items empty="There are no vaults.">
           {props.vaults.map((v) => (
             <Row
               key={v.id}
@@ -82,7 +83,7 @@ export function VaultsPage(props: { vaults: AdminVaultInfo[]; ownRepos: RepoInfo
   );
 }
 
-/** The open vault's panel: its name, its repo, and deleting it while it is empty. */
+/** The panel of the open vault: its name, its repo, and its deletion while it is empty. */
 function VaultPanel(props: { vault: AdminVaultInfo; ownRepos: RepoInfo[]; onClose: () => void }) {
   const { vault, ownRepos } = props;
   const [name, setName] = useState(vault.name);
@@ -105,8 +106,8 @@ function VaultPanel(props: { vault: AdminVaultInfo; ownRepos: RepoInfo[]; onClos
       <Row
         name="Repo"
         desc={[
-          "The vault's repo, from those you own; without one, only folders shared with them sync.",
-          `Setting one makes ${vault.username} an owner of it, with every right you have on it: reading and changing every file, sharing its folders, changing its location and credential, and removing other owners, you included. The repo also holds the vault's plugins, so its owners can change the code Obsidian runs on each other's devices.`,
+          'Select the repo of the vault from the repos that you own. Without a repo, only the folders that are shared with the user sync.',
+          `If you set a repo, ${vault.username} becomes an owner of it, with all the rights that you have. They can read and change all files, share folders, and change the location and the credential of the repo. They can also remove other owners, and they can remove you. The repo also contains the plugins of the vault. Thus its owners can change the code that Obsidian runs on the devices of all owners.`,
         ]}
       >
         <Dropdown aria-label="Repo" value={repo} onChange={(e) => setRepo(e.currentTarget.value)}>
@@ -130,7 +131,7 @@ function VaultPanel(props: { vault: AdminVaultInfo; ownRepos: RepoInfo[]; onClos
         />
       </Row>
       {vault.mounts === 0 ? (
-        <Row name="Delete vault" desc="Only while it has no repo and no shared folders.">
+        <Row name="Delete vault" desc="Only if the vault has no repo and no shared folders.">
           <Action
             label="Delete vault"
             action={async () => {
@@ -142,7 +143,7 @@ function VaultPanel(props: { vault: AdminVaultInfo; ownRepos: RepoInfo[]; onClos
           />
         </Row>
       ) : (
-        <Row name="Delete vault" desc="A vault with a repo or shared folders is deleted by its user." />
+        <Row name="Delete vault" desc="If a vault has a repo or shared folders, its user must delete it." />
       )}
     </Panel>
   );

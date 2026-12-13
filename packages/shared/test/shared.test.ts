@@ -28,7 +28,7 @@ describe('gitBlobSha', () => {
 });
 
 describe('toHex', () => {
-  it('gives two lowercase digits per byte, natively or not', () => {
+  it('gives two lowercase digits for each byte, with the native function and without it', () => {
     const all = Uint8Array.from({ length: 256 }, (_, i) => i);
     const expected = Array.from({ length: 256 }, (_, i) => '0123456789abcdef'[i >> 4]! + '0123456789abcdef'[i & 15]!);
     expect(toHex(all)).toBe(expected.join(''));
@@ -37,7 +37,7 @@ describe('toHex', () => {
 });
 
 describe('normalizeRelPath', () => {
-  it('accepts ordinary paths and normalises to NFC', () => {
+  it('accepts usual paths and normalizes them to NFC', () => {
     expect(normalizeRelPath('Projects/Trip/Packing.md')).toBe('Projects/Trip/Packing.md');
     expect(normalizeRelPath('.obsidian/app.json')).toBe('.obsidian/app.json');
     expect(normalizeRelPath('.gitignore')).toBe('.gitignore');
@@ -67,8 +67,8 @@ describe('normalizeRelPath', () => {
   });
 });
 
-describe('mount path mapping', () => {
-  it('prefixes and strips share folders', () => {
+describe('conversion of mount paths', () => {
+  it('adds and removes the prefix of share folders', () => {
     const prefix = normalizeFolderPath('Projects/Trip');
     expect(prefix).toBe('Projects/Trip/');
     expect(toRepoPath(prefix, 'Packing.md')).toBe('Projects/Trip/Packing.md');
@@ -77,14 +77,14 @@ describe('mount path mapping', () => {
     expect(() => toRepoPath(prefix, '../Secret.md')).toThrow(PathError);
   });
 
-  it('treats the root as an empty prefix', () => {
+  it('uses an empty prefix for the root', () => {
     expect(normalizeFolderPath('')).toBe('');
     expect(toRepoPath('', 'a.md')).toBe('a.md');
   });
 });
 
 describe('caseCollisions', () => {
-  it('groups paths that differ only in case', () => {
+  it('puts paths in a group when only the letter case is different', () => {
     expect(caseCollisions(['A.md', 'a.md', 'b.md'])).toEqual([['A.md', 'a.md']]);
   });
 });
@@ -117,15 +117,15 @@ describe('classify', () => {
 });
 
 describe('rebaseText', () => {
-  it('takes changes to separate lines from both sides', () => {
+  it('accepts changes to different lines from the two sides', () => {
     expect(rebaseText('a\nb\nc\n', 'A\nb\nc\n', 'a\nb\nC\n')).toBe('A\nb\nC\n');
   });
 
-  it('keeps both versions of a line both sides changed, the local one first', () => {
+  it('keeps the two versions of a line that the two sides changed, with the local version first', () => {
     expect(rebaseText('a\nb\nc\n', 'a\nlocal\nc\n', 'a\nremote\nc\n')).toBe('a\nlocal\nremote\nc\n');
   });
 
-  it('keeps a line both sides added at the same place once', () => {
+  it('keeps only one copy of a line that the two sides added at the same position', () => {
     const base = '# Route\nNorth.\n';
     const live = '# Route\nNorth.\nThen inland. (Alice)\n';
     const device = '# Route\nNorth.\nThen inland. (Alice)\nAfter the restart. (Bob)\n';
@@ -133,22 +133,22 @@ describe('rebaseText', () => {
     expect(rebaseText('a\nb\n', 'a\nX\nb\n', 'a\nX\nY\nb\n')).toBe('a\nX\nY\nb\n');
   });
 
-  it('does not bring back a base line one side changed, next to a line the other added', () => {
+  it('does not add a base line again if one side changed it, adjacent to a line that the other side added', () => {
     expect(rebaseText('a\nb\n', 'a\nb, edited\n', 'a\nb\nlive\n')).toBe('a\nb, edited\nlive\n');
     expect(rebaseText('a\nb\n', 'a\nlive\nb\n', 'a\nb, edited\n')).toBe('a\nlive\nb, edited\n');
   });
 
-  it('lets an edit of a line win over its deletion', () => {
+  it('gives an edit of a line priority over its deletion', () => {
     expect(rebaseText('a\nx\nb\n', 'a\nb\n', 'a\nx, edited\nb\n')).toBe('a\nx, edited\nb\n');
   });
 
-  it('keeps a local line without a newline apart from the remote one', () => {
+  it('keeps a local line without a newline apart from the remote line', () => {
     expect(rebaseText('a\nb', 'a\nlocal', 'a\nremote')).toBe('a\nlocal\nremote');
   });
 });
 
 describe('textEdits', () => {
-  it('turns one text into the other, touching only lines that changed', () => {
+  it('changes one text into the other, and changes only the lines that are different', () => {
     const from = 'keep\nold\nkeep too\ngone\n';
     const to = 'keep\nnew\nkeep too\nadded\nmore\n';
     const edits = textEdits(from, to);
@@ -157,7 +157,7 @@ describe('textEdits', () => {
     expect(edits.map((e) => e.index)).toEqual([...edits.map((e) => e.index)].sort((a, b) => b - a));
   });
 
-  it('handles empty texts', () => {
+  it('accepts empty texts', () => {
     expect(applyEdits('', textEdits('', 'new\n'))).toBe('new\n');
     expect(applyEdits('old\n', textEdits('old\n', ''))).toBe('');
     expect(textEdits('same\n', 'same\n')).toEqual([]);
@@ -167,14 +167,14 @@ describe('textEdits', () => {
 describe('setup links', () => {
   const code = 'Abc_def-0123456789xyzXYZ';
 
-  it('carry the service and the code, and read back from the whole link or the code alone', () => {
+  it('contain the service and the code, and the parser accepts the full link or only the code', () => {
     const link = setupLink('https://colab.example.org:8443/', code);
     expect(link).toBe(`obsidian://vault-colab-setup?service=https%3A%2F%2Fcolab.example.org%3A8443%2F&code=${code}`);
     expect(parseSetupLink(link)).toEqual({ service: 'https://colab.example.org:8443/', code });
     expect(parseSetupLink(`  ${code}\n`)).toEqual({ service: null, code });
   });
 
-  it('take nothing else: other links, other actions, short or odd codes', () => {
+  it('reject all other text: other links, other actions, and codes that are too short or not valid', () => {
     expect(parseSetupLink('https://colab.example.org/?code=Abc_def-0123456789')).toBeNull();
     expect(parseSetupLink(`obsidian://open?vault=x&code=${code}`)).toBeNull();
     expect(parseSetupLink('obsidian://vault-colab-setup?service=x&code=short')).toBeNull();

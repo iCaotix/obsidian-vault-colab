@@ -32,7 +32,8 @@ export class ConnectRepoModal extends FormModal<RepoInput> {
           show();
         }),
     );
-    // The dialog's own rows, as in LoginModal: in a box, the first and last would lose their padding.
+    // These rows are directly in the dialog, as in LoginModal. In a box, the
+    // first row and the last row lose their padding.
     const https = [
       new Setting(this.contentEl)
         .setName(t('login.username'))

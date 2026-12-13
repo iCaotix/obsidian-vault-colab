@@ -3,12 +3,15 @@ import { folderMarkRule } from '../folder-marks.ts';
 import { sharedFolders } from '../shares.ts';
 import type { Core } from './core.ts';
 
-/** One's own folder shared with others, as on the folder menu's Share folder. */
+/** A folder that the user shares with other users. The Share folder command in the folder menu has the same icon. */
 export const SHARED_BY_YOU_ICON = 'share-2';
-/** A folder someone else shares with the user. */
+/** A folder that a different user shares with this user. */
 export const SHARED_WITH_YOU_ICON = 'users';
 
-/** Marks the vault's shared folders in the file explorer, anew after each /me answer, until the session ends. */
+/**
+ * Puts marks on the shared folders of the vault in the file explorer. It draws
+ * them again after each /me answer, until the session ends.
+ */
 export class FolderMarks {
   private readonly core: Core;
   private readonly style = document.head.createEl('style');
@@ -31,7 +34,7 @@ export class FolderMarks {
   }
 }
 
-/** One of Obsidian's icons as an SVG document. */
+/** An icon of Obsidian as an SVG document. */
 function icon(id: string): string {
   const svg = getIcon(id);
   return svg ? new XMLSerializer().serializeToString(svg) : '';

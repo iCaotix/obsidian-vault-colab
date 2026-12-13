@@ -23,16 +23,19 @@ import type { Federation } from './peering.ts';
 import { fetchPeer, peerUser } from './sign.ts';
 
 // Shares across services (design doc: Federation between services). On the
-// owning service a remote recipient is a `users` row named `jenny@her-server`,
-// with a hidden vault the share mounts go in; everything that serves the
-// share works on it unchanged. Her own service keeps a `remote_offers` row per
-// share, and a mount of kind `remote` once she adds it to a vault. Offers,
-// changes, accepting and leaving travel as signed requests, and each is safe
-// to repeat.
+// service that owns the share, a remote recipient is a row in `users`. An
+// example of its name is `jenny@her-server`. The row has a hidden vault, which
+// contains the share mounts. The usual code for shares applies to it without
+// changes.
+//
+// The service of the recipient keeps one `remote_offers` row for each share,
+// and a mount of the type `remote` after the recipient adds it to a vault.
+// Offers, changes, accepts and leaves are signed requests. Each of them has the
+// same result if it is sent again.
 
 const USERNAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{1,38}$/;
 
-/** The name of the vault a remote user's share mounts go in; nobody sees it. */
+/** The name of the vault that contains the share mounts of a remote user. Users do not see it. */
 export const HIDDEN_VAULT = 'Shared with this user';
 
 export const OfferBody = z.object({
@@ -45,12 +48,12 @@ export const OfferBody = z.object({
 export const OfferChangeBody = z.object({ mode: z.enum(['rw', 'ro']), revoked: z.boolean() });
 export const RecipientBody = z.object({ recipient: z.string().regex(USERNAME) });
 
-/** A share's folder as its recipient first sees it: the last segment of its path. */
+/** The name of a share's folder when its recipient first sees it: the last segment of its path. */
 export const folderName = (path: string) => path.slice(0, -1).split('/').pop() ?? path;
 
-// --- the owning service ----------------------------------------------------------
+// --- the service that owns the share -----------------------------------------------
 
-/** `name@server`, split; null for a local username. */
+/** The two parts of `name@server`. Null for a local username. */
 export function parseAddress(address: string): { username: string; server: string } | null {
   const at = address.lastIndexOf('@');
   if (at <= 0) return null;
@@ -58,9 +61,10 @@ export function parseAddress(address: string): { username: string; server: strin
 }
 
 /**
- * The remote user an address names, made or refreshed from the peer's
- * directory, with the hidden vault their share mounts go in. A row left from
- * an ended peering with the same server name moves to the new peer.
+ * The remote user of an address. The code makes or updates the user from the
+ * directory of the peer, with the hidden vault for their share mounts. If there
+ * is a row from an ended peering with the same server name, it moves to the new
+ * peer.
  */
 export async function remoteRecipient(
   f: Federation,
@@ -94,7 +98,7 @@ export async function remoteRecipient(
   return { user, peer, listed };
 }
 
-/** The peer a remote user belongs to, or undefined for a local user. */
+/** The peer of a remote user, or undefined for a local user. */
 export function peerOf(db: Db, userId: number): { peer: PeerRow; username: string } | undefined {
   const row = userById(db, userId);
   if (!row?.peer_id) return undefined;
@@ -103,7 +107,7 @@ export function peerOf(db: Db, userId: number): { peer: PeerRow; username: strin
   return { peer, username: row.username.slice(0, row.username.lastIndexOf('@')) };
 }
 
-/** Sends a new share to the recipient's service, which lists it among her offers. */
+/** Sends a new share to the service of the recipient, which lists it with the other offers. */
 export async function sendOffer(f: Federation, share: ShareRow, sharedBy: string): Promise<void> {
   const remote = peerOf(f.db, share.recipient_id);
   if (!remote) throw notFound('user_not_found');
@@ -118,9 +122,10 @@ export async function sendOffer(f: Federation, share: ShareRow, sharedBy: string
 }
 
 /**
- * Tells the recipient's service that a share changed: its mode, or that it
- * ended. Best effort: access is checked here, so a service that missed it
- * only shows the share a while longer, until its user's next sync here.
+ * Tells the service of the recipient that a share changed: its mode, or its
+ * end. The service sends this one time and does not try again. The access check
+ * is here. Thus a service that did not get the message only shows the share
+ * until the next sync of its user.
  */
 export async function sendOfferChange(f: Federation, shareId: number): Promise<void> {
   const share = shareById(f.db, shareId);
@@ -132,29 +137,32 @@ export async function sendOfferChange(f: Federation, shareId: number): Promise<v
       revoked: share.state === 'revoked',
     });
   } catch (e) {
-    console.error(`share ${share.id}: ${remote.peer.name} was not told of a change:`, e);
+    console.error(`share ${share.id}: could not tell ${remote.peer.name} about a change:`, e);
   }
 }
 
-/** The peer's user, and the share offered to them; 404 for anything else, 410 once it ended. */
+/**
+ * The user of the peer, and the share that is offered to them. 404 for all
+ * other shares, and 410 after the end of the share.
+ */
 function theirShare(f: Federation, peer: PeerRow, shareId: number, recipient: string) {
   const user = peerUser(f.db, peer, recipient);
   const share = shareById(f.db, shareId);
   if (!user || !share || share.recipient_id !== user.id) throw notFound();
-  if (share.state === 'revoked') throw new HttpError(410, 'share_gone', 'the share has ended');
+  if (share.state === 'revoked') throw new HttpError(410, 'share_gone', 'the share is ended');
   return { user, share };
 }
 
 /**
  * POST /federation/v1/shares/{id}/accept: the recipient added the share at
- * home. It is mounted into her hidden vault here, once, and the mount's id is
- * what her devices sync against.
+ * their home service. This service mounts it into their hidden vault one time.
+ * The devices of the recipient sync with the id of this mount.
  */
 export function acceptShare(f: Federation, peer: PeerRow, shareId: number, recipient: string) {
   const { user, share } = theirShare(f, peer, shareId, recipient);
   return f.db.tx(() => {
     const vaultId = ensureVault(f.db, user.id, HIDDEN_VAULT);
-    // Names are unique in a vault; a hidden vault's are never shown, so the share id serves.
+    // Names are unique in a vault. Users never see the names in a hidden vault. Thus the share id is sufficient.
     const mountId =
       shareMountIn(f.db, vaultId, share.id) ?? insertShareMount(f.db, vaultId, share.id, `share-${share.id}`);
     if (share.state === 'offered') acceptShareRow(f.db, share.id);
@@ -163,29 +171,30 @@ export function acceptShare(f: Federation, peer: PeerRow, shareId: number, recip
 }
 
 /**
- * At the owning service: a remote user's sessions end once nothing is shared
- * with them any more; a new share lets them get a new one.
+ * At the service that owns the share: the sessions of a remote user end when
+ * there are no more shares for them. With a new share, they can get a new
+ * session.
  */
 export function endIdleRemoteSessions(db: Db, userId: number): void {
   if (userById(db, userId)?.peer_id != null && sharesTo(db, userId) === 0) deleteSessionsOf(db, userId);
 }
 
-/** POST /federation/v1/shares/{id}/leave: the recipient left the share at home. */
+/** POST /federation/v1/shares/{id}/leave: the recipient left the share at their home service. */
 export function leaveShare(f: Federation, peer: PeerRow, shareId: number, recipient: string): void {
   try {
     const { share } = theirShare(f, peer, shareId, recipient);
     revokeShare(f.db, share.id);
     endIdleRemoteSessions(f.db, share.recipient_id);
   } catch (e) {
-    // Left already: the same answer, so that a repeated request is harmless.
+    // The recipient left already. The answer is the same. Thus a second request has no bad effect.
     if (!(e instanceof HttpError && e.status === 410)) throw e;
   }
   f.accessChanged();
 }
 
-// --- the recipient's own service -------------------------------------------------
+// --- the service of the recipient -------------------------------------------------
 
-/** POST /federation/v1/offers: a share offered by one of the peer's users to a user here. */
+/** POST /federation/v1/offers: a user of the peer offers a share to a user here. */
 export function receiveOffer(f: Federation, peer: PeerRow, body: z.infer<typeof OfferBody>): { id: number } {
   const recipient = activeLocalUserByName(f.db, body.recipient);
   if (!recipient) throw notFound('user_not_found');
@@ -213,7 +222,7 @@ export function changeOffer(
   else setOfferMode(f.db, offer.id, body.mode);
 }
 
-/** A user's offer from a peer, with the peer; 404 unless it is theirs. */
+/** An offer from a peer to this user, with the peer. 404 for the offers of other users. */
 export function ownOffer(db: Db, offerId: number, userId: number): { offer: OfferRow; peer: PeerRow } {
   const offer = offerOf(db, offerId, userId);
   const peer = offer && peerById(db, offer.peer_id);
@@ -221,7 +230,10 @@ export function ownOffer(db: Db, offerId: number, userId: number): { offer: Offe
   return { offer, peer };
 }
 
-/** Asks the owning service to mount the share for its recipient there: the mount id there, and the mode. */
+/**
+ * Asks the service that owns the share to mount it for its recipient there.
+ * Returns the mount id there, and the mode.
+ */
 export async function acceptOffer(
   f: Federation,
   offer: OfferRow,
@@ -229,7 +241,7 @@ export async function acceptOffer(
   username: string,
 ): Promise<{ mount_id: number; mode: ShareMode }> {
   if (peer.state !== 'active' || offer.state === 'revoked')
-    throw new HttpError(410, 'share_gone', 'the share has ended');
+    throw new HttpError(410, 'share_gone', 'the share is ended');
   try {
     const answer = await fetchPeer<{ mount_id: number; mode: ShareMode }>(
       f.identity,
@@ -243,15 +255,16 @@ export async function acceptOffer(
   } catch (e) {
     if (e instanceof HttpError && e.extra.peer_status === 410) {
       revokeOffer(f.db, offer.id);
-      throw new HttpError(410, 'share_gone', 'the share has ended');
+      throw new HttpError(410, 'share_gone', 'the share is ended');
     }
     throw e;
   }
 }
 
 /**
- * Leaving a share from a peer: the owning service is told, and the offer ends
- * here even when it cannot be; its access check stays the one that counts.
+ * Leaves a share from a peer. This service tells the service that owns the
+ * share. If that is not possible, the offer still ends here. The access check
+ * is at the service that owns the share.
  */
 export async function leaveOffer(f: Federation, offer: OfferRow, peer: PeerRow, username: string): Promise<boolean> {
   revokeOffer(f.db, offer.id);
@@ -266,7 +279,7 @@ export async function leaveOffer(f: Federation, offer: OfferRow, peer: PeerRow, 
   }
 }
 
-/** The offers from peers a user has not left, for /me. */
+/** The offers from peers that a user did not leave, for /me. */
 export function remoteOffersOf(db: Db, userId: number): RemoteOfferInfo[] {
   return openOffersTo(db, userId).map((o) => ({
     id: o.id,

@@ -1,4 +1,4 @@
-# Only package.json files and the service's and shared sources go into the image.
+# The image contains only package.json files and the sources of the service and the shared package.
 **/node_modules
 **/dist
 **/data

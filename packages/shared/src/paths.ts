@@ -1,5 +1,5 @@
-// Path rules shared by the plugin and the service (design doc: Access rules,
-// "Path check"). Paths are always relative, use "/" and are NFC-normalised.
+// Path rules that the plugin and the service share (design doc: Access rules,
+// "Path check"). Paths are always relative, use "/" and are in NFC form.
 
 export class PathError extends Error {
   readonly path: string;
@@ -11,14 +11,14 @@ export class PathError extends Error {
   }
 }
 
-/** Characters that HFS+ leaves out when it compares names, as Git lists them. */
+/** Characters that HFS+ ignores when it compares names, as Git lists them. */
 const HFS_IGNORED = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g;
 
 /**
- * Whether a file system could open the name as `.git`, in which Git finds
- * commands to run: in any letter case; on macOS with invisible characters in
- * it; on Windows with dots or spaces after it, as a stream (`.git::…`), or by
- * its short name `git~1`.
+ * True if a file system can open the name as `.git`, where Git finds commands
+ * to run. This is possible with any letter case. On macOS, the name can contain
+ * invisible characters. On Windows, the name can have dots or spaces after it,
+ * can be a stream (`.git::…`), or can be the short name `git~1`.
  */
 function isDotGit(segment: string): boolean {
   const name = segment
@@ -30,15 +30,15 @@ function isDotGit(segment: string): boolean {
 }
 
 /**
- * Validate and normalise a relative file path.
+ * Validate and normalize a relative file path.
  *
- * Rejects empty segments, "." and "..", a leading "/", backslashes, NUL and
- * any segment that some file system takes for ".git" (isDotGit).
+ * Rejects empty segments, "." and "..", a "/" at the start, backslashes and
+ * NUL. Also rejects a segment that a file system can open as ".git" (isDotGit).
  */
 export function normalizeRelPath(path: string): string {
   if (typeof path !== 'string' || path.length === 0) throw new PathError('empty path', String(path));
-  if (path.includes('\0')) throw new PathError('NUL in path', path);
-  if (path.includes('\\')) throw new PathError('backslash in path', path);
+  if (path.includes('\0')) throw new PathError('the path contains NUL', path);
+  if (path.includes('\\')) throw new PathError('the path contains a backslash', path);
   if (path.startsWith('/')) throw new PathError('absolute path', path);
   const normalized = path.normalize('NFC');
   for (const segment of normalized.split('/')) {
@@ -50,8 +50,9 @@ export function normalizeRelPath(path: string): string {
 }
 
 /**
- * Whether a path passes normalizeRelPath. For paths that come out of a Git
- * tree, where anyone with push access can write entries named `..` or `.git`.
+ * True if normalizeRelPath accepts a path. This is for paths from a Git tree.
+ * There, all persons with push access can write entries with the name `..` or
+ * `.git`.
  */
 export function isValidRelPath(path: string): boolean {
   try {
@@ -63,8 +64,9 @@ export function isValidRelPath(path: string): boolean {
 }
 
 /**
- * Normalise a folder path as stored for a share: no leading slash, always a
- * trailing one ("Projects/Trip/"). The empty string means the repo root.
+ * Normalize a folder path to the form that a share uses: no slash at the start,
+ * and always a slash at the end ("Projects/Trip/"). The empty string is the
+ * repo root.
  */
 export function normalizeFolderPath(path: string): string {
   const trimmed = path.endsWith('/') ? path.slice(0, -1) : path;
@@ -72,22 +74,22 @@ export function normalizeFolderPath(path: string): string {
   return `${normalizeRelPath(trimmed)}/`;
 }
 
-/** Map a mount-relative path to a repo path under `prefix` (a normalised folder path). */
+/** Change a path in a mount to a repo path below `prefix` (a normalized folder path). */
 export function toRepoPath(prefix: string, mountPath: string): string {
   const rel = normalizeRelPath(mountPath);
   const full = prefix + rel;
-  if (!full.startsWith(prefix)) throw new PathError('escapes the mount', mountPath);
+  if (!full.startsWith(prefix)) throw new PathError('the path is outside the mount', mountPath);
   return full;
 }
 
-/** Map a repo path back to a mount-relative path, or null when it lies outside `prefix`. */
+/** Change a repo path back to a path in the mount. Null when it is outside `prefix`. */
 export function toMountPath(prefix: string, repoPath: string): string | null {
   if (!repoPath.startsWith(prefix)) return null;
   const rel = repoPath.slice(prefix.length);
   return rel === '' ? null : rel;
 }
 
-/** True when `path` is `folder` itself or lies below it. `folder` has no trailing slash. */
+/** True when `path` is `folder` or is below it. `folder` has no slash at the end. */
 export function isInFolder(folder: string, path: string): boolean {
   return path === folder || path.startsWith(`${folder}/`);
 }
@@ -99,8 +101,8 @@ export function topLevelFolder(path: string): string | null {
 }
 
 /**
- * Groups of paths that differ only in letter case. A case-insensitive file
- * system (macOS, Windows) cannot hold more than one path of a group.
+ * Groups of paths where the only difference is the letter case. A file system
+ * that ignores letter case (macOS, Windows) can hold only one path of a group.
  */
 export function caseCollisions(paths: Iterable<string>): string[][] {
   const byKey = new Map<string, string[]>();
@@ -113,19 +115,23 @@ export function caseCollisions(paths: Iterable<string>): string[][] {
   return [...byKey.values()].filter((group) => group.length > 1);
 }
 
-/** A file's extension in lower case, without the dot; '' for none, and for a name that starts with its only dot. */
+/**
+ * The extension of a file in lower case, without the dot. '' if there is no
+ * extension, or if the only dot is at the start of the name.
+ */
 export function extension(path: string): string {
   const name = path.slice(path.lastIndexOf('/') + 1);
   const dot = name.lastIndexOf('.');
   return dot <= 0 ? '' : name.slice(dot + 1).toLowerCase();
 }
 
-/** A Markdown note: the only kind of file that goes live (design doc: Live co-editing). */
+/** True for a Markdown note, the only type of file that can be live (design doc: Live co-editing). */
 export const isMarkdown = (path: string): boolean => extension(path) === 'md';
 
 /**
- * Where the losing side of a conflict goes, next to the file (design doc:
- * Conflict handling): "Notes/Plan.md" -> "Notes/Plan (conflict 2026-11-21 anna).md".
+ * The path for the version that does not stay in the file after a conflict. It
+ * is adjacent to the file (design doc: Conflict handling): "Notes/Plan.md" ->
+ * "Notes/Plan (conflict 2026-11-21 anna).md".
  */
 export function conflictPath(path: string, username: string, date: Date, attempt = 0): string {
   const slash = path.lastIndexOf('/');
@@ -138,17 +144,20 @@ export function conflictPath(path: string, username: string, date: Date, attempt
   return `${dir}${stem} (conflict ${day} ${username}${counter})${ext}`;
 }
 
-/** What a conflict copy's name says: the file it is a copy of, the day, and whose version it holds. */
+/** The data in the name of a conflict copy: the initial file, the day, and the user who made the version. */
 export interface ConflictName {
   original: string;
   day: string;
   username: string;
 }
 
-/** The counter of a second copy on the same day follows the username, which never has a space. */
+/** The counter of a second copy on the same day comes after the username, which never contains a space. */
 const CONFLICT_NAME = /^(.+) \(conflict (\d{4}-\d{2}-\d{2}) ([^()/\s]+)(?: \d+)?\)(\.[^./]*)?$/s;
 
-/** The reverse of conflictPath; null for a path that is no conflict copy. A copy of a copy names that copy. */
+/**
+ * The opposite of conflictPath. Null for a path that is not a conflict copy. A
+ * copy of a copy gives the name of that copy.
+ */
 export function parseConflictPath(path: string): ConflictName | null {
   const name = CONFLICT_NAME.exec(path);
   if (!name || name[1]!.endsWith('/')) return null;

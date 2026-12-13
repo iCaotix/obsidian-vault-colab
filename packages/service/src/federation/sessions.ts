@@ -14,23 +14,24 @@ import { HIDDEN_VAULT } from './shares.ts';
 import { fetchPeer, peerUser } from './sign.ts';
 
 // Sessions for remote users (design doc: Federation between services). Jenny
-// logs in at her own service only. For a peer that shares folders with her,
-// her plugin asks her service for an assertion: a minute's token, signed by
-// her service, naming her and that peer. The peer checks it and answers a
-// session of its remote user jenny@jennys-server, which reaches only what is
-// shared with her there. Each assertion works once.
+// logs in only at her own service. If a peer shares folders with her, her
+// plugin asks her service for an assertion. This is a token that is valid for
+// one minute, signed by her service, for her and that peer. The peer examines
+// it and returns a session of its remote user jenny@jennys-server. That session
+// has access only to the folders that are shared with her there. Each assertion
+// is valid for one use.
 
-/** How long an assertion is good for, from when it was made. */
+/** The time that an assertion is valid after it was made. */
 const ASSERTION_SECONDS = 60;
-/** How far the two services' clocks may differ for an assertion. */
+/** The maximum difference between the clocks of the two services for an assertion. */
 const ASSERTION_SKEW_SECONDS = 60;
 
 interface AssertionClaims {
-  /** The home service's name. */
+  /** The name of the home service. */
   iss: string;
-  /** The service the session is for. */
+  /** The service for which the session is. */
   aud: string;
-  /** The user's username at home. */
+  /** The username at the home service. */
   sub: string;
   iat: number;
   exp: number;
@@ -42,7 +43,7 @@ export const SessionBody = z.object({
   device_name: z.string().min(1).max(200),
 });
 
-/** At home: an assertion for a local user, for one active peer. */
+/** At the home service: makes an assertion for a local user, for one active peer. */
 export function makeAssertion(f: Federation, peerId: number, username: string): PeerAssertion {
   const peer = activePeerById(f.db, peerId);
   if (!peer) throw notFound();
@@ -65,9 +66,10 @@ export function makeAssertion(f: Federation, peerId: number, username: string): 
 const refused = (message: string) => new HttpError(401, 'bad_assertion', message);
 
 /**
- * At the owning service: POST /federation/v1/session. Checks the assertion's
- * signature against its issuer's stored key, its audience, its time and that
- * it was not used before, then answers a session of that peer's remote user.
+ * At the service that owns the share: POST /federation/v1/session. Examines the
+ * assertion: its signature against the stored key of its issuer, its audience
+ * and its time. The assertion must not be used before. Then returns a session
+ * of the remote user of that peer.
  */
 export function redeemAssertion(
   f: Federation,
@@ -75,13 +77,13 @@ export function redeemAssertion(
   nowSeconds = Math.floor(Date.now() / 1000),
 ): FederationSession {
   const [encoded, signature, extra] = body.assertion.split('.');
-  if (!encoded || !signature || extra !== undefined) throw refused('the assertion is malformed');
+  if (!encoded || !signature || extra !== undefined) throw refused('the form of the assertion is incorrect');
   const payload = Buffer.from(encoded, 'base64url');
   let claims: Partial<AssertionClaims> | null;
   try {
     claims = JSON.parse(payload.toString('utf8')) as Partial<AssertionClaims> | null;
   } catch {
-    throw refused('the assertion is malformed');
+    throw refused('the form of the assertion is incorrect');
   }
   if (
     claims === null ||
@@ -93,21 +95,22 @@ export function redeemAssertion(
     typeof claims.jti !== 'string' ||
     claims.jti.length > 100
   ) {
-    throw refused('the assertion is malformed');
+    throw refused('the form of the assertion is incorrect');
   }
   const peer = activePeerByName(f.db, claims.iss);
   if (!peer) throw refused(`no active peering with ${claims.iss}`);
-  if (!verifyBytes(peer.public_key, payload, signature)) throw refused(`the assertion is not signed by ${peer.name}`);
+  if (!verifyBytes(peer.public_key, payload, signature))
+    throw refused(`the signature of the assertion is not from ${peer.name}`);
   if (claims.aud !== f.identity.name) throw refused(`the assertion is for ${claims.aud}, not this service`);
   if (nowSeconds > claims.exp + ASSERTION_SKEW_SECONDS || claims.iat > nowSeconds + ASSERTION_SKEW_SECONDS) {
-    throw refused('the assertion has expired');
+    throw refused('the assertion is expired');
   }
   const user = peerUser(f.db, peer, claims.sub);
-  // Nothing is shared with them here: no remote user, and so no session.
-  if (!user) throw new HttpError(403, 'nothing_shared', 'nothing is shared with this user here');
+  // There are no shares for this user here. Thus there is no remote user and no session.
+  if (!user) throw new HttpError(403, 'nothing_shared', 'there are no shares for this user here');
   return f.db.tx(() => {
     const expires = new Date((claims.exp! + ASSERTION_SKEW_SECONDS) * 1000).toISOString();
-    if (!useAssertion(f.db, `${peer.id}:${claims.jti}`, expires)) throw refused('the assertion was used already');
+    if (!useAssertion(f.db, `${peer.id}:${claims.jti}`, expires)) throw refused('the assertion is already used');
     const vault = vaultNamed(f.db, user.id, HIDDEN_VAULT);
     return {
       token: createSession(f.db, user.id, body.device_name),
@@ -117,7 +120,7 @@ export function redeemAssertion(
   });
 }
 
-/** At the owning service: the peer says its user was disabled, so their sessions here end. */
+/** At the service that owns the share: the peer tells that its user was disabled. Their sessions here end. */
 export function remoteUserDisabled(f: Federation, peer: PeerRow, username: string): void {
   const user = peerUser(f.db, peer, username);
   if (!user) return;
@@ -126,17 +129,18 @@ export function remoteUserDisabled(f: Federation, peer: PeerRow, username: strin
 }
 
 /**
- * At home: tell every active peer to end a user's sessions there, when the
- * user was disabled or changed their password. Best effort, at once and in
- * parallel. A device still logged in at home gets a new session at its next
- * request; one whose home session ended can't.
+ * At the home service: tells all the active peers to end the sessions of a
+ * user, after the user was disabled or changed their password. The service
+ * sends this one time, immediately and in parallel, and does not try again. A
+ * device that is still logged in at the home service gets a new session at its
+ * next request. A device without a home session cannot.
  */
 export async function endSessionsAtPeers(f: Federation, username: string): Promise<void> {
   const peers = activePeers(f.db);
   await Promise.allSettled(
     peers.map((p) =>
       fetchPeer(f.identity, p, 'POST', `/federation/v1/users/${encodeURIComponent(username)}/disabled`).catch(
-        (e: unknown) => console.error(`${p.name} was not told to end the sessions of ${username}:`, e),
+        (e: unknown) => console.error(`could not tell ${p.name} to end the sessions of ${username}:`, e),
       ),
     ),
   );

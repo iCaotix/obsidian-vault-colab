@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AutoSync, type AutoSyncHost } from '../src/sync/auto.ts';
 
-// Automatic sync's timing, with fake timers: when it syncs, and that one
-// sync runs at a time.
+// The times of automatic sync, with fake timers: when it syncs, and that only
+// one sync runs at a time.
 
 const times = { afterChangeMs: 5_000, afterEventMs: 1_000, checkMs: 30_000, fullMs: 300_000 };
 
@@ -34,7 +34,7 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe('automatic sync', () => {
-  it('syncs once, 5 seconds after the last of several changes', async () => {
+  it('syncs one time, 5 seconds after the last of some changes', async () => {
     const h = host();
     const auto = new AutoSync(h, times);
     auto.changed('a.md');
@@ -46,7 +46,7 @@ describe('automatic sync', () => {
     expect(h.calls.sync).toBe(1);
   });
 
-  it('waits as long after a change as the setting says, from the next change on', async () => {
+  it('uses the delay from the setting, starting with the next change', async () => {
     const h = host();
     const auto = new AutoSync(h, times);
     auto.setChangeDelay(30_000);
@@ -55,11 +55,11 @@ describe('automatic sync', () => {
     expect(h.calls.sync).toBe(0);
     await vi.advanceTimersByTimeAsync(1_000);
     expect(h.calls.sync).toBe(1);
-    // The defaults are not changed for anyone else.
+    // The defaults do not change for other tests.
     expect(times.afterChangeMs).toBe(5_000);
   });
 
-  it("syncs when a check finds another device's change, and only then", async () => {
+  it('syncs when a check finds a change from a different device, and only then', async () => {
     let moved = false;
     const h = host({ moved: async () => moved });
     const auto = new AutoSync(h, times);
@@ -73,7 +73,7 @@ describe('automatic sync', () => {
     auto.stop();
   });
 
-  it('syncs every 5 minutes in any case, and at once when asked', async () => {
+  it('syncs at intervals of 5 minutes in all conditions, and immediately when asked', async () => {
     const h = host();
     const auto = new AutoSync(h, times);
     auto.start();
@@ -86,14 +86,14 @@ describe('automatic sync', () => {
     auto.stop();
   });
 
-  it('runs one sync at a time, and another after it for a change it did not write itself', async () => {
+  it('runs one sync at a time, and a second one for a change that the sync did not write', async () => {
     const h = host();
     h.slow = true;
     const auto = new AutoSync(h, times);
     auto.now();
     await vi.advanceTimersByTimeAsync(1);
     expect(h.calls.sync).toBe(1);
-    // During the sync: its own write, and a change the user made.
+    // During the sync: a file that the sync wrote, and a change by the user.
     auto.changed('pulled.md');
     auto.changed('typed.md');
     auto.now();
@@ -104,7 +104,7 @@ describe('automatic sync', () => {
     expect(h.calls.sync).toBe(2);
   });
 
-  it("starts no sync for the sync's own writes", async () => {
+  it('starts no sync for files that the sync wrote', async () => {
     const h = host();
     h.slow = true;
     const auto = new AutoSync(h, times);
@@ -116,7 +116,7 @@ describe('automatic sync', () => {
     expect(h.calls.sync).toBe(1);
   });
 
-  it('does nothing while it is off, or Obsidian is in the background', async () => {
+  it('does nothing while it is off, or while Obsidian is in the background', async () => {
     const h = host({ enabled: () => false, moved: async () => true });
     const auto = new AutoSync(h, times);
     auto.start();
@@ -127,7 +127,7 @@ describe('automatic sync', () => {
     auto.stop();
   });
 
-  it('makes one sync of a burst of events, a second after the first', async () => {
+  it('makes one sync for a group of events, one second after the first event', async () => {
     const h = host();
     const auto = new AutoSync(h, times);
     auto.remoteChanged();
@@ -140,7 +140,7 @@ describe('automatic sync', () => {
     expect(h.calls.sync).toBe(1);
   });
 
-  it('checks only while events do not reach the device, and once when they do again', async () => {
+  it('does checks only while the device gets no events, and one time when the events start again', async () => {
     const h = host();
     const auto = new AutoSync(h, times);
     auto.start();
@@ -155,7 +155,7 @@ describe('automatic sync', () => {
     auto.stop();
   });
 
-  it('syncs again after a running sync for an event that came during it', async () => {
+  it('syncs again after the current sync for an event that occurred during it', async () => {
     const h = host();
     h.slow = true;
     const auto = new AutoSync(h, times);

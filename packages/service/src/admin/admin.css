@@ -1,7 +1,7 @@
 /*
- * The admin page in Obsidian's own look: the values below are Obsidian's
- * default theme, dark and light, as measured in Obsidian 1.15, and the class
- * names follow its settings window (vertical tabs, groups of setting items).
+ * The admin page in the style of Obsidian. The values below are those of the
+ * default theme, dark and light, as measured in Obsidian 1.15. The class names
+ * are the same as in its settings window (vertical tabs, groups of setting items).
  */
 :root {
   color-scheme: light dark;
@@ -86,7 +86,7 @@
   box-sizing: border-box;
 }
 [hidden] {
-  /* biome-ignore lint/complexity/noImportantStyles: an element that is hidden stays hidden, whatever display its class sets. */
+  /* biome-ignore lint/complexity/noImportantStyles: a hidden element must stay hidden for all display values of its class. */
   display: none !important;
 }
 #sheet {
@@ -129,7 +129,7 @@ svg.svg-icon {
   flex: none;
 }
 
-/* --- the frame: sidebar and content, as the settings window -------------- */
+/* --- the frame: sidebar and content, as in the settings window ----------- */
 
 .app {
   display: flex;
@@ -208,7 +208,7 @@ button.vertical-tab-nav-item:hover {
   margin: 0 auto;
 }
 
-/* --- search, as the settings search ----------------------------------- */
+/* --- search, as in the settings search -------------------------------- */
 
 .search-input-container {
   position: relative;
@@ -239,7 +239,7 @@ button.vertical-tab-nav-item:hover {
   background: var(--setting-items-background);
   border-radius: var(--radius-l);
 }
-/* A line above every row with a shown row before it: none above the first one the search leaves. */
+/* A line above each row that has a visible row before it. There is no line above the first visible row. */
 .setting-items > .setting-item:not([hidden]) ~ .setting-item::before {
   content: "";
   position: absolute;
@@ -385,7 +385,7 @@ input:not([type="checkbox"]) {
 }
 input.mod-wide {
   width: 320px;
-  /* Beside the sidebar, a row may have less. */
+  /* Adjacent to the sidebar, a row can have less space. */
   max-width: 100%;
 }
 input::placeholder {
@@ -408,7 +408,7 @@ input[type="search"]::-webkit-search-cancel-button {
   appearance: none;
 }
 
-/* A dropdown: plain text, and Obsidian's chevrons on a round button. */
+/* A dropdown: text, and the arrow icon of Obsidian on a round button. */
 .dropdown {
   min-width: 0;
   position: relative;
@@ -454,7 +454,7 @@ input[type="search"]::-webkit-search-cancel-button {
   height: 13px;
 }
 
-/* A toggle, as Obsidian's checkbox-container. */
+/* A toggle, in the style of checkbox-container in Obsidian. */
 .checkbox-container {
   position: relative;
   display: inline-block;
@@ -498,7 +498,7 @@ input[type="search"]::-webkit-search-cancel-button {
   box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
 }
 
-/* --- the login dialog, as an Obsidian modal ----------------------------- */
+/* --- the login dialog, in the style of an Obsidian modal ---------------- */
 
 .modal-container {
   position: fixed;
@@ -540,7 +540,7 @@ input[type="search"]::-webkit-search-cancel-button {
   display: none;
 }
 
-/* --- notices, top right, as Obsidian's ---------------------------------- */
+/* --- notices, at the top right, in the style of Obsidian ---------------- */
 
 .notice-container {
   position: fixed;
@@ -564,7 +564,7 @@ input[type="search"]::-webkit-search-cancel-button {
   overflow-wrap: anywhere;
   cursor: default;
 }
-/* A notice is a button: a click, or Enter, dismisses it. */
+/* A notice is a button: a click or Enter closes it. */
 button.notice {
   display: block;
   height: auto;
@@ -601,7 +601,7 @@ button.notice:hover {
     border-right: 0;
     border-bottom: 1px solid var(--background-modifier-border);
   }
-  /* The pages as one row under the search, which scrolls sideways, so a page starts on the first screen. */
+  /* The pages are one row below the search, which scrolls horizontally. Thus a page starts on the first screen. */
   .vertical-tab-header-scroll,
   .vertical-tab-header-group.mod-bottom {
     display: flex;
@@ -626,7 +626,7 @@ button.notice:hover {
   button.vertical-tab-nav-item {
     width: auto;
   }
-  /* Who is logged in, their password and logging out: one row too. */
+  /* The logged-in user, their password and the logout are also one row. */
   .vertical-tab-header-group.mod-bottom {
     align-items: center;
     padding: 4px 0;
@@ -636,7 +636,7 @@ button.notice:hover {
     min-width: 0;
     padding: 4px 8px 4px 0;
   }
-  /* A text field takes the row, under its name; a toggle or a button stays beside it. */
+  /* A text field uses the full row below its name. A toggle or a button stays adjacent to the name. */
   .setting-item-control:has(> input:not([type="checkbox"])) {
     flex: 1 1 100%;
   }
@@ -657,7 +657,7 @@ button.notice:hover {
   }
 }
 
-/* --- the welcome sheet, printed alone ---------------------------------- */
+/* --- the welcome sheet, which prints without the page ------------------ */
 
 @media print {
   body.printing {

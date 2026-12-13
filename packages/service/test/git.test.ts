@@ -34,7 +34,7 @@ async function remoteLog(format: string): Promise<string> {
 }
 
 describe('BareRepo and commitChanges', () => {
-  it('starts from an empty repo and records author and committer separately', async () => {
+  it('starts from an empty repo, and records the author and the committer separately', async () => {
     const repo = await cloneAs('svc');
     expect(await repo.head()).toBeNull();
 
@@ -59,7 +59,7 @@ describe('BareRepo and commitChanges', () => {
     expect(await repo.listTree(head)).toHaveLength(2);
   });
 
-  it('refuses a change whose expected sha is stale', async () => {
+  it('rejects a change with an expected sha that is out of date', async () => {
     const repo = await cloneAs('svc');
     const head = await commitChanges(repo, {
       changes: [{ op: 'create', path: 'a.md', content: enc.encode('one\n') }],
@@ -94,7 +94,7 @@ describe('BareRepo and commitChanges', () => {
     await expect(create).rejects.toMatchObject({ paths: ['a.md'] });
   });
 
-  it('rejects a non-fast-forward push and recovers by rebuilding on the new head', async () => {
+  it('finds a rejected push that is not a fast-forward, and makes the commit again on the new head', async () => {
     const svc = await cloneAs('svc');
     const other = await cloneAs('other');
     await commitChanges(svc, {
@@ -107,7 +107,7 @@ describe('BareRepo and commitChanges', () => {
       message: 'base',
     });
 
-    // A stale commit cannot be pushed.
+    // A push of a commit that is out of date is not possible.
     const staleParent = await svc.head();
     await commitChanges(other, {
       changes: [{ op: 'create', path: 'c.md', content: enc.encode('c\n') }],
@@ -124,7 +124,7 @@ describe('BareRepo and commitChanges', () => {
     });
     await expect(svc.push(stale)).rejects.toBeInstanceOf(PushRejectedError);
 
-    // A race between build and push is retried from a fresh fetch.
+    // If the branch changes between the commit and the push, the code fetches and tries again.
     const bHead = await svc.fetch();
     const bSha = (await svc.entriesAt(bHead!, ['b.md'])).get('b.md')!.sha;
     let raced = false;
@@ -152,7 +152,7 @@ describe('BareRepo and commitChanges', () => {
     expect(await remoteLog('%an|%cn')).toBe('Anna|Vault Colab');
   });
 
-  it('renames keeping the blob, and deletes', async () => {
+  it('keeps the blob in a rename, and deletes files', async () => {
     const repo = await cloneAs('svc');
     const h1 = await commitChanges(repo, {
       changes: [
@@ -181,7 +181,7 @@ describe('BareRepo and commitChanges', () => {
     expect(await repo.packedSize()).toBeGreaterThan(0);
   });
 
-  it('proves write access with a probe ref that leaves no trace', async () => {
+  it('makes sure that there is write access, with a probe ref that it removes', async () => {
     const repo = await cloneAs('svc');
     await repo.probePush('refs/vault-colab/probe');
     const { stdout } = await git(['for-each-ref'], { cwd: remote });
@@ -190,7 +190,7 @@ describe('BareRepo and commitChanges', () => {
 });
 
 describe('KeyedMutex', () => {
-  it('runs work for one key strictly in order', async () => {
+  it('runs the work for one key in exact sequence', async () => {
     const mutex = new KeyedMutex();
     const log: string[] = [];
     const slow = mutex.run('r', async () => {
@@ -214,7 +214,7 @@ describe('parseSshTarget', () => {
     ['git@[::1]:anna/vault.git', { host: '::1', port: 22 }],
     ['[git.example.invalid:2222]:anna/vault.git', { host: 'git.example.invalid', port: 2222 }],
     ['git@[nonsense]:anna/vault.git', null],
-    // Read as options by ssh-keyscan and ssh: refused, as git does.
+    // ssh-keyscan and ssh read these as options. The code rejects them, as git does.
     ['-fpackage.json:x', null],
     ['git@-oProxyCommand=x:vault.git', null],
     ['-oProxyCommand=x@host:vault.git', null],

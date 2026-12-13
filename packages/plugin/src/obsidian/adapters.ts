@@ -13,8 +13,9 @@ const toArrayBuffer = (data: Uint8Array): ArrayBuffer =>
   data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
 
 /**
- * Files through Obsidian's DataAdapter rather than the Vault API, because the
- * Vault API hides dot-folders such as .obsidian/ (design doc: Sync algorithm, step 1).
+ * Reads and writes files through the DataAdapter of Obsidian and not through
+ * the Vault API. The Vault API hides folders with a dot, for example .obsidian/
+ * (design doc: Sync algorithm, step 1).
  */
 export class AdapterFiles implements FileStore {
   private readonly adapter: DataAdapter;
@@ -51,11 +52,11 @@ export class AdapterFiles implements FileStore {
     await this.ensureFolder(parent(path));
     await this.adapter.writeBinary(path, toArrayBuffer(data));
     const st = await this.stat(path);
-    if (!st) throw new Error(`write did not produce ${path}`);
+    if (!st) throw new Error(`the write did not make ${path}`);
     return st;
   }
 
-  /** mkdir is not documented as recursive, so create each missing level. */
+  /** The documentation does not tell that mkdir is recursive. Thus make each missing level. */
   private async ensureFolder(folder: string): Promise<void> {
     if (folder === '' || (await this.adapter.exists(folder))) return;
     await this.ensureFolder(parent(folder));
@@ -90,11 +91,12 @@ export class AdapterFiles implements FileStore {
     try {
       const { files, folders } = await this.adapter.list(folder);
       if (folders.length > 0 || files.some((f) => !f.endsWith('/.DS_Store'))) return false;
-      // Recursive, though there is nothing in it: without, Obsidian's desktop adapter removes no folder at all.
+      // The folder is empty, but the recursive option is necessary. Without it,
+      // the desktop adapter of Obsidian does not remove folders.
       await this.adapter.rmdir(folder, true);
       return true;
     } catch {
-      // An empty folder too many is no reason to fail a sync.
+      // An empty folder that stays is not a reason to stop a sync.
       return false;
     }
   }
@@ -140,13 +142,13 @@ export class AdapterState implements StateStore {
     if (await this.adapter.exists(file)) await this.adapter.remove(file);
   }
 
-  /** Whether any mount was synced here. */
+  /** True if a mount synced here before. */
   async any(): Promise<boolean> {
     if (!(await this.adapter.exists(this.dir))) return false;
     return (await this.adapter.list(this.dir)).files.some((f) => /\/mount-\d+\.json$/.test(f));
   }
 
-  /** Everything about every mount, for another vault to start from nothing. */
+  /** Delete all the data about all the mounts. A different vault then starts without old data. */
   async forget(): Promise<void> {
     if (await this.adapter.exists(this.dir)) await this.adapter.rmdir(this.dir, true);
   }
@@ -173,7 +175,7 @@ export class AdapterState implements StateStore {
   }
 }
 
-/** HTTP through Obsidian's requestUrl, which works on mobile and is not bound by CORS. */
+/** HTTP through requestUrl of Obsidian, which operates on mobile and has no CORS limits. */
 export const obsidianTransport: Transport = async (req: HttpRequest): Promise<HttpResponse> => {
   const params: Parameters<typeof requestUrl>[0] = {
     url: req.url,
@@ -185,7 +187,7 @@ export const obsidianTransport: Transport = async (req: HttpRequest): Promise<Ht
     params.body = req.body;
     params.contentType = 'application/json';
   } else if (req.body !== undefined) {
-    // requestUrl takes an ArrayBuffer whole: the view's own bytes, copied only when it is a part of one.
+    // requestUrl sends a full ArrayBuffer. If the view is only a part of a buffer, send a copy of that part.
     const b = req.body;
     params.body = b.byteOffset === 0 && b.byteLength === b.buffer.byteLength ? b.buffer : b.slice().buffer;
     params.contentType = 'application/octet-stream';

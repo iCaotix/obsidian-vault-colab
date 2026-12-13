@@ -6,12 +6,12 @@ import * as Y from 'yjs';
 import { git } from '../src/git/exec.ts';
 import { b64, until, useService } from './service.ts';
 
-// The service on a real port, as main.ts runs it: Hono answers HTTP and
-// Hocuspocus takes the WebSocket upgrades to /live.
+// The service on a real port, as main.ts runs it. Hono answers HTTP, and
+// Hocuspocus gets the WebSocket upgrades to /live.
 
 const s = useService({
   people: ['marcel', 'anna', 'bob', 'eve'],
-  // Writes into the working copy 3 s after the last edit here, instead of 2, to see the pause.
+  // Here, the delay after the last edit is 3 s and not 2 s, to show the pause before a write into the working copy.
   serve: { live: { debounceMs: 3000, maxDebounceMs: 20_000, retryMs: 500, pollMs: 300 } },
 });
 const wsUrl = () => s.url.replace(/^http/, 'ws');
@@ -26,8 +26,8 @@ const liveId = (who: string, mount: string, path: string) =>
   s.ok<LiveResponse>(who, 'POST', `/mounts/${mounts[mount]}/live`, { path });
 
 beforeAll(async () => {
-  // Marcel owns a repo and shares Projects/Trip with Anna (can edit) and Bob
-  // (read only). Eve has a vault of her own and no share.
+  // Marcel owns a repo. He shares Projects/Trip with Anna (can edit) and Bob
+  // (read only). Eve has her own vault and no share.
   remote = await s.newRemote('marcel');
   const repo = await s.ok<{ id: number }>('marcel', 'POST', '/repos', { url: remote, auth_kind: 'none' });
   await s.ok('marcel', 'POST', `/repos/${repo.id}/verify`);
@@ -75,7 +75,7 @@ afterAll(() => {
   }
 });
 
-/** A Hocuspocus client as the plugin will be: the session token in the first message. */
+/** A Hocuspocus client that does the same as the plugin: the first message contains the session token. */
 function connect(documentId: string, who: string) {
   const websocketProvider = new HocuspocusProviderWebsocket({ url: `${wsUrl()}/live`, maxAttempts: 1 });
   const document = new Y.Doc();
@@ -90,7 +90,7 @@ function connect(documentId: string, who: string) {
     token: s.tokens[who] ?? who,
     onAuthenticationFailed: ({ reason }) => failure(reason),
   });
-  // A provider on a socket of its own making attaches itself; on a shared one it is attached.
+  // A provider on its own new socket attaches automatically. On a shared socket, the code must attach it.
   provider.attach();
   providers.push(provider);
   const synced = new Promise<void>((resolve) => provider.on('synced', () => resolve()));
@@ -101,12 +101,12 @@ function connect(documentId: string, who: string) {
   return { provider, document, text: document.getText('content'), synced, failed, leave };
 }
 
-/** The file in Marcel's repo, as the host has it. */
+/** The file in the repo of Marcel, on the host. */
 const inGit = async (path: string) =>
   (
     await git(['show', `main:${path}`], { cwd: remote }).catch(() => ({ stdout: Buffer.from('<missing>') }))
   ).stdout.toString();
-/** The file in the service's working copy of Marcel's repo, saved or not. */
+/** The file in the working copy of Marcel's repo on the service, saved or not saved. */
 const inWork = async (path: string) => {
   const tree = await s.ok<TreeResponse>('marcel', 'GET', `/mounts/${mounts.marcel}/tree`);
   const file = tree.files.find((f) => f.path === path);
@@ -116,12 +116,12 @@ const inWork = async (path: string) => {
   });
   return res.text();
 };
-/** Commits that changed a file in Marcel's repo. */
+/** The number of commits that changed a file in the repo of Marcel. */
 const commitsOf = async (path: string) =>
   Number((await git(['rev-list', '--count', 'main', '--', path], { cwd: remote })).stdout.toString());
 
 describe('live document ids', () => {
-  it('are the same for the owner and a recipient, and differ per file', async () => {
+  it('are the same for the owner and a recipient, and are different for each file', async () => {
     const owner = await liveId('marcel', 'marcel', 'Projects/Trip/Packing.md');
     const recipient = await liveId('anna', 'anna', 'Packing.md');
     expect(owner).toEqual({ id: recipient.id, mode: 'rw' });
@@ -130,7 +130,7 @@ describe('live document ids', () => {
     expect(owner.id).toMatch(/^[A-Za-z0-9_-]{43}$/);
   });
 
-  it('are only issued for Markdown notes inside a mount of the caller', async () => {
+  it('are available only for Markdown notes in a mount of the user', async () => {
     const canvas = await s.call<{ error: string }>('anna', 'POST', `/mounts/${mounts.anna}/live`, {
       path: 'map.canvas',
     });
@@ -142,7 +142,7 @@ describe('live document ids', () => {
   });
 });
 
-describe('live documents over the WebSocket, next to the API on one port', () => {
+describe('live documents through the WebSocket, on the same port as the API', () => {
   it('sync between the owner and a recipient while the API answers', async () => {
     const { id } = await liveId('marcel', 'marcel', 'Projects/Trip/Packing.md');
     await liveId('anna', 'anna', 'Packing.md');
@@ -160,7 +160,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     expect((await s.call('anna', 'GET', '/me')).status).toBe(200);
   });
 
-  it('drop the writes of a read-only share, which still sees the text', async () => {
+  it('discard the writes of a read-only share, which still sees the text', async () => {
     const { id } = await liveId('marcel', 'marcel', 'Projects/Trip/Route.md');
     await liveId('bob', 'bob', 'Route.md');
     const marcel = connect(id, 'marcel');
@@ -172,7 +172,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     expect(await until(() => marcel.text.toString().includes('from Bob'), 500)).toBe(false);
   });
 
-  it('refuse an id that was not issued to the user, or for another file', async () => {
+  it('reject an id that the user did not receive, or that is for a different file', async () => {
     const packing = await liveId('marcel', 'marcel', 'Projects/Trip/Packing.md');
     expect(await connect(packing.id, 'eve').failed).toBe('forbidden');
     const inbox = await liveId('marcel', 'marcel', 'Inbox.md');
@@ -180,7 +180,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     expect(await connect('made-up-document-id', 'anna').failed).toBeTruthy();
   });
 
-  it('refuse a session that ended or expired, and a token that is no session', async () => {
+  it('reject an ended or expired session, and a token that is not a session', async () => {
     const { id } = await liveId('anna', 'anna', 'Packing.md');
     await s.session('anna', 'anna-password', 'annaEnded', 'annaEnded');
     await s.ok('annaEnded', 'POST', '/logout');
@@ -191,7 +191,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     expect(await connect(id, 'not-a-session-token').failed).toBe('unauthenticated');
   });
 
-  it("load the note from the working copy, write both people's edits into it after a pause, and save them as one commit", async () => {
+  it('load the note from the working copy, write the edits of the two users after a pause, and save them as one commit', async () => {
     await s.ok('marcel', 'POST', `/mounts/${mounts.marcel}/changes`, {
       changes: [{ op: 'create', path: 'Projects/Trip/Plan.md', content: b64('one\ntwo\nthree\n') }],
     });
@@ -207,7 +207,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     plan.anna.text.insert(plan.anna.text.length, 'four\n');
     const expected = 'one, with a longer edit from Marcel\ntwo\nthree\nfour\n';
     expect(await until(() => plan.marcel.text.toString() === expected)).toBe(true);
-    // Nothing before the pause.
+    // There is no write before the pause.
     await new Promise((r) => setTimeout(r, 1000));
     expect(await inWork('Projects/Trip/Plan.md')).toBe('one\ntwo\nthree\n');
 
@@ -215,7 +215,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
       await new Promise((r) => setTimeout(r, 100));
     }
     expect(await inWork('Projects/Trip/Plan.md')).toBe(expected);
-    // In the working copy only, until someone saves.
+    // The text is only in the working copy until a user saves.
     expect(await inGit('Projects/Trip/Plan.md')).toBe('<missing>');
     expect(await commitsOf('Projects/Trip/Plan.md')).toBe(before);
     await s.ok('anna', 'POST', `/mounts/${mounts.anna}/save`);
@@ -223,13 +223,13 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     const log = (
       await git(['log', '-1', '--format=%an|%cn|%B', 'main', '--', 'Projects/Trip/Plan.md'], { cwd: remote })
     ).stdout.toString();
-    // Earlier tests left other files of the folder unsaved; the save takes them too.
+    // Earlier tests left other unsaved files in the folder. The save also includes them.
     expect(log).toMatch(/^Marcel\|Vault Colab\|anna: saved \d+ files via Vault Colab/);
     expect(log).toContain('Co-authored-by: Anna <anna@users.noreply.colab.example>');
   });
 
-  it('bring a push from outside into the document, and keep the live edits', async () => {
-    // Another Git client changes the last line while Marcel edits the second.
+  it('put a push from a different client into the document, and keep the live edits', async () => {
+    // A different Git client changes the last line while Marcel edits the second line.
     const clone = join(s.root, 'outside');
     await git(['clone', '--quiet', remote, clone]);
     const env = {
@@ -255,12 +255,12 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     expect(await inWork('Projects/Trip/Plan.md')).toBe(expected);
   });
 
-  it('write into the working copy as soon as the last editor leaves', async () => {
+  it('write into the working copy immediately after the last editor leaves', async () => {
     plan.marcel.text.insert(0, '# Plan\n');
     await until(() => plan.anna.text.toString().startsWith('# Plan\n'));
     plan.marcel.leave();
     plan.anna.leave();
-    // Well before the 3 s pause.
+    // This is much earlier than the end of the 3 s pause.
     let committed = false;
     for (let i = 0; i < 15 && !committed; i++) {
       await new Promise((r) => setTimeout(r, 100));
@@ -269,7 +269,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     expect(committed).toBe(true);
   });
 
-  it('show a Sync now from a device that is not live in the open note', async () => {
+  it('show a Sync now from a device without live editing in the open note', async () => {
     await s.ok('marcel', 'POST', `/mounts/${mounts.marcel}/changes`, {
       changes: [{ op: 'create', path: 'Projects/Trip/Notes.md', content: b64('a\nb\n') }],
     });
@@ -289,7 +289,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     expect(await until(() => notes.text.toString() === 'a\nb\nfrom a sync\n')).toBe(true);
   });
 
-  it('take a revert of the note, typing that reached the working copy included, and save none of it', async () => {
+  it('apply a revert of the note, also of typed text in the working copy, and save none of it', async () => {
     await s.ok('marcel', 'POST', `/mounts/${mounts.marcel}/changes`, {
       changes: [{ op: 'create', path: 'Projects/Trip/Reverted.md', content: b64('one\n') }],
     });
@@ -298,7 +298,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     const note = connect(id, 'anna');
     await note.synced;
     note.text.insert(note.text.length, 'two, typed by Anna\n');
-    // Written into the working copy after the pause: unsaved, with Anna as who changed it.
+    // The text went into the working copy after the pause. It is unsaved, and Anna is the user who changed it.
     for (let i = 0; i < 100 && (await inWork('Projects/Trip/Reverted.md')) === 'one\n'; i++) {
       await new Promise((r) => setTimeout(r, 100));
     }
@@ -312,13 +312,13 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     expect(await inWork('Projects/Trip/Reverted.md')).toBe('one\n');
     const unsaved = await s.ok<UnsavedResponse>('anna', 'GET', `/mounts/${mounts.anna}/unsaved`);
     expect(unsaved.files.map((f) => f.path)).not.toContain('Reverted.md');
-    // Still not back after the note's next pause.
+    // The text is still not there after the next pause of the note.
     await new Promise((r) => setTimeout(r, 3500));
     expect(await inWork('Projects/Trip/Reverted.md')).toBe('one\n');
     note.leave();
   });
 
-  it('show a push from another Git client after the next fetch', async () => {
+  it('show a push from a different Git client after the next fetch', async () => {
     await s.ok('marcel', 'POST', `/mounts/${mounts.marcel}/save`);
     const clone = join(s.root, 'outside');
     const env = {
@@ -336,7 +336,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     expect(await until(() => notes.text.toString() === 'from outside\na\nb\nfrom a sync\n', 3000)).toBe(true);
   });
 
-  it('tell the editors of a note deleted in Git, and close it', async () => {
+  it('tell the editors that a note was deleted in Git, and close it', async () => {
     const gone = new Promise<string>((resolve) =>
       notes.provider.on('stateless', ({ payload }: { payload: string }) => resolve(payload)),
     );
@@ -353,12 +353,12 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     expect(await until(() => !s.live!.hocuspocus.documents.has(notes.provider.configuration.name))).toBe(true);
   });
 
-  describe('act on open connections when access changes', () => {
+  describe('apply access changes to open connections', () => {
     let repoId = 0;
     let doraShare = 0;
     let packing = '';
 
-    /** The next stateless notice a client gets. */
+    /** The next stateless message that a client gets. */
     const notice = (client: ReturnType<typeof connect>) =>
       new Promise<unknown>((resolve) =>
         client.provider.on('stateless', ({ payload }: { payload: string }) => resolve(JSON.parse(payload))),
@@ -383,7 +383,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
       await liveId('marcel', 'marcel', 'Projects/Trip/Packing.md');
     });
 
-    it('turn a connection read-only when its share becomes read-only, and editable again', async () => {
+    it('make a connection read-only when its share becomes read-only, and then editable again', async () => {
       const marcel = connect(packing, 'marcel');
       const dora = connect(packing, 'dora');
       await Promise.all([marcel.synced, dora.synced]);
@@ -394,7 +394,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
       expect(await until(() => marcel.text.toString().includes('while read-only'), 500)).toBe(false);
       dora.leave();
 
-      // The plugin's editor takes no edits while read-only; a second device of Dora's made none.
+      // The editor of the plugin accepts no edits while it is read-only. The second device of Dora made no edits.
       const doraPhone = connect(packing, 'dora');
       await doraPhone.synced;
       const toRw = notice(doraPhone);
@@ -406,7 +406,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
       doraPhone.leave();
     });
 
-    it('close a connection whose session ends', async () => {
+    it('close a connection when its session ends', async () => {
       await s.session('dora', 'dora-password', 'doraPhone', 'doraPhone');
       const phone = connect(packing, 'doraPhone');
       await phone.synced;
@@ -416,7 +416,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
       expect(await revoked).toEqual({ event: 'revoked' });
     });
 
-    it('close a connection whose share is stopped', async () => {
+    it('close a connection when its share is stopped', async () => {
       const dora = connect(packing, 'dora');
       await dora.synced;
       const revoked = notice(dora);
@@ -424,7 +424,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
       expect(await revoked).toEqual({ event: 'revoked' });
     });
 
-    it('close a connection of an owner who is removed', async () => {
+    it('close a connection of an owner after their removal', async () => {
       await s.ok('marcel', 'POST', `/repos/${repoId}/owners`, { username: 'carl' });
       const vault = await s.ok<{ id: number }>('carl', 'POST', '/vaults', { name: 'Shared repo' });
       const v = await s.ok<{ mounts: { id: number }[] }>('carl', 'PUT', `/vaults/${vault.id}/root`, {
@@ -438,7 +438,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
       expect(await revoked).toEqual({ event: 'revoked' });
     });
 
-    it('close every connection of an account that is disabled', async () => {
+    it('close all the connections of a disabled account', async () => {
       const bob = connect((await liveId('bob', 'bob', 'Route.md')).id, 'bob');
       await bob.synced;
       const revoked = notice(bob);
@@ -448,7 +448,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     });
   });
 
-  it('check the share again on every connection', async () => {
+  it('examine the share again at each connection', async () => {
     const { id } = await liveId('anna', 'anna', 'Packing.md');
     await s.ok('marcel', 'DELETE', `/shares/${shareToAnna}`);
     expect(await connect(id, 'anna').failed).toBeTruthy();
@@ -460,7 +460,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     await marcel.synced;
     marcel.text.insert(marcel.text.length, 'last words\n');
     await new Promise((r) => setTimeout(r, 200));
-    // The last commit moves the head, which no document follows any more: nothing runs git after close().
+    // The last commit changes the head, but documents do not follow it any more. No git process runs after close().
     const load = vi.spyOn(s.parts.live, 'load');
     await s.live!.close();
     await new Promise((r) => setTimeout(r, 200));
@@ -468,7 +468,7 @@ describe('live documents over the WebSocket, next to the API on one port', () =>
     expect(await inWork('Inbox.md')).toBe('private\nlast words\n');
   });
 
-  it('answer 404 to a WebSocket upgrade anywhere but /live', async () => {
+  it('answer 404 to a WebSocket upgrade on all paths but /live', async () => {
     const refused = await new Promise<boolean>((resolve) => {
       const ws = new WebSocket(`${wsUrl()}/elsewhere`);
       ws.onopen = () => resolve(false);

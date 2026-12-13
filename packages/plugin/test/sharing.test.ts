@@ -8,11 +8,12 @@ import type { Services } from '../src/services.ts';
 import { defaultSettings } from '../src/settings.ts';
 import { mount, vault } from './fixtures.ts';
 
-// Renaming a shared folder in the vault (obsidian/sharing.ts). Until the
-// service has the new name, a note in the folder must still belong to the
-// share's mount: a live editor that follows the rename asks at once, and in
-// a vault with a repo of its own the note would otherwise go live as a new,
-// empty document of that repo, and its text would be lost from the editor.
+// Tests the rename of a shared folder in the vault (obsidian/sharing.ts). Until
+// the service has the new name, a note in the folder must still belong to the
+// mount of the share. The reason is that a live editor that follows the rename
+// asks immediately. Without this, in a vault with its own repo, the note goes
+// live as a new, empty document of that repo. The text of the note then goes
+// away from the editor.
 
 function setup(renameMount: (id: number, name: string) => Promise<void>) {
   const notes = {
@@ -41,7 +42,7 @@ function setup(renameMount: (id: number, name: string) => Promise<void>) {
   return { core, shares: new ShareCommands(core, async () => {}), folder, renamedBack };
 }
 
-describe('renaming a shared folder', () => {
+describe('the rename of a shared folder', () => {
   it('keeps its notes in the share mount while the service renames it', async () => {
     let answer: () => void = () => {};
     const asked: [number, string][] = [];
@@ -52,7 +53,7 @@ describe('renaming a shared folder', () => {
       });
     });
     const renaming = shares.renamed(folder('Holiday'), 'Trip');
-    // The service has not answered yet.
+    // There is no answer from the service at this time.
     expect(core.mountOf('Holiday/Packing.md')).toEqual({ id: 2, mountPath: 'Packing.md' });
     expect(core.mountOf('Trip/Packing.md')).toEqual({ id: 1, mountPath: 'Trip/Packing.md' });
     answer();
@@ -60,7 +61,7 @@ describe('renaming a shared folder', () => {
     expect(asked).toEqual([[2, 'Holiday']]);
   });
 
-  it('takes the old name back, and the folder too, when the service refuses', async () => {
+  it('restores the old name and the folder when the service rejects the rename', async () => {
     const { core, shares, folder, renamedBack } = setup(async () => {
       throw new Error('name taken');
     });

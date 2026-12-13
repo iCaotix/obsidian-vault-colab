@@ -1,6 +1,6 @@
 import { type BareRepo, type Content, type Identity, type IndexChange, PushRejectedError } from './repo.ts';
 
-/** A change in repo paths, with the blob the client expects to replace. */
+/** A change in repo paths, with the blob that the client expects to replace. */
 export type CheckedChange =
   | { op: 'create'; path: string; content: Content }
   | { op: 'update'; path: string; sha: string; content: Content }
@@ -11,7 +11,7 @@ export class ConflictError extends Error {
   readonly paths: string[];
 
   constructor(paths: string[]) {
-    super(`stale or conflicting paths: ${paths.join(', ')}`);
+    super(`the paths are out of date or have conflicts: ${paths.join(', ')}`);
     this.name = 'ConflictError';
     this.paths = paths;
   }
@@ -19,7 +19,7 @@ export class ConflictError extends Error {
 
 export class PushRetriesExhaustedError extends Error {
   constructor() {
-    super('the host kept rejecting the push');
+    super('the host rejected the push at each attempt');
     this.name = 'PushRetriesExhaustedError';
   }
 }
@@ -29,18 +29,21 @@ export interface CommitChangesOptions {
   author: Identity;
   committer: Identity;
   message: string;
-  /** Attempts in total, counting the first (design doc: up to three retries after a rejected push). */
+  /**
+   * The total number of attempts, with the first one (design doc: a maximum of
+   * three retries after a rejected push).
+   */
   maxAttempts?: number;
-  /** Called with the head after every fetch, before anything is built on it. */
+  /** Runs with the head after each fetch, before the code uses it. */
   afterFetch?: (head: string | null) => Promise<void>;
-  /** Test hook, called after the commit is built and before it is pushed. */
+  /** A hook for tests. It runs after the code makes the commit and before it pushes the commit. */
   beforePush?: (attempt: number) => Promise<void>;
 }
 
 /**
- * Fetch, verify every expected sha, build the commit, push; on a rejected push
- * start over (design doc: How the service commits, steps 2 to 5). The caller
- * holds the repo's lock.
+ * Fetch, verify all the expected shas, make the commit and push it. If the host
+ * rejects the push, start again (design doc: How the service commits, steps 2
+ * to 5). The caller has the lock of the repo.
  */
 export async function commitChanges(repo: BareRepo, opts: CommitChangesOptions): Promise<string> {
   const maxAttempts = opts.maxAttempts ?? 4;
@@ -98,7 +101,7 @@ export function toIndexChange(c: CheckedChange): IndexChange {
   }
 }
 
-/** Serialises async work per key: one commit per repo at a time. */
+/** Runs asynchronous work for each key in sequence: only one commit for each repo at a time. */
 export class KeyedMutex {
   private tails = new Map<string, Promise<unknown>>();
 

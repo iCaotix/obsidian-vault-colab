@@ -4,7 +4,10 @@ import { sizeText, stateText, t } from '../../i18n/index.ts';
 import { FormModal, stacked } from './form.ts';
 
 export type RepoAction =
-  /** An HTTPS repo moved to another host carries its new username and token; the service refuses the move otherwise. */
+  /**
+   * If an HTTPS repo moves to a different host, it must have its new username
+   * and token. If not, the service rejects the move.
+   */
   | { kind: 'move'; url: string; branch: string; username?: string; token?: string }
   | { kind: 'rotate-key' }
   | { kind: 'token'; username: string; token: string }
@@ -15,7 +18,7 @@ export type RepoAction =
   | { kind: 'remove-owner'; username: string }
   | { kind: 'disconnect' };
 
-/** One repo's settings: where it lives, its credential, its owners (design doc: Co-owners). */
+/** The settings of one repo: its location, its credential and its owners (design doc: Co-owners). */
 export class ManageRepoModal extends FormModal<RepoAction> {
   private readonly repo: RepoInfo;
   private readonly me: string;
@@ -37,7 +40,7 @@ export class ManageRepoModal extends FormModal<RepoAction> {
 
     let url = r.url;
     let branch = r.branch;
-    // HTTPS only: the Token fields below, which a move to another host needs too.
+    // Only for HTTPS: the Token fields below. They are also necessary for a move to a different host.
     let username = '';
     let token = '';
     const location = stacked(new Setting(this.contentEl))

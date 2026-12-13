@@ -7,19 +7,22 @@ import type { RepoManager, WorkMove } from './repos.ts';
 import { sessionActive, sessionUser } from './session.ts';
 import { mountsReaching } from './store/mounts.ts';
 
-// Events (design doc: Events): a WebSocket at /events on the service's own
-// port that tells devices to sync now, instead of on a timer. A device's
-// changes, held back until a pause, reach the service as one changes request;
-// that moves the repo's working copy, and every device whose mounts reach a
-// changed path hears `changed` with the mount and its new head. Events carry
-// no content: the device syncs as always.
+// Events (design doc: Events): a WebSocket at /events on the same port as the
+// service. It tells devices to sync immediately, and not at their next timer. A
+// device waits for a pause and then sends its changes in one request. That
+// request changes the working copy of the repo. Each device that has a changed
+// path in one of its mounts gets `changed` with the mount and its new head.
+// Events contain no content, and the device does a usual sync.
 
 export interface EventOptions {
-  /** A live note's writes tell devices at most this often per repo: its editors see them live already. */
+  /**
+   * The minimum time between two events for the writes of live notes, for each
+   * repo. The editors of the note see these writes live.
+   */
   liveThrottleMs?: number;
-  /** Event sockets one user may have open, across devices. */
+  /** The maximum number of open event sockets for one user, on all devices. */
   socketsPerUser?: number;
-  /** A socket that has not authenticated within this time is closed. */
+  /** The service closes a socket that does not authenticate in this time. */
   authTimeoutMs?: number;
 }
 
@@ -30,15 +33,15 @@ interface Socket {
   timer: NodeJS.Timeout | null;
 }
 
-/** A mount that may hear about a repo: whose it is, and the folder it reaches. */
+/** A mount that can get events about a repo: its user and its folder. */
 interface Listener {
   mount_id: number;
   user_id: number;
-  /** Share mounts: the shared folder, ending in `/`; null for a root mount. */
+  /** Share mounts: the shared folder, with `/` at the end. Null for a root mount. */
   prefix: string | null;
 }
 
-/** The first message is the session token, and nothing else is read. */
+/** The first message is the session token. The service reads no other messages. */
 const MAX_MESSAGE_BYTES = 4 * 1024;
 
 export class EventServer {
@@ -47,7 +50,7 @@ export class EventServer {
   private readonly ws: ReturnType<typeof nodeAdapter>;
   private readonly sockets = new Map<string, Socket>();
   private readonly liveThrottleMs: number;
-  /** Live writes held back per repo: the commit the working copy had before the first of them. */
+  /** Live writes that wait, for each repo: the commit of the working copy before the first of them. */
   private readonly heldLive = new Map<number, { before: string | null; timer: NodeJS.Timeout }>();
   private closed = false;
 
@@ -80,8 +83,8 @@ export class EventServer {
           try {
             if (typeof token === 'string') session = sessionUser(db, token);
           } catch (e) {
-            // Nothing catches a throw in a WebSocket's listener. The device tries again later.
-            console.error(`events connection ${peer.id}: login failed:`, e);
+            // No code catches an error from a WebSocket listener. The device tries again later.
+            console.error(`events connection ${peer.id}: the login was not successful:`, e);
             peer.close(1011, 'internal');
             return;
           }
@@ -110,14 +113,14 @@ export class EventServer {
     });
 
     repos.onWorkMove((move) => this.moved(move));
-    // A session that ended or an account disabled loses its events at once.
+    // If a session ended or an account is disabled, its events stop immediately.
     onAccessChange(() => this.recheck());
   }
 
   /** A WebSocket upgrade to /events. */
   readonly upgrade = (req: IncomingMessage, socket: Duplex, head: Buffer): void => {
     this.ws.handleUpgrade(req, socket, head).catch((e: unknown) => {
-      console.error('events upgrade failed:', e);
+      console.error('events upgrade error:', e);
       socket.destroy();
     });
   };
@@ -126,7 +129,7 @@ export class EventServer {
     if (this.closed) return;
     const held = this.heldLive.get(move.repoId);
     if (move.live) {
-      // The first live write starts the wait; later ones only move where it ends.
+      // The first live write starts the delay. Later writes only change its end.
       if (held) return;
       const timer = setTimeout(() => {
         this.heldLive.delete(move.repoId);
@@ -136,7 +139,7 @@ export class EventServer {
       this.heldLive.set(move.repoId, { before: move.before, timer });
       return;
     }
-    // Anything else goes out at once, together with live writes held back.
+    // All other changes go out immediately, together with the live writes that wait.
     if (held) {
       clearTimeout(held.timer);
       this.heldLive.delete(move.repoId);
@@ -144,12 +147,12 @@ export class EventServer {
     void this.tell(move.repoId, held ? held.before : move.before);
   }
 
-  /** Tell every device whose mounts reach a path that changed since `before`. */
+  /** Tell each device that has a mount with a path that changed after `before`. */
   private async tell(repoId: number, before: string | null): Promise<void> {
     try {
       const head = this.repos.lastWorkOf(repoId);
       const paths = await this.repos.changedPaths(repoId, before, head);
-      // A save moves the working copy without changing a file: only its owners' devices need the new head.
+      // A save changes the working copy commit but no files. Only the devices of the owners must have the new head.
       const reaches = (prefix: string | null) =>
         prefix === null || paths === null || paths.some((p) => p.startsWith(prefix));
       const byUser = new Map<number, { id: number; head: string | null }[]>();
@@ -168,19 +171,22 @@ export class EventServer {
     }
   }
 
-  /** The mounts that reach a repo under the access rules: its owners' root mounts, active shares' mounts. */
+  /**
+   * The mounts with access to a repo under the access rules: the root mounts of
+   * its owners, and the mounts of active shares.
+   */
   private listeners(repoId: number): Listener[] {
     return mountsReaching(this.db, repoId);
   }
 
-  /** Close every socket whose session ended or whose account was disabled. */
+  /** Close all the sockets that have an ended session or a disabled account. */
   private recheck(): void {
     for (const socket of this.sockets.values()) {
       if (socket.sessionHash && !sessionActive(this.db, socket.sessionHash)) socket.peer.close(4403, 'revoked');
     }
   }
 
-  /** For the admin page's status: open event sockets. */
+  /** For the status on the admin page: the number of open event sockets. */
   stats(): { sockets: number } {
     return { sockets: this.sockets.size };
   }
@@ -189,6 +195,6 @@ export class EventServer {
     this.closed = true;
     for (const held of this.heldLive.values()) clearTimeout(held.timer);
     this.heldLive.clear();
-    this.ws.closeAll(1001, 'service stopping');
+    this.ws.closeAll(1001, 'the service stops');
   }
 }

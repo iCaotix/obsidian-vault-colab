@@ -14,9 +14,9 @@ import { sendStream } from '../src/http/transfers.ts';
 import { WorkBackups } from '../src/work-backups.ts';
 import { b64, gitSha, sendPiece, until, useService } from './service.ts';
 
-// What a client sends, or a failure behind it, must never end the process.
-// Vitest fails a run with an uncaught exception or an unhandled rejection, so
-// several of these tests need no more than to reach their end.
+// Data from a client, or an error that it causes, must never end the process.
+// Vitest reports an error for a run with an exception or a rejection that has
+// no handler. Thus some of these tests only have to reach their end.
 
 const s = useService({ serve: { live: { debounceMs: 50, maxDebounceMs: 200 }, events: {} } });
 afterEach(() => vi.restoreAllMocks());
@@ -27,7 +27,7 @@ const upgradeRequest = (path: string, host = 'x') =>
 
 const noGitLeft = () => until(() => !process.getActiveResourcesInfo().includes('ProcessWrap'));
 
-/** A raw connection to the service; what it answered, once it is closed. */
+/** A raw connection to the service. Resolves to its answer when it is closed. */
 function connect(url = s.url) {
   const socket = net.connect(Number(new URL(url).port), '127.0.0.1');
   socket.on('error', () => {});
@@ -39,7 +39,7 @@ function connect(url = s.url) {
   return { socket, closed, answer: () => text };
 }
 
-/** The header of a client's binary WebSocket frame of `length` bytes, masked with zeros. */
+/** The header of a binary WebSocket frame of `length` bytes from a client, with a mask of zeros. */
 function frameHeader(length: number): Buffer {
   const header = Buffer.alloc(14);
   header[0] = 0x82;
@@ -74,7 +74,7 @@ async function openNote(id: string) {
 }
 
 describe('WebSocket upgrades', () => {
-  it('survive clients that reset the connection before their answer', async () => {
+  it('continue after clients that reset the connection before their answer', async () => {
     const targets = [upgradeRequest('/nothing'), upgradeRequest('/live', 'a b'), upgradeRequest('/events', '[')];
     await Promise.all(
       Array.from({ length: 150 }, (_, i) => {
@@ -89,18 +89,18 @@ describe('WebSocket upgrades', () => {
     expect((await s.call(null, 'GET', '/healthz')).status).toBe(200);
   });
 
-  it('cut off a client that sends much before it logs in', async () => {
+  it('close the connection of a client that sends much data before its login', async () => {
     const { socket, closed, answer } = connect();
     socket.write(upgradeRequest('/live'));
     expect(await until(() => answer().startsWith('HTTP/1.1 101'))).toBe(true);
-    // One message that never ends: the WebSocket layer has to hold all of it.
+    // One message that never ends. The WebSocket layer must keep all of it in memory.
     socket.write(frameHeader(4 * 1024 * 1024));
     const chunk = Buffer.alloc(64 * 1024);
     for (let i = 0; i < 5; i++) socket.write(chunk);
     await closed;
   });
 
-  it('take a large message once someone has logged in', async () => {
+  it('accept a large message after a login', async () => {
     const { mount, id } = await liveNote('Large', 'start\n');
     const { socket, text } = await openNote(id);
     const pasted = 'x'.repeat(600 * 1024);
@@ -114,8 +114,8 @@ describe('WebSocket upgrades', () => {
   });
 });
 
-describe('failures behind a connection', () => {
-  it('keep a live edit when the database cannot take it', async () => {
+describe('errors behind a connection', () => {
+  it('keep a live edit when the database cannot store it', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const { mount, id } = await liveNote('Full disk', 'start\n');
     const { socket, text } = await openNote(id);
@@ -130,7 +130,7 @@ describe('failures behind a connection', () => {
     socket.destroy();
   });
 
-  it('close an events connection whose login fails inside', async () => {
+  it('close an events connection after an internal error during its login', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const ws = new WebSocket(`${s.url.replace(/^http/, 'ws')}/events`);
     await new Promise((resolve) => ws.addEventListener('open', resolve));
@@ -142,7 +142,7 @@ describe('failures behind a connection', () => {
     expect(await code).toBe(1011);
   });
 
-  it('log a backup that fails before it reaches Git', async () => {
+  it('log an error of a backup that occurs before it uses Git', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     const backups = new WorkBackups({} as Db, 1, {
       row: () => ({ id: 1, state: 'ok' }) as never,
@@ -154,7 +154,7 @@ describe('failures behind a connection', () => {
 });
 
 describe('requests', () => {
-  it('answer HEAD for a blob without leaving git running', async () => {
+  it('answer HEAD for a blob and leave no git process', async () => {
     const { mount } = await s.vaultWithRepo('admin', 'Blobs');
     const content = Buffer.alloc(900 * 1024, 'x');
     await s.ok('admin', 'POST', `/mounts/${mount}/changes`, {
@@ -169,16 +169,16 @@ describe('requests', () => {
     expect(await noGitLeft()).toBe(true);
   });
 
-  it('take only so many unfinished bodies from one address, and more once those are gone', async () => {
+  it('accept only a limited number of incomplete bodies from one address, and more when those end', async () => {
     const start = '/login HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n';
     const held = Array.from({ length: 101 }, (_, i) => {
       const c = connect();
-      // Half of them with a length, half without: they are read in different places.
+      // Half of them have a length and half do not, because different code reads them.
       c.socket.write(`POST ${start}${i % 2 ? 'Content-Length: 5000' : 'Transfer-Encoding: chunked'}\r\n\r\n`);
       c.socket.write(i % 2 ? '{' : '1\r\n{\r\n');
       return c;
     });
-    // One too many is refused, so every place is taken: a login before that could take one itself.
+    // The service rejects one more body. Thus all the slots are in use. An earlier login can use one of the slots.
     expect(await until(() => held.some((c) => c.answer().startsWith('HTTP/1.1 429')))).toBe(true);
     const status = async () => (await s.login('nobody', 'whatever-password')).status;
     expect(await status()).toBe(429);
@@ -186,19 +186,19 @@ describe('requests', () => {
     expect(await until(async () => (await status()) === 401)).toBe(true);
   });
 
-  it('refuse an assertion that is JSON but no object, and a username longer than any name', async () => {
+  it('reject an assertion that is JSON but not an object, and a username that is too long', async () => {
     const assertion = `${Buffer.from('null').toString('base64url')}.x`;
     expect((await s.call(null, 'POST', '/federation/v1/session', { assertion, device_name: 'd' })).status).toBe(401);
     expect((await s.login('x'.repeat(201), 'whatever-password')).status).toBe(400);
   });
 });
 
-describe('files on their way', () => {
+describe('file transfers', () => {
   const MIB = 1024 * 1024;
   const t = useService({ serve: {}, config: { stallMs: 400 } });
   const waiting = () => readdir(join(t.root, 'uploads')).catch(() => []);
 
-  /** The head of a request as a device sends it, for a connection that does not go on as a device would. */
+  /** The start of a request as a device sends it, for a connection that does not continue correctly. */
   const request = (method: string, path: string, length = 0) =>
     `${method} ${path} HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer ${t.tokens.admin}\r\nContent-Length: ${length}\r\n\r\n`;
   const open = () => connect(t.url);
@@ -219,7 +219,7 @@ describe('files on their way', () => {
     return `/mounts/${mount}/blob/${blob}`;
   }
 
-  it('leave nothing behind when uploads are cut off, and are no error of the service', async () => {
+  it('leave no files when uploads are interrupted, and cause no error in the service', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { mount } = await t.vaultWithRepo('admin', 'Cut');
     await Promise.all(
@@ -239,11 +239,11 @@ describe('files on their way', () => {
     expect(logged).not.toHaveBeenCalled();
   });
 
-  it('take a piece again after a device vanished in the middle of it', async () => {
+  it('accept a piece again after a device went away during its upload', async () => {
     const { mount } = await t.vaultWithRepo('admin', 'Vanished');
     const data = new Uint8Array(randomBytes(5 * MIB));
     expect(await send(mount, data, 0, 4 * MIB)).toBe(200);
-    // Its connection stays open, as that of a phone without a network does.
+    // Its connection stays open, the same as for a phone without a network.
     const { socket } = open();
     const path = `/mounts/${mount}/blobs/${gitSha(data)}?size=${data.length}&offset=${4 * MIB}`;
     socket.write(request('POST', path, MIB));
@@ -253,10 +253,10 @@ describe('files on their way', () => {
     socket.destroy();
   });
 
-  it('refuse more downloads than a user may have under way, and end those nobody reads', async () => {
+  it('reject more concurrent downloads than the limit of a user, and end those without a reader', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const path = await largeFile('Unread');
-    // Each request waits its turn at the repo, so the first must not end before the seventh comes.
+    // Each request waits for the repo. Thus the first one must not end before the seventh one comes.
     t.config.stallMs = 3000;
     const status = async () => {
       const res = await fetch(`${t.url}${path}?offset=0&length=10`, {
@@ -277,7 +277,7 @@ describe('files on their way', () => {
     for (const { socket } of held) socket.destroy();
   });
 
-  it('wait for git to reach a part far into a file, however long it takes', async () => {
+  it('wait for git to find a part at the end of a file, without a time limit', async () => {
     async function* part() {
       await new Promise((r) => setTimeout(r, 300));
       yield Buffer.from('part');
@@ -286,9 +286,9 @@ describe('files on their way', () => {
     expect(await new Response(body).text()).toBe('part');
   });
 
-  it('give their place back when downloads are cut off', async () => {
+  it('release their slots when downloads are interrupted', async () => {
     const path = await largeFile('Hung up');
-    // Longer than the test: what ends a download here is the device.
+    // Longer than the test. Here, the device ends the download.
     t.config.stallMs = 60_000;
     for (let i = 0; i < 30; i++) {
       const { socket, closed } = open();
@@ -308,7 +308,7 @@ describe('files on their way', () => {
 });
 
 describe('git', () => {
-  it('fails its caller, not the process, when no file descriptor is left for it', async () => {
+  it('gives an error to its caller and does not end the process when there are no file descriptors', async () => {
     const script = `
       import { openSync } from 'node:fs';
       const { git, gitStream } = await import(${JSON.stringify(new URL('../src/git/exec.ts', import.meta.url).href)});

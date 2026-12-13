@@ -11,20 +11,21 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact
 import { LOGGED_OUT } from './api.ts';
 import { ChevronsUpDown } from './icons.ts';
 
-// The parts every page is made of, as Obsidian's settings: setting rows and
-// their groups, dropdowns, toggles, buttons and panels; and what the pages
-// share: refreshing, notices, the setup link on show, and the sidebar's search.
+// The components of all the pages, in the style of the Obsidian settings: rows
+// and their groups, dropdowns, toggles, buttons and panels. This file also has
+// the functions that the pages share: refresh, notices, the current setup link,
+// and the search in the sidebar.
 
-// --- what the pages share ----------------------------------------------------------
+// --- the functions that the pages share --------------------------------------------
 
 export interface AppActions {
-  /** Every page again, from the service's answers. */
+  /** Loads all the pages again from the service. */
   refresh(): Promise<void>;
-  /** A notice at the top right that goes by itself, or on a click. */
+  /** A notice at the top right. It goes away automatically or after a click. */
   notify(text: string, isError?: boolean): void;
-  /** Show a new setup link once, with its QR code and welcome sheet. */
+  /** Shows a new setup link one time, with its QR code and its welcome sheet. */
   showSetup(link: SetupLinkInfo): void;
-  /** The admin's own username. */
+  /** The username of the admin. */
   me: string;
 }
 
@@ -32,10 +33,10 @@ export const App = createContext<AppActions | null>(null);
 
 export function useApp(): AppActions & { showError(err: unknown): void } {
   const app = useContext(App);
-  if (!app) throw new Error('useApp outside the app');
+  if (!app) throw new Error('useApp must be inside the app');
   return {
     ...app,
-    // An error as a notice; a session that ended shows the login instead.
+    // Shows an error as a notice. If the session ended, the login shows.
     showError: (err) => {
       const message = err instanceof Error ? err.message : String(err);
       if (message !== LOGGED_OUT) app.notify(message, true);
@@ -43,12 +44,15 @@ export function useApp(): AppActions & { showError(err: unknown): void } {
   };
 }
 
-/** The sidebar's search, as lower-case words: rows of the page that lack one are hidden. */
+/**
+ * The text of the sidebar search, as lower-case words. Rows of the page that do
+ * not contain all the words are hidden.
+ */
 export const Filter = createContext<string[]>([]);
 
 // --- setting rows ------------------------------------------------------------------
 
-/** A description line in the colour of an error. */
+/** A line of a description, in the color of an error. */
 export function Warning({ children }: { children: ComponentChildren }) {
   return <div class="setting-item-description mod-warning">{children}</div>;
 }
@@ -56,9 +60,10 @@ export function Warning({ children }: { children: ComponentChildren }) {
 type Line = ComponentChildren;
 
 /**
- * One setting row: a name, a description (one line, or a list of lines; a
- * Warning stays as it is), and its controls on the right. The sidebar's
- * search hides it when its text lacks a word, outside forms.
+ * One setting row: a name, a description and its controls on the right. The
+ * description is one line or a list of lines, and a Warning does not change.
+ * The sidebar search hides the row if its text does not contain all the words.
+ * This does not apply in forms.
  */
 export function Row(props: { name: ComponentChildren; desc?: Line | Line[]; children?: ComponentChildren }) {
   const words = useContext(Filter);
@@ -85,7 +90,7 @@ export function Row(props: { name: ComponentChildren; desc?: Line | Line[]; chil
   );
 }
 
-/** Rows as one group of setting items, or a quiet line when there are none. */
+/** Rows as one group of settings, or a line in a dim color if there are none. */
 export function Items({ children, empty }: { children: JSX.Element[]; empty: string }) {
   return (
     <div class="setting-items">
@@ -100,7 +105,7 @@ export function Items({ children, empty }: { children: JSX.Element[]; empty: str
   );
 }
 
-/** A group's heading row: its title, and controls on the right. */
+/** The heading row of a group: its title, and its controls on the right. */
 export function Heading({ title, children }: { title: ComponentChildren; children?: ComponentChildren }) {
   return (
     <div class="setting-item setting-item-heading">
@@ -110,7 +115,7 @@ export function Heading({ title, children }: { title: ComponentChildren; childre
   );
 }
 
-/** A group of settings: a heading, a description, its rows. */
+/** A group of settings: a heading, a description and its rows. */
 export function Group(props: {
   title: ComponentChildren;
   controls?: ComponentChildren;
@@ -127,15 +132,15 @@ export function Group(props: {
 }
 
 /**
- * A form as a group of settings, with its buttons in the heading. The
- * sidebar's search leaves its rows alone.
+ * A form as a group of settings, with its buttons in the heading. The sidebar
+ * search does not hide its rows.
  */
 export function FormGroup(props: {
   title: string;
   submit: string;
   onSubmit: (form: FormData, node: HTMLFormElement) => unknown;
   onCancel?: () => void;
-  /** The submit button as the page's call to action. */
+  /** Shows the submit button as the primary button of the page. */
   cta?: boolean;
   desc?: ComponentChildren;
   children: ComponentChildren;
@@ -166,7 +171,7 @@ export function FormGroup(props: {
   );
 }
 
-/** A form's text field as a setting row. */
+/** The text field of a form as a setting row. */
 export function Field(props: { name: string; label: string; desc?: string } & InputHTMLAttributes) {
   const { label, desc, ...input } = props;
   return (
@@ -176,7 +181,7 @@ export function Field(props: { name: string; label: string; desc?: string } & In
   );
 }
 
-/** A state, coloured as Obsidian colours success and errors. */
+/** A state, in the colors of Obsidian for success and errors. */
 const GOOD = new Set(['ok', 'active', 'open']);
 const BAD = new Set(['disabled', 'no_push', 'unreachable', 'broken', 'expired', 'ended', 'revoked']);
 
@@ -186,7 +191,7 @@ export function State({ of }: { of: string }) {
 
 // --- controls ------------------------------------------------------------------------
 
-/** A select in Obsidian's dropdown look: plain text, and its chevrons on a round button. */
+/** A select in the style of the Obsidian dropdown: text, and an arrow icon on a round button. */
 export function Dropdown(props: SelectHTMLAttributes) {
   return (
     <span class="dropdown">
@@ -198,7 +203,7 @@ export function Dropdown(props: SelectHTMLAttributes) {
   );
 }
 
-/** A toggle, as Obsidian's: a checkbox in a sliding track. */
+/** A toggle in the style of Obsidian: a checkbox in a track. */
 export function Toggle(props: {
   label: string;
   name?: string;
@@ -221,18 +226,18 @@ export function Toggle(props: {
 }
 
 /**
- * The second click of a confirming button has to come at least this long
- * after the first, so a double click never acts, and rows that move up after
- * an action never take a stray click for one of their own; after the longer
- * time the button asks again.
+ * The minimum and maximum time between the first and the second click of a
+ * button with a confirmation. Because of the minimum time, a double click has
+ * no effect. Rows can also move up after an action, and an accidental click on
+ * them then has no effect. After the maximum time, the button asks again.
  */
 const CONFIRM_MIN_MS = 500;
 const CONFIRM_MAX_MS = 4000;
 
 /**
- * A button that runs `action` and then refreshes every page. With
- * `confirm`, the first click only asks ("End?") and a second one acts:
- * ending, disabling and revoking take one deliberate click more.
+ * A button that runs `action` and then loads all the pages again. With
+ * `confirm`, the first click only asks ("End?"), and a second click does the
+ * action. This is for actions that end, disable or revoke an item.
  */
 export function Action(props: { label: string; action: () => unknown; cls?: string; confirm?: boolean }) {
   const { refresh, showError } = useApp();
@@ -287,7 +292,7 @@ export function Panel(props: { title: string; onClose: () => void; children: Com
   );
 }
 
-/** A row's Manage button, which opens its panel below the list, or Close when it is open. */
+/** The Manage button of a row, which opens its panel below the list. When the panel is open, it is a Close button. */
 export function Manage({ open, onClick }: { open: boolean; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick}>
@@ -296,5 +301,5 @@ export function Manage({ open, onClick }: { open: boolean; onClick: () => void }
   );
 }
 
-/** Copies text, as the Copy buttons do. */
+/** Copies text, for the Copy buttons. */
 export const copy = (text: string) => navigator.clipboard.writeText(text);

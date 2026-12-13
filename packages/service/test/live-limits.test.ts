@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { b64, useService } from './service.ts';
 
-// Access over the WebSocket, step 5, with limits small enough to reach.
+// Access over the WebSocket, step 5, with small limits that a test can reach.
 
 const s = useService({
   people: ['zed'],
@@ -15,7 +15,7 @@ const s = useService({
 const mounts: Record<string, number> = {};
 const sockets: HocuspocusProviderWebsocket[] = [];
 
-/** A vault of `who`'s with a repo of their own holding `notes`, as its root. */
+/** A vault of `who` with its own repo, which contains `notes`, as its root. */
 async function vaultWithNotes(who: string, notes: Record<string, string>) {
   mounts[who] = (await s.vaultWithRepo(who, 'Notes')).mount;
   await s.ok(who, 'POST', `/mounts/${mounts[who]}/changes`, {
@@ -29,7 +29,7 @@ const socket = () => {
   return ws;
 };
 
-/** Open one note on a socket; resolves to 'synced', or to the reason it was refused or closed. */
+/** Opens one note on a socket. Resolves to 'synced', or to the reason why the service rejected or closed it. */
 function open(who: string, path: string, on = socket()) {
   const document = new Y.Doc();
   const outcome = (async () => {
@@ -66,22 +66,22 @@ afterAll(() => {
 });
 
 describe('live limits', () => {
-  it('refuse a document past the documents per socket', async () => {
+  it('reject a document above the maximum number for each socket', async () => {
     const shared = socket();
     expect(await open('admin', 'a.md', shared).outcome).toBe('synced');
     expect(await open('admin', 'b.md', shared).outcome).toBe('synced');
     expect(await open('admin', 'c.md', shared).outcome).toBe('too_many_documents');
-    // A socket of its own is fine.
+    // A separate socket is accepted.
     expect(await open('admin', 'c.md').outcome).toBe('synced');
   });
 
-  it("refuse a socket past the user's sockets, and leave other users alone", async () => {
+  it('reject a socket above the maximum number for the user, and do not change other users', async () => {
     expect(await open('admin', 'a.md').outcome).toBe('synced');
     expect(await open('admin', 'a.md').outcome).toBe('too_many_connections');
     expect(await open('zed', 'a.md').outcome).toBe('synced');
   });
 
-  it('close a document connection that sends too many messages, and not the others', async () => {
+  it('close a document connection that sends too many messages, and keep the others', async () => {
     const fast = open('zed', 'b.md');
     const calm = open('zed', 'b.md');
     expect(await fast.outcome).toBe('synced');
@@ -100,7 +100,7 @@ describe('live limits', () => {
     ).toBe(true);
   });
 
-  it('keep a note over the size cap from going live, and stop a document that grows past it', async () => {
+  it('do not let a note above the maximum size be live, and stop a document that becomes larger than that', async () => {
     const tooLong = open('zed', 'long.md');
     expect(await tooLong.outcome).not.toBe('synced');
     const near = open('zed', 'near.md');

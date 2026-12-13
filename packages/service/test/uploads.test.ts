@@ -15,8 +15,9 @@ import type { RepoRow } from '../src/store/rows.ts';
 import { UPLOAD_TTL_MS, Uploads } from '../src/uploads.ts';
 import { b64, gitSha, sendPiece, useService } from './service.ts';
 
-// Large files (design doc: Commit request): uploaded raw, streamed to disk
-// and into the clone, then named by a change; and read back as a stream.
+// Large files (design doc: Commit request). A device uploads them as raw bytes,
+// and the service streams them to the disk and into the clone. A change then
+// identifies them, and a read streams them back.
 
 const MIB = 1024 * 1024;
 
@@ -61,13 +62,13 @@ describe('uploads', () => {
     ).id;
   });
 
-  it('takes a file raw, a change names it by its sha, and a read streams it back whole', async () => {
+  it('accepts a raw file, a change identifies it by its sha, and a read streams all of it back', async () => {
     const data = new Uint8Array(30 * MIB);
     for (let i = 0; i < data.length; i += 4096) data[i] = i % 251;
     const sent = await upload('marcel', root, data);
     expect(sent.status).toBe(201);
     expect(sent.json).toEqual({ sha: gitSha(data), size: data.length });
-    // Nothing is left of the upload but the blob in the clone.
+    // After the upload, only the blob in the clone stays.
     expect(await readdir(join(s.root, 'uploads'))).toEqual([]);
 
     await s.ok('marcel', 'POST', `/mounts/${root}/changes`, {
@@ -84,7 +85,7 @@ describe('uploads', () => {
     });
     expect(res.headers.get('content-length')).toBe(String(data.length));
     expect(Buffer.from(await res.arrayBuffer()).equals(Buffer.from(data))).toBe(true);
-    // The person who changed it counts by the file's size, as for content sent inline.
+    // The size of the file counts for the user who changed it, the same as for inline content.
     const unsaved = await s.ok<{ files: { path: string; changed_by: { bytes: number }[] }[] }>(
       'marcel',
       'GET',
@@ -93,7 +94,7 @@ describe('uploads', () => {
     expect(unsaved.files.find((f) => f.path === 'Media/video.mp4')?.changed_by[0]?.bytes).toBe(data.length);
   });
 
-  it('takes an upload into an update and a rename', async () => {
+  it('uses an upload for an update and for a rename', async () => {
     const sent = await upload('marcel', root, new Uint8Array(3 * MIB).fill(7));
     expect(sent.status).toBe(201);
     const old = await s.sha('marcel', root, 'Media/video.mp4');
@@ -117,8 +118,8 @@ describe('uploads', () => {
     expect(await s.sha('marcel', root, 'Media/clip.mp4')).toBe(again.json.sha);
   });
 
-  it("names only a blob its user uploaded: never one already in the clone, nor someone else's upload", async () => {
-    // Anna knows the sha of a file outside her share: naming it must not copy the file into Trip.
+  it('accepts only a blob that the same user uploaded, never one from the clone or from a different user', async () => {
+    // Anna knows the sha of a file outside her share. A change with this sha must not copy the file into Trip.
     const secret = await s.sha('marcel', root, 'Private/secret.pdf');
     const copied = await s.call<{ error: string; paths: string[] }>('anna', 'POST', `/mounts/${annaTrip}/changes`, {
       changes: [{ op: 'create', path: 'stolen.pdf', blob: secret }],
@@ -131,7 +132,7 @@ describe('uploads', () => {
     });
     expect([named.status, named.json.error]).toEqual([409, 'upload_missing']);
 
-    // Her own upload into the share works, and lands in the shared folder.
+    // Her own upload into the share is accepted, and goes into the shared folder.
     const hers = await upload('anna', annaTrip, new Uint8Array(2 * MIB).fill(4));
     expect(hers.status).toBe(201);
     await s.ok('anna', 'POST', `/mounts/${annaTrip}/changes`, {
@@ -140,7 +141,7 @@ describe('uploads', () => {
     expect(await s.sha('marcel', root, 'Trip/photo.jpg')).toBe(hers.json.sha);
   });
 
-  it('refuses a change with both content and blob, or neither, and an upload into a read-only share', async () => {
+  it('rejects a change with the two fields content and blob, or with none, and an upload into a read-only share', async () => {
     const sent = await upload('marcel', root, new Uint8Array(2 * MIB).fill(5));
     for (const change of [
       { op: 'create', path: 'Both.bin', content: b64('x'), blob: sent.json.sha },
@@ -198,12 +199,12 @@ describe('uploads in pieces', () => {
     ).id;
   });
 
-  it('takes a file in pieces, which a change then names, and reads it back in pieces', async () => {
+  it('accepts a file in pieces, which a change then identifies, and reads it back in pieces', async () => {
     const data = random(10 * MIB + 17);
     const sha = gitSha(data);
     expect(await send('marcel', root, data, 0)).toEqual({ status: 200, received: PIECE });
     expect(await send('marcel', root, data, PIECE)).toEqual({ status: 200, received: 2 * PIECE });
-    // Not whole yet: nothing can name it.
+    // The file is not complete. A change cannot use it.
     expect((await create('marcel', root, 'talk.mp4', sha)).json.error).toBe('upload_missing');
     expect(await send('marcel', root, data, 2 * PIECE)).toEqual({ status: 201, sha, size: data.length });
     expect(await waiting()).toEqual([]);
@@ -228,7 +229,7 @@ describe('uploads in pieces', () => {
       expect(got.status).toBe(200);
       expect(Buffer.from(got.bytes).equals(Buffer.from(data.subarray(offset, offset + length)))).toBe(true);
     }
-    // Past the end, nothing at all, more than a piece.
+    // After the end, no bytes, and more than one piece.
     for (const [offset, length] of [
       [data.length, 1],
       [0, 0],
@@ -238,17 +239,17 @@ describe('uploads in pieces', () => {
     }
   });
 
-  it('says where to go on: after a break, and after an answer that got lost', async () => {
+  it('gives the position for the next piece, after an interruption and after a lost answer', async () => {
     const data = random(9 * MIB);
     const sha = gitSha(data);
     await send('marcel', root, data, 0);
-    // The answer got lost, so the same piece comes again; and a device that starts over.
+    // The answer was lost, thus the same piece comes again. A device can also start from the beginning.
     const lost = await send('marcel', root, data, 0);
     expect([lost.status, lost.error, lost.received]).toEqual([409, 'upload_offset', PIECE]);
     const ahead = await send('marcel', root, data, 2 * PIECE);
     expect([ahead.status, ahead.received]).toEqual([409, PIECE]);
 
-    // A piece that breaks off halfway leaves nothing behind.
+    // The service removes the data of a piece that stops before its end.
     const broken = new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(data.slice(PIECE, PIECE + MIB));
@@ -268,11 +269,11 @@ describe('uploads in pieces', () => {
 
     await send('marcel', root, data, PIECE);
     expect((await send('marcel', root, data, 2 * PIECE)).status).toBe(201);
-    // The last answer got lost: it is said again.
+    // The last answer was lost. The service gives it again.
     expect(await send('marcel', root, data, 2 * PIECE)).toEqual({ status: 201, sha, size: data.length });
   });
 
-  it('drops a file that arrives with another sha, as one that changed while it was sent', async () => {
+  it('deletes a file with an incorrect sha, for example one that changed during the upload', async () => {
     const data = random(5 * MIB);
     const other = gitSha(random(10));
     await send('marcel', root, data, 0, other);
@@ -282,7 +283,7 @@ describe('uploads in pieces', () => {
     expect((await create('marcel', root, 'wrong.bin', other)).json.error).toBe('upload_missing');
   });
 
-  it('refuses a file above the maximum, a piece that is too long or empty, and a sha that is none', async () => {
+  it('rejects a file above the maximum size, a piece that is too long or empty, and a sha that is not valid', async () => {
     const sha = gitSha(random(3));
     const tooLarge = await piece('marcel', root, sha, 12 * MIB + 1, 0, random(10));
     expect([tooLarge.status, tooLarge.error]).toEqual([413, 'file_too_large']);
@@ -296,20 +297,20 @@ describe('uploads in pieces', () => {
     expect(await waiting()).toEqual([]);
   });
 
-  it("keeps each user's upload apart, and never says the clone has a blob already", async () => {
+  it('separates the uploads of each user, and never tells that the clone already has a blob', async () => {
     const data = random(6 * MIB);
     const sha = gitSha(data);
     await send('marcel', root, data, 0);
     await send('marcel', root, data, PIECE);
     expect((await create('marcel', root, 'Private/film.mp4', sha)).status).toBe(200);
-    // Anna knows the sha. She has to send the file like one nobody has.
+    // Anna knows the sha. She must send the file, as if it were new.
     expect(await send('anna', trip, data, 0)).toEqual({ status: 200, received: PIECE });
     expect((await create('anna', trip, 'stolen.mp4', sha)).json.error).toBe('upload_missing');
     expect((await send('anna', trip, data, PIECE)).status).toBe(201);
     expect((await create('anna', trip, 'own.mp4', sha)).status).toBe(200);
   });
 
-  it('takes the same file from two devices of a user at once', async () => {
+  it('accepts the same file from two devices of a user at the same time', async () => {
     const data = random(7 * MIB);
     const device = async () => {
       for (let offset = 0; ; ) {
@@ -325,7 +326,7 @@ describe('uploads in pieces', () => {
 });
 
 describe('Uploads', () => {
-  it('drops an upload nobody went on with for an hour, and starts over', async () => {
+  it('deletes an upload that no device continued for one hour, and starts again', async () => {
     let t = 0;
     const sha = 'b'.repeat(40);
     const repos = { storeFile: async () => sha } as unknown as RepoManager;
@@ -346,7 +347,7 @@ describe('Uploads', () => {
     await uploads.clear();
   });
 
-  it('forgets an upload after an hour, and keeps it per user and repo', async () => {
+  it('deletes an upload after one hour, and keeps uploads separately for each user and repo', async () => {
     let t = 0;
     const sha = 'a'.repeat(40);
     const repos = { storeFile: async () => sha } as unknown as RepoManager;

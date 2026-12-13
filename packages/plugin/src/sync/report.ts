@@ -2,16 +2,16 @@ import { type MeResponse, type MountInfo, type OwnedShareInfo, type RepoInfo, sy
 import { t, tn } from '../i18n/index.ts';
 import type { MountResult, PauseReason } from './types.ts';
 
-// What a sync tells the user: one notice per kind of news, and how long it
-// stays (null: Obsidian's default). Automatic sync shows only the news, and
-// each piece once; Sync now shows the summary too.
+// The messages of a sync to the user: one notice for each type of message, and
+// how long it shows (null: the default of Obsidian). Automatic sync shows only
+// new messages, and each message one time. Sync now also shows the summary.
 
 export interface Note {
   text: string;
   duration?: number;
 }
 
-/** The service's limits, with this device's own file size limit when it is lower. */
+/** The limits of the service, with the file size limit of this device when it is lower. */
 export function deviceLimits(limits: MeResponse['limits'], maxFileMib: number | null) {
   const service = syncLimits(limits);
   const own = maxFileMib === null ? Infinity : maxFileMib * 1024 ** 2;
@@ -19,9 +19,16 @@ export function deviceLimits(limits: MeResponse['limits'], maxFileMib: number | 
 }
 
 /**
- * The notices of a sync of every mount: the summary unless `quiet`, then
- * conflicts, settings a first sync took from the vault, files skipped as too large (naming whose limit), case
- * collisions, refused paths, read-only changes and errors.
+ * The notices of a sync of all the mounts, in this sequence:
+ *
+ * - the summary, if not `quiet`
+ * - conflicts
+ * - settings that a first sync replaced with those of the vault
+ * - files that are too large, with the limit that applies
+ * - case collisions
+ * - rejected paths
+ * - read-only changes
+ * - errors
  */
 export function syncReport(
   results: readonly MountResult[],
@@ -59,7 +66,7 @@ export function syncReport(
   return notes;
 }
 
-/** Why a mount is paused, and who can fix it. */
+/** The reason for the pause of a mount, and the person who can correct it. */
 export function pausedText(label: string, mount: MountInfo | undefined, reason: PauseReason): string {
   if (reason === 'share_broken') {
     const owner = mount?.shared_by;
@@ -70,8 +77,9 @@ export function pausedText(label: string, mount: MountInfo | undefined, reason: 
 }
 
 /**
- * Design doc: "Push access lost". Owners learn which repo and what to do;
- * a recipient learns only whose folder it is, never where the repo lives.
+ * Design doc: "Push access lost". Owners see the repo and the necessary steps.
+ * A recipient sees only the owner of the folder, and never the location of the
+ * repo.
  */
 export function noPushText(
   label: string,
@@ -88,7 +96,7 @@ export function noPushText(
   return owner ? t('noPush.share', { label, owner, held }) : t('noPush.shareNoOwner', { label, held });
 }
 
-/** The user's shares whose folder is missing from their repo, for its owners; null when there are none. */
+/** The shares of the user that have no folder in their repo, for its owners. Null when there are none. */
 export function brokenSharesText(owned: readonly OwnedShareInfo[]): string | null {
   const broken = owned.filter((s) => s.state === 'broken');
   if (broken.length === 0) return null;

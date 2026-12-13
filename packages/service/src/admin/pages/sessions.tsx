@@ -3,15 +3,15 @@ import { api } from '../api.ts';
 import { ago, dots, when } from '../format.ts';
 import { Action, Group, Items, Row } from '../ui.tsx';
 
-// The Sessions page: every device logged in, and ending one.
+// The Sessions page: all the logged-in devices, with a button to end each session.
 
 export function SessionsPage({ sessions }: { sessions: AdminSessionInfo[] }) {
   return (
     <Group
       title="Sessions"
-      desc="Each logged-in device, with the plugin version it last reported. Ending a session logs that device out."
+      desc="All logged-in devices, with the last plugin version that they sent. If you end a session, its device is logged out."
     >
-      <Items empty="No sessions.">
+      <Items empty="There are no sessions.">
         {sessions.map((s) => (
           <Row
             key={s.id}

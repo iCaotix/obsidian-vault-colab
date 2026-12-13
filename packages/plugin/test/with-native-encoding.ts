@@ -1,10 +1,11 @@
-// Setup file of the native-encoding test project: the plugin's encoders take
-// the native path, as on Obsidian 1.15's runtimes.
+// Setup file of the native-encoding test project. The encoders of the plugin
+// use the native functions, as in the runtimes of Obsidian 1.15.
 //
-// Node 24 has no Uint8Array base64 or hex. Its --js-base-64 flag turns on an
-// unfinished V8 version that encodes a subarray from the start of its buffer
-// and gets hex digits wrong, so stand-ins on Buffer take their place there. A
-// Node that has the methods natively keeps its own.
+// Uint8Array in Node 24 has no base64 and hex functions. The flag --js-base-64
+// of Node starts an incomplete V8 version. That version encodes a subarray from
+// the start of its buffer, and gives incorrect hex digits. Thus functions on
+// Buffer replace the native functions there. A Node version that has the
+// functions keeps its own.
 
 type Encoders = { toBase64?: () => string; toHex?: () => string };
 const proto = Uint8Array.prototype as Uint8Array & Encoders;

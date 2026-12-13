@@ -1,16 +1,17 @@
-// Ignore lists (design doc: Ignored files): a device's, of vault paths it
-// leaves out of sync, and a repo's, of repo paths the service never takes
-// into the working copy from anyone. A pattern per line, in a subset of
-// .gitignore's syntax:
+// Ignore lists (design doc: Ignored files). The list of a device contains vault
+// paths that the device does not sync. The list of a repo contains repo paths
+// that the service does not accept into the working copy from any user. There
+// is one pattern on each line, in a subset of the .gitignore syntax:
 //
-//   # a comment, and blank lines, are skipped
+//   # a comment      ignored, as are blank lines
 //   *.tmp            no slash: a file or folder of that name at any depth
 //   .obsidian/workspace.json
-//                    a slash: a path from the root (a leading / is allowed)
-//   Archive/         a trailing slash: that folder and everything in it
-//   *  ?  **         any characters but /, one character but /, anything
+//                    a slash: a path from the root (a / at the start is permitted)
+//   Archive/         a slash at the end: that folder and all its contents
+//   *  ?  **         any characters but /, one character but /, any characters
 //
-// Letter case is ignored, as on macOS and Windows. Negation (!) is not supported.
+// Letter case has no effect, as on macOS and Windows. Negation (!) is not
+// available.
 
 export type IgnoreMatcher = (vaultPath: string) => boolean;
 
@@ -18,7 +19,7 @@ export type IgnoreMatcher = (vaultPath: string) => boolean;
 export function ignoreProblems(text: string): string[] {
   return patterns(text)
     .filter((p) => p.startsWith('!'))
-    .map((p) => `${p}: negation (!) is not supported`);
+    .map((p) => `${p}: negation (!) is not available`);
 }
 
 function patterns(text: string): string[] {
@@ -28,7 +29,7 @@ function patterns(text: string): string[] {
     .filter((l) => l !== '' && !l.startsWith('#'));
 }
 
-/** One step of a glob: a character, or what a wildcard stands for. */
+/** One step of a glob: a character, or the meaning of a wildcard. */
 type Step =
   | { kind: 'char'; char: string }
   /** `?`: one character but /. */
@@ -37,7 +38,7 @@ type Step =
   | { kind: 'segment' }
   /** `**`: any characters. */
   | { kind: 'any' }
-  /** `**` and a slash: nothing, or anything that ends in one. */
+  /** `**` and a slash: nothing, or any text that ends in a slash. */
   | { kind: 'folders' };
 
 function steps(glob: string): Step[] {
@@ -59,13 +60,14 @@ function steps(glob: string): Step[] {
 }
 
 /**
- * Whether a glob matches a path from its start up to a place where `ends`
- * holds. Follows every way to match at once, so the time grows with the
- * lengths of glob and path and no further. As a regular expression, a
- * pattern with ten wildcards could keep the service busy for minutes.
+ * True if a glob matches a path from its start to a position where `ends` is
+ * true. It follows all the possible matches at the same time. Thus the time
+ * increases only with the lengths of the glob and the path. With a regular
+ * expression, a pattern with ten wildcards can keep the service busy for
+ * minutes.
  */
 function matches(glob: readonly Step[], path: string, ends: (next: string | undefined) => boolean): boolean {
-  // Where a match may be: before step i, or inside the folders of step i.
+  // The possible positions of a match: before step i, or inside the folders of step i.
   let at = new Set<number>();
   let inside = new Set<number>();
   const enter = (set: Set<number>, from: number) => {
@@ -108,9 +110,10 @@ function matches(glob: readonly Step[], path: string, ends: (next: string | unde
 }
 
 /**
- * A pattern with at most one `*` and no `**`, as most are, as a regular
- * expression, which is many times faster: a device checks every file of the
- * vault. With one wildcard it cannot take long. Null for any other pattern.
+ * Changes a pattern with a maximum of one `*` and no `**` to a regular
+ * expression. Most patterns are of this type. A regular expression is many
+ * times faster, and a device examines all the files of the vault. With one
+ * wildcard, it cannot be slow. Null for all other patterns.
  */
 function simplePattern(glob: string, anchored: boolean, folder: boolean): RegExp | null {
   if (glob.split('*').length > 2) return null;
@@ -121,7 +124,7 @@ function simplePattern(glob: string, anchored: boolean, folder: boolean): RegExp
   return new RegExp(`${anchored ? '^' : '^(?:.*/)?'}${body}${folder ? '/' : '(?:/|$)'}`, 'is');
 }
 
-/** Whether a glob without a slash matches a whole name. */
+/** True if a glob without a slash matches a full name. */
 const matchesName = (glob: string, name: string): boolean => matches(steps(glob), name, (c) => c === undefined);
 
 export function ignoreMatcher(text: string): IgnoreMatcher {
@@ -139,7 +142,7 @@ export function ignoreMatcher(text: string): IgnoreMatcher {
       continue;
     }
     const glob: Step[] = anchored ? steps(p) : [{ kind: 'folders' }, ...steps(p)];
-    // A match of a folder covers everything below it; a file pattern also matches a folder of that name.
+    // A match of a folder includes all its contents. A file pattern also matches a folder of that name.
     const ends = (next: string | undefined) => next === '/' || (!folder && next === undefined);
     matchers.push((path) => matches(glob, path, ends));
   }
@@ -147,16 +150,17 @@ export function ignoreMatcher(text: string): IgnoreMatcher {
   return (vaultPath) => matchers.some((m) => m(vaultPath));
 }
 
-/** Every pattern matches a path inside it: the whole mount is ignored. */
+/** This pattern matches all the paths: the mount is fully ignored. */
 const EVERYTHING = '**';
 
 /**
- * A repo's ignore list as it applies inside a mount at `prefix` (a repo
- * folder ending in `/`, or '' for the whole repo), for matching mount paths.
- * A device then leaves out at least what the service refuses: where a
- * pattern can't be turned exactly, it ignores more, never less. Patterns
- * that match nothing inside the mount are left out, so a recipient never
- * sees the owner's other folders.
+ * The part of a repo's ignore list that applies inside a mount at `prefix`, for
+ * matches with mount paths. `prefix` is a repo folder with `/` at the end, or
+ * '' for the full repo. A device then ignores all the paths that the service
+ * rejects. If an exact conversion of a pattern is not possible, the device
+ * ignores more paths, not fewer. The result does not include patterns that
+ * match nothing inside the mount. Thus a recipient does not see the names of
+ * the owner's other folders.
  */
 export function mountIgnore(text: string, prefix: string): string {
   if (prefix === '')
@@ -173,7 +177,7 @@ export function mountIgnore(text: string, prefix: string): string {
     if (p.startsWith('/')) p = p.slice(1);
     if (p === '') continue;
     if (!p.includes('/')) {
-      // At any depth: also on a folder above the mount, which then ignores all of it.
+      // At any depth: the pattern can also match a folder above the mount. Then it ignores the full mount.
       const ignored = ignoreMatcher(p);
       out.push(ancestors.some((a) => ignored(a)) ? EVERYTHING : raw);
       continue;
@@ -184,11 +188,11 @@ export function mountIgnore(text: string, prefix: string): string {
     for (; i < folders.length; i++) {
       const seg = segments[i];
       if (seg === undefined) {
-        translated = EVERYTHING; // the pattern names a folder above the mount, or the mount's own
+        translated = EVERYTHING; // the pattern names a folder above the mount, or the folder of the mount
         break;
       }
       if (seg.includes('**')) {
-        // "**" may take up any part of the prefix: from here on, at any depth.
+        // "**" can match any part of the prefix. From this position, the pattern applies at any depth.
         const rest = segments.slice(i).join('/');
         translated = `${rest.startsWith('**') ? '' : '**/'}${rest}${folder ? '/' : ''}`;
         break;

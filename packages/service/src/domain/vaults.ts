@@ -8,14 +8,14 @@ import type { RepoRow, VaultRow } from '../store/rows.ts';
 import { shareWithSharer } from '../store/shares.ts';
 import type { Mounts } from './mounts.ts';
 
-// Vaults and their mounts (design doc: Vaults): what a vault holds, as the
-// plugin sees it, and giving a vault its repo.
+// Vaults and their mounts (design doc: Vaults): the contents of a vault, as the
+// plugin sees them, and the selection of a repo for a vault.
 
-/** A vault's mounts, as the plugin sees them: root, shares, and shares from peers. */
+/** The mounts of a vault, as the plugin sees them: the root, shares, and shares from peers. */
 export function mountsOf(db: Db, repos: RepoManager, vaultId: number): MountInfo[] {
   return mountsInVault(db, vaultId).map((m): MountInfo => {
     if (m.kind === 'remote') {
-      // A share from a peer's user: served by that service, reached with a session there.
+      // A share from a user of a peer. The peer gives its data, and the device has a session there.
       const o = offerWithPeer(db, m.offer_id!)!;
       return {
         id: m.id,
@@ -59,9 +59,9 @@ export function mountsOf(db: Db, repos: RepoManager, vaultId: number): MountInfo
 }
 
 /**
- * Make a repo a vault's root mount, and with `owner`, its user an owner of
- * the repo first. Refused while a share mount of the vault is named like a
- * top-level folder of the repo.
+ * Makes a repo the root mount of a vault. With `owner`, first makes its user an
+ * owner of the repo. The service rejects this while a share mount of the vault
+ * has the same name as a top-level folder of the repo.
  */
 export async function setRoot(
   db: Db,

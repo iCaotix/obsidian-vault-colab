@@ -5,16 +5,16 @@ import { SyncEngine } from '../src/sync/engine.ts';
 import type { SyncApi } from '../src/sync/types.ts';
 import { MemoryFiles, MemoryState, random, same } from './memory.ts';
 
-// A large download replaces a file in several steps, and Obsidian may close
-// after any of them (sync/incoming.ts). Each test here lets a sync go one
-// step further than the last time, ends it there as a crash does, and looks
-// at what the next start makes of it. The service is a few lines in memory:
-// against the real one, with git behind it, these take minutes.
+// A large download replaces a file in some steps, and Obsidian can close after
+// each of them (sync/incoming.ts). In each test here, a sync goes one step
+// further than the last time, and then ends as in a crash. The test then
+// examines the result of the next start. The service is some lines of code in
+// memory, because these tests take minutes with the real service and git.
 
 const PIECE = 1000;
 const STATE = '.obsidian/plugins/vault-colab/state/';
 
-/** A service with one mount, and every change a device sent it. */
+/** A service with one mount, and all the changes that a device sent to it. */
 class Service implements SyncApi {
   readonly files = new Map<string, Uint8Array>();
   readonly blobs = new Map<string, Uint8Array>();
@@ -55,7 +55,7 @@ class Service implements SyncApi {
   }
 }
 
-/** One device; a new engine for every sync, as after a start. */
+/** One device. Each sync has a new engine, as after a start. */
 class Phone {
   readonly files = new MemoryFiles();
   readonly state = new MemoryState();
@@ -88,7 +88,7 @@ class Phone {
     return this.files.files.get(`${this.folder}/${path}`)?.data;
   }
 
-  /** Lets `steps` writes through, then ends every further one; false when the sync got to its end. */
+  /** Lets `steps` writes through, then stops all the other writes. Returns false when the sync was complete. */
   async stoppedAfter(steps: number): Promise<boolean> {
     let left = steps;
     const undo: (() => void)[] = [];
@@ -113,18 +113,18 @@ class Phone {
     return left < 0;
   }
 
-  /** What is left of downloads. */
+  /** The files that are still there from downloads. */
   traces() {
     return this.files.paths().filter((p) => p.startsWith(STATE));
   }
 }
 
-/** Runs `attempt` with one more step each time, until a sync gets to its end; answers how many it took. */
+/** Runs `attempt` with one more step each time, until a sync is complete. Returns the number of steps. */
 async function everyStep(attempt: (steps: number) => Promise<boolean>): Promise<number> {
   for (let steps = 0; ; steps++) if (!(await attempt(steps))) return steps;
 }
 
-describe('a large download that Obsidian closes on', () => {
+describe('a large download during which Obsidian closes', () => {
   const start = async (old: Uint8Array | null) => {
     const service = new Service();
     const phone = new Phone(service);
@@ -137,7 +137,7 @@ describe('a large download that Obsidian closes on', () => {
   it.each([
     ['a new file', false],
     ['a new version', true],
-  ])('%s is whole at the next start, and nothing is deleted for the others', async (_name, replaces) => {
+  ])('%s is complete at the next start, and no file is deleted for the other devices', async (_name, replaces) => {
     const steps = await everyStep(async (n) => {
       const { service, phone } = await start(replaces ? random(2500) : null);
       const film = random(3500);
@@ -150,11 +150,11 @@ describe('a large download that Obsidian closes on', () => {
       expect(phone.traces(), `after ${n} steps`).toEqual([]);
       return stopped;
     });
-    // Four pieces, the note, one or two moves, the state, the note again, the old file.
+    // Four pieces, the move record, one or two moves, the state, the move record again, the old file.
     expect(steps).toBeGreaterThanOrEqual(replaces ? 10 : 9);
   });
 
-  it('a version that came meanwhile wins, without a conflict copy', async () => {
+  it('a version that came at the same time has priority, without a conflict copy', async () => {
     await everyStep(async (n) => {
       const { service, phone } = await start(random(2500));
       await service.put('film.mp4', random(3500));
@@ -170,7 +170,7 @@ describe('a large download that Obsidian closes on', () => {
     });
   });
 
-  it('a file changed on both sides keeps both versions', async () => {
+  it('a file that changed on the two sides keeps the two versions', async () => {
     await everyStep(async (n) => {
       const { service, phone } = await start(random(2500));
       const [theirs, mine] = [random(3500), random(2800)];
@@ -192,7 +192,7 @@ describe('a large download that Obsidian closes on', () => {
     });
   });
 
-  it('a file edited after the stop is an edit, not the download', async () => {
+  it('a file that the user edited after the stop is an edit, not the download', async () => {
     await everyStep(async (n) => {
       const { service, phone } = await start(random(2500));
       await service.put('film.mp4', random(3500));
@@ -207,7 +207,7 @@ describe('a large download that Obsidian closes on', () => {
     });
   });
 
-  it('a folder renamed after the stop gets the file under its new name', async () => {
+  it('a folder that was renamed after the stop gets the file with its new name', async () => {
     await everyStep(async (n) => {
       const { service, phone } = await start(random(2500));
       const film = random(3500);

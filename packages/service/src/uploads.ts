@@ -11,25 +11,28 @@ import { mib } from './http/context.ts';
 import type { RepoManager } from './repos.ts';
 import type { RepoRow } from './store/rows.ts';
 
-// Files a device uploads raw before the change that names them (design doc:
-// Commit request, large files), in pieces. The bytes go to a file under the
-// data folder as they arrive and from there into the clone, so the
-// service never holds them in memory; a change by the same user may then name
-// the blob by its sha.
+// Files that a device uploads as raw bytes and in pieces, before the change
+// that identifies them (design doc: Commit request, large files). The bytes go
+// to a file below the data folder when they come, and from there into the
+// clone. Thus the service never has the full file in memory. After that, a
+// change by the same user can identify the blob by its sha.
 
-/** How long an upload may be named by a change, and how long one waits for its next piece. A sync takes seconds. */
+/**
+ * The time during which a change can use an upload, and the maximum time that
+ * an upload waits for its next piece. A sync takes some seconds.
+ */
 export const UPLOAD_TTL_MS = 60 * 60 * 1000;
 
-/** An upload some pieces of which are here. */
+/** An upload that has some of its pieces. */
 interface Transfer {
   file: string;
   size: number;
-  /** The file's length: what came whole. */
+  /** The length of the file: the pieces that came fully. */
   received: number;
   until: number;
 }
 
-/** A piece as a device sends it: where in the file it belongs, of how many bytes in all. */
+/** A piece as a device sends it: its position in the file, and the total number of bytes. */
 interface Piece {
   sha: string;
   size: number;
@@ -41,11 +44,14 @@ export class Uploads {
   private readonly dir: string;
   private readonly repos: RepoManager;
   private readonly now: () => number;
-  /** `user:repo:sha` to the blob and when its upload ends being usable. In memory: a restart asks for the file again. */
+  /**
+   * `user:repo:sha`, with the blob and the time when its upload expires. This
+   * map is in memory. After a restart, the service asks for the file again.
+   */
   private readonly held = new Map<string, { blob: StoredBlob; until: number }>();
-  /** Uploads under way, under the same keys. */
+  /** Uploads in progress, with the same keys. */
   private readonly transfers = new Map<string, Transfer>();
-  /** One piece of a transfer at a time: two devices of a user may send the same file. */
+  /** Only one piece of a transfer at a time, because two devices of a user can send the same file. */
   private readonly mutex = new KeyedMutex();
 
   constructor(dir: string, repos: RepoManager, now: () => number = Date.now) {
@@ -54,13 +60,16 @@ export class Uploads {
     this.now = now;
   }
 
-  /** Files left over from a run that stopped mid-upload. */
+  /** Removes the files that stay when the service stops during an upload. */
   async clear(): Promise<void> {
     this.transfers.clear();
     await rm(this.dir, { recursive: true, force: true });
   }
 
-  /** Forget what nobody named or went on with in time (main.ts, every few minutes). */
+  /**
+   * Deletes the uploads that no change used, and that no device continued, in
+   * the time limit (main.ts, at intervals of some minutes).
+   */
   async sweep(): Promise<void> {
     const t = this.now();
     for (const [k, v] of this.held) if (v.until < t) this.held.delete(k);
@@ -73,13 +82,14 @@ export class Uploads {
   }
 
   /**
-   * Take one piece of a file named by the sha it will have. Answers what is
-   * here by now, or, after the last piece, the blob. A piece that does not go
-   * on where the last one ended is refused with where that is: so a device
-   * resumes, and makes good an answer it never got.
+   * Accepts one piece of a file. The sha of the full file identifies it.
+   * Returns the number of bytes that are here, or the blob after the last
+   * piece. If a piece does not start where the last one ended, the service
+   * rejects it and gives the correct position. Thus a device can continue an
+   * upload, also after a lost answer.
    *
-   * Whether the clone has the blob already is not said: that would tell a
-   * recipient what is in the repo outside of their folder.
+   * The answer does not tell if the clone has the blob already. With that data,
+   * a recipient can find the contents of the repo outside their folder.
    */
   async receivePiece(
     row: RepoRow,
@@ -120,7 +130,7 @@ export class Uploads {
         if (bytes === 0) throw badRequest('the piece is empty');
         transfer.received += bytes;
       } catch (e) {
-        // What came of it is cut off again, so `received` stays true.
+        // Remove the bytes of this piece from the file again. Thus `received` stays correct.
         if (received === 0) await this.drop(k, transfer);
         else await truncate(transfer.file, received);
         throw e;
@@ -128,7 +138,7 @@ export class Uploads {
       if (transfer.received < size) return { received: transfer.received };
       try {
         const stored = await this.repos.storeFile(row, transfer.file);
-        if (stored !== sha) throw conflict('upload_mismatch', 'the file that arrived has another sha');
+        if (stored !== sha) throw conflict('upload_mismatch', 'the uploaded file has a different sha');
         const blob = { sha, size };
         this.held.set(k, { blob, until: this.now() + UPLOAD_TTL_MS });
         return blob;
@@ -139,9 +149,9 @@ export class Uploads {
   }
 
   /**
-   * A blob this user uploaded to this repo within the last hour; undefined
-   * otherwise. A change names only such a blob: a sha alone, learned
-   * elsewhere, must never copy a file from outside a shared folder into it.
+   * A blob that this user uploaded to this repo less than one hour ago, or
+   * undefined. A change can use only such a blob. A sha from a different source
+   * must never copy a file from outside a shared folder into it.
    */
   uploaded(userId: number, repoId: number, sha: string): StoredBlob | undefined {
     const entry = this.held.get(key(userId, repoId, sha));
@@ -158,9 +168,10 @@ export class Uploads {
 const key = (userId: number, repoId: number, sha: string) => `${userId}:${repoId}:${sha}`;
 
 /**
- * Add a request's body to a file: how many bytes. Refuses the body as soon as
- * it passes `max`; Hono's bodyLimit is no use here, since it holds a body
- * without a Content-Length in memory to count it.
+ * Adds the body of a request to a file and returns the number of bytes. Rejects
+ * the body immediately when it is larger than `max`. bodyLimit of Hono is not
+ * applicable here. It keeps a body without a Content-Length in memory to count
+ * it.
  */
 async function append(file: string, body: AsyncIterable<Uint8Array> | null, max: number): Promise<number> {
   if (!body) throw badRequest('the request has no body');
@@ -168,7 +179,7 @@ async function append(file: string, body: AsyncIterable<Uint8Array> | null, max:
   async function* counted(chunks: AsyncIterable<Uint8Array>) {
     for await (const chunk of chunks) {
       size += chunk.byteLength;
-      if (size > max) throw new HttpError(413, 'piece_too_large', `this piece may have ${max} bytes`);
+      if (size > max) throw new HttpError(413, 'piece_too_large', `the maximum size of this piece is ${max} bytes`);
       yield chunk;
     }
   }
@@ -177,9 +188,10 @@ async function append(file: string, body: AsyncIterable<Uint8Array> | null, max:
 }
 
 /**
- * Read a piece that is not wanted to its end. Answered before that, the
- * connection is cut while the device still sends, and it sees a network error
- * in place of the answer. More than a piece is not worth the wait.
+ * Reads a piece that is not necessary to its end. If the service answers
+ * earlier, the connection closes while the device still sends. The device then
+ * sees a network error and not the answer. The service does not wait for more
+ * than the size of one piece.
  */
 async function discard(body: AsyncIterable<Uint8Array> | null): Promise<void> {
   if (!body) return;
@@ -190,6 +202,6 @@ async function discard(body: AsyncIterable<Uint8Array> | null): Promise<void> {
       if (size > LIMITS.pieceBytes) return;
     }
   } catch {
-    // The device went away: nobody waits for the answer either.
+    // The device closed the connection. No client waits for the answer.
   }
 }

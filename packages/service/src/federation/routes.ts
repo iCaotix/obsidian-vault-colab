@@ -22,7 +22,7 @@ async function body<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer
   try {
     raw = await c.req.json();
   } catch {
-    throw badRequest('body is not JSON');
+    throw badRequest('the body is not JSON');
   }
   const parsed = schema.safeParse(raw);
   if (!parsed.success) throw badRequest(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
@@ -36,38 +36,38 @@ function id(raw: string | undefined): number {
 }
 
 /**
- * /federation/v1/: what peers ask of this service (design doc: Federation
- * between services). Mounted before the session check: a peer has no
- * session, it signs its requests instead.
+ * /federation/v1/: the requests of peers to this service (design doc:
+ * Federation between services). These routes are before the session check,
+ * because a peer has no session. It signs its requests.
  */
 export function federationRoutes(f: Federation) {
   const { db, identity } = f;
   const fed = new Hono<{ Variables: { peer: PeerRow } }>();
 
-  // --- unsigned, or signed with a key not yet stored -------------------------
+  // --- without a signature, or signed with a key that is not stored -----------
 
-  // Who this service is, for a service about to peer with it.
+  // The identity of this service, for a service that will peer with it.
   fed.get('/about', (c) =>
     c.json({ name: identity.name, public_key: identity.publicKey, version: 1 } satisfies FederationAbout),
   );
 
-  // A service redeeming one of this service's peer invites.
+  // A different service uses a peer invite of this service.
   fed.post('/peer', async (c) => {
     const req = await signedRequest(c);
     return c.json(await acceptPeering(f, req, await body(c, PeerRequestBody)), 201);
   });
 
-  // A session for a user of a peer, from an assertion her own service signed.
+  // A session for a user of a peer, from an assertion that the service of the user signed.
   fed.post('/session', async (c) => c.json(redeemAssertion(f, await body(c, SessionBody)), 201));
 
   // --- signed by an active peer ----------------------------------------------
 
   fed.use('*', requirePeer(db, identity.name));
 
-  // That the peering works both ways: each side knows the other's name and key.
+  // Shows that the peering operates in the two directions: each side has the name and the key of the other.
   fed.get('/ping', (c) => c.json({ name: identity.name, peer: c.get('peer').name } satisfies FederationPing));
 
-  // The directory: every active user here, so the peer's users can share with them.
+  // The directory: all the active users here. Thus the users of the peer can share with them.
   fed.get('/users', (c) => c.json(localDirectory(db)));
 
   // The peer ended the peering.
@@ -77,26 +77,26 @@ export function federationRoutes(f: Federation) {
     return c.body(null, 204);
   });
 
-  // One of the peer's users was disabled there: their sessions here end.
+  // A user of the peer was disabled there. Their sessions here end.
   fed.post('/users/:name/disabled', (c) => {
     remoteUserDisabled(f, c.get('peer'), c.req.param('name'));
     return c.body(null, 204);
   });
 
-  // --- shares, at the recipient's own service ----------------------------------
+  // --- shares, at the service of the recipient ---------------------------------
 
-  // A share from one of the peer's users to a user here.
+  // A share from a user of the peer to a user here.
   fed.post('/offers', async (c) => c.json(receiveOffer(f, c.get('peer'), await body(c, OfferBody)), 201));
 
-  // The owner changed its mode, or ended it.
+  // The owner changed the mode of the share, or ended it.
   fed.post('/offers/:share_id', async (c) => {
     changeOffer(f, c.get('peer'), id(c.req.param('share_id')), await body(c, OfferChangeBody));
     return c.body(null, 204);
   });
 
-  // --- shares, at the owning service ---------------------------------------------
+  // --- shares, at the service that owns them -------------------------------------
 
-  // The recipient added the share to a vault at home: mount it for her here.
+  // The recipient added the share to a vault at their home service. Mount it for them here.
   fed.post('/shares/:id/accept', async (c) => {
     const { recipient } = await body(c, RecipientBody);
     return c.json(acceptShare(f, c.get('peer'), id(c.req.param('id')), recipient));
@@ -109,7 +109,7 @@ export function federationRoutes(f: Federation) {
     return c.body(null, 204);
   });
 
-  // Anything else under /federation/v1/ is this service's, never a session's.
+  // All the other paths below /federation/v1/ belong to this service, never to a session.
   fed.all('*', () => {
     throw notFound();
   });

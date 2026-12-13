@@ -16,52 +16,55 @@ import { isRepoOwner } from '../store/owners.ts';
 import type { MountRow, RepoRow, ShareRow } from '../store/rows.ts';
 import { setShareHealth, shareById, sharesOfRepo } from '../store/shares.ts';
 
-// Mounts under the access rules (design doc: Access rules and security): who
-// reaches which part of which repo through a mount, and what a mount holds at
-// the repo's current head. Every route that reads or writes notes goes
-// through here, before it touches a clone.
+// Mounts under the access rules (design doc: Access rules and security). This
+// code finds the part of a repo to which a user has access through a mount. It
+// also finds the contents of the mount at the current head of the repo. All the
+// routes that read or write notes use this code before they use a clone.
 
-/** A mount resolved for one user: the repo, the part of it the mount reaches, and how. */
+/** A mount for one user: the repo, the part of the repo in the mount, and the type of access. */
 export interface ResolvedMount {
   repo: RepoRow;
-  /** Repo path of the shared folder, with its trailing slash; '' for a root mount. */
+  /** The repo path of the shared folder, with the slash at its end. '' for a root mount. */
   prefix: string;
   mode: ShareMode;
   /** Root mounts: top-level folders that belong to share mounts, lower case. */
   excluded: Set<string>;
-  /** Share mounts: the share, whose folder must exist. */
+  /** Share mounts: the share. Its folder must exist. */
   share: ShareRow | null;
 }
 
-/** Subtrees whose blob shas are kept: more than a household's vaults and shared folders. */
+/** The maximum number of subtrees in the cache. This is more than the vaults and shared folders of one household. */
 const MAX_SUBTREES = 50;
 
-const SHARE_PAUSED = "the shared folder is missing from the owner's repo; the share is paused";
+const SHARE_PAUSED = "the shared folder is not in the owner's repo. The share is paused";
 
 /**
- * A share mount's folder name: one segment, and not a dot-folder. A mount
- * named `.obsidian` would drop the shared notes into the config folder and
- * stop the root mount from syncing it; `.trash` and the like are no better.
+ * The folder name of a share mount: one segment that does not start with a dot.
+ * If a mount has the name `.obsidian`, the shared notes go into the config
+ * folder, and the root mount no longer syncs that folder. Names like `.trash`
+ * cause similar problems.
  */
 export function mountName(raw: string): string {
   const name = normalizeRelPath(raw.trim());
-  if (name.includes('/')) throw badRequest('a mount name is a single folder name');
-  if (name.startsWith('.')) throw badRequest('a mount name cannot start with "."');
+  if (name.includes('/')) throw badRequest('a mount name must be the name of one folder');
+  if (name.startsWith('.')) throw badRequest('a mount name must not start with "."');
   return name;
 }
 
-/** Live editing is for Markdown notes only. */
+/** Live co-editing is only for Markdown notes. */
 
 export class Mounts {
   private readonly db: Db;
   private readonly repos: RepoManager;
   /**
-   * Blob shas in a mount's subtree at its current head, for the blob check
-   * (Access rules, step 5). A tree read fills it, so the blob reads of a sync
-   * that follow cost one ls-tree per head, not one per file. Only the latest
-   * head of each subtree: every change makes a new one, nobody asks for an old
-   * one again, and one holds some 150 bytes per file. Least recently used
-   * subtrees go first.
+   * The blob shas in the subtree of a mount at its current head, for the blob
+   * check (Access rules, step 5). A tree read fills this cache. Thus the blob
+   * reads of a sync cost one ls-tree for each head, and not one for each file.
+   *
+   * The cache keeps only the last head of each subtree, because each change
+   * makes a new head and no device asks for an old one. One head uses
+   * approximately 150 bytes for each file. The cache first removes the subtrees
+   * that were not used for the longest time.
    */
   private readonly subtrees = new Map<string, { head: string; shas: Set<string> }>();
 
@@ -70,9 +73,9 @@ export class Mounts {
     this.repos = repos;
   }
 
-  // --- a vault's mounts and their names ----------------------------------------
+  // --- the mounts of a vault and their names ------------------------------------
 
-  /** A mount of one of the user's vaults, or 404: nobody can probe other people's mounts. */
+  /** A mount of one of the user's vaults, or 404. Thus a user cannot find the mounts of other users. */
   own(mountId: number, userId: number): MountRow & { user_id: number } {
     const m = mountWithUser(this.db, mountId);
     if (!m || m.user_id !== userId) throw notFound();
@@ -83,7 +86,7 @@ export class Mounts {
     return shareById(this.db, shareId);
   }
 
-  /** The vault's top-level folders that are mounts of their own: shares, and shares from peers. */
+  /** The top-level folders of the vault that are mounts: shares, and shares from peers. */
   shareMountNames(vaultId: number): string[] {
     return shareMountNames(this.db, vaultId);
   }
@@ -93,7 +96,7 @@ export class Mounts {
     return m?.repo_id ? this.repos.row(m.repo_id) : undefined;
   }
 
-  /** A repo's top-level folders at its head, lower case. */
+  /** The top-level folders of a repo at its head, in lower case. */
   async topLevelFolders(row: RepoRow): Promise<Set<string>> {
     const { repo, head } = await this.repos.fresh(row);
     if (!head) return new Set();
@@ -106,9 +109,10 @@ export class Mounts {
   }
 
   /**
-   * A share mount's folder must not be another mount's, nor a top-level
-   * folder of the vault's repo; in any letter case. `current` is the name a
-   * mount being renamed has now, which it may keep.
+   * The folder name of a share mount must not be in use. It must not be the
+   * name of a different mount, or of a top-level folder in the repo of the
+   * vault. Letter case has no effect. `current` is the current name of a mount
+   * during a rename. The mount can keep this name.
    */
   async checkName(vaultId: number, name: string, current: string | null = null): Promise<void> {
     const lower = name.toLowerCase();
@@ -116,28 +120,29 @@ export class Mounts {
     if (taken.some((n) => n.toLowerCase() === lower)) throw conflict('name_clash');
     const root = this.rootRepoOf(vaultId);
     if (root && (await this.topLevelFolders(root)).has(lower)) {
-      throw conflict('name_clash', `the vault already has a top-level folder ${name}`);
+      throw conflict('name_clash', `the vault already has the top-level folder ${name}`);
     }
   }
 
   /**
-   * Make a repo a vault's root mount: refused while a share mount of the
-   * vault is named like a top-level folder of the repo, whose files would
-   * land in the share's folder.
+   * Makes a repo the root mount of a vault. The service rejects this while a
+   * share mount of the vault has the same name as a top-level folder of the
+   * repo. If it did not, the files of that folder go into the folder of the
+   * share.
    */
   async checkRoot(vaultId: number, repo: RepoRow): Promise<void> {
     const folders = await this.topLevelFolders(repo);
     const clash = this.shareMountNames(vaultId).find((n) => folders.has(n.toLowerCase()));
-    if (clash) throw conflict('name_clash', `the repo has a top-level folder named like the mount ${clash}`);
+    if (clash) throw conflict('name_clash', `the repo has a top-level folder with the same name as the mount ${clash}`);
   }
 
   // --- the access rules ----------------------------------------------------------
 
   /**
-   * Access rules, steps 1 to 3: the mount must be one of the user's vaults';
-   * a root mount needs the user to own its repo, a share mount an active (or
-   * broken) share to them. A share from a peer lives on the peer: this
-   * service serves nothing of it.
+   * Access rules, steps 1 to 3. The mount must be in one of the user's vaults.
+   * For a root mount, the user must be an owner of its repo. For a share mount,
+   * the user must have an active (or broken) share. A share from a peer is on
+   * the peer, and this service gives no data from it.
    */
   resolve(mountId: number, userId: number): ResolvedMount {
     const m = this.own(mountId, userId);
@@ -149,30 +154,33 @@ export class Mounts {
       return { repo, prefix: '', mode: 'rw', excluded, share: null };
     }
     const share = this.share(m.share_id!)!;
-    // A broken share still resolves: tree() decides whether it has recovered.
+    // A broken share is still valid here. tree() finds if the folder is there again.
     if (share.recipient_id !== userId || (share.state !== 'active' && share.state !== 'broken')) {
-      throw new HttpError(410, 'mount_gone', `the share is ${share.state}`);
+      throw new HttpError(410, 'mount_gone', `the state of the share is ${share.state}`);
     }
     return { repo: this.repos.row(share.repo_id)!, prefix: share.path, mode: share.mode, excluded: new Set(), share };
   }
 
-  /** Access rules, step 3: a write needs a read-write mount. */
+  /** Access rules, step 3: a write is possible only with a read-write mount. */
   requireWritable(r: ResolvedMount): void {
     if (r.mode !== 'rw') throw forbidden('the share is read-only');
   }
 
-  /** A share whose folder is missing pauses: nothing is saved, reverted or edited live through it. */
+  /** A share without its folder is paused. Through it, a user cannot save, revert or edit live. */
   requireActiveShare(r: ResolvedMount): void {
     if (r.share && r.share.state !== 'active') throw conflict('share_broken', SHARE_PAUSED);
   }
 
-  /** A mount path in a top-level folder that is a share mount of the vault: not the root mount's. */
+  /**
+   * True for a mount path in a top-level folder that is a share mount of the
+   * vault. This path is not in the root mount.
+   */
   isExcluded(r: ResolvedMount, mountPath: string): boolean {
     const top = topLevelFolder(mountPath);
     return top !== null && r.excluded.has(top.toLowerCase());
   }
 
-  /** Selects the repo paths in a mount, and of those only `paths` (mount paths) when given. */
+  /** Selects the repo paths in a mount. If `paths` (mount paths) is given, selects only those. */
   inMount(r: ResolvedMount, paths?: readonly string[]): (repoPath: string) => boolean {
     const wanted = paths ? new Set(paths) : null;
     return (path) => {
@@ -181,26 +189,27 @@ export class Mounts {
     };
   }
 
-  /** A mount path, as the repo path it stands for; refused for a share mount's folder in a root mount. */
+  /** Changes a mount path to its repo path. In a root mount, rejects a path in the folder of a share mount. */
   toRepo(r: ResolvedMount, mountPath: string): string {
     const p = normalizeRelPath(mountPath);
-    if (this.isExcluded(r, p)) throw badRequest(`${p} belongs to a share mount`);
+    if (this.isExcluded(r, p)) throw badRequest(`${p} is in a share mount`);
     return toRepoPath(r.prefix, p);
   }
 
-  /** The repo path a mount path stands for, when the mount reaches it as a live note; else null. */
+  /** The repo path for a mount path, if the mount has access to it as a live note. If not, null. */
   livePath(r: ResolvedMount, mountPath: string): string | null {
     if (r.share && r.share.state !== 'active') return null;
     if (!isMarkdown(mountPath) || this.isExcluded(r, mountPath)) return null;
     return toRepoPath(r.prefix, mountPath);
   }
 
-  // --- what a mount holds ----------------------------------------------------------
+  // --- the contents of a mount ------------------------------------------------------
 
   /**
-   * The mount's files at the working copy's head, as mount paths, and its
-   * unsaved paths. Never an empty tree for a share whose folder is missing:
-   * the recipient's sync would read it as "everything was deleted".
+   * The files of the mount at the head of the working copy, as mount paths, and
+   * its unsaved paths. If the folder of a share is missing, the result is never
+   * an empty tree. The sync of the recipient reads an empty tree as a deletion
+   * of all the files.
    */
   async tree(r: ResolvedMount): Promise<{ repo: BareRepo; head: string | null; files: TreeFile[]; unsaved: string[] }> {
     const { repo, head, unsaved: changed } = await this.repos.fresh(r.repo);
@@ -225,7 +234,7 @@ export class Mounts {
     return { repo, head, files, unsaved };
   }
 
-  /** The blob shas the mount may read at its current head, from the cache when it has them. */
+  /** The blob shas that the mount can read at its current head. They come from the cache if they are there. */
   async shas(r: ResolvedMount): Promise<{ repo: BareRepo; shas: Set<string> }> {
     const { repo, head } = await this.repos.fresh(r.repo);
     const key = this.subtreeKey(r);
@@ -239,14 +248,17 @@ export class Mounts {
     return { repo: tree.repo, shas: new Set(tree.files.map((f) => f.sha)) };
   }
 
-  /** The working copy's unsaved changes in the mount, with repo paths. */
+  /** The unsaved changes of the working copy in the mount, with repo paths. */
   async unsaved(r: ResolvedMount): Promise<TreeChange[]> {
     const { unsaved } = await this.repos.fresh(r.repo);
     const keep = this.inMount(r);
     return unsaved.filter((ch) => keep(ch.path));
   }
 
-  /** Unsaved renames with both paths in the mount, Git finding them by content: new mount path to old. */
+  /**
+   * Unsaved renames with the two paths in the mount, as a map from the new
+   * mount path to the old one. Git finds them by content.
+   */
   async renames(r: ResolvedMount): Promise<Map<string, string>> {
     const { repo, head } = await this.repos.fresh(r.repo);
     if (!head) return new Map();
@@ -258,7 +270,10 @@ export class Mounts {
     return pairs;
   }
 
-  /** Mount paths with the other half of each rename among them: a rename is saved or reverted whole. */
+  /**
+   * The mount paths together with the second path of each rename. A save or a
+   * revert always includes the two paths of a rename.
+   */
   async withRenames(r: ResolvedMount, paths: readonly string[]): Promise<string[]> {
     const all = new Set(paths);
     for (const [to, from] of await this.renames(r)) {
@@ -270,9 +285,9 @@ export class Mounts {
     return [...all];
   }
 
-  // --- share health ------------------------------------------------------------------
+  // --- the condition of shares --------------------------------------------------------
 
-  /** Re-check every accepted share of a repo after its head moved. */
+  /** Examines all the accepted shares of a repo after its head changed. */
   async refreshShares(row: RepoRow): Promise<void> {
     const shares = sharesOfRepo(this.db, row.id, ['active', 'broken']);
     if (shares.length === 0) return;
@@ -281,10 +296,11 @@ export class Mounts {
   }
 
   /**
-   * Design doc: "Owner renames or moves a shared folder". A share whose folder
-   * is missing at the head is broken, and recovers when the folder is back.
-   * The folder never vanishes from a recipient's own commits (would_empty_share),
-   * so an empty prefix always means the owner's side moved or deleted it.
+   * Design doc: "Owner renames or moves a shared folder". If the folder of a
+   * share is missing at the head, the share is broken. It is active again when
+   * the folder is back. The commits of a recipient never remove the folder
+   * (would_empty_share). Thus an empty prefix always means that the owner moved
+   * or deleted it.
    */
   private setShareHealth(share: ShareRow, present: boolean): void {
     if (!present && share.state === 'active') setShareHealth(this.db, share.id, 'broken');

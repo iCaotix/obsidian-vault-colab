@@ -5,8 +5,9 @@ import { api, type Body } from '../api.ts';
 import { when } from '../format.ts';
 import { Action, copy, Field, FormGroup, Group, Items, Row, State, useApp, Warning } from '../ui.tsx';
 
-// The Peers page (design doc: Federation between services): this service's
-// name, the services it is peered with, inviting one and redeeming an invite.
+// The Peers page (design doc: Federation between services): the name of this
+// service, its peers, the form to invite a service, and the form to use an
+// invite.
 
 export function PeersPage({ peers, about }: { peers: PeerInfo[]; about: FederationAbout }) {
   const { refresh, notify, showError } = useApp();
@@ -34,7 +35,7 @@ export function PeersPage({ peers, about }: { peers: PeerInfo[]; about: Federati
     <>
       {invite ? (
         <Group
-          title="Invitation for another service"
+          title="Invitation for a different service"
           controls={
             <button type="button" onClick={() => setInvite(null)}>
               Done
@@ -44,16 +45,17 @@ export function PeersPage({ peers, about }: { peers: PeerInfo[]; about: Federati
           <div class="setting-items">
             <div class="setting-item">
               <div class="setting-item-info">
-                <div class="setting-item-name">Give the other service's admin this URL and code</div>
+                <div class="setting-item-name">Give this URL and this code to the admin of the other service</div>
                 <div class="setting-item-description">
-                  The code is shown only now, works once, and expires on {when(invite.expires_at)}.
+                  This is the only time that the code shows. You can use it one time. It expires on{' '}
+                  {when(invite.expires_at)}.
                 </div>
                 <code>{invite.url}</code>
                 <code>{invite.code}</code>
                 {invite.url.startsWith('http:') ? (
                   <Warning>
-                    This service's URL is plain http://: notes and session tokens between the two services cross the
-                    network unencrypted. Use it only on a network you trust.
+                    WARNING: Use this only on a network that you trust. The URL of this service is plain http://. Notes
+                    and session tokens between the two services go through the network without encryption.
                   </Warning>
                 ) : null}
               </div>
@@ -75,12 +77,12 @@ export function PeersPage({ peers, about }: { peers: PeerInfo[]; about: Federati
         }
         desc={
           <>
-            Other Vault Colab services whose users can share folders with this one's. This service is{' '}
-            <strong>{about.name}</strong>.
+            Other Vault Colab services. Their users and the users of this service can share folders with each other.
+            This service is <strong>{about.name}</strong>.
           </>
         }
       >
-        <Items empty="No peers.">
+        <Items empty="There are no peers.">
           {peers.map((p) => (
             <Row
               key={p.id}
@@ -88,7 +90,7 @@ export function PeersPage({ peers, about }: { peers: PeerInfo[]; about: Federati
               desc={[
                 p.url,
                 `since ${when(p.created_at)}`,
-                p.plain_http ? <Warning>plain http: unencrypted</Warning> : null,
+                p.plain_http ? <Warning>plain http: no encryption</Warning> : null,
               ]}
             >
               <State of={p.state} />
@@ -97,7 +99,7 @@ export function PeersPage({ peers, about }: { peers: PeerInfo[]; about: Federati
                   label="End"
                   action={async () => {
                     const { peer_told } = await api<{ peer_told: boolean }>('DELETE', `/admin/peers/${p.id}`);
-                    if (!peer_told) notify(`${p.name} could not be told; the peering ended here only.`);
+                    if (!peer_told) notify(`Could not tell ${p.name}. The peering ended only here.`);
                   }}
                   cls="danger"
                   confirm
@@ -107,11 +109,11 @@ export function PeersPage({ peers, about }: { peers: PeerInfo[]; about: Federati
           ))}
         </Items>
       </Group>
-      <FormGroup title="Join another service" submit="Peer" onSubmit={redeem}>
+      <FormGroup title="Join a different service" submit="Peer" onSubmit={redeem}>
         <Field
           name="url"
-          label="Other service's URL"
-          desc="From its admin's invitation."
+          label="URL of the other service"
+          desc="From the invitation of its admin."
           type="url"
           placeholder="https://notes.example.org"
           required

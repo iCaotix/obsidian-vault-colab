@@ -17,10 +17,11 @@ import { mountContexts } from '../src/sync/contexts.ts';
 import { SyncEngine } from '../src/sync/engine.ts';
 import { diskAdapter } from './disk-adapter.ts';
 
-// Logging in and choosing a vault (obsidian/account.ts) with real files,
-// against two real services set up alike, so that their ids are the same.
+// Tests the login and the selection of a vault (obsidian/account.ts) with real
+// files, against two real services. The setup of the two services is the same.
+// Thus their ids are the same.
 
-/** What the dialogs answer. */
+/** The answers of the dialogs. */
 const answers = vi.hoisted(() => ({
   login: {} as object,
   vault: null as object | null,
@@ -45,7 +46,7 @@ vi.mock('../src/obsidian/modals/vault-picker.ts', () => ({
 
 const HOME = 'http://home.test';
 const OTHER = 'http://other.test';
-/** HOME after it moved to another address. */
+/** HOME after a move to a different address. */
 const MOVED = 'https://colab.example';
 const PLUGIN_DIR = '.obsidian/plugins/vault-colab';
 const shown = (Notice as unknown as { shown: string[] }).shown;
@@ -62,7 +63,7 @@ const transport = async (req: HttpRequest) => {
   return { status: res.status, bytes: new Uint8Array(await res.arrayBuffer()) };
 };
 
-/** A client logged in as a user of a service. */
+/** A client that is logged in as a user of a service. */
 async function user(url: string, name: string): Promise<ApiClient> {
   const api = new ApiClient(url, null, transport);
   api.token = (await api.login(name, `${name}-password`, 'test')).token;
@@ -127,7 +128,7 @@ async function newDevice() {
       answers.login = { serviceUrl: url, username: name, password: `${name}-password`, ...more };
       return account.logIn();
     },
-    /** As Syncing does. */
+    /** The same as in the class Syncing. */
     async sync() {
       await core.refreshMe();
       settings.service ??= await api.service();
@@ -185,7 +186,7 @@ beforeEach(() => {
   answers.meanwhile = async () => {};
 });
 
-describe('an Obsidian vault that has synced a vault', () => {
+describe('an Obsidian vault that synced a vault', () => {
   let alice: ApiClient;
   let notes: number;
   let work: number;
@@ -204,7 +205,7 @@ describe('an Obsidian vault that has synced a vault', () => {
     await device.sync();
   });
 
-  it('remembers it by its service, which has a key of its own', async () => {
+  it('records the vault with its service, which has its own key', async () => {
     expect(await paths(alice, notes)).toEqual(['Mine.md']);
     const key = await alice.service();
     expect(device.settings.syncedVault).toEqual({ service: key, url: HOME, username: 'alice', id: notes });
@@ -212,7 +213,7 @@ describe('an Obsidian vault that has synced a vault', () => {
     expect(await new ApiClient(OTHER, null, transport).service()).not.toBe(key);
   });
 
-  it('refuses another one under Choose, without a dialog', async () => {
+  it('rejects a different vault in Choose, without a dialog', async () => {
     answers.vault = { id: work };
     await device.account.chooseVault();
     expect(answers.asked).toBe(0);
@@ -220,7 +221,7 @@ describe('an Obsidian vault that has synced a vault', () => {
     expect(shown).toEqual([expect.stringContaining('This Obsidian vault syncs Notes.')]);
   });
 
-  it('refuses it when the first sync came while the dialog was open', async () => {
+  it('rejects a different vault when the first sync occurred while the dialog was open', async () => {
     const fresh = await newDevice();
     answers.vault = { id: notes };
     await fresh.logIn(HOME, 'alice');
@@ -232,7 +233,7 @@ describe('an Obsidian vault that has synced a vault', () => {
     expect(shown.at(-1)).toContain('This Obsidian vault syncs Notes.');
   });
 
-  it('goes on with it after logging out and in again, also at a new address of the service', async () => {
+  it('continues with the vault after a logout and a login, also at a new address of the service', async () => {
     await device.account.logOut();
     for (const url of [MOVED, HOME]) {
       await device.logIn(url, 'alice');
@@ -245,7 +246,7 @@ describe('an Obsidian vault that has synced a vault', () => {
     expect(await paths(alice, notes)).toEqual(['Mine.md']);
   });
 
-  it('refuses another account and another service, and keeps the session it has', async () => {
+  it('rejects a different account and a different service, and keeps its session', async () => {
     const { token } = device.settings;
     const sessions = async (api: ApiClient) => (await api.sessions()).length;
     const bob = await user(HOME, 'bob');
@@ -259,12 +260,12 @@ describe('an Obsidian vault that has synced a vault', () => {
       expect(device.settings).toMatchObject({ token, serviceUrl: HOME, username: 'alice', vaultId: notes });
       expect(device.core.api).toMatchObject({ token, baseUrl: HOME });
     }
-    // The session made to find out whose account it is ended again.
+    // The session that found the owner of the account ended again.
     expect(await sessions(bob)).toBe(before);
     expect(await device.core.refreshMe()).not.toBeNull();
   });
 
-  it('does not use up an invite, or a setup link of another service', async () => {
+  it('does not use an invite, or a setup link of a different service', async () => {
     const invite = (await (await user(HOME, 'admin')).createInvite()).token;
     await device.logIn(HOME, 'carol', { invite });
     expect(shown.at(-1)).toContain('syncs a vault of alice');
@@ -282,22 +283,22 @@ describe('an Obsidian vault that has synced a vault', () => {
     expect((await new ApiClient(OTHER, null, transport).setup(code, 'elsewhere')).user.username).toBe('alice');
   });
 
-  it('keeps syncing it when a setup link names another vault, and says so', async () => {
+  it('continues to sync the vault when a setup link is for a different vault, and tells the user', async () => {
     const code = (await alice.ownSetupLink(work)).code;
     await device.logIn(HOME, '', { setup: code });
     expect(device.settings.vaultId).toBe(notes);
-    expect(shown.at(-1)).toContain('goes on syncing Notes');
+    expect(shown.at(-1)).toContain('continues to sync Notes');
   });
 
-  it('keeps the session when a login fails', async () => {
+  it('keeps the session when a login is not successful', async () => {
     const { token } = device.settings;
     await device.logIn(HOME, 'alice', { password: 'mistyped' });
-    expect(shown.at(-1)).toContain('Login failed');
+    expect(shown.at(-1)).toContain('Cannot log in');
     expect(device.core.api.token).toBe(token);
     expect(await device.core.refreshMe()).not.toBeNull();
   });
 
-  it('takes another once it was deleted, with nothing left of it that would delete or hide a file', async () => {
+  it('accepts a different vault after the first one is deleted, and keeps no data that can delete or hide a file', async () => {
     const gone = await newVault(alice, 'Gone');
     const moving = await newDevice();
     answers.vault = { id: gone };

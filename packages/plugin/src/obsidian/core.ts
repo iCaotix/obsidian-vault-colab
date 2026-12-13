@@ -7,12 +7,13 @@ import type { Settings } from '../settings.ts';
 import { mountContexts } from '../sync/contexts.ts';
 import { defaultIgnore, type IgnoreMatcher, ignoreMatcher } from '../sync/ignore.ts';
 
-// What every part of the plugin shares: its settings, the client of the
-// home service and the services of the vault's mounts, the user and their
-// vaults as /me last answered, and the session. The parts in obsidian/ each
-// take this, and only the other parts they call; main.ts wires them.
+// The data that all the parts of the plugin share. This is the settings, the
+// client of the home service, the services of the mounts and the session. It
+// also includes the user and the vaults from the last /me answer. Each part in
+// obsidian/ gets this object and only the other parts that it calls. main.ts
+// connects them.
 
-/** An error's message, for a notice. */
+/** The message of an error, for a notice. */
 export function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
@@ -21,11 +22,11 @@ export class Core {
   readonly app: App;
   settings: Settings;
   readonly api: ApiClient;
-  /** Routes each mount's requests to its service: home, or a peer's for a remote mount. */
+  /** Sends the requests of each mount to its service: the home service, or a peer service for a remote mount. */
   readonly services: Services;
-  /** Where the plugin's own files are; they never sync. */
+  /** The folder of the plugin's own files. They never sync. */
   readonly pluginDir: string;
-  /** The last /me answer, for what happens between syncs. */
+  /** The last /me answer, for use between syncs. */
   me: MeResponse | null = null;
   private readonly store: (settings: Settings) => Promise<void>;
   private ignoredCache: { text: string; match: IgnoreMatcher } | null = null;
@@ -52,7 +53,7 @@ export class Core {
     await this.store(this.settings);
   }
 
-  /** The ignore list as it is in the settings, or the default list. */
+  /** The ignore list in the settings, or the default list. */
   get ignoreText(): string {
     return this.settings.ignore ?? defaultIgnore(this.app.vault.configDir);
   }
@@ -68,7 +69,10 @@ export class Core {
     return this.me?.vaults.find((v) => v.id === this.settings.vaultId) ?? null;
   }
 
-  /** About to sync this vault: from now on, this Obsidian vault syncs no other (synced-vault.ts). */
+  /**
+   * This runs immediately before a sync of this vault. From now on, this
+   * Obsidian vault syncs no other vault (synced-vault.ts).
+   */
   async rememberSynced(vault: VaultInfo): Promise<void> {
     const { service, serviceUrl: url, username, syncedVault: before } = this.settings;
     const now = { service: service ?? before?.service ?? null, url, username, id: vault.id };
@@ -77,7 +81,11 @@ export class Core {
     await this.saveSettings();
   }
 
-  /** Ask /me again; null when the service can't be reached, or ended this device's session, which is then forgotten. */
+  /**
+   * Ask /me again. Null when there is no connection to the service, or when the
+   * service ended the session of this device. Then the device deletes the
+   * session.
+   */
   async refreshMe(): Promise<MeResponse | null> {
     try {
       this.me = await this.api.me();
@@ -91,9 +99,9 @@ export class Core {
   }
 
   /**
-   * A shared folder was renamed in the vault: its mount takes the new name
-   * here at once, so every path in it maps to the mount, until the next /me
-   * answer has the name from the service.
+   * The user renamed a shared folder in the vault. The mount gets the new name
+   * here immediately. Thus all the paths in the folder belong to the mount,
+   * until the next /me answer contains the name from the service.
    */
   setMountName(mountId: number, name: string): void {
     for (const vault of this.me?.vaults ?? []) {
@@ -101,13 +109,13 @@ export class Core {
     }
   }
 
-  /** Called after each /me answer, until the function it answers is called. */
+  /** Calls `listener` after each /me answer. The returned function stops this. */
   onMe(listener: () => void): () => void {
     this.meListeners.add(listener);
     return () => this.meListeners.delete(listener);
   }
 
-  /** Forget this device's session: logged out, or ended at the service. */
+  /** Delete the session of this device, after a logout or after the service ended it. */
   async forgetSession(): Promise<void> {
     this.services.forget();
     this.settings.token = null;
@@ -117,12 +125,12 @@ export class Core {
     await this.saveSettings();
   }
 
-  /** Called once the session is forgotten, to close what used it. */
+  /** Calls `listener` after the device deletes the session, to close the objects that used it. */
   onForget(listener: () => void): void {
     this.forgetListeners.add(listener);
   }
 
-  /** For commands: logged in, with a vault chosen; otherwise a notice says what is missing. */
+  /** For commands: true if the device is logged in and a vault is selected. If not, a notice tells what is missing. */
   requireVault(): boolean {
     if (!this.settings.token) {
       new Notice(t('need.login'));
@@ -135,7 +143,7 @@ export class Core {
     return true;
   }
 
-  /** The mount a vault path belongs to, with its path inside the mount. */
+  /** The mount that contains a vault path, with the path in the mount. */
   mountOf(path: string): { id: number; mountPath: string } | null {
     const vault = this.currentVault();
     if (!vault) return null;

@@ -1,11 +1,11 @@
-// Git blob hashing, computed the same way on the device and on the service.
+// Calculates the Git blob hash. The device and the service use the same code.
 //
-// Uses WebCrypto rather than node:crypto because the plugin also runs on
-// Obsidian mobile, where Node's modules do not exist.
+// It uses WebCrypto and not node:crypto, because the plugin also operates on
+// Obsidian mobile. The Node modules do not exist there.
 
 const encoder = new TextEncoder();
 
-/** The object id Git gives `content` as a blob: sha1("blob <size>\0" + content). */
+/** The object id that Git gives to `content` as a blob: sha1("blob <size>\0" + content). */
 export async function gitBlobSha(content: Uint8Array): Promise<string> {
   const header = encoder.encode(`blob ${content.byteLength}\0`);
   const buf = new Uint8Array(header.byteLength + content.byteLength);
@@ -15,7 +15,7 @@ export async function gitBlobSha(content: Uint8Array): Promise<string> {
   return toHex(new Uint8Array(digest));
 }
 
-/** Native in Obsidian 1.15's Chrome, Safari and Android WebView; not in Node 24. */
+/** Native in Chrome of Obsidian 1.15, in Safari and in Android WebView. Node 24 does not have it. */
 type NativeHex = Uint8Array & { toHex?: () => string };
 
 export function toHex(bytes: Uint8Array): string {

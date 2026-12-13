@@ -1,11 +1,11 @@
-/* The plugin's dialogs and settings tab, which Obsidian lays out as rows of
+/* The dialogs and the settings tab of the plugin. Obsidian shows them as rows of
    settings. `vault-colab` is on each dialog and on the tab. */
 
 .vault-colab-file-details > p {
   margin: 0;
 }
 
-/* A phone's dialog is a flex column, where the margins of two paragraphs add up. */
+/* On a phone, a dialog is a flex column. There, the margins of two paragraphs are added. */
 .vault-colab > .modal-content > p {
   margin-block: 0 var(--size-4-4);
   overflow-wrap: anywhere;
@@ -24,14 +24,14 @@
   overflow-wrap: anywhere;
 }
 
-/* A long title wraps rather than run under the close button. */
+/* A long title wraps and does not go below the close button. */
 .is-phone .vault-colab .modal-title {
   max-width: calc(100vw - 150px);
   white-space: normal;
   text-wrap: balance;
 }
 
-/* A row of buttons has no text, whose empty box would still add a gap above them. */
+/* A row of buttons has no text. Without this rule, the empty text box adds a gap above the buttons. */
 .vault-colab .setting-item-info:has(> .setting-item-name:empty):has(> .setting-item-description:empty) {
   display: none;
 }
@@ -76,8 +76,8 @@
   resize: vertical;
 }
 
-/* On a phone Obsidian gives every control the full width and no second line,
-   so long ones run out of the dialog. They share a line where they fit. */
+/* On a phone, Obsidian gives each control the full width and no second line. Thus
+   long controls go outside the dialog. Here, controls share a line if they fit. */
 .is-phone .vault-colab .setting-item > .setting-item-control {
   flex-wrap: wrap;
 }
@@ -89,9 +89,9 @@
   width: auto;
 }
 
-/* Beside its controls, a row's text takes the width they leave, and at least
-   two fifths of it: then the controls wrap, instead of squeezing it to a word a
-   line, as two long buttons do on a tablet. */
+/* The text of a row uses the width that its controls do not use, with a minimum of
+   two fifths of the row. At that minimum, the controls wrap. Without this rule, two
+   long buttons on a tablet make the text one word wide. */
 body:not(.is-phone) .vault-colab .setting-item:not(.vault-colab-stacked) > .setting-item-info {
   flex: 1 1 0;
   min-width: 40%;
@@ -103,7 +103,7 @@ body:not(.is-phone) .vault-colab .setting-item:not(.vault-colab-stacked) > .sett
   margin-inline-start: auto;
 }
 
-/* Fields under each other are equally wide, whatever the text beside them. */
+/* Fields in a column have the same width, for all lengths of the adjacent text. */
 body:not(.is-phone)
   .vault-colab
   > .modal-content
@@ -115,7 +115,7 @@ body:not(.is-phone)
   max-width: 100%;
 }
 
-/* The shares in the settings are a list, whose rows Obsidian doesn't stack. */
+/* The shares in the settings are a list. Obsidian does not stack the rows of a list. */
 .is-phone .modal .vault-colab .setting-group.mod-list .setting-items .setting-item.vault-colab-person {
   flex-direction: column;
   align-items: stretch;
@@ -144,7 +144,7 @@ body:not(.is-phone)
   vertical-align: top;
 }
 
-/* One unsaved file: its box and path, what happened to it below, and its diff. */
+/* One unsaved file: its checkbox and path, the type of change below them, and its diff. */
 .vault-colab-file {
   padding: var(--size-4-2) 0;
   border-top: 1px solid var(--background-modifier-border);
@@ -180,7 +180,7 @@ body:not(.is-phone)
   font-size: var(--code-size);
 }
 
-/* A line that wraps goes on under its text, not under its sign. */
+/* A line that wraps continues below its text, not below its sign. */
 .vault-colab-diff > div {
   padding-inline-start: 2ch;
   text-indent: -2ch;
@@ -213,9 +213,9 @@ body:not(.is-phone)
   max-width: 100%;
 }
 
-/* The view that resolves a conflict (src/obsidian/conflict-view.ts). It
-   follows its own width, not the window's: two columns in a wide tab, one in
-   a phone, a side pane or a narrow split. */
+/* The view that resolves a conflict (src/obsidian/conflict-view.ts). Its layout
+   depends on its own width, not on the width of the window. There are two columns
+   in a wide tab, and one on a phone, in a side pane or in a narrow split. */
 
 .workspace-leaf-content .vault-colab-conflict {
   container: vault-colab-conflict / inline-size;
@@ -229,7 +229,7 @@ body:not(.is-phone)
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  /* Below, room for what floats over the view: the status bar, or a phone's navigation bar. */
+  /* Space at the bottom for the status bar, or for the navigation bar of a phone. They are above the view. */
   padding: var(--size-4-4) var(--size-4-6) calc(var(--size-4-18) + var(--safe-area-inset-bottom, 0px));
 }
 
@@ -279,7 +279,7 @@ body:not(.is-phone)
   margin-top: var(--size-4-3);
 }
 
-/* A long path must not widen the view. */
+/* A long path must not make the view wider. */
 .vault-colab-conflict-pick .dropdown {
   flex: 1 1 12em;
   width: 0;
@@ -377,7 +377,7 @@ body:not(.is-phone)
   font-family: var(--font-monospace);
   font-size: var(--code-size);
   tab-size: 2;
-  /* An indented line of JSON without a space would leave its indent alone on a line. */
+  /* Without this rule, an indented line of JSON without spaces wraps after its indent. */
   word-break: break-all;
 }
 

@@ -9,16 +9,17 @@ import { EventServer } from './events.ts';
 import { LiveServer } from './live.ts';
 import { routeUpgrades, UPGRADE_LIMIT_PER_ADDRESS } from './upgrades.ts';
 
-// Every promise has its own catch; one that was missed is logged here and must
-// not end the service for everyone. An exception nobody caught still does: the
-// process may be in any state, and the container starts it again.
+// Each promise has its own catch. If one is missing, this line logs the error,
+// and the service continues for all the users. An exception without a catch
+// ends the process, because its state can be incorrect. The container then
+// starts the service again.
 process.on('unhandledRejection', (e) => console.error('unhandled rejection:', e));
 
 const config = loadConfig();
 mkdirSync(config.dataDir, { recursive: true });
 const db = new Db(config.dbFile);
 await bootstrapAdmin(db, config);
-// The live and event servers start after the app; until then the status page has no counts.
+// The live server and the event server start after the app. Until then, the status page has no numbers for them.
 let servers: { live: LiveServer; events: EventServer } | null = null;
 const {
   app,
@@ -29,39 +30,39 @@ const {
 } = createApp(db, config, {
   connections: () => (servers ? { live: servers.live.stats(), events: servers.events.stats() } : null),
 });
-// Uploads a stop cut short: no change can name them any more.
+// Uploads that a stop interrupted. A change can no longer use them.
 await uploads.clear();
 
-// A consistent copy of the database for the host's backup, at startup and then
-// every backupIntervalMs (design doc: Deployment, backups).
+// A consistent copy of the database for the backup of the host, at the start
+// and then each backupIntervalMs (design doc: Deployment, backups).
 const takeSnapshot = () =>
-  snapshot(db.raw, config.backupDir).catch((e: unknown) => console.error('database snapshot failed:', e));
+  snapshot(db.raw, config.backupDir).catch((e: unknown) => console.error('database snapshot error:', e));
 if (config.backupIntervalMs > 0) {
   void takeSnapshot();
   setInterval(takeSnapshot, config.backupIntervalMs).unref();
 }
 
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
-  console.log(`vault-colab service listening on :${info.port}`);
+  console.log(`vault-colab service is available on :${info.port}`);
 });
-// Repos that save by themselves (design doc: Saved automatically), checked every minute.
+// The repos with automatic saves (design doc: Saved automatically). The service examines them each minute.
 setInterval(() => {
   autosave
     .run(new Date(), config.autosaveHour)
-    .catch((e: unknown) => console.error('the round of automatic saves failed:', e));
+    .catch((e: unknown) => console.error('error in the automatic saves:', e));
 }, 60_000).unref();
-// Uploads nobody named or went on with.
+// Uploads that no change used and no device continued.
 setInterval(() => {
-  uploads.sweep().catch((e: unknown) => console.error('clearing old uploads failed:', e));
+  uploads.sweep().catch((e: unknown) => console.error('could not remove old uploads:', e));
 }, 10 * 60_000).unref();
 // Working copies that changed after their last backup, before the service stopped.
 void repos.backups.all();
 
-// Live documents share the port: WebSocket upgrades to /live go to Hocuspocus.
+// Live documents share the port. WebSocket upgrades to /live go to Hocuspocus.
 const live = new LiveServer(db, liveBackend);
-// Edits a crash left behind go to Git before anyone can open a document again.
+// Edits that a crash left go to Git before a user can open a document again.
 await live.recover();
-// Events that tell devices to sync now, on the same port (design doc: Events).
+// Events that tell devices to sync immediately, on the same port (design doc: Events).
 const events = new EventServer(db, repos, liveBackend.onAccessChange);
 servers = { live, events };
 routeUpgrades(
@@ -70,14 +71,15 @@ routeUpgrades(
   { perAddress: UPGRADE_LIMIT_PER_ADDRESS, trustProxy: config.trustProxy === true },
 );
 
-// `docker stop` sends SIGTERM: finish the requests in flight, then close the
-// database so its WAL is checkpointed. A request that hangs gets 10 seconds.
+// `docker stop` sends SIGTERM. Complete the requests in progress. Then close
+// the database to write its WAL into the database file. A request that does not
+// end has a limit of 10 seconds.
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
-    console.log(`${signal}: shutting down`);
+    console.log(`${signal}: the service stops`);
     setTimeout(() => process.exit(1), 10_000).unref();
-    // Open live documents go into the working copy first, and every working
-    // copy changed since its last backup goes to its host.
+    // Open live documents go into the working copy first. Then each working
+    // copy that changed after its last backup goes to its host.
     void live
       .close()
       .then(() => {

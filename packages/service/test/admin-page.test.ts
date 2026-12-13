@@ -5,10 +5,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { adminPage } from '../src/admin-page.ts';
 import { ADMIN_PASSWORD, passwordOf, type Service, until, useService } from './service.ts';
 
-// The admin page in a browser: the bundle the service serves, run in jsdom,
-// its requests answered by the block's service. Each test opens the page
-// anew, logged out, and uses it as a person would: typing, clicking, and
-// waiting for what it shows.
+// The admin page in a browser. jsdom runs the bundle that the service gives,
+// and the service of the block answers its requests. Each test opens the page
+// again, logged out. It uses the page as a person does: it types, clicks, and
+// waits for the result.
 
 const windows: JSDOM[] = [];
 
@@ -16,7 +16,7 @@ afterEach(() => {
   for (const dom of windows.splice(0)) dom.window.close();
 });
 
-/** The second click of a confirming button counts only half a second after the first. */
+/** The second click of a button with a confirmation is valid only half a second after the first. */
 const CONFIRM_MIN_MS = 500;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -31,15 +31,15 @@ async function openPage(s: Service) {
   windows.push(dom);
   const w = dom.window;
   w.fetch = ((path: string, init?: RequestInit) => Promise.resolve(s.app.request(path, init))) as typeof fetch;
-  // Not in jsdom.
+  // These functions are not in jsdom.
   w.HTMLElement.prototype.scrollIntoView = () => {};
-  // The page's clock, which the test moves on: a confirming button's second click depends on it.
+  // The clock of the page. The test changes it, because the second click of a button with a confirmation uses it.
   let clock = Date.now();
   w.Date.now = () => clock;
   w.eval(script);
   const d = w.document;
 
-  // What a person sees: nothing inside a hidden element, such as the pages not on show.
+  // The text that a person sees, without the contents of hidden elements, for example the pages that are not selected.
   const shown = (node: Element) => node.closest('[hidden]') === null;
   const visibleText = (node: Node): string =>
     node.nodeType === w.Node.TEXT_NODE
@@ -48,10 +48,10 @@ async function openPage(s: Service) {
         ? ''
         : [...node.childNodes].map(visibleText).join('');
   const text = () => visibleText(d.body);
-  /** The first shown element that `selector` matches. */
+  /** The first visible element that `selector` matches. */
   const first = <T extends Element>(selector: string) => [...d.querySelectorAll<T>(selector)].find(shown);
   const buttons = (within: ParentNode = d) => [...within.querySelectorAll('button')].filter(shown);
-  /** The shown setting row whose text has `words`. */
+  /** The visible setting row that contains `words`. */
   const row = (words: string) =>
     [...d.querySelectorAll<HTMLElement>('.setting-item')].find((r) => shown(r) && r.textContent?.includes(words));
 
@@ -68,7 +68,7 @@ async function openPage(s: Service) {
     async lacks(words: string) {
       expect(await until(() => !text().includes(words)), `the page no longer shows "${words}"`).toBe(true);
     },
-    /** A button by its label, once the page has it; within a row when given. */
+    /** A button by its label, when the page has it. If a row is given, the button is in that row. */
     async button(label: string, within?: () => ParentNode | undefined): Promise<HTMLButtonElement> {
       const find = () => buttons(within?.() ?? d).find((b) => b.textContent?.trim() === label);
       const found = await until(() => find() !== undefined);
@@ -78,7 +78,7 @@ async function openPage(s: Service) {
     async click(label: string, within?: () => ParentNode | undefined) {
       (await page.button(label, within)).click();
     },
-    /** A field's value, as typing sets it. */
+    /** Sets the value of a field, as when a person types. */
     type(selector: string, value: string) {
       const field = first<HTMLInputElement | HTMLSelectElement>(selector);
       if (!field) throw new Error(`no ${selector}`);
@@ -90,7 +90,7 @@ async function openPage(s: Service) {
       if (!form) throw new Error(`no ${selector}`);
       form.requestSubmit();
     },
-    /** The page's clock moves on by `ms`; nothing else waits. */
+    /** Moves the clock of the page forward by `ms`. Other timers do not wait for it. */
     later(ms: number) {
       clock += ms;
     },
@@ -107,9 +107,9 @@ async function openPage(s: Service) {
 }
 
 describe('the bundle', () => {
-  it('leaves no esbuild process running once the page is bundled', () => {
+  it('leaves no esbuild process after the page is bundled', () => {
     expect(adminPage().script.byteLength).toBeGreaterThan(0);
-    // buildSync's worker and its process would hold over 100 MiB for as long as the service runs.
+    // The worker of buildSync and its process use more than 100 MiB while the service runs.
     const children = execFileSync('ps', ['-A', '-o', 'ppid=,command='])
       .toString()
       .split('\n')
@@ -117,8 +117,8 @@ describe('the bundle', () => {
     expect(children.filter((line) => line.includes('esbuild --service'))).toEqual([]);
   });
 
-  it("takes each icon from its own module, never lucide-preact's index of all of them", () => {
-    // The index makes esbuild parse 2000 icons: 200 MiB at startup in a 256 MiB container.
+  it('uses the module of each icon, never the index of lucide-preact', () => {
+    // With the index, esbuild parses 2000 icons: 200 MiB at the start, in a container of 256 MiB.
     const dir = new URL('../src/admin/', import.meta.url);
     const sources = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f));
     const barrel = sources.filter((f) =>
@@ -131,23 +131,23 @@ describe('the bundle', () => {
 describe('the admin page in a browser', () => {
   const s = useService({ people: ['anna'] });
 
-  it('keeps anyone but an admin out, and draws every page from the sidebar', async () => {
+  it('gives access only to an admin, and draws all the pages from the sidebar', async () => {
     const page = await openPage(s);
     await page.logIn({ username: 'anna', password: passwordOf('anna') });
-    await page.shows('This page is for the admin only.');
+    await page.shows('This page is only for the admin.');
     await page.logIn({ username: 'admin', password: ADMIN_PASSWORD });
     await page.shows('admin · Vault Colab admin');
 
     for (const [tab, words] of [
-      ['status', 'Saves at night'],
+      ['status', 'Automatic saves at night'],
       ['activity', 'admin logged in on Admin page'],
       ['accounts', 'logs in with a password'],
-      ['invites', 'Made under Accounts, one per device.'],
+      ['invites', 'You make them under Accounts, one for each device.'],
       ['sessions', 'Admin page (this page)'],
-      ['vaults', 'No vaults.'],
-      ['repos', 'No repos.'],
-      ['shares', 'Nothing is shared.'],
-      ['peers', 'Join another service'],
+      ['vaults', 'There are no vaults.'],
+      ['repos', 'There are no repos.'],
+      ['shares', 'There are no shared folders.'],
+      ['peers', 'Join a different service'],
       ['password', 'New password again'],
     ] as const) {
       page.go(tab);
@@ -156,7 +156,7 @@ describe('the admin page in a browser', () => {
     }
   });
 
-  it('creates an account, shows its setup link once with a QR code and welcome sheet, and the link logs it in', async () => {
+  it('makes an account, shows its setup link one time with a QR code and a welcome sheet, and the link logs in', async () => {
     const page = await openPage(s);
     await page.logIn({ username: 'admin', password: ADMIN_PASSWORD });
     page.go('accounts');
@@ -178,12 +178,12 @@ describe('the admin page in a browser', () => {
 
     await page.click('Log out');
     await page.logIn({ setup: 'not a link' });
-    await page.shows('That is not a setup link, nor the code of one.');
+    await page.shows('This is not a setup link and not the code of a setup link.');
     await page.logIn({ setup: link });
     await page.shows('carl · Vault Colab admin');
   });
 
-  it('asks again before ending a session, and the search hides the rows that lack its words', async () => {
+  it('asks again before it ends a session, and the search hides the rows that do not contain its words', async () => {
     await s.session('anna', passwordOf('anna'), "Anna's phone", 'annaPhone');
     const page = await openPage(s);
     await page.logIn({ username: 'admin', password: ADMIN_PASSWORD });
@@ -196,7 +196,7 @@ describe('the admin page in a browser', () => {
 
     const inRow = () => page.row("Anna's phone");
     await page.click('End', inRow);
-    // Armed, it asks; a second click within half a second is taken for a double click.
+    // After the first click, the button asks. A second click in less than half a second is a double click.
     page.later(CONFIRM_MIN_MS - 100);
     await page.click('End?', inRow);
     await wait(100);
@@ -207,7 +207,7 @@ describe('the admin page in a browser', () => {
     expect((await s.call('annaPhone', 'GET', '/me')).status).toBe(401);
   });
 
-  it('connects a repo, verifies it, and sets it as the repo of a vault made for someone', async () => {
+  it('connects a repo, verifies it, and makes it the repo of a new vault for a user', async () => {
     const remote = await s.newRemote('from-the-page');
     const page = await openPage(s);
     await page.logIn({ username: 'admin', password: ADMIN_PASSWORD });
@@ -217,7 +217,7 @@ describe('the admin page in a browser', () => {
     page.type('input[name="url"]', remote);
     page.type('select[name="auth_kind"]', 'none');
     page.submit('form.setting-group');
-    // A repo without a credential is verified at once, and its panel opens.
+    // The page verifies a repo without a credential immediately, and opens its panel.
     await page.shows('State: ok');
 
     page.go('vaults');
@@ -240,16 +240,16 @@ describe('the admin page in a browser', () => {
     page.later(CONFIRM_MIN_MS);
     await page.click('Set repo?');
     await page.shows(`${remote} · 0 shared folders`);
-    // The repo's panel stayed open on its page meanwhile.
+    // The panel of the repo stayed open on its page.
     page.go('repos');
     await page.shows('State: ok');
   });
 
-  it('makes an invite, whose code it shows only until Done, and revokes it', async () => {
+  it('makes an invite, shows its code only until Done, and revokes it', async () => {
     const page = await openPage(s);
     await page.logIn({ username: 'admin', password: ADMIN_PASSWORD });
     page.go('invites');
-    await page.shows('Made under Accounts, one per device.');
+    await page.shows('You make them under Accounts, one for each device.');
     page.type('input[aria-label="Invite for"]', 'for Dora');
     await page.click('Create invite');
     await page.shows('Invite code');

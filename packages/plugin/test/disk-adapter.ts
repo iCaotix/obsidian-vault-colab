@@ -1,8 +1,9 @@
-// A DataAdapter on real disk with the semantics the plugin relies on from
-// Obsidian's desktop adapter: vault paths without a leading slash, "/" for
-// the root, hidden folders listed, and a mkdir that does NOT create parents.
-// Where it looks wrong, it may be Obsidian that is: before changing it, try
-// the same call in the real app, or the tests pass for code that fails there.
+// A DataAdapter on the real disk that operates as the desktop adapter of
+// Obsidian does. Vault paths have no slash at the start, "/" is the root, lists
+// include hidden folders, and mkdir does NOT make parent folders. If a function
+// here looks incorrect, the cause can be Obsidian. Before you change it, do the
+// same call in the real app. If you do not, the tests can be successful for
+// code that is incorrect in the app.
 import { constants, existsSync } from 'node:fs';
 import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -56,7 +57,8 @@ export function diskAdapter(root: string): DataAdapter {
       await rm(abs(path));
     },
     async rmdir(path: string, recursive: boolean) {
-      // As Obsidian does on desktop (1.15.1): without `recursive` it fails for every folder, an empty one too.
+      // The same as Obsidian on desktop (1.15.1): without `recursive`, this
+      // gives an error for all folders, also for empty ones.
       await rm(abs(path), { recursive });
     },
     async rename(from: string, to: string) {

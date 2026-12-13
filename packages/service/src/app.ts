@@ -47,14 +47,14 @@ import { insertUser, userCount } from './store/users.ts';
 import { clientAddressOf } from './upgrades.ts';
 import { Uploads } from './uploads.ts';
 
-// The service's HTTP side (design doc: Service API): the middleware every
-// request passes, in order, and the route modules, each mounted where it
-// belongs in that order. The routes themselves are in routes/, the rules they
-// apply in domain/.
+// The HTTP part of the service (design doc: Service API). It contains the
+// middleware for all requests, in sequence, and the route modules at their
+// positions in that sequence. The routes are in routes/, and the rules that
+// they apply are in domain/.
 
 export { MAX_COMMIT_BODY_BYTES } from './http/context.ts';
 
-/** What a session of a remote user (federation) may do: sync, save and edit live in its mounts. */
+/** The routes that a session of a remote user (federation) can use: sync, save and live editing in its mounts. */
 const REMOTE_USER_ROUTES: [string, RegExp][] = [
   ['GET', /^\/me$/],
   ['POST', /^\/logout$/],
@@ -65,15 +65,18 @@ const REMOTE_USER_ROUTES: [string, RegExp][] = [
   ['POST', /^\/mounts\/\d+\/blobs\/[0-9a-f]{40}$/],
 ];
 
-/** Errors whose message tells about a repo's host (repos.ts). */
+/** Errors with a message that contains data about the host of a repo (repos.ts). */
 const HOST_ERRORS = new Set(['unreachable', 'no_push', 'branch_missing', 'repo_unverified']);
-const HOST_ERROR_FOR_RECIPIENTS = "the owner's repo cannot be used right now; its owner sees why";
+const HOST_ERROR_FOR_RECIPIENTS = "the owner's repo is not available now. The owner can see the reason";
 
-/** Requests with a body, uploads aside, that one client address may have under way: far above a household's. */
+/**
+ * The maximum number of concurrent requests with a body from one client
+ * address, without uploads. This is much more than one household uses.
+ */
 const BODIES_PER_ADDRESS = 100;
 
 export interface AppOptions {
-  /** The live and event servers' connections, for the status page (main.ts). */
+  /** The connections of the live server and the event server, for the status page (main.ts). */
   connections?: () => Connections | null;
 }
 
@@ -86,8 +89,9 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
 
   // --- access log --------------------------------------------------------------
 
-  // One line per request when it is answered: method, path, status, time. Never
-  // bodies or headers. Health checks come every 30 s and are left out.
+  // One line for each request when the service answers it: method, path,
+  // status, time. It never contains bodies or headers. Health checks occur each
+  // 30 s and are not in the log.
   if (config.accessLog) {
     const log = logger((line) => {
       if (line.startsWith('-->')) console.log(line);
@@ -95,13 +99,14 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
     app.use('*', (c, next) => (c.req.path === '/healthz' ? next() : log(c, next)));
   }
 
-  // --- caching -----------------------------------------------------------------
+  // --- cache -------------------------------------------------------------------
 
-  // Nothing the service answers may be stored. Obsidian's requestUrl goes
-  // through Chromium's HTTP cache, which keeps every response on disk and
-  // treats a 410 without cache headers as fresh forever: a revoked mount's
-  // answer would be replayed for any later mount with its id, and note
-  // contents would outlive the share in the cache folder.
+  // A client must not store the answers of the service. requestUrl of Obsidian
+  // uses the HTTP cache of Chromium. That cache keeps all responses on the
+  // disk, and a 410 without cache headers stays valid there without a time
+  // limit. Thus a later mount with the same id gets the old answer of a revoked
+  // mount. Note contents also stay in the cache folder after the end of the
+  // share.
   app.use('*', async (c, next) => {
     await next();
     if (!c.res.headers.has('cache-control')) c.res.headers.set('cache-control', 'no-store');
@@ -118,7 +123,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   const limit = (limiter: RateLimiter, key: string) => {
     const wait = limiter.take(key);
     if (wait > 0) {
-      throw new HttpError(429, 'rate_limited', `too many requests; try again in ${wait} s`, { retry_after: wait });
+      throw new HttpError(429, 'rate_limited', `too many requests. Try again in ${wait} s`, { retry_after: wait });
     }
   };
 
@@ -127,14 +132,15 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
     try {
       remote = getConnInfo(c).remote.address;
     } catch {
-      // no socket, as in tests
+      // there is no socket, for example in tests
     }
     return clientAddressOf(c.req.header('x-forwarded-for'), remote, config.trustProxy === true);
   };
 
   /**
-   * What went wrong with a repo's host names the host, its URL or its branch.
-   * That is for the repo's owners: through a share, only the code goes out.
+   * An error about the host of a repo contains the host, its URL or its branch.
+   * Only the owners of the repo can see this. For a share, the answer contains
+   * only the error code.
    */
   const aboutHost = (err: HttpError, c: Context): boolean => {
     if (!HOST_ERRORS.has(err.code)) return false;
@@ -149,24 +155,25 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
       return c.json({ error: err.code, message: err.message, ...err.extra }, err.status);
     }
     if (err instanceof PathError) return c.json({ error: 'bad_path', message: err.message, path: err.path }, 400);
-    // Nobody is left to read this, and it is no fault of the service.
-    if (isCutOff(err)) return c.json({ error: 'cut_off', message: 'the request ended early' }, 400);
+    // No client reads this answer, and the error is not in the service.
+    if (isCutOff(err)) return c.json({ error: 'cut_off', message: 'the request ended before it was complete' }, 400);
     console.error(err);
     return c.json({ error: 'internal', message: 'internal error' }, 500);
   });
 
   // --- request bodies --------------------------------------------------------
 
-  // A commit gets its larger limit only after the session check (routes/mounts.ts),
-  // so a client without a session never makes the service buffer more than this.
+  // A commit gets its larger limit only after the session check
+  // (routes/mounts.ts). Thus, for a client without a session, the service never
+  // buffers more than this.
   const smallBody = limitBody(MAX_BODY_BYTES);
-  // Nor more than a few of them at once: a client that sends most of a body
-  // and then waits holds its memory for minutes.
+  // There is also a limit on concurrent requests. A client that sends most of a
+  // body and then waits uses memory for minutes.
   const bodies = new Slots<string>(BODIES_PER_ADDRESS);
   app.use('*', async (c, next) => {
     if (isUpload(c) || c.req.method === 'GET' || c.req.method === 'HEAD') return next();
     const done = bodies.take(clientAddress(c));
-    if (!done) throw new HttpError(429, 'rate_limited', 'too many requests at once', { retry_after: 10 });
+    if (!done) throw new HttpError(429, 'rate_limited', 'too many concurrent requests', { retry_after: 10 });
     try {
       return await smallBody(c, next);
     } finally {
@@ -176,14 +183,14 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
 
   // --- the service's parts ---------------------------------------------------
 
-  // Live connections outlive the request that opened them: after any change
-  // that may take access away, the live server checks them again.
+  // Live connections stay open after the request that opened them. After each
+  // change that can remove access, the live server examines them again.
   const accessListeners = new Set<() => void>();
   const accessChanged = () => {
     for (const listener of accessListeners) listener();
   };
 
-  // Federation: requests from peers, signed instead of carrying a session.
+  // Federation: requests from peers. They have a signature and no session.
   const federation: Federation = {
     db,
     identity: serviceIdentity(db, config),
@@ -213,8 +220,8 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   app.get('/healthz', (c) => c.json({ ok: true }));
   app.route('/federation/v1', federationRoutes(federation));
 
-  // The admin page (design doc: Accounts): static files, served without a
-  // session; the page logs in through /login and only an admin gets further.
+  // The admin page (design doc: Accounts): static files that do not require a
+  // session. The page logs in through /login, and only an admin gets access.
   const adminHeaders = secureHeaders({
     contentSecurityPolicy: {
       defaultSrc: ["'none'"],
@@ -229,7 +236,8 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
     xFrameOptions: 'DENY',
     referrerPolicy: 'no-referrer',
   });
-  // The page, its style and its one script, bundled from admin/ (admin-page.ts); nothing else of the folder.
+  // The page, its style and its one script, bundled from admin/
+  // (admin-page.ts). Other files of the folder are not available.
   const page = adminPage();
   for (const [path, content, type] of [
     ['/admin', page.html, 'text/html; charset=utf-8'],
@@ -241,7 +249,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
     );
   }
   app.get('/admin/', (c) => c.redirect('/admin', 301));
-  // Browsers ask for it on their own; without this it would answer 401.
+  // Browsers ask for it automatically. Without this route, the answer is 401.
   app.get('/favicon.ico', (c) => c.body(null, 204));
 
   app.route('/', publicAccountRoutes(deps));
@@ -257,19 +265,20 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
     c.set('sessionHash', session.sessionHash);
     noteClientVersion(db, session.sessionHash, session.clientVersion, c.req.header(CLIENT_VERSION_HEADER));
     limit(isCommit(c) ? commitLimit : readLimit, String(session.user.id));
-    // A user of a peer (federation) reaches the mounts shared with them, and nothing else here.
+    // A user of a peer (federation) has access to the mounts that are shared with them, and to no other data here.
     if (
       session.user.peer_id !== null &&
       !REMOTE_USER_ROUTES.some(([m, p]) => m === c.req.method && p.test(c.req.path))
     ) {
-      throw forbidden('a user of another service reaches only the folders shared with them here');
+      throw forbidden('a user of a different service has access only to the folders that are shared with them here');
     }
     await next();
   });
 
-  // Any request that may have taken access away rechecks the live and event
-  // connections. A live id and an upload take nothing away; a device's changes
-  // can, when they empty a shared folder and its share breaks.
+  // After each request that can remove access, the service examines the live
+  // connections and the event connections again. A live id and an upload do not
+  // remove access. The changes of a device can, when they make a shared folder
+  // empty and its share breaks.
   app.use('*', async (c, next) => {
     await next();
     if (c.req.method === 'GET' || c.res.status >= 400 || c.req.path.endsWith('/live') || isBlobUpload(c)) return;
@@ -292,7 +301,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   return { app, repos, autosave, uploads, live: liveBackend({ db, repos, mounts, config }, accessListeners) };
 }
 
-/** Create the first admin when the database has no users (design doc: Accounts). */
+/** Make the first admin when the database has no users (design doc: Accounts). */
 export async function bootstrapAdmin(db: Db, config: Config): Promise<void> {
   if (userCount(db) > 0 || !config.adminPassword) return;
   insertUser(db, {

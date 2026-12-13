@@ -15,7 +15,7 @@ import { removeRoot } from '../../service/test/service.ts';
 import { ApiClient, type Transport } from '../src/api.ts';
 import { EventsClient, eventsUrl } from '../src/sync/events.ts';
 
-// The plugin's events client against the service on a real port (design doc: Events).
+// The events client of the plugin against the service on a real port (design doc: Events).
 
 let root: string;
 let db: Db;
@@ -121,12 +121,12 @@ afterAll(async () => {
 });
 
 describe('the events client', () => {
-  it('builds the events URL from the service URL', () => {
+  it('makes the events URL from the service URL', () => {
     expect(eventsUrl('http://localhost:8787')).toBe('ws://localhost:8787/events');
     expect(eventsUrl('https://colab.example/base/')).toBe('wss://colab.example/base/events');
   });
 
-  it("hears another device's change with the mount and its new head", async () => {
+  it('gets a change of a different device, with the mount and its new head', async () => {
     const a = client(alice);
     a.c.start();
     expect(await until(() => a.c.connected)).toBe(true);
@@ -139,7 +139,7 @@ describe('the events client', () => {
     expect(a.states).toEqual([true, false]);
   });
 
-  it('connects again after the service restarts, and stops for good when the session ends', async () => {
+  it('connects again after the service restarts, and stops fully when the session ends', async () => {
     const a = client(alice);
     a.c.start();
     expect(await until(() => a.c.connected)).toBe(true);

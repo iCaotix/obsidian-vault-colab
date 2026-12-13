@@ -9,17 +9,17 @@ import {
   timingSafeEqual,
 } from 'node:crypto';
 
-/** A random bearer secret, URL-safe. */
+/** A random bearer secret that is safe in URLs. */
 export function randomToken(bytes = 32): string {
   return randomBytes(bytes).toString('base64url');
 }
 
-/** How tokens are stored: never the token itself (design doc: sessions, invites). */
+/** The stored form of a token. The service never stores the token (design doc: sessions, invites). */
 export function tokenHash(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
-// --- passwords: Argon2id, OWASP's minimum profile -------------------------
+// --- passwords: Argon2id, the minimum profile of OWASP --------------------
 
 interface ArgonParams {
   memory: number;
@@ -56,7 +56,7 @@ export async function verifyPassword(password: string, phc: string): Promise<boo
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-// --- secrets at rest: AES-256-GCM under the master key ---------------------
+// --- stored secrets: AES-256-GCM with the master key -----------------------
 
 /** iv (12) | tag (16) | ciphertext. */
 export function encryptSecret(masterKey: Buffer, plaintext: string): Buffer {
@@ -76,9 +76,9 @@ export function decryptSecret(masterKey: Buffer, blob: Uint8Array): string {
 // --- live document ids -------------------------------------------------------
 
 /**
- * The opaque id of a file's live document: an HMAC of repo id and repo path
- * under a key derived from the master key. Everyone with access to the file
- * gets the same id, and it tells nothing about the repo or the path.
+ * The opaque id of the live document of a file: an HMAC of the repo id and the
+ * repo path, with a key from the master key. All the users with access to the
+ * file get the same id. The id gives no data about the repo or the path.
  */
 export function liveDocumentId(masterKey: Buffer, repoId: number, repoPath: string): string {
   const key = Buffer.from(hkdfSync('sha256', masterKey, '', 'vault-colab live document id', 32));

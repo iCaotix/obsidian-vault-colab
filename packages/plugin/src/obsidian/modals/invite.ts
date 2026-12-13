@@ -2,7 +2,7 @@ import { type App, Setting } from 'obsidian';
 import { t } from '../../i18n/index.ts';
 import { FormModal } from './form.ts';
 
-/** Shows a new invite code once; the service keeps only its hash. */
+/** Shows a new invite code one time. The service keeps only its hash. */
 export class InviteModal extends FormModal<true> {
   private readonly token: string;
   private readonly expires: string;

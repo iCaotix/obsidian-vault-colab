@@ -11,8 +11,8 @@ import { BareRepo } from '../src/git/repo.ts';
 import { decryptSecret } from '../src/security.ts';
 import { b64, passwordOf, type Service, useService } from './service.ts';
 
-// The service's API end to end, through the Hono app. Each block has a
-// service of its own, with the people and vaults it sets up itself.
+// The API of the service from end to end, through the Hono app. Each block has
+// its own service, and makes its own users and vaults.
 
 async function branchFile(remote: string, path: string): Promise<string | null> {
   try {
@@ -22,7 +22,7 @@ async function branchFile(remote: string, path: string): Promise<string | null> 
   }
 }
 
-/** Replace the remote's main with an unrelated commit, as a force push would. */
+/** Replaces the main branch of the remote with a different commit, as a force push does. */
 async function rewriteRemote(remote: string, files: Record<string, string>): Promise<string> {
   let listing = '';
   for (const [path, text] of Object.entries(files)) {
@@ -45,10 +45,10 @@ interface TwoVaults {
 }
 
 /**
- * Marcel's vault Personal, its repo holding Projects/Trip/Packing.md and a
- * private Inbox.md, all saved; Anna's vault Travel, with Ideas/List.md
- * synced. Many blocks start from these; the block that tests the same steps
- * goes through them itself.
+ * The vault Personal of Marcel has a repo that contains
+ * Projects/Trip/Packing.md and a private Inbox.md, and all is saved. The vault
+ * Travel of Anna contains the synced file Ideas/List.md. Many blocks start from
+ * this. The block that tests these steps does them itself.
  */
 async function twoVaults(s: Service): Promise<TwoVaults> {
   const marcel = await s.vaultWithRepo('marcel', 'Personal');
@@ -80,7 +80,7 @@ describe('accounts', () => {
     ).token;
   };
 
-  it('registers users only with a valid, unused invite', async () => {
+  it('registers users only with a valid invite that is not used', async () => {
     const marcelInvite = await invite();
     await s.ok(null, 'POST', '/register', {
       invite: marcelInvite,
@@ -115,7 +115,7 @@ describe('accounts', () => {
     expect(me.user.author_email).toBe('anna@users.noreply.colab.example');
   });
 
-  it('lists whom a user can share with: the other active accounts here, without their emails', async () => {
+  it('lists the users with whom a user can share: the other active accounts here, without their email addresses', async () => {
     const at = new Date().toISOString();
     s.db.run(
       `INSERT INTO users (username, password_hash, author_name, author_email, state, created_at)
@@ -164,7 +164,7 @@ describe('repos, vaults and root mounts', () => {
       'Inbox.md',
       'Projects/Trip/Packing.md',
     ]);
-    // Synced, not saved: nothing on the branch yet.
+    // The files are synced but not saved. They are not on the branch.
     expect(tree.unsaved!.sort()).toEqual(['.obsidian/app.json', 'Inbox.md', 'Projects/Trip/Packing.md']);
     expect(await branchFile(marcelRemote, 'Inbox.md')).toBeNull();
     const saved = await s.save('marcel', marcelRoot);
@@ -188,17 +188,17 @@ describe('repos, vaults and root mounts', () => {
       changes: [{ op: 'create', path: 'Ideas/List.md', content: b64('ideas\n') }],
     });
 
-    // Anna cannot reach Marcel's repo or mount.
+    // Anna has no access to the repo or the mount of Marcel.
     expect((await s.call('anna', 'GET', `/mounts/${marcelRoot}/tree`)).status).toBe(404);
     expect((await s.call('anna', 'POST', `/repos/${repo.id}/verify`)).status).toBe(404);
     expect((await s.call('anna', 'PUT', `/vaults/${travel.id}/root`, { repo_id: repo.id })).status).toBe(404);
   });
 
-  it('takes names git would read as pathspecs literally', async () => {
+  it('uses names that look like pathspecs to git as file names', async () => {
     const commit = (changes: unknown[]) => s.ok('marcel', 'POST', `/mounts/${marcelRoot}/changes`, { changes });
     const names = [':magic.md', 'Notes/[draft] *idea?.md'];
     await commit(names.map((path) => ({ op: 'create', path, content: b64('one\n') })));
-    // An update has to find the file's sha at exactly this path, or it is a conflict forever.
+    // An update must find the sha of the file at this exact path. If not, there is always a conflict.
     await commit(
       await Promise.all(
         names.map(async (path) => ({
@@ -230,7 +230,7 @@ describe('shares', () => {
     ({ marcelRoot, marcelRemote, annaRoot } = await twoVaults(s));
   });
 
-  it('offers a folder, which the recipient sees without its path', async () => {
+  it('offers a folder, and the recipient does not see its path', async () => {
     const repoId = (await s.ok<MeResponse>('marcel', 'GET', '/me')).repos[0]!.id;
     expect(
       (await s.call('marcel', 'POST', '/shares', { repo_id: repoId, path: '', recipient: 'anna', mode: 'rw' })).status,
@@ -262,7 +262,7 @@ describe('shares', () => {
     expect(JSON.stringify(offered)).not.toContain('Projects');
   });
 
-  it('mounts it under a name that does not clash', async () => {
+  it('mounts it with a name that is not in use', async () => {
     const travel = (await s.ok<MeResponse>('anna', 'GET', '/me')).vaults[0]!;
     const clash = await s.call('anna', 'POST', `/shares/${shareId}/mounts`, { vault_id: travel.id, name: 'ideas' });
     expect(clash.status).toBe(409);
@@ -275,7 +275,7 @@ describe('shares', () => {
       name: 'Trip',
     });
     annaTrip = mount.id;
-    // Once per vault: a second folder of the same files would sync against the first.
+    // Only one time in each vault, because a second folder with the same files syncs against the first one.
     const again = await s.call<{ error: string }>('anna', 'POST', `/shares/${shareId}/mounts`, {
       vault_id: travel.id,
       name: 'Trip again',
@@ -288,14 +288,14 @@ describe('shares', () => {
     expect(tree.files.map((f) => f.path)).toEqual(['Packing.md']);
     expect((await s.call('anna', 'PATCH', `/mounts/${annaTrip}`, { name: '.obsidian' })).status).toBe(400);
 
-    // The root mount refuses writes into the share mount's folder.
+    // The root mount rejects writes into the folder of the share mount.
     const intoMount = await s.call('anna', 'POST', `/mounts/${annaRoot}/changes`, {
       changes: [{ op: 'create', path: 'Trip/x.md', content: b64('x\n') }],
     });
     expect(intoMount.status).toBe(400);
   });
 
-  it('serves only blobs inside the mount', async () => {
+  it('gives only blobs that are in the mount', async () => {
     const packing = await s.sha('anna', annaTrip, 'Packing.md');
     const blob = await s.app.request(`/mounts/${annaTrip}/blob/${packing}`, {
       headers: { authorization: `Bearer ${s.tokens.anna}` },
@@ -306,7 +306,7 @@ describe('shares', () => {
     expect((await s.call('anna', 'GET', `/mounts/${annaTrip}/blob/${inbox}`)).status).toBe(404);
   });
 
-  it("saves the recipient's edit to the owner's repo with the recipient as author", async () => {
+  it('saves the edit of the recipient to the repo of the owner, with the recipient as the author', async () => {
     const before = await s.sha('anna', annaTrip, 'Packing.md');
     await s.ok('anna', 'POST', `/mounts/${annaTrip}/changes`, {
       changes: [
@@ -314,7 +314,7 @@ describe('shares', () => {
         { op: 'create', path: 'Route.md', content: b64('north, then along the coast\n') },
       ],
     });
-    // The owner sees it before anyone saves, and changes a file in the folder and one outside it.
+    // The owner sees it before a save. The owner also changes a file in the folder and a file outside it.
     const marcelTree = await s.ok<TreeResponse>('marcel', 'GET', `/mounts/${marcelRoot}/tree`);
     expect(marcelTree.files.map((f) => f.path)).toContain('Projects/Trip/Route.md');
     expect(marcelTree.unsaved).toContain('Projects/Trip/Route.md');
@@ -334,7 +334,7 @@ describe('shares', () => {
       'Route.md',
     ]);
 
-    // Anna's save takes the folder, Marcel's edit in it too, and nothing outside it.
+    // The save by Anna includes the folder, also the edit by Marcel in it, and nothing outside it.
     expect(await s.save('anna', annaTrip)).toMatchObject({ saved: 2 });
     const log = (await git(['log', '-1', '--format=%an <%ae>|%cn <%ce>|%B', 'main'], { cwd: marcelRemote })).stdout
       .toString()
@@ -351,7 +351,7 @@ describe('shares', () => {
       'Marcel|marcel: saved 1 file via Vault Colab',
     );
 
-    // The old sha is stale now.
+    // The old sha is now out of date.
     const stale = await s.call<{ error: string; paths: string[] }>('anna', 'POST', `/mounts/${annaTrip}/changes`, {
       changes: [{ op: 'update', path: 'Packing.md', sha: before, content: b64('lost\n') }],
     });
@@ -359,7 +359,7 @@ describe('shares', () => {
     expect(stale.json).toMatchObject({ error: 'conflict', paths: ['Packing.md'] });
   });
 
-  it('keeps the recipient inside the shared folder', async () => {
+  it('gives the recipient no access outside the shared folder', async () => {
     for (const path of ['../Inbox.md', '../../Inbox.md', '/Inbox.md', '.git/config']) {
       const r = await s.call('anna', 'POST', `/mounts/${annaTrip}/changes`, {
         changes: [{ op: 'create', path, content: b64('x\n') }],
@@ -368,7 +368,7 @@ describe('shares', () => {
     }
   });
 
-  it('refuses to let the recipient delete the last file', async () => {
+  it('does not let the recipient delete the last file', async () => {
     const tree = await s.ok<TreeResponse>('anna', 'GET', `/mounts/${annaTrip}/tree`);
     const r = await s.call<{ error: string }>('anna', 'POST', `/mounts/${annaTrip}/changes`, {
       changes: tree.files.map((f) => ({ op: 'delete', path: f.path, sha: f.sha })),
@@ -377,7 +377,7 @@ describe('shares', () => {
     expect(r.json.error).toBe('would_empty_share');
   });
 
-  it('pauses a share whose folder the owner removed, and resumes when it is back', async () => {
+  it('pauses a share after the owner removed its folder, and continues when the folder is there again', async () => {
     const owner = await s.ok<TreeResponse>('marcel', 'GET', `/mounts/${marcelRoot}/tree`);
     const trip = owner.files.filter((f) => f.path.startsWith('Projects/Trip/'));
     expect(trip.length).toBeGreaterThan(0);
@@ -392,7 +392,7 @@ describe('shares', () => {
       changes: trip.map((f) => ({ op: 'delete', path: f.path, sha: f.sha })),
     });
 
-    // The owner's commit already marked it; the recipient gets no empty tree.
+    // The commit of the owner already changed its state. The recipient does not get an empty tree.
     expect((await s.ok<MeResponse>('marcel', 'GET', '/me')).shares_owned[0]!.state).toBe('broken');
     const paused = await s.call<{ error: string }>('anna', 'GET', `/mounts/${annaTrip}/tree`);
     expect(paused.status).toBe(409);
@@ -408,7 +408,7 @@ describe('shares', () => {
     expect(back.files.map((f) => f.path).sort()).toEqual(['Packing.md', 'Route.md']);
   });
 
-  it('lets no answer be cached, errors included', async () => {
+  it('prevents the storage of all answers in a cache, also of errors', async () => {
     const tree = await s.ok<TreeResponse>('anna', 'GET', `/mounts/${annaTrip}/tree`);
     const answers = [
       await s.app.request('/healthz'),
@@ -423,7 +423,7 @@ describe('shares', () => {
     expect(answers.map((r) => r.headers.get('cache-control'))).toEqual(Array(5).fill('no-store'));
   });
 
-  it('enforces read-only and revocation', async () => {
+  it('applies read-only access and the end of a share', async () => {
     await s.ok('marcel', 'PATCH', `/shares/${shareId}`, { mode: 'ro' });
     const route = await s.sha('anna', annaTrip, 'Route.md');
     const ro = await s.call('anna', 'POST', `/mounts/${annaTrip}/changes`, {
@@ -435,7 +435,7 @@ describe('shares', () => {
     const gone = await s.call<{ error: string }>('anna', 'GET', `/mounts/${annaTrip}/tree`);
     expect(gone.status).toBe(410);
     expect(gone.json.error).toBe('mount_gone');
-    // A 410 without cache headers would be replayed by Obsidian for any later mount with this id.
+    // Without cache headers, Obsidian uses a 410 again for each later mount with this id.
     const raw = await s.app.request(`/mounts/${annaTrip}/tree`, {
       headers: { authorization: `Bearer ${s.tokens.anna}` },
     });
@@ -448,7 +448,7 @@ describe('shares', () => {
 describe('history rewritten on the host', () => {
   const s = useService({ people: ['marcel'] });
 
-  it('is noted at the next tree read or save, the new head is taken, and unsaved files stay', async () => {
+  it('goes into a note at the next tree read or save, with the new head, and unsaved files stay', async () => {
     const { remote, repo, mount } = await s.vaultWithRepo('marcel', 'Rewritten');
     await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
       changes: [{ op: 'create', path: 'a.md', content: b64('a\n') }],
@@ -461,23 +461,25 @@ describe('history rewritten on the host', () => {
       (await s.ok<MeResponse>('marcel', 'GET', '/me')).repos.find((r) => r.id === repo.id)!.state_detail;
     expect(await detail()).toBeNull();
 
-    // Seen by a tree read: the saved file follows the branch, the unsaved one stays.
+    // A tree read finds the new history. The saved file follows the branch, and the unsaved file stays.
     const second = await rewriteRemote(remote, { 'b.md': 'b\n' });
     const tree = await s.ok<TreeResponse>('marcel', 'GET', `/mounts/${mount}/tree`);
     expect(tree.files.map((f) => f.path)).toEqual(['b.md', 'unsaved.md']);
     expect(tree.unsaved).toEqual(['unsaved.md']);
     expect(await detail()).toMatch(
       new RegExp(
-        `^history rewritten .*${first!.slice(0, 12)} is not in .*${second.slice(0, 12)}; ` +
-          `it dropped 1 file, now deleted on every device: a.md. They are in ${first!.slice(0, 12)}$`,
+        `^history rewritten .*${first!.slice(0, 12)} is not in .*${second.slice(0, 12)}. ` +
+          `The new history does not contain 1 file. All devices deleted: a.md. You can find the deleted files in commit ${first!.slice(0, 12)}$`,
       ),
     );
 
-    // Seen by a save, which builds on the new head.
+    // A save finds the new history, and uses the new head as its base.
     const third = await rewriteRemote(remote, { 'c.md': 'c\n' });
     const saved = await s.save('marcel', mount);
     expect(await detail()).toMatch(
-      new RegExp(`${second.slice(0, 12)} is not in .*${third.slice(0, 12)}; it dropped 1 file, .*: b\\.md\\.`),
+      new RegExp(
+        `${second.slice(0, 12)} is not in .*${third.slice(0, 12)}. The new history does not contain 1 file. .*: b\\.md\\.`,
+      ),
     );
     expect((await git(['rev-parse', `${saved.commit}^`], { cwd: remote })).stdout.toString().trim()).toBe(third);
     expect(await branchFile(remote, 'unsaved.md')).toBe('u\n');
@@ -488,7 +490,7 @@ describe('history rewritten on the host', () => {
 describe('branch deleted on the host', () => {
   const s = useService({ people: ['marcel'] });
 
-  it('keeps syncing against the working copy, and pauses saves until it is back', async () => {
+  it('continues to sync with the working copy, and pauses saves until the branch is there again', async () => {
     const { remote, mount } = await s.vaultWithRepo('marcel', 'Branchless');
     await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
       changes: [{ op: 'create', path: 'a.md', content: b64('a\n') }],
@@ -496,7 +498,7 @@ describe('branch deleted on the host', () => {
     const { commit: head } = await s.save('marcel', mount);
 
     await git(['update-ref', '-d', 'refs/heads/main'], { cwd: remote });
-    // Never an empty tree: the working copy serves as it was.
+    // The tree is never empty, because the working copy does not change.
     const read = await s.ok<TreeResponse>('marcel', 'GET', `/mounts/${mount}/tree`);
     expect(read.files.map((f) => f.path)).toEqual(['a.md']);
     await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
@@ -519,7 +521,7 @@ describe('branch deleted on the host', () => {
 describe('blob reads', () => {
   const s = useService({ people: ['marcel'] });
 
-  it('list the tree once per head, not once per blob', async () => {
+  it('list the tree one time for each head, not one time for each blob', async () => {
     const { mount } = await s.vaultWithRepo('marcel', 'Many');
     for (let batch = 0; batch < 3; batch++) {
       const changes = Array.from({ length: 40 }, (_, i) => ({
@@ -564,7 +566,7 @@ describe('rate limits', () => {
       body: JSON.stringify(body),
     });
 
-  it('limits login attempts per client address and per username', async () => {
+  it('limits the login attempts for each client address and for each username', async () => {
     const a = limited();
     const attempt = (from: string, username = 'marcel') =>
       post(
@@ -579,12 +581,12 @@ describe('rate limits', () => {
     expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0);
     expect(await blocked.json()).toMatchObject({ error: 'rate_limited' });
 
-    // Other addresses are fine, until one username has had its attempts.
+    // Other addresses have access until the limit of one username is reached.
     for (let i = 0; i < 3; i++) expect((await attempt(`198.51.100.${i}`)).status).toBe(401);
     expect((await attempt('198.51.100.200')).status).toBe(429);
   });
 
-  it('limits commits per user', async () => {
+  it('limits the commits of each user', async () => {
     const a = limited();
     const commit = (path: string) =>
       post(
@@ -596,7 +598,7 @@ describe('rate limits', () => {
     expect((await commit('Limited/1.md')).status).toBe(200);
     expect((await commit('Limited/2.md')).status).toBe(200);
     expect((await commit('Limited/3.md')).status).toBe(429);
-    // Reads have their own budget.
+    // Reads have their own limit.
     const tree = await a.request(`/mounts/${marcelRoot}/tree`, {
       headers: { authorization: `Bearer ${s.tokens.marcel}` },
     });
@@ -604,10 +606,10 @@ describe('rate limits', () => {
   });
 });
 
-describe('a repo moved to another host', () => {
+describe('a repo that moved to a different host', () => {
   const s = useService({ people: ['marcel'] });
 
-  it('asks before taking a different history, and refuses an empty one', async () => {
+  it('asks before it accepts a different history, and rejects an empty repo', async () => {
     const { repo, mount } = await s.vaultWithRepo('marcel', 'Moving');
     await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
       changes: [{ op: 'create', path: 'a.md', content: b64('a\n') }],
@@ -615,7 +617,7 @@ describe('a repo moved to another host', () => {
     await s.save('marcel', mount);
     const moveTo = async (url: string) => s.ok('marcel', 'PATCH', `/repos/${repo.id}`, { url });
 
-    // An empty repo: no override.
+    // An empty repo: an owner cannot accept it.
     await moveTo(await s.newRemote('moving-empty'));
     const empty = await s.call<{ error: string }>('marcel', 'POST', `/repos/${repo.id}/verify`, {
       accept_history: true,
@@ -623,7 +625,7 @@ describe('a repo moved to another host', () => {
     expect(empty.status).toBe(409);
     expect(empty.json.error).toBe('history_missing');
 
-    // A different history: refused, nothing syncs, until an owner takes it.
+    // A different history: the service rejects it, and nothing syncs until an owner accepts it.
     const other = await s.newRemote('moving-other');
     await rewriteRemote(other, { 'b.md': 'b\n' });
     await moveTo(other);
@@ -639,7 +641,7 @@ describe('a repo moved to another host', () => {
       'b.md',
     ]);
 
-    // A proper move, the history pushed to the new host: no question.
+    // A correct move, with the history on the new host: there is no question.
     const mirror = await s.newRemote('moving-mirror');
     const current = (await git(['rev-parse', 'main'], { cwd: other })).stdout.toString().trim();
     await git(['push', '--quiet', mirror, 'main'], { cwd: other });
@@ -655,7 +657,7 @@ describe('a repo moved to another host', () => {
 describe('sessions', () => {
   const s = useService({ people: ['marcel', 'anna'] });
 
-  it('lists my devices and ends one of them, never someone else’s', async () => {
+  it('lists the devices of the user and ends one of them, never a device of a different user', async () => {
     const phone = await s.ok<{ token: string }>(null, 'POST', '/login', {
       username: 'anna',
       password: passwordOf('anna'),
@@ -676,7 +678,7 @@ describe('sessions', () => {
     expect((await s.ok<SessionInfo[]>('anna', 'GET', '/sessions')).map((s) => s.device_name)).toEqual(['test']);
   });
 
-  it('ends every other session of the account when the password changes', async () => {
+  it('ends all the other sessions of the account when the password changes', async () => {
     const lost = await s.ok<{ token: string }>(null, 'POST', '/login', {
       username: 'anna',
       password: passwordOf('anna'),
@@ -694,7 +696,7 @@ describe('sessions', () => {
     expect((await change('anna-password-new', passwordOf('anna'))).status).toBe(200);
   });
 
-  it('gives existing sessions an id when the schema moves to version 2', async () => {
+  it('gives an id to the current sessions when the schema changes to version 2', async () => {
     const file = join(s.root, 'v1.sqlite');
     const v1 = new DatabaseSync(file);
     v1.exec('CREATE TABLE users (id INTEGER PRIMARY KEY); INSERT INTO users VALUES (1);');
@@ -702,7 +704,7 @@ describe('sessions', () => {
       created_at TEXT, last_used_at TEXT, expires_at TEXT); PRAGMA user_version = 1;`);
     v1.exec("INSERT INTO sessions VALUES ('h1', 1, 'laptop', 'a', 'a', 'z'), ('h2', 1, 'phone', 'b', 'b', 'z')");
     v1.close();
-    // This schema is only the part version 2 touches; later versions need the rest.
+    // This schema contains only the part that version 2 changes. Later versions use the other parts.
     const migrated = new Db(file, 2);
     expect(migrated.all('SELECT id, token_hash, device_name FROM sessions ORDER BY id')).toEqual([
       { id: 1, token_hash: 'h1', device_name: 'laptop' },
@@ -711,7 +713,7 @@ describe('sessions', () => {
     migrated.close();
   });
 
-  it('keeps every row when the schema moves to version 5, and never hands an id out twice after', async () => {
+  it('keeps all the rows when the schema changes to version 5, and after that never uses an id two times', async () => {
     const file = join(s.root, 'v4.sqlite');
     const v4 = new Db(file, 4);
     v4.raw.exec(`
@@ -740,17 +742,17 @@ describe('sessions', () => {
     ).toEqual([2, 1, 1, 1, 1, 2, 1, 2, 1]);
     expect(migrated.all('PRAGMA foreign_key_check')).toEqual([]);
     expect(migrated.get('PRAGMA foreign_keys')).toEqual({ foreign_keys: 1 });
-    // Indexes and constraints came along.
+    // The indexes and the constraints are still there.
     expect(() =>
       migrated.run(
         "INSERT INTO users (username, password_hash, author_name, author_email, created_at) VALUES ('ANNA', 'h', 'x', 'x', 't')",
       ),
     ).toThrow(/UNIQUE/);
     expect(() => migrated.run("INSERT INTO mounts (vault_id, kind, repo_id) VALUES (1, 'root', 1)")).toThrow(/UNIQUE/);
-    // New ids start well past every id that may still be in use on a device.
+    // New ids start far above all the ids that a device can still have.
     expect(migrated.run("INSERT INTO vaults (user_id, name) VALUES (1, 'New')").id).toBe(1003);
     expect(migrated.all("SELECT seq FROM sqlite_sequence WHERE name = 'mounts'")).toEqual([{ seq: 1002 }]);
-    // Deleting the newest mount cascades as before, and its id is not handed out again.
+    // The deletion of the newest mount cascades as before, and its id is not used again.
     const mount = "INSERT INTO mounts (vault_id, kind, share_id, name) VALUES (2, 'share', 1, 'Trip')";
     migrated.run('DELETE FROM mounts WHERE id = 2');
     expect(count('live_grants')).toBe(0);
@@ -765,7 +767,7 @@ describe('sessions', () => {
 describe('repo management', () => {
   const s = useService({ people: ['marcel', 'anna'] });
 
-  it('changes the alert step, co-owners and the key, and disconnects only an unshared repo', async () => {
+  it('changes the alert step, the co-owners and the key, and disconnects only a repo without shares', async () => {
     const { remote, repo, mount } = await s.vaultWithRepo('marcel', 'Managed');
     await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
       changes: [{ op: 'create', path: 'Shared/a.md', content: b64('a\n') }],
@@ -800,7 +802,7 @@ describe('repo management', () => {
     const refused = await s.call<{ error: string }>('marcel', 'DELETE', `/repos/${repo.id}`);
     expect(refused.json.error).toBe('repo_shared');
     await s.ok('marcel', 'DELETE', `/shares/${share.id}`);
-    // What is synced but not saved lives in the clone: saved first, or kept.
+    // The clone contains the changes that are synced but not saved. Save them first, or the repo stays.
     await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
       changes: [{ op: 'create', path: 'Unsaved.md', content: b64('u\n') }],
     });
@@ -811,7 +813,7 @@ describe('repo management', () => {
     expect((await s.ok<MeResponse>('marcel', 'GET', '/me')).repos.some((r) => r.id === repo.id)).toBe(false);
   });
 
-  it('refuses an SSH URL whose user or host ssh-keyscan would read as an option', async () => {
+  it('rejects an SSH URL with a user or a host that ssh-keyscan reads as an option', async () => {
     for (const url of ['-fpackage.json:x', 'git@-oProxyCommand=x:vault.git', 'ssh://-fpackage.json/x']) {
       expect((await s.call('marcel', 'POST', '/repos', { url, auth_kind: 'ssh' })).status).toBe(400);
     }
@@ -823,7 +825,7 @@ describe('repo management', () => {
     await s.ok('marcel', 'DELETE', `/repos/${repo.id}`);
   });
 
-  it('refuses a Git host on a private address unless the admin allows it', async () => {
+  it('rejects a Git host on a private address, if the admin does not permit it', async () => {
     const https = { auth_kind: 'https', username: 'marcel', token: 't' };
     for (const body of [
       { url: 'https://192.168.1.50/marcel/notes.git', ...https },
@@ -843,7 +845,8 @@ describe('repo management', () => {
         .error,
     ).toBe('private_host');
 
-    // Allowed: taken, until the admin takes it off the list again; then verify refuses it.
+    // The service accepts a permitted host until the admin removes it from the
+    // list. After that, the verify step rejects it.
     s.config.privateGitHosts = ['192.168.1.0/24'];
     try {
       await s.ok('marcel', 'PATCH', `/repos/${repo.id}`, { url: 'git@192.168.1.50:m/x.git' });
@@ -853,7 +856,7 @@ describe('repo management', () => {
     const refused = await s.call<{ error: string; message: string }>('marcel', 'POST', `/repos/${repo.id}/verify`);
     expect(refused.json).toEqual({
       error: 'private_host',
-      message: '192.168.1.50 is a private address; the admin can allow it in VAULT_COLAB_PRIVATE_GIT_HOSTS',
+      message: '192.168.1.50 is a private address. The admin can permit it in VAULT_COLAB_PRIVATE_GIT_HOSTS',
     });
     expect((await s.ok<MeResponse>('marcel', 'GET', '/me')).repos.find((r) => r.id === repo.id)?.state).toBe(
       'unverified',
@@ -861,7 +864,7 @@ describe('repo management', () => {
     await s.ok('marcel', 'DELETE', `/repos/${repo.id}`);
   });
 
-  it('takes a new URL for a repo without a credential only while local remotes are allowed', async () => {
+  it('accepts a new URL for a repo without a credential only while local remotes are permitted', async () => {
     const repo = await s.ok<RepoInfo>('marcel', 'POST', '/repos', {
       url: await s.newRemote('local-only'),
       auth_kind: 'none',
@@ -872,7 +875,7 @@ describe('repo management', () => {
       const r = await s.call<{ message: string }>('marcel', 'PATCH', `/repos/${repo.id}`, { url: clone });
       expect(r.status).toBe(400);
       expect(r.json.message).toBe('auth_kind none is only for local test remotes');
-      // Anything else about it may still change.
+      // The other settings of the repo can still change.
       await s.ok('marcel', 'PATCH', `/repos/${repo.id}`, { size_alert_step: 2 * 1024 ** 3 });
     } finally {
       s.config.allowLocalRemotes = true;
@@ -880,7 +883,7 @@ describe('repo management', () => {
     await s.ok('marcel', 'DELETE', `/repos/${repo.id}`);
   });
 
-  it('never sends an HTTPS token to a host it was not given for', async () => {
+  it('never sends an HTTPS token to a host for which it was not given', async () => {
     const repo = await s.ok<RepoInfo>('marcel', 'POST', '/repos', {
       url: 'https://git.example.org/marcel/notes.git',
       auth_kind: 'https',
@@ -896,7 +899,7 @@ describe('repo management', () => {
         ),
       );
 
-    // A co-owner moving it to a server of hers would get marcel's token at the next verify.
+    // If a co-owner moves the repo to her server, that server gets the token of Marcel at the next verify.
     const elsewhere = await s.call<{ message: string }>('anna', 'PATCH', `/repos/${repo.id}`, {
       url: 'https://evil.example/collect.git',
     });
@@ -907,7 +910,7 @@ describe('repo management', () => {
     ).toBe(400);
     expect(secret()).toEqual({ username: 'marcel', token: 'marcels-token' });
 
-    // Another path on the same host keeps the token; another host with its own token replaces it.
+    // A different path on the same host keeps the token. A different host with its own token replaces it.
     await s.ok('anna', 'PATCH', `/repos/${repo.id}`, { url: 'https://git.example.org/marcel/moved.git' });
     expect(secret()).toEqual({ username: 'marcel', token: 'marcels-token' });
     await s.ok('anna', 'PATCH', `/repos/${repo.id}`, {
@@ -919,7 +922,7 @@ describe('repo management', () => {
     await s.ok('marcel', 'DELETE', `/repos/${repo.id}`);
   });
 
-  it('rotates an SSH deploy key, which needs verifying again', async () => {
+  it('changes an SSH deploy key, and the repo must then be verified again', async () => {
     const repo = await s.ok<RepoInfo>('marcel', 'POST', '/repos', {
       url: 'git@host.invalid:x/y.git',
       auth_kind: 'ssh',
@@ -943,7 +946,7 @@ describe('admin page', () => {
   const s = useService({ people: ['marcel', 'anna'] });
   let annaTrip: number;
   beforeAll(async () => {
-    // Anna keeps her mount of a folder Marcel shared and then revoked.
+    // Anna keeps her mount of a folder that Marcel shared and then revoked.
     const { annaRoot } = await twoVaults(s);
     const repoId = (await s.ok<MeResponse>('marcel', 'GET', '/me')).repos[0]!.id;
     const share = await s.ok<OwnedShareInfo>('marcel', 'POST', '/shares', {
@@ -964,7 +967,7 @@ describe('admin page', () => {
     await s.ok('marcel', 'DELETE', `/shares/${share.id}`);
   });
 
-  it('serves the page without a session, with a strict content security policy', async () => {
+  it('gives the page without a session, with a strict content security policy', async () => {
     const page = await s.app.request('/admin');
     expect(page.status).toBe(200);
     expect(page.headers.get('content-type')).toContain('text/html');
@@ -974,11 +977,11 @@ describe('admin page', () => {
     expect((await s.app.request('/admin/admin.css')).status).toBe(200);
   });
 
-  it('serves the page as one bundled script, and none of its sources', async () => {
+  it('gives the page as one bundled script, without its source files', async () => {
     const script = await s.app.request('/admin/main.js');
     expect(script.status).toBe(200);
     expect(script.headers.get('content-type')).toContain('javascript');
-    // A classic script with Preact in it: nothing left to import.
+    // A classic script that contains Preact, without imports.
     const text = await script.text();
     expect(text).not.toMatch(/^\s*import\s|\bimport\(/m);
     expect(text.length).toBeGreaterThan(20_000);
@@ -987,7 +990,7 @@ describe('admin page', () => {
     }
   });
 
-  it('writes one access log line per request, without bodies or headers, and none for health checks', async () => {
+  it('writes one line for each request in the access log, without bodies and headers, and no lines for health checks', async () => {
     const lines: string[] = [];
     const spy = vi.spyOn(console, 'log').mockImplementation((line: string) => void lines.push(line));
     try {
@@ -1010,7 +1013,7 @@ describe('admin page', () => {
     expect(lines.join('\n')).not.toMatch(/wrong-password|Bearer/);
   });
 
-  it('lists invites, sessions, vaults, repos and shares for the admin only, without secrets', async () => {
+  it('lists invites, sessions, vaults, repos and shares only for the admin, without secrets', async () => {
     for (const path of ['/admin/invites', '/admin/sessions', '/admin/overview', '/admin/users']) {
       expect((await s.call('anna', 'GET', path)).status, path).toBe(403);
     }
@@ -1032,14 +1035,14 @@ describe('admin page', () => {
       shares: unknown[];
     }>('admin', 'GET', '/admin/overview');
     expect(overview.vaults.length).toBeGreaterThan(0);
-    // Anna's mount of the revoked share stays until her next sync cleans it up; it is not a shared folder.
+    // The mount of the revoked share stays until the next sync of Anna removes it. It is not a shared folder.
     expect(s.db.get('SELECT 1 AS x FROM mounts WHERE id = ?', annaTrip)).toBeDefined();
     expect(overview.vaults.find((v) => v.username === 'anna' && v.name === 'Travel')?.shared_folders).toBe(0);
     expect(overview.shares.length).toBeGreaterThan(0);
     expect(overview.repos[0]).not.toHaveProperty('public_key');
     expect(JSON.stringify(overview)).not.toMatch(/secret/);
 
-    // Ending someone's session logs that device out.
+    // The end of a user's session logs that device out.
     const extra = await s.ok<{ token: string }>(null, 'POST', '/login', {
       username: 'marcel',
       password: passwordOf('marcel'),
@@ -1061,7 +1064,7 @@ describe('file sizes', () => {
     marcelRoot = (await s.vaultWithRepo('marcel', 'Personal')).mount;
   });
 
-  it('reports the limits, and refuses more inline content per request than the budget', async () => {
+  it('gives the limits, and rejects more inline content in one request than permitted', async () => {
     const me = await s.ok<MeResponse>('marcel', 'GET', '/me');
     expect(me.limits).toEqual({
       max_file_bytes: 25 * 1024 * 1024,
@@ -1074,7 +1077,7 @@ describe('file sizes', () => {
     const commit = (changes: unknown[]) =>
       s.call<{ error: string }>('marcel', 'POST', `/mounts/${marcelRoot}/changes`, { changes });
 
-    // 8.6 MiB in all: within the body limit, which leaves room for the JSON, but over the budget.
+    // 8.6 MiB in total. This is below the body limit, which has space for the JSON, but above the content limit.
     const split = await commit([
       { op: 'create', path: 'Media/a.png', content: mib(4.3, 2) },
       { op: 'create', path: 'Media/b.png', content: mib(4.3, 3) },
@@ -1082,17 +1085,17 @@ describe('file sizes', () => {
     expect([split.status, split.json.error]).toEqual([413, 'commit_too_large']);
   });
 
-  it('takes the largest valid commit and refuses a larger body before reading all of it', async () => {
+  it('accepts the largest valid commit, and rejects a larger body before it reads all of it', async () => {
     const mib = (n: number, fill: number) => Buffer.alloc(n * 1024 * 1024, fill).toString('base64');
     const commit = (changes: unknown[]) =>
       s.call<{ error: string }>('marcel', 'POST', `/mounts/${marcelRoot}/changes`, { changes });
-    // The limit does not grow with the maximum file size: a larger file is uploaded raw first.
+    // The limit does not increase with the maximum file size, because a larger file is uploaded first as raw bytes.
     const largest = await commit([{ op: 'create', path: 'Media/largest.png', content: mib(8, 5) }]);
     expect(largest.status).toBe(200);
     const tooBig = await commit([{ op: 'create', path: 'Media/too big.png', content: mib(9, 6) }]);
     expect([tooBig.status, tooBig.json.error]).toEqual([413, 'body_too_large']);
 
-    // A body of unknown length, sent in chunks: only about the limit is read.
+    // A body of unknown length, in parts: the service reads approximately the limit and no more.
     const streamed = async (who: string | null, path: string) => {
       let sent = 0;
       const chunk = new Uint8Array(64 * 1024).fill(0x20);
@@ -1117,13 +1120,13 @@ describe('file sizes', () => {
     const toLogin = await streamed(null, '/login');
     expect([toLogin.status, toLogin.error]).toEqual([413, 'body_too_large']);
     expect(toLogin.sent).toBeLessThan(1024 * 1024);
-    // Without a session, a commit body is not read past the small limit either.
+    // Without a session, the service also does not read a commit body above the small limit.
     const anonymous = await streamed(null, `/mounts/${marcelRoot}/changes`);
     expect(anonymous.status).toBe(401);
     expect(anonymous.sent).toBeLessThan(1024 * 1024);
   });
 
-  it('refuses a large body on any other route with 413', async () => {
+  it('rejects a large body on all the other routes with 413', async () => {
     const r = await s.call<{ error: string }>('marcel', 'PATCH', '/me', { author_name: 'x'.repeat(65 * 1024) });
     expect([r.status, r.json.error]).toEqual([413, 'body_too_large']);
     const login = await s.call<{ error: string }>(null, 'POST', '/login', {
@@ -1134,7 +1137,7 @@ describe('file sizes', () => {
     expect([login.status, login.json.error]).toEqual([413, 'body_too_large']);
   });
 
-  it('takes the maximum from VAULT_COLAB_MAX_FILE_MB', () => {
+  it('uses the maximum from VAULT_COLAB_MAX_FILE_MB', () => {
     const env = { VAULT_COLAB_MASTER_KEY: Buffer.alloc(32).toString('base64') };
     expect(loadConfig(env).maxFileBytes).toBe(25 * 1024 * 1024);
     expect(loadConfig({ ...env, VAULT_COLAB_MAX_FILE_MB: '100' }).maxFileBytes).toBe(100 * 1024 * 1024);
@@ -1143,7 +1146,7 @@ describe('file sizes', () => {
     }
   });
 
-  it('refuses any number setting that is not a whole number in its range, instead of running with NaN', () => {
+  it('rejects a number setting that is not an integer in its range, and does not run with NaN', () => {
     const env = { VAULT_COLAB_MASTER_KEY: Buffer.alloc(32).toString('base64') };
     for (const name of [
       'PORT',
@@ -1160,10 +1163,10 @@ describe('file sizes', () => {
   });
 });
 
-describe("paths in the owner's tree", () => {
+describe('paths in the tree of the owner', () => {
   const s = useService({ people: ['marcel', 'anna'] });
 
-  /** A commit whose tree Git would never write from a working tree, made object by object. */
+  /** A commit with a tree that Git never writes from a working tree. The test makes it object by object. */
   async function craftedCommit(remote: string): Promise<{ escapeSha: string }> {
     const object = async (args: string[], input: string) =>
       (await git(args, { cwd: remote, input })).stdout.toString().trim();
@@ -1192,7 +1195,7 @@ describe("paths in the owner's tree", () => {
     return { escapeSha: outside };
   }
 
-  it('leaves out entries that fail the path check, for the owner and for a recipient', async () => {
+  it('does not include entries with a path that is not valid, for an owner and for a recipient', async () => {
     const remote = await s.newRemote('crafted');
     const { escapeSha } = await craftedCommit(remote);
     const repo = await s.ok<RepoInfo>('marcel', 'POST', '/repos', { url: remote, branch: 'main', auth_kind: 'none' });

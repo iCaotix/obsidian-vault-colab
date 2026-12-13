@@ -1,8 +1,8 @@
 import type { AutosaveMode, RepoState, ShareMode, ShareState } from '@vault-colab/shared';
 
-// Rows of the database's tables, as queries return them (design doc: Data
-// model). Every row type is here; the queries are in the module of their
-// table beside this one.
+// The rows of the database tables, as queries return them (design doc: Data
+// model). All the row types are here. The queries are in the module of their
+// table in this folder.
 
 export interface UserRow {
   id: number;
@@ -12,7 +12,7 @@ export interface UserRow {
   author_email: string;
   is_admin: number;
   state: 'active' | 'disabled';
-  /** Federation: the peer a remote user belongs to; null for this service's own users. */
+  /** Federation: the peer of a remote user. Null for the users of this service. */
   peer_id: number | null;
 }
 
@@ -51,7 +51,7 @@ export interface MountRow {
   kind: 'root' | 'share' | 'remote';
   repo_id: number | null;
   share_id: number | null;
-  /** Remote mounts: their offer, and the mount at the owning service. */
+  /** Remote mounts: their offer, and the mount at the service that owns the share. */
   offer_id: number | null;
   remote_mount_id: number | null;
   name: string | null;
@@ -106,7 +106,7 @@ export interface PeerInviteRow {
   peer_id: number | null;
 }
 
-/** A share offered by a peer's user to a user here (federation). */
+/** A share that a user of a peer offered to a user here (federation). */
 export interface OfferRow {
   id: number;
   peer_id: number;

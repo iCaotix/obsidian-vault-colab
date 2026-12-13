@@ -5,12 +5,16 @@ import { decryptSecret, encryptSecret } from '../security.ts';
 import { insertServiceKey, serviceKey, setServiceName } from '../store/federation.ts';
 import { activePeerCount } from '../store/peers.ts';
 
-// Federation (design doc: Federation between services): who this service is
-// to its peers. A name its admin sets, and an Ed25519 key pair made on first
-// start, the private key kept encrypted under the master key like a repo
-// credential. Peers check this service's requests against the public key.
+// Federation (design doc: Federation between services): the identity of this
+// service for its peers. It has a name that its admin sets, and an Ed25519 key
+// pair that the service makes at the first start. The master key encrypts the
+// private key, the same as a repo credential. Peers use the public key to
+// verify the requests of this service.
 
-/** A service's name: lower-case letters, digits, dots and dashes; not a domain, and needs none. */
+/**
+ * The name of a service: lower-case letters, digits, dots and dashes. It is not
+ * a domain, and a domain is not necessary.
+ */
 export const SERVER_NAME = /^[a-z0-9]([a-z0-9.-]{0,62}[a-z0-9])?$/;
 
 export interface ServiceIdentity {
@@ -21,9 +25,9 @@ export interface ServiceIdentity {
 }
 
 /**
- * This service's name and key pair; the pair is made and stored on first use.
- * Throws when the name changed while there are active peers: they know the
- * service, and its users, by the old one.
+ * The name and the key pair of this service. The first use makes and stores the
+ * pair. Throws if the name changed while there are active peers, because they
+ * identify the service and its users by the old name.
  */
 export function serviceIdentity(db: Db, config: Config): ServiceIdentity {
   const name = config.serverName ?? config.publicHost;
@@ -33,8 +37,8 @@ export function serviceIdentity(db: Db, config: Config): ServiceIdentity {
       const peers = activePeerCount(db);
       if (row.name !== null && peers > 0) {
         throw new Error(
-          `VAULT_COLAB_SERVER_NAME is ${name}, but ${peers} peer(s) know this service as ${row.name}: ` +
-            'set it back, or end the peerings first',
+          `VAULT_COLAB_SERVER_NAME is ${name}, but ${peers} peer(s) know this service as ${row.name}. ` +
+            'Change it back, or end the peerings first',
         );
       }
       setServiceName(db, name);
@@ -53,12 +57,12 @@ export function serviceIdentity(db: Db, config: Config): ServiceIdentity {
   return { name, publicKey: raw, privateKey };
 }
 
-/** Sign bytes with this service's key: the signature, base64url. */
+/** Signs bytes with the key of this service. Returns the signature in base64url. */
 export function signBytes(identity: ServiceIdentity, data: Uint8Array): string {
   return sign(null, data, identity.privateKey).toString('base64url');
 }
 
-/** True when `signature` (base64url) is `publicKey`'s (raw, base64url) over `data`. */
+/** True when `signature` (base64url) is a valid signature of `data` with `publicKey` (raw, base64url). */
 export function verifyBytes(publicKey: string, data: Uint8Array, signature: string): boolean {
   try {
     const key = createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: publicKey }, format: 'jwk' });

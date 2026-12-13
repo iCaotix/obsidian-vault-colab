@@ -1,5 +1,5 @@
-// The obsidian npm package ships types only. Tests import the plugin's
-// Obsidian layer through this stub (see vitest.config.ts).
+// The npm package obsidian contains only types. Tests import the Obsidian layer
+// of the plugin through this stub (see vitest.config.ts).
 export const requestUrl = () => {
   throw new Error('requestUrl is not available in tests');
 };
@@ -9,7 +9,7 @@ export class Plugin {}
 export class PluginSettingTab {}
 export class Setting {}
 export class Notice {
-  /** Every notice's text, for tests of what the user is told. */
+  /** The text of all the notices, for tests of the messages to the user. */
   static readonly shown: string[] = [];
   constructor(text = '') {
     Notice.shown.push(text);

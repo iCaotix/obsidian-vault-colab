@@ -8,17 +8,22 @@ import type { RepoManager } from '../repos.ts';
 import type { Uploads } from '../uploads.ts';
 import type { Mounts, ResolvedMount } from './mounts.ts';
 
-// A device's changes into the working copy (design doc: Syncing against the
-// working copy, Commit request): decoded, mapped into the repo under the
-// access rules, checked, and staged.
+// Applies the changes of a device to the working copy (design doc: Syncing
+// against the working copy, Commit request). The code decodes the changes,
+// finds their repo paths with the access rules, examines them, and stages them.
 
 /**
- * Apply a device's changes to a writable mount: its new head. Refused
- * whole when a file is too large, an upload it names is not this user's
- * (409 upload_missing), a path appears twice, two paths would
- * differ only in letter case (Access rules, step 6), a shared folder would
- * lose its last file, or a file changed in between (409 conflict, with the
- * mount paths). Changes to paths on the repo's ignore list are dropped.
+ * Applies the changes of a device to a mount with write access, and returns its
+ * new head. The service rejects all the changes together in these conditions:
+ *
+ * - A file is too large.
+ * - A change uses an upload that this user did not make (409 upload_missing).
+ * - A path is there two times.
+ * - Only the letter case of two paths is different (Access rules, step 6).
+ * - A shared folder loses its last file.
+ * - A file changed at the same time (409 conflict, with the mount paths).
+ *
+ * The service discards changes to paths on the ignore list of the repo.
  */
 export async function applyChanges(
   { repos, mounts, uploads, config }: { repos: RepoManager; mounts: Mounts; uploads: Uploads; config: Config },
@@ -28,9 +33,10 @@ export async function applyChanges(
 ): Promise<{ head: string | null }> {
   let total = 0;
   const notUploaded: string[] = [];
-  /** A change's new content: inline base64, or a blob this user uploaded (uploads.ts). */
+  /** The new content of a change: inline base64, or a blob that this user uploaded (uploads.ts). */
   const contentOf = (ch: { content?: string; blob?: string }, path: string): Content | undefined => {
-    if (ch.content !== undefined && ch.blob !== undefined) throw badRequest(`${path}: content and blob both given`);
+    if (ch.content !== undefined && ch.blob !== undefined)
+      throw badRequest(`${path}: give content or blob, not the two fields together`);
     if (ch.blob !== undefined) {
       const stored = uploads.uploaded(userId, r.repo.id, ch.blob);
       if (!stored) notUploaded.push(path);
@@ -46,7 +52,7 @@ export async function applyChanges(
   };
   const required = (ch: { content?: string; blob?: string }, path: string): Content => {
     const content = contentOf(ch, path);
-    if (!content) throw badRequest(`${path}: content or blob is required`);
+    if (!content) throw badRequest(`${path}: content or blob is missing`);
     return content;
   };
   const toRepo = (mountPath: string) => mounts.toRepo(r, mountPath);
@@ -66,23 +72,23 @@ export async function applyChanges(
     if (content) rename.content = content;
     return rename;
   });
-  // Uploads are kept in memory for an hour: after a restart, or later, the
-  // device sends the file again, as after any other conflict.
+  // Uploads stay in memory for one hour. After that, or after a restart, the
+  // device sends the file again, as after all other conflicts.
   if (notUploaded.length > 0) {
     throw conflict('upload_missing', 'upload these files again', { paths: notUploaded });
   }
-  // The repo's ignore list: changes to those paths never reach the working
-  // copy, from anyone. A device that knows the list does not send them.
+  // The ignore list of the repo. Changes to these paths never go into the
+  // working copy, for all users. A device that has the list does not send them.
   const ignored = ignoreMatcher(r.repo.ignore);
   const taken = changes.filter((ch) => !ignored(ch.path));
   if (taken.length === 0) return { head: (await repos.fresh(r.repo)).head };
   changes.splice(0, changes.length, ...taken);
-  // A file larger than an inline change takes is uploaded first (design doc: Commit request).
+  // If a file is too large for an inline change, the device uploads it first (design doc: Commit request).
   if (total > LIMITS.maxCommitBytes) throw new HttpError(413, 'commit_too_large');
   const touched = changes.flatMap((ch) => (ch.op === 'rename' ? [ch.fromPath, ch.path] : [ch.path]));
-  if (new Set(touched).size !== touched.length) throw badRequest('a path appears twice in one commit');
+  if (new Set(touched).size !== touched.length) throw badRequest('a path is in the commit two times');
 
-  // Access rules, step 6: no two paths that differ only in case.
+  // Access rules, step 6: two paths must not be different only in letter case.
   const { files } = await mounts.tree(r);
   const result = new Set(files.map((f) => toRepoPath(r.prefix, f.path)));
   for (const ch of changes) {
@@ -94,16 +100,16 @@ export async function applyChanges(
   }
   const collisions = caseCollisions(result);
   if (collisions.length > 0) {
-    throw conflict('case_collision', 'paths differ only in letter case', {
+    throw conflict('case_collision', 'only the letter case of these paths is different', {
       paths: collisions.flat().map((p) => toMountPath(r.prefix, p)),
     });
   }
-  // Git has no empty folders: a recipient deleting the last file would make
-  // the shared folder disappear for everyone, which reads as a broken share.
+  // Git has no empty folders. If a recipient deletes the last file, the shared
+  // folder goes away for all the users, and looks like a broken share.
   if (r.share && result.size === 0) {
     throw conflict(
       'would_empty_share',
-      'the last file of a shared folder cannot be deleted; restore one, or leave the share',
+      'you cannot delete the last file of a shared folder. Restore one file, or leave the share',
     );
   }
 

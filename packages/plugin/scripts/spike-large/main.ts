@@ -1,38 +1,38 @@
-// Step 1 of docs/large-files-plan.md: what Obsidian on this device can do with
-// large files, above all on an Android phone. A throwaway plugin of its own,
-// never part of Vault Colab; run.ts beside it builds and installs it, and
-// takes the results.
+// Step 1 of docs/large-files-plan.md: a test of large files in Obsidian on this
+// device, primarily on an Android phone. It is a temporary plugin of its own
+// and is not part of Vault Colab. run.ts in the same folder builds and installs
+// it, and collects the results.
 //
-// Its large files lie in Vault Colab's state folder, which never syncs. Left
-// behind by a crash anywhere else in the vault, they would be sent at the next
-// start, and crash Obsidian again.
+// Its large files are in the state folder of Vault Colab, which never syncs. If
+// a crash leaves them in a different folder of the vault, the next start sends
+// them and crashes Obsidian again.
 import { sha1 } from '@noble/hashes/legacy.js';
 import { gitBlobSha, toHex } from '@vault-colab/shared';
 import { apiVersion, type DataAdapter, Modal, Notice, Platform, Plugin, requestUrl, type TFile } from 'obsidian';
 import { closeOff, type Progress, report, runTests, type Store, type Test } from './runner.ts';
 
-/** The Mac that run.ts answers on; set when it builds this. */
+/** The address of the Mac where run.ts answers. The build sets it. */
 declare const SERVER: string;
 
 const MIB = 1024 * 1024;
 const PIECE = 4 * MIB;
-/** In the vault's root for a moment, to see whether Obsidian notices them. */
+/** These files are in the root of the vault for a moment, to see if Obsidian finds them. */
 const VISIBLE_IMAGE = 'large-files-spike.png';
 const VISIBLE_FILE = 'large-files-spike.bin';
-/** One grey pixel. */
+/** One gray pixel. */
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 const round = (n: number) => Math.round(n * 10) / 10;
 
-/** Random bytes, so that nothing on the way can compress them. */
+/** Random bytes, because compression has no effect on them. */
 function randomPiece(size: number): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(size);
   for (let i = 0; i < size; i += 65_536) crypto.getRandomValues(out.subarray(i, Math.min(size, i + 65_536)));
   return out;
 }
 
-/** The page's JavaScript memory in MB, where the browser says. Buffers may lie outside of it. */
+/** The JavaScript memory of the page in MB, if the browser gives it. Buffers can be outside this memory. */
 function heapMb(): number | undefined {
   const memory = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
   return memory && Math.round(memory.usedJSHeapSize / MIB);
@@ -42,14 +42,14 @@ export default class LargeFilesSpike extends Plugin {
   private busy = false;
 
   override async onload() {
-    this.addCommand({ id: 'run', name: 'Run, or go on after a crash', callback: () => void this.run(false) });
-    this.addCommand({ id: 'run-500', name: 'Run with 500 MB too', callback: () => void this.run(true) });
+    this.addCommand({ id: 'run', name: 'Run, or continue after a crash', callback: () => void this.run(false) });
+    this.addCommand({ id: 'run-500', name: 'Run, and include 500 MB', callback: () => void this.run(true) });
     this.addCommand({ id: 'show', name: 'Show the results', callback: () => void this.showResults() });
-    this.addCommand({ id: 'clear', name: 'Delete its files and results', callback: () => void this.clear() });
+    this.addCommand({ id: 'clear', name: 'Delete its files and its results', callback: () => void this.clear() });
     this.app.workspace.onLayoutReady(() => void this.afterCrash());
   }
 
-  /** Only says so: going on by itself could close Obsidian at every start. */
+  /** Only shows a message. If the test continues automatically, it can close Obsidian at each start. */
   private async afterCrash(): Promise<void> {
     const store = await this.store();
     const progress = await store.load();
@@ -57,12 +57,12 @@ export default class LargeFilesSpike extends Plugin {
     if (!progress || !cut) return;
     await store.save(progress);
     new Notice(
-      `Large files test: Obsidian closed during "${cut.id}"${cut.stage ? ` (${cut.stage})` : ''}. Noted. Run it again to go on with the rest.`,
+      `Large files test: Obsidian closed during "${cut.id}"${cut.stage ? ` (${cut.stage})` : ''}. This result is recorded. Run the test again to continue.`,
       0,
     );
   }
 
-  // ------------------------------------------------------------ Where things lie
+  // ------------------------------------------------------------ Locations
 
   private get adapter(): DataAdapter {
     return this.app.vault.adapter;
@@ -88,7 +88,8 @@ export default class LargeFilesSpike extends Plugin {
         (await this.adapter.exists(file)) ? (JSON.parse(await this.adapter.read(file)) as Progress) : null,
       save: async (progress) => {
         await this.adapter.write(file, JSON.stringify(progress));
-        // The Mac has it too, should the phone not come back. It may be out of reach.
+        // The Mac also gets the results, because the phone can crash and not
+        // start again. The connection to the Mac can be missing.
         await Promise.race([this.post('results', JSON.stringify(progress)).catch(() => null), sleep(3_000)]);
       },
     };
@@ -99,8 +100,8 @@ export default class LargeFilesSpike extends Plugin {
   }
 
   /**
-   * While Vault Colab syncs by itself, the small files this test puts into the
-   * vault for a moment would go to every device. Its data.json says whether it does.
+   * While Vault Colab syncs automatically, it sends the small files of this
+   * test to all the devices. Its data.json tells if automatic sync is on.
    */
   private async vaultColabSyncs(): Promise<boolean> {
     const plugins = (this.app as typeof this.app & { plugins?: { enabledPlugins?: Set<string> } }).plugins;
@@ -121,19 +122,19 @@ export default class LargeFilesSpike extends Plugin {
     if (this.busy) return;
     if (await this.vaultColabSyncs()) {
       new Notice(
-        'Large files test: first run "Vault Colab: Pause automatic sync until turned on again". The pause for an hour is not enough.',
+        'Large files test: first run "Vault Colab: Pause automatic sync until you resume it". The pause of one hour is not sufficient.',
         15_000,
       );
       return;
     }
     this.busy = true;
     const notice = new Notice('Large files test', 0);
-    // A screen that goes dark stops the app, which would look like a crash.
+    // If the screen goes dark, the app stops. That looks like a crash.
     const awake = await navigator.wakeLock?.request('screen').catch(() => null);
     try {
       const folder = await this.workFolder();
       const progress = await runTests(this.tests(folder, with500), await this.store(), (text) =>
-        notice.setMessage(`Large files test, keep Obsidian open.\n${text}`),
+        notice.setMessage(`Large files test. Keep Obsidian open.\n${text}`),
       );
       await this.removeFiles(folder);
       new ResultsModal(this, report(progress)).open();
@@ -148,7 +149,7 @@ export default class LargeFilesSpike extends Plugin {
 
   private async showResults(): Promise<void> {
     const progress = await (await this.store()).load();
-    new ResultsModal(this, progress ? report(progress) : 'Not run yet.').open();
+    new ResultsModal(this, progress ? report(progress) : 'There are no results.').open();
   }
 
   private async clear(): Promise<void> {
@@ -170,7 +171,7 @@ export default class LargeFilesSpike extends Plugin {
     if (await this.adapter.exists(path)) await this.adapter.remove(path);
   }
 
-  // ------------------------------------------------------------ Tests: the ones likely to close Obsidian come last
+  // ------------------------------------------------------------ Tests: those that can close Obsidian are last
 
   private tests(folder: string, with500: boolean): Test[] {
     const net = (direction: 'send' | 'download', sizes: number[]) =>
@@ -183,7 +184,7 @@ export default class LargeFilesSpike extends Plugin {
       );
     const whole = (mb: number): Test => ({
       id: `whole-${mb}`,
-      title: `read ${mb} MiB whole, as the plugin does today`,
+      title: `read ${mb} MiB in one step, as the plugin does now`,
       run: (stage) => this.readWhole(`${folder}/${mb}.bin`, mb, stage),
     });
     const pieces = (mb: number): Test[] => [
@@ -204,7 +205,7 @@ export default class LargeFilesSpike extends Plugin {
       { id: 'device', title: 'this device', run: () => this.device() },
       ...pieces(100),
       { id: 'local-range', title: 'ask for a part of a local file', run: () => this.localRange(`${folder}/100.bin`) },
-      { id: 'move', title: 'move files in and out of the vault', run: (stage) => this.move(folder, stage) },
+      { id: 'move', title: 'move files into and out of the vault', run: (stage) => this.move(folder, stage) },
       ...net('send', [4, 8, 16]),
       ...net('download', [4, 8, 16]),
       ...(with500 ? pieces(500) : []),
@@ -214,7 +215,7 @@ export default class LargeFilesSpike extends Plugin {
       whole(100),
       ...net('send', [100]),
       ...net('download', [100]),
-      // As the plan has it: many small requests in a row, around one file of 100 MiB.
+      // As in the plan: many small requests, one after the other, for one file of 100 MiB.
       {
         id: 'send-100-by-4',
         title: 'send 100 MiB in pieces of 4',
@@ -252,7 +253,10 @@ export default class LargeFilesSpike extends Plugin {
     };
   }
 
-  /** Pieces added to one file, each hashed on the way; the sha goes beside it, to check what is read. */
+  /**
+   * Adds pieces to one file and hashes each piece. The sha goes into an
+   * adjacent file, to make sure that a read is correct.
+   */
   private async writePieces(path: string, mb: number) {
     await this.removeIfThere(path);
     const hash = sha1.create();
@@ -314,7 +318,7 @@ export default class LargeFilesSpike extends Plugin {
     };
   }
 
-  /** Whether a range of a local file holds what it says: on Android it may be the file's start instead. */
+  /** Tells if a range of a local file contains the correct data. On Android, it can contain the start of the file. */
   private async localRange(path: string) {
     const offset = 8 * MIB;
     const take = async (headers: Record<string, string>, at: number) => {
@@ -338,11 +342,19 @@ export default class LargeFilesSpike extends Plugin {
     return {
       status: ranged.status,
       contentRange: ranged.range,
-      holds: ranged.bytes === right.bytes ? 'the part' : ranged.bytes === start.bytes ? "the file's start" : 'neither',
+      holds:
+        ranged.bytes === right.bytes
+          ? 'the correct part'
+          : ranged.bytes === start.bytes
+            ? 'the start of the file'
+            : 'neither',
     };
   }
 
-  /** From the hidden folder into the vault, out, in again with a tab open, and onto a file that is there. */
+  /**
+   * From the hidden folder into the vault, out, into it again with an open tab,
+   * and to the path of an existing file.
+   */
   private async move(folder: string, stage: (name: string) => Promise<void>) {
     const { vault, workspace } = this.app;
     const events: string[] = [];
@@ -373,7 +385,7 @@ export default class LargeFilesSpike extends Plugin {
       const noticedMs = await noticed(VISIBLE_IMAGE);
 
       await stage('replace it with its tab open');
-      let tab: unknown = 'not tried';
+      let tab: unknown = 'not tested';
       if (noticedMs !== 'never') {
         await leaf.openFile(vault.getFileByPath(VISIBLE_IMAGE)!);
         await this.adapter.writeBinary(`${folder}/new`, image);
@@ -386,14 +398,14 @@ export default class LargeFilesSpike extends Plugin {
         tab = { gapMs, view: leaf.view.getViewType(), file: file?.path ?? null };
       }
 
-      await stage('move onto a file that is there');
+      await stage('move to the path of an existing file');
       await this.adapter.writeBinary(`${folder}/new`, new ArrayBuffer(10));
       const onto = await this.adapter.rename(`${folder}/new`, VISIBLE_IMAGE).then(
         async () => `replaced, ${(await this.adapter.stat(VISIBLE_IMAGE))?.size} bytes`,
         (e) => `refused: ${e instanceof Error ? e.message : String(e)}`,
       );
 
-      await stage('a file of 8 MiB, read as a stream where everyone sees it');
+      await stage('a file of 8 MiB, read as a stream in the visible vault');
       const written = await this.writePieces(`${folder}/visible.bin`, 8);
       await this.adapter.rename(`${folder}/visible.bin`, VISIBLE_FILE);
       const read = await this.readStream(VISIBLE_FILE);
@@ -452,7 +464,7 @@ export default class LargeFilesSpike extends Plugin {
     return { arrived: arrived === bytes.byteLength, mibPerS: round((mb * 1000) / total), ...times(took) };
   }
 
-  /** Each piece goes to the file before the next is asked for. */
+  /** The code writes each piece to the file before it asks for the next one. */
   private async downloadPieces(path: string, mb: number, by: number) {
     await this.removeIfThere(path);
     const took: number[] = [];
@@ -479,7 +491,7 @@ export default class LargeFilesSpike extends Plugin {
   }
 }
 
-/** How long the pieces took: a slow first one, or one that gets slower, shows. */
+/** The time for each piece. This shows a slow first piece, or pieces that become slower. */
 function times(ms: readonly number[]) {
   const sorted = [...ms].sort((a, b) => a - b);
   return {

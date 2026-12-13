@@ -3,43 +3,45 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 /**
- * How the service authenticates to one repo's host. A credential belongs to
- * the repo, never to whoever triggered the operation (design doc: Credentials).
+ * The authentication of the service at the host of one repo. A credential
+ * belongs to the repo, never to the user who started the operation (design doc:
+ * Credentials).
  */
 export type RepoAuth =
-  /** Local paths and file:// remotes; used in tests. */
+  /** Local paths and file:// remotes, for tests. */
   | { kind: 'none' }
   | { kind: 'ssh'; privateKey: string; knownHosts: string }
   | { kind: 'https'; username: string; token: string };
 
 /**
- * Run `fn` with the environment variables that make git use `auth`.
+ * Runs `fn` with the environment variables that make git use `auth`.
  *
- * SSH material is written to a private temp directory for the duration of the
- * call and removed afterwards, so no key lives on disk unencrypted between
- * operations. HTTPS tokens travel in GIT_CONFIG_* variables, which keeps them
- * out of the process list.
+ * During the call, the SSH data is in a private temporary folder, which the
+ * code removes after the call. Thus there is no key without encryption on the
+ * disk between operations. HTTPS tokens are in GIT_CONFIG_* variables. Thus
+ * they are not in the process list.
  *
- * Git uses the repo's own protocol and no other, and gives up on a host that
- * stops answering: an operation holds the repo's lock, and the nightly save
- * goes from repo to repo.
+ * Git uses only the protocol of the repo, and stops if a host does not answer
+ * any more. This is necessary because an operation has the lock of the repo,
+ * and the nightly save goes from repo to repo.
  */
 export async function withAuth<T>(auth: RepoAuth, fn: (env: Record<string, string>) => Promise<T>): Promise<T> {
   if (auth.kind === 'none') return fn({});
 
   if (auth.kind === 'https') {
     const basic = Buffer.from(`${auth.username}:${auth.token}`).toString('base64');
-    // No redirects: one could lead past the check of private hosts, and git
-    // would send the token's header along to wherever it points.
+    // Do not follow redirects. A redirect can go to a private host without a
+    // check, and git then also sends the header with the token there.
     return fn({
-      // Not only https: the tests serve plain HTTP. A repo's URL is always https:// (git/hosts.ts).
+      // This also includes http, because the tests use plain HTTP. The URL of a repo is always https:// (git/hosts.ts).
       GIT_ALLOW_PROTOCOL: 'http:https',
       GIT_CONFIG_COUNT: '4',
       GIT_CONFIG_KEY_0: 'http.extraHeader',
       GIT_CONFIG_VALUE_0: `Authorization: Basic ${basic}`,
       GIT_CONFIG_KEY_1: 'http.followRedirects',
       GIT_CONFIG_VALUE_1: 'false',
-      // Less than a byte a second for two minutes; git hosts send a sign of life every few seconds.
+      // Less than one byte each second for two minutes. Git hosts send a
+      // keep-alive message at intervals of some seconds.
       GIT_CONFIG_KEY_2: 'http.lowSpeedLimit',
       GIT_CONFIG_VALUE_2: '1',
       GIT_CONFIG_KEY_3: 'http.lowSpeedTime',

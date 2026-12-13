@@ -11,10 +11,10 @@ import { git } from '../src/git/exec.ts';
 import { RepoManager } from '../src/repos.ts';
 import type { RepoRow } from '../src/store/rows.ts';
 
-// The access rules on their own (design doc: Access rules and security, steps
-// 1 to 5): which mount reaches which part of which repo, for whom, and what it
-// holds. The rows are written straight into the tables; the repos are bare
-// repos in a temporary folder.
+// The access rules alone (design doc: Access rules and security, steps 1 to 5):
+// which mount gives access to which part of a repo, for which user, and its
+// contents. The test writes the rows directly into the tables. The repos are
+// bare repos in a temporary folder.
 
 let root: string;
 let db: Db;
@@ -23,7 +23,7 @@ let mounts: Mounts;
 
 const author = { GIT_AUTHOR_NAME: 'O', GIT_AUTHOR_EMAIL: 'o@x', GIT_COMMITTER_NAME: 'O', GIT_COMMITTER_EMAIL: 'o@x' };
 
-/** Marcel owns a repo; Anna gets its Projects/Trip folder, and has a folder from a peer's user. */
+/** Marcel owns a repo. Anna gets its folder Projects/Trip, and also has a folder from a user of a peer. */
 const ids = {
   marcel: 0,
   anna: 0,
@@ -36,7 +36,7 @@ const ids = {
   remote: 0,
 };
 
-/** A bare remote whose branch holds these files, pushed from a temporary clone. */
+/** A bare remote with these files on its branch, pushed from a temporary clone. */
 async function remoteWith(name: string, files: Record<string, string>): Promise<string> {
   const remote = join(root, `${name}.git`);
   await git(['init', '--quiet', '--bare', '--initial-branch=main', remote]);
@@ -52,7 +52,7 @@ async function remoteWith(name: string, files: Record<string, string>): Promise<
   return remote;
 }
 
-/** A change on the remote's branch from another Git client. */
+/** A change on the branch of the remote from a different Git client. */
 async function pushToRemote(remote: string, change: (work: string) => Promise<void>): Promise<void> {
   const work = await mkdtemp(join(root, 'push-'));
   await git(['clone', '--quiet', remote, work]);
@@ -72,7 +72,7 @@ const user = (name: string) =>
     now(),
   );
 
-/** The HTTP status and code an access rule answers with. */
+/** The HTTP status and the code of the answer from an access rule. */
 function refusal(fn: () => unknown): { status: number; code: string } | null {
   try {
     fn();
@@ -122,7 +122,7 @@ beforeAll(async () => {
     'Projects/Trip/Packing.md': '# Packing\n',
     'Projects/Trip/map.png': 'png',
     'Private/Diary.md': '# Diary\n',
-    // A top-level folder named like Marcel's own share mount: the root mount leaves it out.
+    // A top-level folder with the same name as a share mount of Marcel. The root mount does not include it.
     'From Anna/Old.md': '# Old\n',
   });
   ids.marcel = user('marcel');
@@ -151,7 +151,7 @@ beforeAll(async () => {
     ids.share,
   );
 
-  // Marcel's own vault has a folder shared with him, so his root mount leaves that name out.
+  // The vault of Marcel has a folder that is shared with him. Thus his root mount does not include that name.
   const peer = insert(
     "INSERT INTO peers (name, url, public_key, created_at) VALUES ('annas-server', 'https://a.example', 'k', ?)",
     now(),
@@ -174,31 +174,31 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-describe('resolving a mount (Access rules, steps 1 to 3)', () => {
-  it('gives the owner the whole repo, without the folders that are mounts of their own', () => {
+describe('find a mount (Access rules, steps 1 to 3)', () => {
+  it('gives the owner the full repo, without the folders that are separate mounts', () => {
     const r = mounts.resolve(ids.root, ids.marcel);
     expect(r).toMatchObject({ prefix: '', mode: 'rw', share: null });
     expect(r.repo.id).toBe(ids.repo);
     expect([...r.excluded]).toEqual(['from anna']);
   });
 
-  it('gives the recipient the shared folder only, in the share’s mode', () => {
+  it('gives the recipient only the shared folder, in the mode of the share', () => {
     const r = mounts.resolve(ids.trip, ids.anna);
     expect(r).toMatchObject({ prefix: 'Projects/Trip/', mode: 'ro' });
     expect(r.share?.id).toBe(ids.share);
   });
 
-  it('answers 404 for someone else’s mount, so nobody can probe them', () => {
+  it('answers 404 for the mount of a different user, thus a user cannot find it', () => {
     expect(refusal(() => mounts.resolve(ids.root, ids.anna))).toEqual({ status: 404, code: 'not_found' });
     expect(refusal(() => mounts.resolve(ids.trip, ids.marcel))).toEqual({ status: 404, code: 'not_found' });
     expect(refusal(() => mounts.resolve(999_999, ids.marcel))).toEqual({ status: 404, code: 'not_found' });
   });
 
-  it('serves nothing of a folder from a peer: it lives on the peer', () => {
+  it('gives no data from a folder of a peer, because it is at the peer', () => {
     expect(refusal(() => mounts.resolve(ids.remote, ids.marcel))).toEqual({ status: 404, code: 'not_found' });
   });
 
-  it('needs the vault’s user to own the root mount’s repo still', () => {
+  it('makes sure that the user of the vault still owns the repo of the root mount', () => {
     db.run('DELETE FROM repo_owners WHERE repo_id = ? AND user_id = ?', ids.repo, ids.marcel);
     try {
       expect(refusal(() => mounts.resolve(ids.root, ids.marcel))).toEqual({ status: 404, code: 'not_found' });
@@ -207,7 +207,7 @@ describe('resolving a mount (Access rules, steps 1 to 3)', () => {
     }
   });
 
-  it('answers 410 for a share that ended, and still resolves a broken one', () => {
+  it('answers 410 for an ended share, and still finds a broken share', () => {
     for (const [state, expected] of [
       ['revoked', { status: 410, code: 'mount_gone' }],
       ['offered', { status: 410, code: 'mount_gone' }],
@@ -223,8 +223,8 @@ describe('resolving a mount (Access rules, steps 1 to 3)', () => {
   });
 });
 
-describe('writing through a mount', () => {
-  it('needs a read-write mount, and an active share', () => {
+describe('write through a mount', () => {
+  it('must have a read-write mount and an active share', () => {
     const owner = mounts.resolve(ids.root, ids.marcel);
     const recipient = mounts.resolve(ids.trip, ids.anna);
     expect(refusal(() => mounts.requireWritable(owner))).toBeNull();
@@ -234,7 +234,7 @@ describe('writing through a mount', () => {
     expect(refusal(() => mounts.requireActiveShare(owner))).toBeNull();
   });
 
-  it('maps mount paths into the repo, and refuses a share mount’s folder in a root mount (step 4)', () => {
+  it('changes mount paths to repo paths, and rejects the folder of a share mount in a root mount (step 4)', () => {
     const owner = mounts.resolve(ids.root, ids.marcel);
     const recipient = mounts.resolve(ids.trip, ids.anna);
     expect(mounts.toRepo(recipient, 'Packing.md')).toBe('Projects/Trip/Packing.md');
@@ -244,7 +244,7 @@ describe('writing through a mount', () => {
     expect(() => mounts.toRepo(recipient, '.git/config')).toThrow(PathError);
   });
 
-  it('selects the repo paths inside the mount, and of those only the ones asked for', () => {
+  it('selects the repo paths in the mount, and only the given paths if there are any', () => {
     const recipient = mounts.resolve(ids.trip, ids.anna);
     const all = mounts.inMount(recipient);
     expect(all('Projects/Trip/Packing.md')).toBe(true);
@@ -256,8 +256,8 @@ describe('writing through a mount', () => {
   });
 });
 
-describe('what a mount holds', () => {
-  it('lists a share’s files as mount paths, and the owner’s without the share mounts’ folders', async () => {
+describe('the contents of a mount', () => {
+  it('lists the files of a share as mount paths, and the files of the owner without the folders of share mounts', async () => {
     const shared = await mounts.tree(mounts.resolve(ids.trip, ids.anna));
     expect(shared.files.map((f) => f.path).sort()).toEqual(['Packing.md', 'map.png']);
     const own = await mounts.tree(mounts.resolve(ids.root, ids.marcel));
@@ -268,7 +268,7 @@ describe('what a mount holds', () => {
     ]);
   });
 
-  it('lets a mount read the blobs in it, and no others (step 5)', async () => {
+  it('lets a mount read only the blobs in it (step 5)', async () => {
     const recipient = mounts.resolve(ids.trip, ids.anna);
     const owner = mounts.resolve(ids.root, ids.marcel);
     const diary = (await mounts.tree(owner)).files.find((f) => f.path === 'Private/Diary.md')!.sha;
@@ -278,7 +278,7 @@ describe('what a mount holds', () => {
     expect(shas.has(diary)).toBe(false);
   });
 
-  it('pauses a share whose folder is gone, instead of handing out an empty tree, and resumes it', async () => {
+  it('pauses a share without its folder, does not give an empty tree, and continues when the folder is back', async () => {
     await pushToRemote(remote, async (work) => {
       await git(['mv', 'Projects/Trip', 'Projects/Journey'], { cwd: work });
     });
@@ -295,7 +295,7 @@ describe('what a mount holds', () => {
     expect(shareState()).toBe('active');
   });
 
-  it('reaches a note live only when it is Markdown, in the mount, through an active share', () => {
+  it('finds a live note only if it is Markdown, in the mount, and in an active share', () => {
     const owner = mounts.resolve(ids.root, ids.marcel);
     const recipient = mounts.resolve(ids.trip, ids.anna);
     expect(mounts.livePath(recipient, 'Packing.md')).toBe('Projects/Trip/Packing.md');
@@ -306,8 +306,8 @@ describe('what a mount holds', () => {
   });
 });
 
-describe('a share mount’s name', () => {
-  it('is one folder, not a dot-folder', () => {
+describe('the name of a share mount', () => {
+  it('is one folder that does not start with a dot', () => {
     expect(mountName('  Trip ')).toBe('Trip');
     for (const bad of ['Trip/Sub', '.obsidian', '.trash']) {
       expect(
@@ -317,7 +317,7 @@ describe('a share mount’s name', () => {
     }
   });
 
-  it('must not be another mount’s or a top-level folder of the vault’s repo, in any letter case', async () => {
+  it('must not be the name of a different mount or of a top-level folder in the repo of the vault, in all letter cases', async () => {
     expect(await refusalOf(mounts.checkName(ids.marcelVault, 'FROM ANNA'))).toEqual({
       status: 409,
       code: 'name_clash',
@@ -327,11 +327,11 @@ describe('a share mount’s name', () => {
       code: 'name_clash',
     });
     expect(await refusalOf(mounts.checkName(ids.marcelVault, 'Recipes'))).toBeNull();
-    // A mount being renamed may keep its own name.
+    // During its rename, a mount can keep its own name.
     expect(await refusalOf(mounts.checkName(ids.annaVault, 'Trip', 'Trip'))).toBeNull();
   });
 
-  it('keeps a repo from becoming a vault’s root while a share mount is named like one of its folders', async () => {
+  it('does not let a repo become the root of a vault while a share mount has the name of one of its folders', async () => {
     const repo = repos.row(ids.repo) as RepoRow;
     const travel = insert('INSERT INTO vaults (user_id, name) VALUES (?, ?)', ids.marcel, 'Clash');
     insert("INSERT INTO mounts (vault_id, kind, share_id, name) VALUES (?, 'share', ?, 'private')", travel, ids.share);

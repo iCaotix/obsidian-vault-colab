@@ -9,13 +9,15 @@ import { liveDocument, liveGrantMounts } from '../store/live.ts';
 import { userById } from '../store/users.ts';
 import type { Mounts, ResolvedMount } from './mounts.ts';
 
-// Live documents and Git (design doc: Live co-editing): who may open a live
-// document now, and how its text comes from the working copy and goes back.
+// Live documents and Git (design doc: Live co-editing). This code tells who can
+// open a live document now. It also reads the text of a document from the
+// working copy and writes it back.
 
 /**
- * Access over the WebSocket, step 2: the document must have been issued to
- * this user, through a mount that still reaches the file under the access
- * rules now. Read-write wins when several mounts reach it.
+ * Access over the WebSocket, step 2. The id of the document must be one that
+ * this user received through a mount. Under the access rules, that mount must
+ * still have access to the file. If more than one mount has access, read-write
+ * has priority.
  */
 function liveAccess(db: Db, mounts: Mounts, userId: number, documentId: string): LiveGrant | null {
   const doc = liveDocument(db, documentId);
@@ -38,10 +40,10 @@ function liveAccess(db: Db, mounts: Mounts, userId: number, documentId: string):
 }
 
 /**
- * Live co-editing's way into Git (live.ts): the access check above, reading
- * a file, committing one. `accessListeners` are told when a request may
- * have taken access away (app.ts), and the live server checks its
- * connections again.
+ * The connection between live co-editing and Git (live.ts): the access check
+ * above, and the read and the commit of a file. The functions in
+ * `accessListeners` run after a request that can remove access (app.ts). The
+ * live server then examines its connections again.
  */
 export function liveBackend(
   { db, repos, mounts, config }: { db: Db; repos: RepoManager; mounts: Mounts; config: Config },
@@ -73,7 +75,7 @@ export function liveBackend(
       const { repo, head } = await repos.fresh(row);
       const entry = head ? (await repo.entriesAt(head, [path])).get(path) : undefined;
       if (!entry) return { text: '', sha: null };
-      // A note that is not UTF-8 is not live; its connection fails to load.
+      // A note that is not UTF-8 cannot be live. Its connection gets an error when it loads.
       return { text: utf8.decode(await repo.readBlob(entry.sha)), sha: entry.sha };
     },
 
@@ -84,12 +86,12 @@ export function liveBackend(
       if (content.byteLength > config.maxFileBytes) {
         throw new HttpError(413, 'file_too_large', `${path} is larger than ${mib(config.maxFileBytes)}`);
       }
-      // Into the working copy; the save that commits it names whoever typed most.
+      // This goes into the working copy. The save that commits it has the user who typed the most as its author.
       await repos.stage(
         row,
         [base ? { op: 'update', path, sha: base, content } : { op: 'create', path, content }],
         typed,
-        // A note new to the repo goes out at once: the others' devices lack the file, not just its latest text.
+        // A note that is new in the repo goes out immediately, because the other devices do not have the file.
         { live: base !== null },
       );
       await mounts.refreshShares(row);

@@ -10,21 +10,21 @@ import {
 } from '@vault-colab/shared';
 import { z } from 'zod';
 
-// The request bodies the service takes (design doc: Service API), checked
-// before a handler sees them. A body the plugin sends has its type in
-// shared/protocol.ts, and its schema here satisfies that type.
+// The request bodies that the service accepts (design doc: Service API). The
+// service examines them before a handler gets them. The type of a body from the
+// plugin is in shared/protocol.ts, and its schema here agrees with that type.
 
 export const username = z
   .string()
   .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{1,38}$/, 'letters, digits, . _ -, 2 to 39 characters');
 export const password = z.string().min(10).max(1024);
 export const email = z.email().max(254);
-/** A name that goes into commits: one line, 1 to 200 characters. */
+/** A name that goes into commits: one line of 1 to 200 characters. */
 export const authorName = z
   .string()
   .min(1)
   .max(200)
-  .regex(/^\P{Cc}+$/u, 'no line breaks or control characters');
+  .regex(/^\P{Cc}+$/u, 'must not contain line breaks or control characters');
 export const id = z.coerce.number().int().positive();
 
 export const RegisterBody = z.object({
@@ -35,7 +35,7 @@ export const RegisterBody = z.object({
   author_email: email.optional(),
 }) satisfies z.ZodType<RegisterRequest>;
 export const LoginBody = z.object({
-  // Longer than any name; the rate limit keeps what was tried in memory.
+  // This is longer than all names. The rate limit keeps the typed names in memory.
   username: z.string().max(200),
   password: z.string(),
   device_name: z.string().min(1).max(200),
@@ -49,7 +49,7 @@ export const CreateUserBody = z.object({
   author_name: authorName,
   author_email: email.optional(),
   is_admin: z.boolean().optional(),
-  /** A first vault for the account, which its setup link then names. */
+  /** A first vault for the account. The setup link of the account then contains it. */
   vault: z.string().min(1).max(200).optional(),
 });
 export const SetupLinkBody = z.object({ vault_id: id.nullable().optional(), reset: z.boolean().optional() });
@@ -103,7 +103,7 @@ export const PatchRepoBody = z.object({
   username: z.string().optional(),
   token: z.string().optional(),
 });
-/** accept_history: take a repo whose history does not contain the head the service last saw. */
+/** accept_history: accept a repo if its history does not contain the last head that the service saw. */
 export const VerifyBody = z.object({ accept_history: z.boolean().optional() });
 export const mountPaths = z.array(z.string().min(1).max(4096)).max(10_000);
 export const SaveBody = z.object({
@@ -124,14 +124,14 @@ export const ShareBody = z.object({
 });
 export const PatchShareBody = z.object({ mode: z.enum(['rw', 'ro']) });
 export const MountBody = z.object({ vault_id: id, name: z.string().min(1).max(200) });
-/** A blob's sha, as Git writes it. */
+/** The sha of a blob, as Git writes it. */
 export const BLOB_SHA = /^[0-9a-f]{40}$/;
-/** New content: base64 inline, or the sha of an upload (domain/changes.ts checks there is one, not both). */
+/** New content: inline base64, or the sha of an upload. domain/changes.ts makes sure that there is only one of them. */
 const content = {
   content: z.string().optional(),
   blob: z.string().regex(BLOB_SHA).optional(),
 };
-/** Longer than any file system takes; the path check (shared/paths.ts) does the rest. */
+/** This is longer than the limit of all file systems. The path check (shared/paths.ts) does the other checks. */
 const changePath = z.string().max(4096);
 export const ChangeBody = z.discriminatedUnion('op', [
   z.object({ op: z.literal('create'), path: changePath, ...content }),
@@ -143,12 +143,12 @@ export const LiveBody = z.object({ path: z.string().min(1).max(4096) }) satisfie
 export const CommitBody = z.object({
   changes: z.array(ChangeBody).min(1).max(LIMITS.maxChangesPerCommit),
 }) satisfies z.ZodType<CommitRequest>;
-/** A whole number in a URL's query. */
+/** An integer in the query of a URL. */
 const whole = z
   .string()
-  .regex(/^\d{1,15}$/, 'a whole number')
+  .regex(/^\d{1,15}$/, 'an integer')
   .transform(Number);
-/** Which part of a blob to send (design doc: Large files). */
+/** The part of a blob to send (design doc: Large files). */
 export const BlobPart = z.object({ offset: whole, length: whole.pipe(z.number().min(1).max(LIMITS.pieceBytes)) });
-/** Where a piece belongs in the file it is part of, and how long that is. */
+/** The position of a piece in its file, and the length of that file. */
 export const UploadPiece = z.object({ offset: whole, size: whole.pipe(z.number().min(1)) });

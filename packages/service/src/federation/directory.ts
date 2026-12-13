@@ -6,21 +6,22 @@ import { localDirectory as localUsers } from '../store/users.ts';
 import type { Federation } from './peering.ts';
 import { fetchPeer } from './sign.ts';
 
-// The directory (design doc: Federation between services): every active user
-// of a service is listed to its peers, so a user can pick a recipient on
-// another service by name. Fetched from each peer at most once a minute.
+// The directory (design doc: Federation between services). Each service gives
+// the list of its active users to its peers. Thus a user can select a recipient
+// on a different service by name. The service fetches the list from each peer
+// with a maximum of one time each minute.
 
 const CACHE_MS = 60_000;
-/** More than any one service has; a peer's list is cut there. */
+/** This is more users than one service has. A longer list from a peer is cut at this number. */
 const MAX_USERS = 10_000;
 const USERNAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{1,38}$/;
 
-/** GET /federation/v1/users: this service's own active users. */
+/** GET /federation/v1/users: the active users of this service. */
 export function localDirectory(db: Db): FederationUser[] {
   return localUsers<FederationUser>(db);
 }
 
-/** A peer's answer, with anything that is not a user left out. */
+/** The answer of a peer, without the items that are not valid users. */
 function checked(answer: unknown): FederationUser[] {
   if (!Array.isArray(answer)) return [];
   return answer
@@ -49,21 +50,21 @@ export class Directory {
     this.cacheMs = cacheMs;
   }
 
-  /** One peer's users, from the cache when it is younger than a minute. Throws when the peer cannot answer. */
+  /** The users of one peer, from the cache if it is less than one minute old. Throws when the peer does not answer. */
   users(peer: PeerRow): Promise<FederationUser[]> {
     const hit = this.cache.get(peer.id);
     if (hit && Date.now() - hit.at < this.cacheMs) return hit.users;
     const users = fetchPeer(this.f.identity, peer, 'GET', '/federation/v1/users').then(checked);
     const entry = { at: Date.now(), users };
     this.cache.set(peer.id, entry);
-    // A failed fetch is not kept: the next request tries again.
+    // Do not keep an unsuccessful fetch. The next request tries again.
     users.catch(() => {
       if (this.cache.get(peer.id) === entry) this.cache.delete(peer.id);
     });
     return users;
   }
 
-  /** Every active peer's users, as `name@server`; peers that did not answer are named. */
+  /** The users of all the active peers, as `name@server`, and the names of the peers that did not answer. */
   async all(): Promise<PeerUsersResponse> {
     const peers = activePeers(this.f.db);
     const results = await Promise.allSettled(peers.map((p) => this.users(p)));

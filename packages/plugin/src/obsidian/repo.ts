@@ -9,13 +9,13 @@ import { ConnectRepoModal } from './modals/connect-repo.ts';
 import { DeployKeyModal } from './modals/deploy-key.ts';
 import { ManageRepoModal } from './modals/manage-repo.ts';
 
-// This vault's repo (design doc: Connecting a repo, Co-owners, and "Repo
-// moves to another host"): connecting and verifying it, and what its owners
-// change from the plugin.
+// The repo of this vault (design doc: Connecting a repo, Co-owners, and "Repo
+// moves to another host"). This code connects and verifies the repo, and makes
+// the changes that its owners do from the plugin.
 
 export class RepoCommands {
   private readonly core: Core;
-  /** Automatic sync, to run at once: after a repo was connected, or its ignore list changed. */
+  /** Starts automatic sync immediately, after a repo is connected or its ignore list changed. */
   private readonly syncSoon: () => void;
 
   constructor(core: Core, syncSoon: () => void) {
@@ -47,9 +47,10 @@ export class RepoCommands {
   }
 
   /**
-   * Verify a repo. When its history no longer contains what the service last
-   * saw, as after a move to another host, ask before taking it (design doc:
-   * Repo moves to another host). False when the owner declined.
+   * Verify a repo. If its history does not contain the last commit that the
+   * service saw, ask the user before you accept it. This occurs, for example,
+   * after a move to a different host (design doc: Repo moves to another host).
+   * Returns false if the owner does not accept it.
    */
   async verifyRepo(repoId: number): Promise<boolean> {
     try {
@@ -70,7 +71,7 @@ export class RepoCommands {
     }
   }
 
-  /** This vault's repo, or the last one connected but not verified yet. */
+  /** The repo of this vault, or the last repo that is connected but not verified. */
   managedRepo(): RepoInfo | null {
     return managedRepo(this.core.currentVault(), this.core.me?.repos ?? []);
   }
@@ -90,7 +91,7 @@ export class RepoCommands {
         case 'move': {
           const { kind: _, ...move } = action;
           const moved = await this.core.api.updateRepo(repo.id, move);
-          // An SSH repo keeps its deploy key: the owner adds the same key on the new host.
+          // An SSH repo keeps its deploy key. The owner adds the same key on the new host.
           if (moved.public_key && !(await new DeployKeyModal(this.core.app, moved.public_key).ask())) break;
           if (await this.verifyRepo(repo.id)) new Notice(t('repo.movedVerified'));
           break;
@@ -132,7 +133,7 @@ export class RepoCommands {
           break;
         }
         case 'add-owner': {
-          // Design doc: Co-owners. Full rights include the plugins this vault runs.
+          // Design doc: Co-owners. The full rights include the plugins that this vault runs.
           const ok = await confirm(
             this.core.app,
             t('owner.addConfirm', { user: action.username }),
@@ -176,7 +177,7 @@ export class RepoCommands {
     await this.core.refreshMe();
   }
 
-  /** Verify a repo and make it this vault's root (design doc: Connecting a repo, steps 4 and 5). */
+  /** Verify a repo and make it the root of this vault (design doc: Connecting a repo, steps 4 and 5). */
   async verifyAndAttach(repoId: number): Promise<void> {
     if (!(await this.verifyRepo(repoId))) return;
     await this.core.api.setRoot(this.core.settings.vaultId!, repoId);

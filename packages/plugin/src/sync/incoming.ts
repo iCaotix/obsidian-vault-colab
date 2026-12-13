@@ -2,30 +2,31 @@ import { gitBlobSha } from '@vault-colab/shared';
 import type { FileStore, LocalFile } from './types.ts';
 
 // Downloads of large files on their way into the vault (design doc: Large
-// files). The pieces gather in the plugin's state folder, which never syncs;
-// only a file that is whole and has the right sha moves into the vault.
+// files). The pieces go into the state folder of the plugin, which never syncs.
+// A file moves into the vault only when it is complete and has the correct sha.
 //
-// Obsidian's rename replaces no file, so an update leaves its path empty for a
-// moment. Obsidian closed right then, the next scan would see a deleted file,
-// and delete it on every device. So a note says what is under way, and
-// `recover` finishes or undoes it before any scan. Every step below may be
-// the last one; incoming.test.ts stops after each.
+// The rename function of Obsidian does not replace files. Thus the path is
+// empty for a moment during an update. If Obsidian closes at that moment, the
+// next scan finds a deleted file and deletes it on all devices. To prevent
+// this, a move record tells which move is in progress. Before each scan,
+// `recover` completes or undoes that move. The code can stop after each step
+// below, and incoming.test.ts does a test for each.
 
-/** What the note says, written before anything in the vault is touched. */
+/** The contents of the move record. The code writes it before it changes files in the vault. */
 interface Move {
-  /** Mount path the download goes to: the mount's folder may have another name by the next start. */
+  /** The mount path for the download. The folder of the mount can have a different name at the next start. */
   path: string;
   sha: string;
 }
 
-/** Records a download that is in its place. */
+/** Records a download that is at its path. */
 type Placed = (path: string, sha: string, stat: LocalFile) => Promise<void>;
 
 export class Incoming {
   private readonly fs: FileStore;
-  /** A mount's own folder for its downloads, ending in a slash. */
+  /** The folder of this mount for its downloads, with a slash at the end. */
   private readonly folder: string;
-  /** The mount's folder in the vault. */
+  /** The folder of the mount in the vault. */
   private readonly mountFolder: string;
 
   constructor(fs: FileStore, folder: string, mountFolder: string) {
@@ -39,9 +40,10 @@ export class Incoming {
   private old = (sha: string) => `${this.folder}${sha}.old`;
 
   /**
-   * The whole of a blob, piece by piece, as `get` answers them; goes on after
-   * one that broke off. The sha is taken from what is on disk, so it also
-   * tells whether the writing went well. Damaged, it is fetched once more.
+   * The full blob, piece by piece, as `get` gives the pieces. It continues a
+   * download that stopped. The sha is the sha of the data on the disk. Thus it
+   * also shows if the data on the disk is correct. If the data is damaged, the
+   * code downloads it one more time.
    */
   async download(sha: string, size: number, get: (offset: number) => Promise<Uint8Array>): Promise<void> {
     const file = this.file(sha);
@@ -49,25 +51,26 @@ export class Incoming {
       let have = (await this.fs.stat(file))?.size ?? 0;
       while (have < size) {
         const piece = await get(have);
-        if (piece.byteLength === 0 || have + piece.byteLength > size) throw new Error('a piece has the wrong length');
+        if (piece.byteLength === 0 || have + piece.byteLength > size)
+          throw new Error('the length of a piece is incorrect');
         await this.fs.append(file, piece);
         have += piece.byteLength;
       }
       if (have === size && (await gitBlobSha(await this.fs.read(file))) === sha) return;
       await this.fs.remove(file);
-      if (attempt === 2) throw new Error('the download arrived damaged, twice');
+      if (attempt === 2) throw new Error('the download was damaged two times');
     }
   }
 
   /**
-   * Move a finished download to its path. `check` throws when the file there
-   * is no longer the one to replace; nothing is touched then. `placed` records
-   * the new file, on disk, before the traces go.
+   * Move a complete download to its path. `check` throws when the file at that
+   * path is not the file to replace. Then nothing changes. `placed` records the
+   * new file on the disk before the code removes the temporary files.
    */
   async place(sha: string, path: string, check: () => Promise<void>, placed: Placed): Promise<void> {
     const target = this.mountFolder + path;
     const note = new TextEncoder().encode(JSON.stringify({ path, sha } satisfies Move));
-    // Left by a stop, its path has a file again: in the way, and of no more use.
+    // A stop left this file, but its path has a file again. Thus this file is not necessary.
     await this.fs.remove(this.old(sha));
     await this.fs.write(this.note(sha), note);
     try {
@@ -84,7 +87,7 @@ export class Incoming {
     await this.fs.remove(this.old(sha));
   }
 
-  /** The old file at its path again, where the new one could not take it. */
+  /** Put the old file back at its path, because the new file cannot go there. */
   private async putBack(sha: string, target: string): Promise<void> {
     if ((await this.fs.exists(this.old(sha))) && !(await this.fs.exists(target))) {
       await this.fs.rename(this.old(sha), target);
@@ -92,8 +95,9 @@ export class Incoming {
   }
 
   /**
-   * Finish or undo what a stop cut short; before every scan. `placed` records
-   * the downloads that are in their place, as it does in `place`.
+   * Complete or undo a move that a stop interrupted. Use this before each scan.
+   * `placed` records the downloads that are at their path, the same as in
+   * `place`.
    */
   async recover(placed: Placed): Promise<void> {
     for (const { path: notePath } of await this.fs.list(this.folder)) {
@@ -103,14 +107,14 @@ export class Incoming {
         const { path, sha } = move;
         const target = this.mountFolder + path;
         if (!(await this.fs.exists(target)) && (await this.fs.exists(this.file(sha)))) {
-          // A name this system refuses: the old file, if there is one, then comes back.
+          // If the system rejects a name, the old file comes back, if there is one.
           await this.fs.rename(this.file(sha), target).catch(() => undefined);
         }
         await this.putBack(sha, target);
-        // Still waiting, with a file at the path: it stopped before anything moved.
+        // The download still waits, and there is a file at the path. The code stopped before it moved files.
         if (!(await this.fs.exists(this.file(sha)))) {
           const stat = await this.fs.stat(target);
-          // Edited since, or the old one again: then it is no download.
+          // The file has new edits, or it is the old file again. Then it is not the download.
           if (stat && (await gitBlobSha(await this.fs.read(target))) === sha) await placed(path, sha, stat);
         }
       }
@@ -118,14 +122,14 @@ export class Incoming {
     }
   }
 
-  /** After a sync that got everything: what is left here, nobody wants any more. */
+  /** Use this after a sync that received all the files. The files that are still here are not necessary. */
   async clear(): Promise<void> {
     const folder = this.folder.replace(/\/$/, '');
     if (await this.fs.exists(folder)) await this.fs.removeFolder(folder);
   }
 }
 
-/** Null for a note that a stop cut short: it was still being written, so nothing had moved. */
+/** Null for an incomplete move record. The code stopped while it wrote the record. Thus no file moved. */
 function readMove(bytes: Uint8Array): Move | null {
   try {
     const { path, sha } = JSON.parse(new TextDecoder().decode(bytes)) as Partial<Move>;

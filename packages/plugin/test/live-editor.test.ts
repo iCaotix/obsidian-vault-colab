@@ -11,11 +11,12 @@ import * as Y from 'yjs';
 import { type LiveEditorHost, liveEditor } from '../src/live/editor.ts';
 import { LiveNote } from '../src/live/manager.ts';
 
-// The editor binding in a headless CodeMirror view, with Obsidian's undo
-// history in it. Each live note is a Yjs document wired to a second one that
-// stands for everyone else, so no service is needed.
+// The editor binding in a CodeMirror view without a screen, with the undo
+// history of Obsidian in it. Each live note is a Yjs document that is connected
+// to a second one, which represents all the other users. Thus a service is not
+// necessary.
 
-/** A live note, and the document of "the others" it syncs with. */
+/** A live note, and the document of "the others" with which it syncs. */
 function liveNote(path: string, text: string) {
   const others = new Y.Doc();
   others.getText('content').insert(0, text);
@@ -82,7 +83,7 @@ afterEach(() => {
 });
 
 describe('the live editor binding', () => {
-  it('binds a note whose text matches, and carries edits both ways', async () => {
+  it('binds a note that has the same text, and sends edits in the two directions', async () => {
     const { note, others } = liveNote('Trip.md', 'tent\n');
     notes.set('Trip.md', note);
     const v = editor('tent\n');
@@ -93,7 +94,7 @@ describe('the live editor binding', () => {
     expect(v.state.doc.toString()).toBe('- tent\n- stove\n');
   });
 
-  it("undoes only one's own edits, with Mod-z and with Obsidian's history", async () => {
+  it("undoes only the user's own edits, with Mod-z and with the history of Obsidian", async () => {
     const { note, others } = liveNote('Trip.md', 'a\n');
     notes.set('Trip.md', note);
     const v = editor('a\n');
@@ -101,7 +102,7 @@ describe('the live editor binding', () => {
 
     type(v, 2, 'mine\n');
     others.insert(0, 'theirs\n');
-    // Obsidian's Undo command runs CodeMirror's history, which never took the others' edit.
+    // The Undo command of Obsidian runs the history of CodeMirror, which does not contain the edit of the others.
     expect(undo(v)).toBe(true);
     expect(v.state.doc.toString()).toBe('theirs\na\n');
 
@@ -114,7 +115,7 @@ describe('the live editor binding', () => {
     expect(others.toString()).toBe('more of theirs\ntheirs\na\n');
   });
 
-  it('brings edits made away from the note in before binding, against the base', async () => {
+  it('adds edits from outside the live note before the binding, against the base', async () => {
     const { note, others } = liveNote('Trip.md', 'a\nb\nlive\n');
     notes.set('Trip.md', note);
     base = 'a\nb\n';
@@ -122,12 +123,12 @@ describe('the live editor binding', () => {
     await settle();
     expect(v.state.doc.toString()).toBe('a\nb, edited offline\nlive\n');
     expect(others.toString()).toBe('a\nb, edited offline\nlive\n');
-    // Bound: typing goes live.
+    // The binding is complete. Typed text goes live.
     type(v, 0, '# ');
     expect(others.toString()).toBe('# a\nb, edited offline\nlive\n');
   });
 
-  it('leaves a differing note alone when there is no base to merge against', async () => {
+  it('does not change a note with a different text when there is no base for a merge', async () => {
     const { note, others } = liveNote('Trip.md', 'from the others\n');
     notes.set('Trip.md', note);
     const v = editor('mine\n');
@@ -137,7 +138,7 @@ describe('the live editor binding', () => {
     expect(released).toEqual(['Trip.md']);
   });
 
-  it('makes a read-only note not editable, and editable again', async () => {
+  it('makes a read-only note not editable, and then editable again', async () => {
     const { note } = liveNote('Trip.md', 'x\n');
     note.mode = 'ro';
     notes.set('Trip.md', note);
@@ -151,7 +152,7 @@ describe('the live editor binding', () => {
     expect(v.contentDOM.getAttribute('contenteditable')).toBe('true');
   });
 
-  it('follows the file when the editor is reused for another note', async () => {
+  it('follows the file when the editor shows a different note', async () => {
     const first = liveNote('Trip.md', 'trip\n');
     const second = liveNote('Route.md', 'route\n');
     notes.set('Trip.md', first.note);
@@ -169,7 +170,7 @@ describe('the live editor binding', () => {
     expect(first.others.toString()).toBe('trip\n');
   });
 
-  it('after a dropped connection, binds a fresh note and brings in what was typed meanwhile', async () => {
+  it('after a lost connection, binds a new note and adds the text that the user typed at that time', async () => {
     const { note, others } = liveNote('Trip.md', 'one\n');
     notes.set('Trip.md', note);
     const v = editor('one\n');
@@ -179,7 +180,7 @@ describe('the live editor binding', () => {
     type(v, v.state.doc.length, 'typed offline\n');
     expect(others.toString()).toBe('one\n');
 
-    // The service built the note again, and someone else typed in it.
+    // The service made the note again, and a different user typed in it.
     const fresh = liveNote('Trip.md', 'one\nlive meanwhile\n');
     notes.set('Trip.md', fresh.note);
     await settle(2_200);
@@ -188,7 +189,7 @@ describe('the live editor binding', () => {
     expect(others.toString()).toBe('one\n');
   });
 
-  it('binds again at once when the app wakes, without waiting for the retry', async () => {
+  it('binds again immediately when the app is active again, and does not wait for the retry', async () => {
     const { note } = liveNote('Trip.md', 'one\n');
     notes.set('Trip.md', note);
     const v = editor('one\n');
@@ -204,12 +205,12 @@ describe('the live editor binding', () => {
     expect(wakers.size).toBe(0);
   });
 
-  it("draws the others' cursors without putting their names into the text", async () => {
+  it('draws the cursors of the others and does not put their names into the text', async () => {
     const { note, others } = liveNote('Trip.md', 'Therme\n');
     notes.set('Trip.md', note);
     const v = editor('Therme\n');
     await settle();
-    // Bob, on another device, with his cursor at the end of the word.
+    // Bob, on a different device, with his cursor at the end of the word.
     const bob = new Awareness(others.doc!);
     bob.setLocalState({
       user: { name: 'bob', color: '#aa3355' },
@@ -223,7 +224,7 @@ describe('the live editor binding', () => {
     const caret = v.contentDOM.querySelector<HTMLElement>('.vc-live-caret');
     expect(caret?.getAttribute('data-name')).toBe('bob');
     expect(caret?.style.getPropertyValue('--vc-live-color')).toBe('#aa3355');
-    // The name is CSS generated content: no text a keyboard or CodeMirror could read into the note.
+    // The name is CSS generated content. It is not text that a keyboard or CodeMirror can read into the note.
     expect(caret?.textContent).toBe('');
     expect(v.contentDOM.textContent).not.toContain('bob');
 
@@ -232,7 +233,7 @@ describe('the live editor binding', () => {
     bob.destroy();
   });
 
-  it("keeps a colour that is not a hex colour out of the others' cursor", async () => {
+  it('does not use a color that is not a hex color in the cursor of another user', async () => {
     const { note, others } = liveNote('Trip.md', 'x\n');
     notes.set('Trip.md', note);
     const v = editor('x\n');
@@ -255,7 +256,7 @@ describe('the live editor binding', () => {
     eve.destroy();
   });
 
-  it('sends its own cursor to the others while focused', async () => {
+  it('sends its own cursor to the others while it has the focus', async () => {
     const { note } = liveNote('Trip.md', 'tent\n');
     notes.set('Trip.md', note);
     const v = editor('tent\n');
@@ -271,7 +272,7 @@ describe('the live editor binding', () => {
     expect(head?.index).toBe(2);
   });
 
-  it('leaves a note renamed while live at once, without waiting for an editor update', async () => {
+  it('stops the live state of a renamed note immediately, and does not wait for an editor update', async () => {
     const old = liveNote('Draft.md', 'typed\n');
     const renamed = liveNote('Final.md', '');
     notes.set('Draft.md', old.note);
@@ -279,13 +280,13 @@ describe('the live editor binding', () => {
     file = 'Draft.md';
     const v = editor('typed\n');
     await settle();
-    // Obsidian renames the file: the editor shows the same text, and no transaction happens.
+    // Obsidian renames the file. The editor shows the same text, and there is no transaction.
     file = 'Final.md';
     for (const listener of [...renamers]) listener('Draft.md');
     await settle();
     expect(released).toEqual(['Draft.md']);
     expect(remembered).toEqual([['Draft.md', 'typed\n']]);
-    // Live under the new name, with the text brought in.
+    // Live with the new name, with the text added.
     expect(renamed.others.toString()).toBe('typed\n');
     type(v, v.state.doc.length, 'more\n');
     expect(renamed.others.toString()).toBe('typed\nmore\n');

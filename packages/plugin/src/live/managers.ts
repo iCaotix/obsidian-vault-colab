@@ -1,8 +1,9 @@
 import type { LiveManager, LiveNote } from './manager.ts';
 
-// Live co-editing with several services (federation): one LiveManager, and
-// so one WebSocket, per service whose notes are open; the home service's
-// under the key ''. The editors see them as one.
+// Live co-editing with more than one service (federation). There is one
+// LiveManager, and thus one WebSocket, for each service that has open notes.
+// The home service has the key ''. For the editors, the managers are one
+// object.
 
 export class LiveManagers {
   private readonly make: (service: string) => LiveManager;
@@ -13,7 +14,7 @@ export class LiveManagers {
     this.make = make;
   }
 
-  /** The manager of a service, '' for home; made on first use. */
+  /** The manager of a service ('' for the home service). The first use makes it. */
   get(service: string): LiveManager {
     let m = this.managers.get(service);
     if (!m) {
@@ -31,12 +32,12 @@ export class LiveManagers {
     return null;
   }
 
-  /** Document ids differ between services, so only the manager holding the note acts. */
+  /** Document ids are different for each service. Thus only the manager that has the note does an action. */
   release(note: LiveNote): void {
     for (const m of this.managers.values()) m.release(note);
   }
 
-  /** An editor waiting to bind again, woken when the app or the network comes back. */
+  /** An editor that waits for a new binding. It gets a call when the app or the network comes back. */
   onWake(listener: () => void): () => void {
     this.waiting.add(listener);
     return () => this.waiting.delete(listener);
@@ -44,13 +45,13 @@ export class LiveManagers {
 
   wake(reconnect: boolean): void {
     for (const m of this.managers.values()) m.wake(reconnect);
-    // After the notes ended, so their editors are among the waiting.
+    // This runs after the notes end. Thus their editors are also in the group that waits.
     queueMicrotask(() => {
       for (const listener of [...this.waiting]) listener();
     });
   }
 
-  /** Close every note of every service; `service` alone, when given. */
+  /** Close all the notes of all the services, or only of `service` if it is given. */
   closeAll(service?: string): void {
     for (const [key, m] of this.managers) {
       if (service === undefined || key === service) m.closeAll();

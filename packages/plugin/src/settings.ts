@@ -2,63 +2,70 @@ import { t } from './i18n/index.ts';
 import type { RemoteSession } from './services.ts';
 import type { SyncedVault } from './synced-vault.ts';
 
-// The plugin's settings, kept in data.json, which never syncs (design doc:
-// Plugin state). The session tokens, the home one and those at peers, are
-// left out of data.json: Obsidian's keychain (secretStorage) holds them, for
-// this vault on this device and encrypted where the system can.
+// The settings of the plugin, in data.json, which never syncs (design doc:
+// Plugin state). data.json does not contain the session tokens of the home
+// service and of the peers. The keychain of Obsidian (secretStorage) contains
+// them, for this vault on this device. They are encrypted if the system has
+// that function.
 
 export interface Settings {
   serviceUrl: string;
   username: string;
-  /** Session token; in the keychain, never in data.json. */
+  /** The session token. It is in the keychain, and never in data.json. */
   token: string | null;
   deviceName: string;
-  /** The service vault this Obsidian vault is. */
+  /** The vault on the service that this Obsidian vault syncs. */
   vaultId: number | null;
-  /** The public key of the service logged in to; null when it is not known yet. */
+  /** The public key of the service of the current login. Null when it is not known. */
   service: string | null;
-  /** The vault this Obsidian vault has synced, the only one it may; null before its first sync. */
+  /** The vault that this Obsidian vault synced. It must not sync a different one. Null before its first sync. */
   syncedVault: SyncedVault | null;
-  /** Renames seen since the last sync, as vault paths. */
+  /** Renames after the last sync, as vault paths. */
   pendingRenames: [string, string][];
-  /** Highest size step already warned about, per repo id. */
+  /** The highest size step that had a warning, for each repo id. */
   sizeWarned: Record<string, number>;
-  /** The note of a rewritten history already shown, per repo id. */
+  /** The last shown note about a rewritten history, for each repo id. */
   historyWarned: Record<string, string>;
   /** Live co-editing of open Markdown notes (design doc: Live co-editing). */
   live: boolean;
-  /** Sync by itself; Save commits (design doc: Working copy and Save). */
+  /** The device syncs automatically, and Save commits (design doc: Working copy and Save). */
   autoSync: boolean;
   /**
-   * Automatic sync paused on this device: until this time (ms), or with
-   * `until: null` until turned on again. Sync now and Save still sync.
+   * Automatic sync is paused on this device until this time (ms). With `until:
+   * null`, the pause stays until the user resumes it. Sync now and Save still
+   * sync.
    */
   autoSyncPause: { until: number | null } | null;
   /** Save asks for a commit message first. */
   askSaveMessage: boolean;
-  /** Automatic sync sends local changes once they paused this long. */
+  /** Automatic sync sends local changes after this time without more changes. */
   sendDelaySeconds: number;
-  /** Largest file this device syncs, in MiB, below the service's maximum; null for the service's. */
+  /**
+   * The largest file that this device syncs, in MiB, below the maximum of the
+   * service. Null for the maximum of the service.
+   */
   maxFileMib: number | null;
   /**
-   * Per vault path, the blob sha of the text a note last had in common with
-   * its live document, kept in the base store: the base for edits made after
-   * it left live. Cleared by Sync now, whose base is newer.
+   * For each vault path: the blob sha of the last text that a note had in
+   * common with its live document. The text is in the base store. It is the
+   * base for edits after the end of the live state. Sync now clears this,
+   * because its base is newer.
    */
   liveBases: Record<string, string>;
   /**
-   * The ignore list, one pattern per line: vault paths this device leaves out
-   * of sync. Null until set, which means the default list.
+   * The ignore list, with one pattern on each line: vault paths that this
+   * device does not sync. Null if it is not set. Then the default list applies.
    */
   ignore: string | null;
   /**
-   * Sessions at peer services, by service name (federation): for folders
-   * shared by their users. Made from the home session, never by logging in.
+   * The sessions at peer services, by the name of the service (federation).
+   * They are for folders that users of these services share. They come from the
+   * home session, and never from a login.
    */
   remoteSessions: Record<string, RemoteSession>;
 }
 
-/** The settings of a device that has none yet; each call makes new ones, so nothing is shared. */
+/** The settings of a device that has none. Each call makes a new object. Thus two callers do not share data. */
 export function defaultSettings(isMobile: boolean): Settings {
   return {
     serviceUrl: '',
@@ -83,18 +90,18 @@ export function defaultSettings(isMobile: boolean): Settings {
   };
 }
 
-/** What the plugin needs of Obsidian's keychain (`app.secretStorage`). */
+/** The functions of the keychain of Obsidian (`app.secretStorage`) that the plugin uses. */
 export interface Secrets {
   getSecret(id: string): string | null;
   setSecret(id: string, secret: string): void;
 }
 
-/** The keychain entry with this vault's session tokens, as JSON; empty when there are none. */
+/** The keychain entry with the session tokens of this vault, as JSON. Empty when there are none. */
 export const TOKENS_SECRET = 'vault-colab-tokens';
 
 interface Tokens {
   home: string | null;
-  /** By peer service name. */
+  /** By the name of the peer service. */
   remote: Record<string, string>;
 }
 
@@ -108,8 +115,9 @@ function readTokens(secret: string | null): Tokens {
 }
 
 /**
- * Settings as data.json has them, over the defaults (a key it lacks, as after
- * an update, gets its default), with the session tokens from the keychain.
+ * The settings from data.json, together with the defaults and the session
+ * tokens from the keychain. A key that is missing, for example after an update,
+ * gets its default.
  */
 export function loadSettings(stored: Partial<Settings> | null, isMobile: boolean, secrets: Secrets): Settings {
   const settings = { ...defaultSettings(isMobile), ...stored };
@@ -121,7 +129,7 @@ export function loadSettings(stored: Partial<Settings> | null, isMobile: boolean
   return settings;
 }
 
-/** Puts the session tokens in the keychain, when they changed, and answers the rest, for data.json. */
+/** Writes the session tokens to the keychain if they changed. Returns the other settings, for data.json. */
 export function storeSettings(settings: Settings, secrets: Secrets): object {
   const remote: Record<string, string> = {};
   for (const [name, s] of Object.entries(settings.remoteSessions)) if (s.token) remote[name] = s.token;

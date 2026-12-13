@@ -7,7 +7,7 @@ const json = (status: number, body: unknown): HttpResponse => ({
 });
 
 describe('ApiClient', () => {
-  it('waits out a 429 as long as the service asks, then retries', async () => {
+  it('waits after a 429 for the time that the service gives, then tries again', async () => {
     const answers = [json(429, { error: 'rate_limited', retry_after: 2 }), json(429, { error: 'rate_limited' })];
     const waits: number[] = [];
     const client = new ApiClient(
@@ -22,7 +22,7 @@ describe('ApiClient', () => {
     expect(waits).toEqual([2000, 1000]);
   });
 
-  it('sends a piece again when there was no answer, and goes on where the service says', async () => {
+  it('sends a piece again when there was no answer, and continues at the position that the service gives', async () => {
     const offsets: number[] = [];
     const waits: number[] = [];
     let drop = 1;
@@ -33,7 +33,7 @@ describe('ApiClient', () => {
       async (req) => {
         const offset = Number(new URL(req.url).searchParams.get('offset'));
         offsets.push(offset);
-        // Half of it is there from an earlier sync.
+        // Half of the file is there from an earlier sync.
         if (offset === 0) return json(409, { error: 'upload_offset', received: 5 });
         if (drop-- > 0) throw new Error('network changed');
         return offset === 5 ? json(200, { received: 9 }) : json(201, { sha, size: 10 });
@@ -47,7 +47,7 @@ describe('ApiClient', () => {
     expect(waits).toEqual([1000]);
   });
 
-  it('gives up on a piece after three tries, and on a service that never takes one', async () => {
+  it('stops after three attempts for a piece, and when a service never accepts a piece', async () => {
     let sent = 0;
     const offline = new ApiClient(
       'http://x',
@@ -64,7 +64,7 @@ describe('ApiClient', () => {
     await expect(confused.upload(1, 'a', new Uint8Array(10), { pieceBytes: 4 })).rejects.toThrow(ApiError);
   });
 
-  it('trades a setup code for a session, sending no token of its own', async () => {
+  it('exchanges a setup code for a session, and sends no token of its own', async () => {
     const sent: HttpRequest[] = [];
     const client = new ApiClient('https://colab.example/', null, async (req) => {
       sent.push(req);
@@ -80,7 +80,7 @@ describe('ApiClient', () => {
     expect(sent[0]!.headers).not.toHaveProperty('authorization');
   });
 
-  it('asks for a setup link for another device of mine, with the vault it takes', async () => {
+  it('asks for a setup link for a different device of the user, with its vault', async () => {
     const sent: HttpRequest[] = [];
     const client = new ApiClient('https://colab.example', 'mine', async (req) => {
       sent.push(req);
@@ -95,7 +95,7 @@ describe('ApiClient', () => {
     });
   });
 
-  it('sends the plugin version, once it is known', async () => {
+  it('sends the version of the plugin when it is known', async () => {
     const headers: Record<string, string>[] = [];
     const client = new ApiClient('http://x', 't', async (req) => {
       headers.push(req.headers);
@@ -112,7 +112,7 @@ describe('ApiClient', () => {
     expect(headers[1]!['x-vault-colab-version']).toBe('0.5.0');
   });
 
-  it('gives up after a few attempts', async () => {
+  it('stops after some attempts', async () => {
     const client = new ApiClient(
       'http://x',
       't',
@@ -124,7 +124,7 @@ describe('ApiClient', () => {
 });
 
 describe('toBase64', () => {
-  it('matches Buffer, natively or not, across chunk borders', () => {
+  it('gives the same result as Buffer, with the native function and without it, across the limits of the parts', () => {
     for (const size of [0, 1, 2, 3, 0x8000 - 1, 0x8000, 0x8000 + 1, 3 * 0x8000 + 2, 1024 * 1024]) {
       const bytes = new Uint8Array(size);
       for (let i = 0; i < size; i += 65536) crypto.getRandomValues(bytes.subarray(i, i + 65536));
@@ -132,16 +132,16 @@ describe('toBase64', () => {
     }
   });
 
-  it('encodes a view into a larger buffer by its own bytes only', () => {
+  it('encodes only the bytes of a view into a larger buffer', () => {
     const whole = new Uint8Array([1, 2, 3, 4, 5, 6]);
     expect(toBase64(whole.subarray(2, 5))).toBe(Buffer.from([3, 4, 5]).toString('base64'));
   });
 });
 
 describe('plainHttpWarning', () => {
-  it('warns for plain HTTP to another machine, LAN included, and for nothing else', () => {
+  it('warns for plain HTTP to a different machine, also on the LAN, and gives no other warnings', () => {
     for (const url of ['http://server.lan:8080', 'http://192.168.1.50', 'HTTP://colab.example.org/']) {
-      expect(plainHttpWarning(url)).toMatch(/^Plain HTTP/);
+      expect(plainHttpWarning(url)).toMatch(/Plain HTTP does not encrypt/);
     }
     for (const url of [
       'https://colab.example.org',

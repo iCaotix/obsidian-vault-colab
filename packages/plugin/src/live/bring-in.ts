@@ -1,13 +1,14 @@
 import { rebaseText, textEdits } from '@vault-colab/shared';
 import type * as Y from 'yjs';
 
-// Design doc: Live co-editing, offline edits. A note's text on the device
-// can differ from its live document: edited while offline, or while the
-// connection was down. Its changes since a common base go into the document
-// as edits of this device's own, line by line; neither side is ever replaced
-// wholesale, and where both changed the same lines both versions stay.
+// Design doc: Live co-editing, offline edits. The text of a note on the device
+// can be different from its live document, because the user edited it offline
+// or without a connection. The changes after the last common base go into the
+// document as edits of this device, line by line. This code does not replace
+// one full side with the other. Where the two sides changed the same lines, the
+// two versions stay.
 
-/** Apply the splices that turn `from` into `to` to a Y.Text that holds `from`. */
+/** Apply the splices that change `from` into `to` to a Y.Text that contains `from`. */
 export function applyText(text: Y.Text, from: string, to: string, origin?: unknown): void {
   const edits = textEdits(from, to);
   if (edits.length === 0) return;
@@ -20,9 +21,9 @@ export function applyText(text: Y.Text, from: string, to: string, origin?: unkno
 }
 
 /**
- * Merge the device's text into the live document against `base`, the last
- * text both had in common. Answers the merged text, which the document holds
- * afterwards and the editor must be brought to.
+ * Merge the text of the device into the live document against `base`, the last
+ * text that the two sides had in common. Returns the merged text. The document
+ * then contains this text, and the caller must put the same text in the editor.
  */
 export function bringIn(text: Y.Text, base: string, local: string): string {
   const live = text.toString();

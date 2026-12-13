@@ -13,17 +13,18 @@ import { confirm } from './modals/confirm.ts';
 import { keepTabs } from './open-tabs.ts';
 import type { StatusBar } from './status-bar.ts';
 
-// Syncing the vault (design doc: Sync algorithm): every mount in turn, one
-// sync at a time, and what it tells the user; and the checks automatic sync
-// makes between syncs. The engine itself, without Obsidian, is sync/engine.ts.
+// The sync of the vault (design doc: Sync algorithm). It syncs all the mounts,
+// one after the other, with only one sync at a time, and tells the user the
+// result. This file also has the checks that automatic sync does between syncs.
+// The engine, which does not use Obsidian, is in sync/engine.ts.
 
 export interface SyncingParts {
   engine: SyncEngine;
   state: AdapterState;
   status: StatusBar;
-  /** Whether a vault path is open live: its changes reach the others through the service. */
+  /** True if a vault path is open and live. Its changes go to the other devices through the service. */
   isLive(path: string): boolean;
-  /** Another device moved a mount's working copy: automatic sync takes it. */
+  /** A different device changed the working copy of a mount. Automatic sync gets the change. */
   remoteMoved(): void;
 }
 
@@ -31,11 +32,11 @@ export class Syncing {
   private readonly core: Core;
   private readonly parts: SyncingParts;
   private current: Promise<string[] | null> | null = null;
-  /** Reloading Obsidian is offered and not answered yet. */
+  /** The offer to reload Obsidian is open, and the user did not answer. */
   private reloadOffered = false;
-  /** Notices of a quiet sync that were shown already, so that each shows once. */
+  /** The notices that quiet syncs showed before. Thus each notice shows only one time. */
   private readonly shownQuietly = new Set<string>();
-  /** On a phone or tablet, while a large file is on its way. */
+  /** On a phone or tablet, during the transfer of a large file. */
   private transferNotice: Notice | null = null;
 
   constructor(core: Core, parts: SyncingParts) {
@@ -43,16 +44,16 @@ export class Syncing {
     this.parts = parts;
   }
 
-  /** Sync now, as the command does: with a notice of what happened. */
+  /** Sync now, as the command does it: with a notice about the result. */
   async syncNow(): Promise<void> {
     if (!this.core.requireVault()) return;
     await this.sync(false);
   }
 
   /**
-   * One sync of every mount, after any that is running; `quiet` for
-   * automatic sync, which shows a notice only for something new. Answers the
-   * vault paths it wrote, or null when it failed.
+   * One sync of all the mounts, after a sync that runs now. `quiet` is for
+   * automatic sync, which shows a notice only for new messages. Returns the
+   * vault paths that it wrote, or null after an error.
    */
   async sync(quiet: boolean): Promise<string[] | null> {
     while (this.current) await this.current.catch(() => null);
@@ -83,16 +84,16 @@ export class Syncing {
     let ok = false;
     try {
       const me = await core.refreshMe();
-      // A session from before the plugin asked for it.
+      // The session is older than the version of the plugin that asks for this value.
       if (me) settings.service ??= await core.api.service();
       const vault = me && core.currentVault();
       if (!me || !vault) {
-        // No answer at all, or one that ended this device's session (refreshMe forgot it).
+        // There was no answer, or the answer ended the session of this device (refreshMe deleted it).
         const why = me ? 'sync.vaultGone' : core.settings.token ? 'sync.unreachable' : 'sync.loggedOut';
         this.notify(quiet, t(why));
         return null;
       }
-      // Renames that arrive while this runs are appended after these.
+      // If renames occur during this run, they are added after these.
       const synced = settings.pendingRenames.length;
       const contexts = mountContexts(vault, {
         configDir: core.app.vault.configDir,
@@ -138,7 +139,7 @@ export class Syncing {
         }
       }
       settings.pendingRenames = renamesToKeep(settings.pendingRenames, synced, contexts, unfinished);
-      // A mount that synced has a newer base than the live ones.
+      // If a mount synced, its base is newer than the bases of the live notes.
       for (const path of Object.keys(settings.liveBases)) {
         const mount = core.mountOf(path);
         if (!mount || !unfinished.has(mount.id)) delete settings.liveBases[path];
@@ -171,9 +172,12 @@ export class Syncing {
     }
   }
 
-  /** How far a large file is: in the status bar, and where there is none, in a notice that stays until the sync ends. */
+  /**
+   * Shows the progress of a large file in the status bar. Where there is no
+   * status bar, it shows a notice until the sync ends.
+   */
   private showTransfer(transfer: Transfer): void {
-    // One piece is over before anyone has read it.
+    // The transfer of one piece is too short for a notice.
     if (transfer.size <= LIMITS.pieceBytes) return;
     const text = transferText(transfer);
     this.parts.status.render(text);
@@ -183,10 +187,10 @@ export class Syncing {
   }
 
   /**
-   * Obsidian reads most settings and plugin code only at startup: offer to
-   * reload it. Not awaited, so syncs go on while the question is open, which
-   * a phone may leave for hours; and while it is, a later sync asks no second
-   * time.
+   * Obsidian reads most settings and plugin code only when it starts. Thus
+   * offer to reload it. The sync does not wait for the answer and continues,
+   * because the question can stay open for hours on a phone. While the question
+   * is open, a later sync does not ask again.
    */
   private offerReload(): void {
     if (this.reloadOffered) return;
@@ -201,7 +205,10 @@ export class Syncing {
     });
   }
 
-  /** The vault's unsaved count, for the status bar; false when the service can't be reached. */
+  /**
+   * Gets the number of unsaved files of the vault, for the status bar. Returns
+   * false when there is no connection to the service.
+   */
   async refreshUnsaved(): Promise<boolean> {
     const { settings, services } = this.core;
     if (!settings.token || settings.vaultId === null) return false;
@@ -214,9 +221,9 @@ export class Syncing {
   }
 
   /**
-   * An event: these mounts' working copies moved. Sync when one of this
-   * vault's moved past what this device last synced; its own changes come
-   * back as events too, and stop here.
+   * An event: the working copies of these mounts changed. Sync if one of the
+   * mounts is in this vault and changed after the last sync of this device. The
+   * changes of this device also come back as events, and have no effect here.
    */
   async remoteChanged(mounts: { id: number; head: string | null }[]): Promise<void> {
     const vault = this.core.currentVault();
@@ -229,7 +236,7 @@ export class Syncing {
     }
   }
 
-  /** Automatic sync's check: has another device's change moved a mount's working copy? */
+  /** The check of automatic sync: did a different device change the working copy of a mount? */
   async moved(): Promise<boolean> {
     const { settings, services } = this.core;
     if (!settings.token || settings.vaultId === null) return false;
@@ -237,13 +244,15 @@ export class Syncing {
     this.parts.status.heads(mounts);
     for (const m of mounts) {
       const state = await this.parts.state.load(m.id);
-      // Never synced on this device, or moved since: an empty repo's head is null, and still wants a first sync.
+      // This device never synced the mount, or the mount changed after the last
+      // sync. The head of an empty repo is null, but its first sync is also
+      // necessary.
       if (!state || state.head !== m.head) return true;
     }
     return false;
   }
 
-  /** Keep base content only for files some mount still references. */
+  /** Keep the base content only for files that a mount still uses. */
   private async collectBases(mountIds: number[]): Promise<void> {
     const keep = new Set<string>();
     for (const id of mountIds) {
@@ -253,7 +262,10 @@ export class Syncing {
     await this.parts.state.gcBase(keep);
   }
 
-  /** Alerts each device shows once: a repo grew past another size step, or its history was rewritten. */
+  /**
+   * Alerts that each device shows one time: the size of a repo passed the next
+   * size step, or its history was rewritten.
+   */
   private async repoAlerts(me: MeResponse): Promise<void> {
     const { settings } = this.core;
     const size = sizeAlerts(me.repos, settings.sizeWarned);

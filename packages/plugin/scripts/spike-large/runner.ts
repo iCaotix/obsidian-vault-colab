@@ -1,22 +1,22 @@
-// Runs the tests one by one and writes down, before each, which one it is:
-// a test that ends Obsidian names itself that way, and the next run goes on
-// after it. Free of Obsidian.
+// Runs the tests one by one and records the name of each test before it starts.
+// Thus, if a test closes Obsidian, its name is known, and the next run
+// continues after it. This code does not use Obsidian.
 
 export type Facts = Record<string, unknown>;
 
 export interface Test {
   id: string;
   title: string;
-  /** Answers what it found. `stage` names the part under way, in case Obsidian ends there. */
+  /** Returns the results. `stage` gives the name of the current part, because Obsidian can close during it. */
   run(stage: (name: string) => Promise<void>): Promise<Facts>;
-  /** Longer than this is an answer too. */
+  /** If a test takes longer than this, that is also a result. */
   timeoutMs?: number;
 }
 
 export interface Result {
   id: string;
   outcome: 'ok' | 'failed' | 'no answer' | 'Obsidian closed';
-  /** The part it got to, where there are several. */
+  /** The last part that the test started, if it has more than one part. */
   stage?: string;
   ms?: number;
   facts?: Facts;
@@ -31,14 +31,14 @@ export interface Progress {
 
 export interface Store {
   load(): Promise<Progress | null>;
-  /** On disk when it answers. */
+  /** The data is on the disk when the promise resolves. */
   save(progress: Progress): Promise<void>;
 }
 
 const TIMEOUT_MS = 3 * 60_000;
 const NO_ANSWER = Symbol('no answer');
 
-/** A test still marked as running was cut off: Obsidian closed, by itself or by hand. */
+/** If a test still has the mark for a test in progress, it was interrupted: Obsidian crashed, or the user closed it. */
 export function closeOff(progress: Progress): Result | null {
   if (!progress.running) return null;
   const { id, stage } = progress.running;
@@ -88,7 +88,7 @@ export async function runTests(tests: readonly Test[], store: Store, show: (text
   return progress;
 }
 
-/** The results as text, a line each. */
+/** The results as text, with one line for each. */
 export function report(progress: Progress): string {
   const lines = progress.results.map((r) => {
     const facts = Object.entries(r.facts ?? {}).map(

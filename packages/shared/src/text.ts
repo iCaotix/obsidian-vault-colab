@@ -1,14 +1,15 @@
 import { diff3Merge, diffComm, diffIndices } from 'node-diff3';
 
-// Text changes for live documents (design doc: Live co-editing): when Git
-// moved under an open document, and when a device brings offline edits in.
+// Text changes for live documents (design doc: Live co-editing). They are
+// necessary when Git changed an open document, and when a device adds offline
+// edits.
 
-/** Split into lines, each keeping its line ending, so joining restores the text. */
+/** Divide a text into lines. Each line keeps its line ending. Thus a join gives the same text again. */
 function lines(text: string): string[] {
   return text === '' ? [] : text.split(/(?<=\n)/);
 }
 
-/** For each line of `side`: true when it is a line of `base` the side kept, false when the side added it. */
+/** For each line of `side`: true when it is a line of `base` that the side kept, false when the side added it. */
 function keptFromBase(base: readonly string[], side: readonly string[]): boolean[] {
   const kept: boolean[] = [];
   for (const part of diffComm(base, side)) {
@@ -20,11 +21,14 @@ function keptFromBase(base: readonly string[], side: readonly string[]): boolean
 
 /**
  * Three-way merge of `local` and `remote` against `base`, line by line. Where
- * both changed the same lines, every line either side added stays, in order,
- * local first, and a line both have appears once; a base line one side
- * changed or deleted does not come back through the other. So a live
- * document never drops anyone's text, and a device that saw some live edits
- * before it went offline does not bring them in a second time.
+ * the two sides changed the same lines, the result keeps all the lines that one
+ * side added. The sequence does not change, and the local lines are first. If
+ * the two sides added the same line, the result contains it one time. If one
+ * side changed or deleted a base line, the other side does not add it again.
+ *
+ * Thus a live document does not lose the text of any user. A device that
+ * received some live edits before it went offline does not add them a second
+ * time.
  */
 export function rebaseText(base: string, local: string, remote: string): string {
   const merged: string[] = [];
@@ -47,15 +51,15 @@ export function rebaseText(base: string, local: string, remote: string): string 
       for (const line of part.buffer2) if (!keptB[j++]) merged.push(line);
     }
   }
-  // A last line without its newline that is no longer last gets one.
+  // Add a newline to a line that was the last line but is not the last line now.
   return merged.map((line, i) => (i < merged.length - 1 && !line.endsWith('\n') ? `${line}\n` : line)).join('');
 }
 
 /**
- * Three-way merge of `local` and `remote` against `base`, line by line, that
- * succeeds only where the two changed different lines; null when they
- * overlap. For the working copy following a moved branch (design doc: Working
- * copy and Save), where an overlap becomes a conflict copy.
+ * Three-way merge of `local` and `remote` against `base`, line by line. It is
+ * successful only if the two sides changed different lines. If not, the result
+ * is null. It is for a working copy that follows a changed branch (design doc:
+ * Working copy and Save). There, an overlap becomes a conflict copy.
  */
 export function mergeClean(base: string, local: string, remote: string): string | null {
   const merged: string[] = [];
@@ -74,9 +78,10 @@ export interface TextEdit {
 }
 
 /**
- * The splices that turn `from` into `to`, last first, so each index is still
- * valid when it is applied. Line by line, so text that did not change is never
- * deleted and inserted again, and cursors and concurrent edits in it stay put.
+ * The splices that change `from` into `to`. The last splice is first, thus each
+ * index stays valid. The function compares line by line. It does not delete and
+ * insert text that did not change. Thus cursors and concurrent edits in that
+ * text stay in position.
  */
 export function textEdits(from: string, to: string): TextEdit[] {
   const a = lines(from);
@@ -92,7 +97,7 @@ export function textEdits(from: string, to: string): TextEdit[] {
     .reverse();
 }
 
-/** Apply edits from textEdits to a string; the same as applying them to a Y.Text. */
+/** Apply the edits from textEdits to a string. The result is the same as in a Y.Text. */
 export function applyEdits(text: string, edits: readonly TextEdit[]): string {
   let out = text;
   for (const e of edits) out = out.slice(0, e.index) + e.insert + out.slice(e.index + e.remove);

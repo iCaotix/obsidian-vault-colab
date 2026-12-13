@@ -2,44 +2,50 @@ import { isInFolder, LIMITS, type SyncLimits, type VaultInfo } from '@vault-cola
 import type { MountContext, Transfer } from './types.ts';
 
 export interface ContextOptions {
-  /** Obsidian's config folder, normally ".obsidian". */
+  /** The config folder of Obsidian, usually ".obsidian". */
   configDir: string;
-  /** This plugin's folder, "<configDir>/plugins/vault-colab". */
+  /** The folder of this plugin, "<configDir>/plugins/vault-colab". */
   pluginDir: string;
   username: string;
-  /** Renames seen since the last sync, as vault paths, oldest first. */
+  /** Renames after the last sync, as vault paths. The oldest rename is first. */
   renames: ReadonlyArray<readonly [string, string]>;
-  /** The service's limits; the defaults when it does not report them. */
+  /** The limits of the service, or the defaults if the service does not give them. */
   limits?: SyncLimits;
-  /** This device's own file size limit (the setting "Largest file this device syncs"); none when unset. */
+  /**
+   * The file size limit of this device (the setting "Largest file this device
+   * syncs"). There is no limit if this is not set.
+   */
   deviceMaxFileBytes?: number | null;
-  /** Vault paths of notes that are live right now. */
+  /** The vault paths of notes that are live now. */
   live?: (vaultPath: string) => boolean;
-  /** Vault paths on the ignore list in the settings, left out of sync in both directions. */
+  /** The vault paths in the ignore list of the settings. The device does not sync them in the two directions. */
   ignored?: (vaultPath: string) => boolean;
-  /** Per vault path, the blob a note last had in common with its live document, when it left live. */
+  /**
+   * For each vault path: the last blob that a note had in common with its live
+   * document, at the end of its live state.
+   */
   liveBase?: (vaultPath: string) => string | null;
-  /** Told how far a large file has come. */
+  /** Gets the progress of the transfer of a large file. */
   progress?: (transfer: Transfer) => void;
-  /** Told before a large file is replaced by moving another into its place; the answer is called afterwards. */
+  /** Runs before the sync replaces a large file with a new one. The returned function runs after that. */
   replacing?: (vaultPath: string) => () => void;
 }
 
 /**
- * Never synced, in any mount: Git metadata, and Finder's .DS_Store, which
- * macOS writes into every folder it shows and which would only produce
- * binary conflict copies between Macs.
+ * Files that never sync, in all the mounts: Git metadata, and the .DS_Store
+ * files of Finder. macOS writes .DS_Store into each folder that it shows.
+ * Between Macs, these files only cause binary conflict copies.
  */
 const hasGitSegment = (p: string) =>
   p.split('/').some((s) => s.toLowerCase() === '.git') || p === '.DS_Store' || p.endsWith('/.DS_Store');
 
 /**
- * The sync contexts of one vault: the root mount first, then the share mounts
- * by name (design doc: Sync algorithm). Revoked share mounts are included so
- * their sync can notice and clean up.
+ * The sync contexts of one vault: first the root mount, then the share mounts
+ * by name (design doc: Sync algorithm). Revoked share mounts are included,
+ * because their sync must find the end of the share and remove the files.
  */
 export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountContext[] {
-  // Shares from users of peer services (federation) are folders like any share's.
+  // Shares from users of peer services (federation) are folders, the same as all other shares.
   const shares = vault.mounts
     .filter((m) => (m.kind === 'share' || m.kind === 'remote') && m.name)
     .sort((a, b) => a.name!.localeCompare(b.name!));
@@ -50,10 +56,11 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
   const workspace = new Set([`${opts.configDir}/workspace.json`, `${opts.configDir}/workspace-mobile.json`]);
   const service = (opts.limits ?? LIMITS).maxFileBytes;
   const own = Math.min(service, opts.deviceMaxFileBytes ?? Number.POSITIVE_INFINITY);
-  // The device's limit spares the config folder: without its plugins and settings the vault breaks.
+  // The limit of the device does not apply to the config folder. Without its
+  // plugins and settings, the vault does not operate correctly.
   const maxFileBytes = (p: string) => (isInFolder(opts.configDir, p) ? service : own);
 
-  /** What every mount has alike. */
+  /** The values that are the same for all the mounts. */
   const common = (id: number) => ({
     id,
     username: opts.username,
@@ -103,13 +110,14 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
 }
 
 /**
- * The renames to keep after a sync run. A mount that did not finish keeps its
- * renames, so the next run still sends them as renames instead of a delete
- * plus a create. Renames seen while the run was going are kept as well.
+ * The renames to keep after a sync run. If a mount did not complete its sync,
+ * its renames stay. Thus the next run sends them again as renames, and not as a
+ * deletion and a new file. Renames that occurred during the run also stay.
  *
- * @param pending the pending list as it is now, possibly grown during the run
- * @param synced how many entries of `pending` the run was given
- * @param unfinished ids of mounts that failed or paused
+ * @param pending the list at this time, which can be longer than at the start
+ * of the run
+ * @param synced the number of entries of `pending` that the run received
+ * @param unfinished ids of mounts that had an error or are paused
  */
 export function renamesToKeep(
   pending: ReadonlyArray<readonly [string, string]>,
@@ -122,10 +130,10 @@ export function renamesToKeep(
 }
 
 /**
- * Add a rename seen through the vault's `rename` event to the pending list.
- * A file renamed again joins its earlier rename (a→b, b→c is a→c), and one
- * renamed back to where it started drops out. That also undoes the child
- * renames Obsidian reports before a folder rename the plugin reverts.
+ * Add a rename from the `rename` event of the vault to the list. A second
+ * rename of the same file joins the first one (a→b, b→c becomes a→c). If a file
+ * gets its first name again, its entry goes away. This also removes the child
+ * renames that Obsidian reports before a folder rename that the plugin reverts.
  */
 export function recordRename(pending: [string, string][], from: string, to: string): [string, string][] {
   const earlier = pending.findIndex(([, b]) => b === from);

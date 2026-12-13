@@ -19,13 +19,14 @@ import {
   Warning,
 } from '../ui.tsx';
 
-// The Repos page: every repo with its health, the panel of one the admin
-// owns (its key, verifying, moving, owners, disconnecting), and connecting one.
+// The Repos page: all the repos with their condition, the panel of a repo that
+// the admin owns, and the form to connect a repo. The panel has the key, the
+// verify step, the location, the owners and the disconnect button.
 
 const AUTOSAVE: Record<string, string> = {
-  night: 'saves by itself at night',
-  idle: 'saves by itself when quiet',
-  off: 'never saves by itself',
+  night: 'automatic save at night',
+  idle: 'automatic save after a time without changes',
+  off: 'no automatic save',
 };
 
 export function ReposPage(props: {
@@ -36,7 +37,7 @@ export function ReposPage(props: {
 }) {
   const { refresh, notify, showError } = useApp();
   const [connecting, setConnecting] = useState(false);
-  // Which access the form asks about; the submitted form says itself which one it is.
+  // The type of access that the form shows. The submitted form contains its own type.
   const [kind, setKind] = useState('ssh');
   const [open, setOpen] = useState<number | null>(null);
   const openRepo = props.ownRepos.find((r) => r.id === open);
@@ -56,7 +57,7 @@ export function ReposPage(props: {
       setConnecting(false);
       setKind('ssh');
       setOpen(repo.id);
-      // An SSH repo needs its deploy key on the host first; the panel shows it.
+      // For an SSH repo, the deploy key must be on the host first. The panel shows the key.
       if (repo.auth_kind !== 'ssh') {
         await api('POST', `/repos/${repo.id}/verify`).catch((err: Error) => notify(err.message));
       }
@@ -78,7 +79,7 @@ export function ReposPage(props: {
             setKind('ssh');
           }}
           onSubmit={connect}
-          desc="You become the repo's owner, and can then set it as someone's vault repo and leave it to them."
+          desc="You become the owner of the repo. After that, you can make it the repo of a user's vault and leave it."
         >
           <Field
             name="url"
@@ -90,7 +91,7 @@ export function ReposPage(props: {
           <Field name="branch" label="Branch" defaultValue="main" required />
           <Row
             name="Access"
-            desc="An SSH deploy key, which the service makes, is recommended. An HTTPS token should be limited to this one repo."
+            desc="We recommend an SSH deploy key, which the service makes. If you use an HTTPS token, limit it to this repo."
           >
             <Dropdown
               name="auth_kind"
@@ -100,7 +101,7 @@ export function ReposPage(props: {
             >
               <option value="ssh">SSH deploy key</option>
               <option value="https">HTTPS username and token</option>
-              <option value="none">Local path, no credential (tests only)</option>
+              <option value="none">Local path, no credential (only for tests)</option>
             </Dropdown>
           </Row>
           {kind === 'https' ? (
@@ -121,7 +122,7 @@ export function ReposPage(props: {
           )
         }
       >
-        <Items empty="No repos.">
+        <Items empty="There are no repos.">
           {props.repos.map((r) => {
             const health = props.healths.find((h) => h.id === r.id);
             return (
@@ -132,19 +133,19 @@ export function ReposPage(props: {
                   dots(
                     r.branch,
                     r.auth_kind,
-                    r.size_bytes != null && `${size(r.size_bytes)} (alert every ${size(r.size_alert_step)})`,
+                    r.size_bytes != null && `${size(r.size_bytes)} (alert at each ${size(r.size_alert_step)})`,
                   ),
                   dots(
                     health?.unsaved != null && `${health.unsaved} unsaved`,
-                    health?.last_fetch_at ? `fetched ${ago(health.last_fetch_at)}` : 'not fetched since the start',
+                    health?.last_fetch_at ? `fetched ${ago(health.last_fetch_at)}` : 'not fetched after the start',
                     r.autosave === 'idle'
-                      ? `saves by itself after ${r.autosave_idle_minutes} min quiet`
+                      ? `automatic save after ${r.autosave_idle_minutes} min without changes`
                       : AUTOSAVE[r.autosave],
                   ),
                   `owners: ${r.owners.join(', ')}`,
                   r.state_detail ? <Warning>{r.state_detail}</Warning> : null,
                   health?.autosave_failed_at ? (
-                    <Warning>{`saving by itself failed ${ago(health.autosave_failed_at)}`}</Warning>
+                    <Warning>{`automatic save error ${ago(health.autosave_failed_at)}`}</Warning>
                   ) : null,
                 ]}
               >
@@ -164,12 +165,13 @@ export function ReposPage(props: {
   );
 }
 
-/** The open repo's panel, for a repo the admin owns: key, verify, move, owners, disconnect. */
+/** The panel of the open repo, for a repo that the admin owns: key, verify, move, owners, disconnect. */
 function RepoPanel(props: { repo: RepoInfo; users: AdminUserInfo[]; onClose: () => void }) {
   const { me, notify } = useApp();
   const { repo } = props;
   const https = repo.auth_kind === 'https';
-  // A verify that found a history without the head the service last saw: shown with the button that takes it anyway.
+  // The verify step found a history without the last head that the service saw.
+  // The panel then shows the button to accept it.
   const [mismatch, setMismatch] = useState(false);
   const [url, setUrl] = useState(repo.url);
   const [branch, setBranch] = useState(repo.branch);
@@ -209,14 +211,14 @@ function RepoPanel(props: { repo: RepoInfo; users: AdminUserInfo[]; onClose: () 
           repo.state_detail ? (
             <Warning>{repo.state_detail}</Warning>
           ) : (
-            'Verify clones the repo and checks that it can push.'
+            'Verify clones the repo and makes sure that the service can push.'
           )
         }
       >
         <Action label="Verify" action={verify} />
         {mismatch ? (
           <Action
-            label="Take the different history"
+            label="Accept the different history"
             action={async () => {
               const body: Body<typeof S.VerifyBody> = { accept_history: true };
               await api('POST', `/repos/${repo.id}/verify`, body);
@@ -231,7 +233,7 @@ function RepoPanel(props: { repo: RepoInfo; users: AdminUserInfo[]; onClose: () 
         <Row
           name="Deploy key"
           desc={[
-            'Add it on the Git host as a deploy key with write access, then verify.',
+            'On the Git host, add this key as a deploy key with write access. Then click Verify.',
             <code>{repo.public_key}</code>,
           ]}
         >
@@ -252,8 +254,8 @@ function RepoPanel(props: { repo: RepoInfo; users: AdminUserInfo[]; onClose: () 
         name="Clone URL"
         desc={
           {
-            https: 'A repo on another host needs its username and token again.',
-            ssh: 'A moved repo keeps its deploy key, to add on the new host.',
+            https: 'After a move to a different host, enter the username and the token of the repo again.',
+            ssh: 'After a move, the repo keeps its deploy key. Add the key on the new host.',
             none: null,
           }[repo.auth_kind]
         }
@@ -275,7 +277,7 @@ function RepoPanel(props: { repo: RepoInfo; users: AdminUserInfo[]; onClose: () 
         />
       </Row>
       {https ? (
-        <Row name="Username and token" desc="Replace the token, or give it again for a new host.">
+        <Row name="Username and token" desc="Replace the token, or enter it again for a new host.">
           <input
             placeholder="username"
             aria-label="Username"
@@ -293,14 +295,14 @@ function RepoPanel(props: { repo: RepoInfo; users: AdminUserInfo[]; onClose: () 
           />
         </Row>
       ) : null}
-      <Row name="" desc="It is unverified until verified again.">
+      <Row name="" desc="The repo is then not verified until you verify it again.">
         <Action label="Save" action={save} />
       </Row>
       {repo.owners.map((o) => (
         <Row
           key={o}
           name={o === me ? `${o} (you)` : o}
-          desc={o === me ? 'Leaving hands the repo to its other owners.' : 'Owner'}
+          desc={o === me ? 'If you leave the repo, its other owners keep it.' : 'Owner'}
         >
           <Action
             label={o === me ? 'Leave' : 'Remove'}
@@ -314,7 +316,7 @@ function RepoPanel(props: { repo: RepoInfo; users: AdminUserInfo[]; onClose: () 
         </Row>
       ))}
       {candidates.length > 0 ? (
-        <Row name="Add an owner" desc="Owners each have every right on the repo, its plugins included.">
+        <Row name="Add an owner" desc="Each owner has all rights on the repo, also on its plugins.">
           <Dropdown aria-label="New owner" value={newOwner} onChange={(e) => setOwner(e.currentTarget.value)}>
             {candidates.map((u) => (
               <option key={u.id} value={u.username}>
@@ -333,7 +335,7 @@ function RepoPanel(props: { repo: RepoInfo; users: AdminUserInfo[]; onClose: () 
       ) : null}
       <Row
         name="Disconnect"
-        desc="Needs every shared folder of the repo stopped and its unsaved files saved; the repo on its host stays."
+        desc="First, stop the shares of all folders in the repo and save its unsaved files. The repo stays on its host."
       >
         <Action
           label="Disconnect"

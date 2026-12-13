@@ -2,26 +2,30 @@ import { conflictPath, mergeCanvas, mergeClean } from '@vault-colab/shared';
 import { type CheckedChange, toIndexChange, verifyExpectations } from './commit.ts';
 import { type BareRepo, type Identity, type IndexChange, type TreeChange, type TreeEntry, WORK_REF } from './repo.ts';
 
-// The working copy (design doc: Working copy and Save): every change a device
-// syncs goes into one commit at WORK_REF, whose parent is the branch head it
-// is based on. Its difference to that parent is what is unsaved; a save
-// commits part of it to the branch. Nothing here takes a lock or touches the
-// database: RepoManager does, and calls these with the repo's lock held.
+// The working copy (design doc: Working copy and Save). All the changes that a
+// device syncs go into one commit at WORK_REF. The parent of this commit is the
+// branch head on which it is based. The difference from that parent is the
+// unsaved changes. A save commits a part of them to the branch. This code has
+// no lock and does not use the database. RepoManager does this, and calls these
+// functions with the lock of the repo.
 
 export interface WorkCopy {
-  /** The working copy's commit; null while the repo has neither a branch head nor any change. */
+  /** The commit of the working copy. Null while the repo has no branch head and no changes. */
   commit: string | null;
-  /** The branch head it is based on; null when it was started on an empty branch. */
+  /** The branch head on which it is based. Null if it started on an empty branch. */
   base: string | null;
 }
 
 const WORK_MESSAGE = 'Vault Colab working copy\n\nChanges synced but not saved yet.';
 
-/** Files of these kinds are merged when the branch and the working copy both changed them: canvases by card. */
+/**
+ * When the branch and the working copy changed the same file, files of these
+ * types are merged. Canvases merge by card.
+ */
 const MERGEABLE = /\.(md|txt|canvas)$/i;
 const CANVAS = /\.canvas$/i;
 
-/** The working copy, started at the branch head when there is none yet. */
+/** The working copy. If there is none, it starts at the branch head. */
 export async function currentWork(repo: BareRepo, head: string | null, ident: Identity): Promise<WorkCopy> {
   const commit = await repo.resolve(WORK_REF);
   if (commit) return { commit, base: await repo.parentOf(commit) };
@@ -31,24 +35,28 @@ export async function currentWork(repo: BareRepo, head: string | null, ident: Id
   return { commit: started, base: head };
 }
 
-/** The paths the working copy changed against its base: the unsaved ones. */
+/** The paths that the working copy changed against its base: the unsaved paths. */
 export async function unsavedChanges(repo: BareRepo, work: WorkCopy): Promise<TreeChange[]> {
   return work.commit ? repo.diff(work.base, work.commit) : [];
 }
 
 export interface FollowOptions {
   ident: Identity;
-  /** The username in a conflict copy's name: who changed the unsaved version most. */
+  /** The username in the name of a conflict copy: the user who changed the unsaved version the most. */
   label: (path: string) => string;
   now: Date;
 }
 
 /**
- * Move the working copy onto a new branch head, keeping what is unsaved
- * (design doc: "When the branch moves"). A path the branch did not change
- * keeps its unsaved version; one both changed alike stops being unsaved; an
- * edit wins over a delete; text both changed is merged, or else the branch's
- * version stays at the path and the unsaved one becomes a conflict copy.
+ * Moves the working copy to a new branch head and keeps the unsaved changes
+ * (design doc: "When the branch moves"). These are the rules for each path:
+ *
+ * - The branch did not change it: the unsaved version stays.
+ * - The two sides made the same change: the path is no longer unsaved.
+ * - One side edited it and the other deleted it: the edit has priority.
+ * - The two sides changed the text: the texts merge. If this is not possible,
+ *   the version of the branch stays at the path, and the unsaved version
+ *   becomes a conflict copy.
  */
 export async function followBranch(
   repo: BareRepo,
@@ -67,14 +75,14 @@ export async function followBranch(
   for (const c of unsaved) {
     const branchSha = atHead.get(c.path)?.sha ?? null;
     if (branchSha === c.oldSha) {
-      // The branch left it alone: still unsaved.
+      // The branch did not change it: it is still unsaved.
       changes.push(
         c.newSha ? { op: 'set', path: c.path, mode: c.newMode!, sha: c.newSha } : { op: 'delete', path: c.path },
       );
     } else if (branchSha === c.newSha || c.newSha === null) {
-      // The same on both sides, or deleted here while the branch edited it: the branch's version.
+      // The two sides are the same, or it was deleted here while the branch edited it: use the version of the branch.
     } else if (branchSha === null) {
-      // Deleted on the branch, edited here: the edit wins.
+      // Deleted on the branch and edited here: the edit has priority.
       changes.push({ op: 'set', path: c.path, mode: c.newMode!, sha: c.newSha });
     } else {
       const merged = await mergeBlobs(repo, c.path, c.oldSha, c.newSha, branchSha);
@@ -82,7 +90,7 @@ export async function followBranch(
         changes.push({ op: 'upsert', path: c.path, content: merged });
         continue;
       }
-      // Both changed the same lines, or a file that is not merged: keep both.
+      // The two sides changed the same lines, or the file cannot be merged: keep the two versions.
       for (let attempt = 0; ; attempt++) {
         const copy = conflictPath(c.path, opts.label(c.path), opts.now, attempt);
         if (taken.has(copy) || (await repo.entriesAt(head, [copy])).has(copy)) continue;
@@ -123,8 +131,8 @@ async function mergeBlobs(
 }
 
 /**
- * Apply a device's changes to the working copy, checking each expected sha
- * against it (design doc: Syncing against it). Throws ConflictError.
+ * Applies the changes of a device to the working copy, and compares each
+ * expected sha with it (design doc: Syncing against it). Throws ConflictError.
  */
 export async function stage(
   repo: BareRepo,
@@ -146,8 +154,8 @@ export async function stage(
 }
 
 /**
- * Put unsaved paths back as they are on the branch, in the working copy:
- * an added file goes, a changed or deleted one comes back (TODO: What the
+ * Reverts unsaved paths in the working copy to the version on the branch. This
+ * removes an added file, and restores a changed or deleted file (TODO: What the
  * next Save commits, "Revert a file").
  */
 export async function revert(
@@ -178,7 +186,7 @@ export async function revert(
 }
 
 export interface SaveOptions {
-  /** The unsaved changes to commit; the working copy must be based on the branch head. */
+  /** The unsaved changes to commit. The working copy must be based on the branch head. */
   changes: readonly TreeChange[];
   author: Identity;
   committer: Identity;
@@ -187,9 +195,10 @@ export interface SaveOptions {
 }
 
 /**
- * Commit part of the unsaved changes to the branch and push it, never with
- * force; then base the working copy, unchanged, on the new commit. Throws
- * PushRejectedError when the branch moved on the host meanwhile.
+ * Commits a part of the unsaved changes to the branch and pushes it, never with
+ * force. After that, the new commit is the base of the working copy, which does
+ * not change. Throws PushRejectedError when the branch changed on the host at
+ * the same time.
  */
 export async function save(
   repo: BareRepo,

@@ -16,13 +16,13 @@ afterAll(async () => {
 });
 
 describe('database snapshot', () => {
-  it('copies the live WAL database into one checked, self-contained file', async () => {
+  it('copies the live WAL database into one complete file, and examines the file', async () => {
     const db = new Db(join(root, 'live.sqlite'));
     db.run(
       "INSERT INTO users (username, password_hash, author_name, author_email, created_at) VALUES ('a', 'h', 'A', 'a@x', 'now')",
     );
     const target = await snapshot(db.raw, join(root, 'backup'));
-    // Written after the snapshot: not in it.
+    // The test writes this after the snapshot. Thus it is not in the snapshot.
     db.run(
       "INSERT INTO users (username, password_hash, author_name, author_email, created_at) VALUES ('b', 'h', 'B', 'b@x', 'now')",
     );

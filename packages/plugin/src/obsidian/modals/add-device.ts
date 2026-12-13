@@ -3,14 +3,14 @@ import { type App, Setting } from 'obsidian';
 import { t } from '../../i18n/index.ts';
 import { FormModal } from './form.ts';
 
-/** Quiet zone around the code, in modules, as scanners want it. */
+/** The empty border around the code, in modules, which scanners must have. */
 const QUIET = 4;
 
 /**
- * Add a device (design doc: Accounts, setup links): a setup link of the
- * user's own as a QR code, to scan with the camera of a phone or tablet that
- * has Obsidian and the plugin. Opening it there logs that device in and takes
- * the vault it names. The code is shown only now.
+ * Add a device (design doc: Accounts, setup links). The dialog shows a setup
+ * link of the user as a QR code. The user scans it with the camera of a phone
+ * or tablet that has Obsidian and the plugin. The link then logs that device in
+ * and gives it the vault. This is the only time that the dialog shows the code.
  */
 export class AddDeviceModal extends FormModal<true> {
   private readonly link: SetupLinkInfo;
@@ -28,7 +28,7 @@ export class AddDeviceModal extends FormModal<true> {
       text: link.vault ? t('addDevice.vault', { vault: link.vault }) : t('addDevice.noVault'),
     });
 
-    // Dark on light whatever the theme, which is what cameras read.
+    // The code is always dark on a light background, in all themes, because cameras read it in this form.
     const side = link.qr.size + 2 * QUIET;
     const box = this.contentEl.createDiv({ cls: 'vault-colab-qr' });
     const svg = box.createSvg('svg', {

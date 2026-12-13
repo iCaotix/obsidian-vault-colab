@@ -10,9 +10,10 @@ import { sessionList } from '../store/sessions.ts';
 import { shareList } from '../store/shares.ts';
 import { vaultOverview } from '../store/vaults.ts';
 
-// The admin page's view of the service (design doc: Accounts, admin page):
-// every session, the service's status, the audit log, and an overview of
-// vaults, repos and shares, never note content or credentials.
+// The data of the service for the admin page (design doc: Accounts, admin
+// page): all the sessions, the status of the service, the audit log, and an
+// overview of vaults, repos and shares. It never contains note content or
+// credentials.
 
 export function adminServiceRoutes(deps: Deps) {
   const r = new Hono<Env>();
@@ -32,8 +33,9 @@ export function adminServiceRoutes(deps: Deps) {
   });
 
   /**
-   * How the service runs, for the admin page's Status: process and container
-   * memory, connections, the last database snapshot, and each repo's health.
+   * How the service runs, for Status on the admin page: the memory of the
+   * process and the container, the connections, the last database snapshot, and
+   * the condition of each repo.
    */
   r.get('/admin/status', async (c) => {
     const memory = process.memoryUsage();
@@ -74,15 +76,15 @@ export function adminServiceRoutes(deps: Deps) {
     } satisfies AdminStatus);
   });
 
-  /** The audit log, newest first, 100 at a time: `?before=<id>` for older entries. */
+  /** The audit log, with the newest entries first and 100 entries at a time. `?before=<id>` gives older entries. */
   r.get('/admin/audit', (c) => {
     const before = c.req.query('before');
     const parsed = before === undefined ? null : S.id.safeParse(before);
-    if (parsed && !parsed.success) throw badRequest('before is an entry id');
+    if (parsed && !parsed.success) throw badRequest('before must be the id of an entry');
     return c.json(audit.list(parsed ? parsed.data : null, 100));
   });
 
-  /** Vaults, repos and shares, for the admin page. Never note content, never credentials. */
+  /** Vaults, repos and shares, for the admin page. They never contain note content or credentials. */
   r.get('/admin/overview', (c) => {
     const vaults = vaultOverview(db);
     const repoRows = allRepos(db).map((r) => {

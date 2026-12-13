@@ -6,13 +6,13 @@ import { FormModal, stacked } from './form.ts';
 
 export interface LoginInput {
   serviceUrl: string;
-  /** Set when logging in with a setup link from the admin: the link, or its code. */
+  /** Has a value for a login with a setup link from the admin: the link or its code. */
   setup: string;
   username: string;
   password: string;
-  /** Set when creating a new account with an invite. */
+  /** Has a value when the user makes a new account with an invite. */
   invite: string;
-  /** Name for commits; only used with an invite. */
+  /** The name for commits. It is only for an invite. */
   authorName: string;
 }
 
@@ -41,8 +41,9 @@ export class LoginModal extends FormModal<LoginInput> {
     });
     warn();
 
-    // Rows that come and go are the dialog's own children, not in a box of
-    // their own: Obsidian takes the padding off a box's first and last row.
+    // The rows that the dialog shows and hides are directly in the dialog, and
+    // not in a box. Obsidian removes the padding from the first row and the
+    // last row of a box.
     let withSetup = false;
     let withInvite = false;
     let submit: { setButtonText(text: string): unknown } | null = null;
@@ -53,7 +54,7 @@ export class LoginModal extends FormModal<LoginInput> {
       submit?.setButtonText(t(!withSetup && withInvite ? 'login.createAccount' : 'command.logIn'));
     };
 
-    // A setup link from the admin stands in for username and password.
+    // A setup link from the admin replaces the username and the password.
     new Setting(this.contentEl)
       .setName(t('login.haveSetupLink'))
       .setDesc(t('login.haveSetupLinkDesc'))
@@ -69,7 +70,7 @@ export class LoginModal extends FormModal<LoginInput> {
       .addText((field) =>
         field.setPlaceholder('obsidian://vault-colab-setup?…').onChange((v) => {
           this.values.setup = v.trim();
-          // The link names its service: the URL above follows it.
+          // The link contains the address of its service. The URL above changes to this address.
           const service = parseSetupLink(v)?.service;
           if (service) {
             this.values.serviceUrl = service;

@@ -10,10 +10,10 @@ import { GitError, git } from '../src/git/exec.ts';
 import { BareRepo } from '../src/git/repo.ts';
 
 // HTTPS repos authenticate with a username and a token (design doc:
-// Credentials). Here the host is git's own smart HTTP server,
-// git-http-backend, behind basic auth that accepts one token, as GitHub's
-// fine-grained tokens and Gitea's access tokens work. TLS is left out: the
-// token travels in the same Authorization header either way.
+// Credentials). Here, the host is git-http-backend, the HTTP server of git,
+// with basic authentication that accepts one token. The fine-grained tokens of
+// GitHub and the access tokens of Gitea operate in the same way. The test does
+// not use TLS, because the Authorization header with the token is the same.
 
 const USER = 'vault-colab';
 const TOKEN = 'token-for-one-repo';
@@ -21,7 +21,7 @@ const TOKEN = 'token-for-one-repo';
 let root: string;
 let server: Server;
 let url: string;
-/** The Authorization header of every request the host saw. */
+/** The Authorization header of all the requests that the host received. */
 const seen: (string | undefined)[] = [];
 
 beforeAll(async () => {
@@ -81,8 +81,8 @@ const enc = new TextEncoder();
 const author = { name: 'Anna', email: 'anna@users.noreply.example' };
 const committer = { name: 'Vault Colab', email: 'noreply@example' };
 
-describe('a repo over HTTPS with a token', () => {
-  it('clones, commits, pushes and fetches with the token on every request', async () => {
+describe('a repo that uses HTTPS with a token', () => {
+  it('clones, commits, pushes and fetches with the token on all requests', async () => {
     const auth = { kind: 'https' as const, username: USER, token: TOKEN };
     const repo = await BareRepo.clone(url, join(root, 'service.git'), 'main', auth);
     await repo.probePush('refs/vault-colab/probe');
@@ -99,7 +99,7 @@ describe('a repo over HTTPS with a token', () => {
     expect(seen.every((h) => h === seen[0])).toBe(true);
   });
 
-  it('fails fast with a wrong token, without prompting and without the token in the error', async () => {
+  it('stops quickly with an incorrect token, does not prompt, and does not show the token in the error', async () => {
     const wrong = { kind: 'https' as const, username: USER, token: 'not-the-token' };
     const error = await BareRepo.clone(url, join(root, 'refused.git'), 'main', wrong).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(GitError);

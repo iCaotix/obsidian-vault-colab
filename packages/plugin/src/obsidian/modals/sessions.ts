@@ -3,7 +3,7 @@ import { type App, Setting } from 'obsidian';
 import { t } from '../../i18n/index.ts';
 import { FormModal } from './form.ts';
 
-/** The user's logged-in devices; picks one to end. */
+/** The devices on which the user is logged in. The user selects one to end its session. */
 export class SessionsModal extends FormModal<SessionInfo> {
   private readonly sessions: SessionInfo[];
 

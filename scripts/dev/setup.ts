@@ -1,18 +1,18 @@
-// Prepare a local end-to-end test: two bare repos as remotes, two Obsidian
-// vaults with the plugin installed, and (unless --manual) the accounts,
-// repos and vaults on the service. Run scripts/dev/server.sh first.
+// Prepares a local end-to-end test: two bare repos as remotes and two Obsidian
+// vaults with the plugin installed. Without --manual, it also makes the
+// accounts, repos and vaults on the service. Run scripts/dev/server.sh first.
 //
-//   node scripts/dev/setup.ts            accounts, repos and vaults ready; log in and sync
-//   node scripts/dev/setup.ts --manual   only remotes, vault folders and two invites;
-//                                        register and connect the repos in Obsidian
-//   node scripts/dev/setup.ts --plugin   rebuild the plugin and copy it into both vaults
+//   node scripts/dev/setup.ts            makes the accounts, repos and vaults. Then log in and sync
+//   node scripts/dev/setup.ts --manual   makes only the remotes, the vault folders and two invites.
+//                                        Register and connect the repos in Obsidian
+//   node scripts/dev/setup.ts --plugin   builds the plugin again and copies it into the two vaults
 //   node scripts/dev/setup.ts --federation
-//                                        Alice on alices-server, Bob on bobs-server, the two
-//                                        services peered; run scripts/dev/federation.sh first.
-//                                        With --plugin, only the plugin, into these vaults
+//                                        Alice is on alices-server, Bob is on bobs-server, and the
+//                                        services are peers. Run scripts/dev/federation.sh first.
+//                                        With --plugin, copies only the plugin into these vaults
 //   node scripts/dev/setup.ts --containers
-//                                        the same with scripts/dev/containers.sh's two
-//                                        containers, their repos inside them
+//                                        the same with the two containers of
+//                                        scripts/dev/containers.sh, which contain the repos
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -21,10 +21,10 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const containers = process.argv.includes('--containers');
 const federation = containers || process.argv.includes('--federation');
-// Federation keeps its own services, repos and vaults, beside the single service's.
+// Federation has its own services, repos and vaults, apart from those of the single service.
 const DEV = join(ROOT, containers ? 'dev/containers' : federation ? 'dev/federation' : 'dev');
 const SERVICE = `http://localhost:${process.env.PORT ?? 8787}`;
-/** scripts/dev/federation.sh's two services, or scripts/dev/containers.sh's. */
+/** The two services of scripts/dev/federation.sh or of scripts/dev/containers.sh. */
 const ALICES = { url: `http://127.0.0.1:${containers ? 18788 : 8788}`, name: 'alices-server' };
 const BOBS = { url: `http://127.0.0.1:${containers ? 18789 : 8789}`, name: 'bobs-server' };
 const PLUGIN_DIST = join(ROOT, 'packages/plugin/dist');
@@ -35,7 +35,7 @@ interface Person {
   password: string;
   name: string;
   vault: string;
-  /** The service the person logs in at. */
+  /** The service at which the person logs in. */
   service: string;
   notes: Record<string, string>;
 }
@@ -64,12 +64,12 @@ const PEOPLE: Person[] = [
     service: federation ? BOBS.url : SERVICE,
     notes: {
       'Welcome.md':
-        "# Bob's vault\n\nAdd the folder Alice shares with the command\n*Vault Colab: Add a folder shared with you*.\n",
+        "# Bob's vault\n\nAdd the folder that Alice shares with the command\n*Vault Colab: Add a folder shared with you*.\n",
     },
   },
 ];
 
-// In containers, the Git hosts are bare repos inside them, which containers.sh makes.
+// With containers, the Git hosts are bare repos inside them. containers.sh makes these repos.
 const remote = (p: Person) =>
   containers ? `/data/remotes/${p.username}.git` : join(DEV, 'remotes', `${p.username}.git`);
 const vaultDir = (p: Person) => join(DEV, 'vaults', p.vault);
@@ -141,10 +141,11 @@ async function adminToken(service: string): Promise<string> {
       : federation
         ? 'scripts/dev/federation.sh'
         : 'scripts/dev/server.sh';
-    throw new Error(`the service is not running at ${service}; start ${script} first`);
+    throw new Error(`there is no service at ${service}. Start ${script} first`);
   }
   const token = await login(service, 'admin', 'admin-password');
-  if (!token) throw new Error(`admin login failed at ${service}; was it created with another admin password?`);
+  if (!token)
+    throw new Error(`could not log in as admin at ${service}. Was the service made with a different admin password?`);
   return token;
 }
 
@@ -152,7 +153,7 @@ async function invite(service: string, admin: string): Promise<string> {
   return (await api<{ token: string }>(service, admin, 'POST', '/invites')).token;
 }
 
-/** Bob's service redeems an invite from Alice's, unless the two are peers already. */
+/** Bob's service uses an invite from Alice's service, if the two are not peers. */
 async function peerServices(): Promise<void> {
   const [alices, bobs] = [await adminToken(ALICES.url), await adminToken(BOBS.url)];
   const peers = await api<{ name: string; state: string }[]>(BOBS.url, bobs, 'GET', '/admin/peers');
@@ -161,7 +162,7 @@ async function peerServices(): Promise<void> {
   await api(BOBS.url, bobs, 'POST', '/admin/peers', { url: code.url, code: code.code });
 }
 
-/** The same steps the plugin's Log in and Connect dialogs take. */
+/** The same steps as in the Log in dialog and the Connect dialog of the plugin. */
 async function provision(p: Person): Promise<void> {
   const s = p.service;
   const admin = await adminToken(s);
@@ -193,7 +194,9 @@ async function provision(p: Person): Promise<void> {
 buildPlugin();
 if (mode === 'plugin') {
   for (const p of PEOPLE) installPlugin(p);
-  console.log('Plugin rebuilt and copied into both vaults. Reload Obsidian in each (Cmd+R) to pick it up.');
+  console.log(
+    'The plugin is built again and copied into the two vaults. To use it, reload Obsidian in each vault (Cmd+R).',
+  );
   process.exit(0);
 }
 
@@ -212,7 +215,7 @@ if (mode === 'quick' || federation) {
   if (federation) await peerServices();
   for (const p of PEOPLE) {
     console.log(`${p.name}: vault ${vaultDir(p)}, at ${p.service}`);
-    console.log(`  log in as ${p.username} / ${p.password}, choose the vault "${p.vault}", then Sync now`);
+    console.log(`  log in as ${p.username} / ${p.password}, select the vault "${p.vault}", then click Sync now`);
   }
   if (federation) console.log(`\nThe services are peers: Alice shares with ${bobAddress}.`);
 } else {
@@ -223,4 +226,4 @@ if (mode === 'quick' || federation) {
     console.log(`  repo path for "Local path, no credential": ${remote(p)}`);
   }
 }
-console.log('\nOpen each vault folder in Obsidian (Open folder as vault) and trust the plugin when asked.');
+console.log('\nOpen each vault folder in Obsidian (Open folder as vault). When Obsidian asks, trust the plugin.');

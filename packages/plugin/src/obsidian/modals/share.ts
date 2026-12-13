@@ -4,7 +4,7 @@ import { stateText, t } from '../../i18n/index.ts';
 import { suggestRecipients } from '../../shares.ts';
 import { SCOPE } from './form.ts';
 
-/** Whom a folder can be shared with, suggested as the recipient is typed. */
+/** Suggests recipients for a folder while the user types. */
 class RecipientSuggest extends AbstractInputSuggest<Recipient> {
   private readonly find: (query: string) => Recipient[];
 
@@ -31,13 +31,16 @@ class RecipientSuggest extends AbstractInputSuggest<Recipient> {
 }
 
 export interface SharingActions {
-  /** False when it failed, which a notice then said. */
+  /** Returns false after an error. A notice then shows the error. */
   setMode(share: OwnedShareInfo, mode: ShareMode): Promise<boolean>;
-  /** Asks first; false when declined or failed. */
+  /** Asks first. Returns false if the user cancels it, or after an error. */
   stop(shares: OwnedShareInfo[]): Promise<boolean>;
 }
 
-/** One person a folder is shared with, in the share dialog and the settings: their access, and the end of it. */
+/**
+ * One recipient of a folder, in the share dialog and in the settings. The
+ * controls change the access of the recipient or stop the share.
+ */
 export function shareControls(row: Setting, share: OwnedShareInfo, actions: SharingActions, done?: () => void): void {
   row.settingEl.addClass('vault-colab-person');
   row
@@ -62,20 +65,23 @@ export function shareControls(row: Setting, share: OwnedShareInfo, actions: Shar
 }
 
 export interface ShareDialogParts extends SharingActions {
-  /** Whom the folder is shared with now. */
+  /** The current recipients of the folder. */
   shares(): OwnedShareInfo[];
-  /** This service's users, and its peers'; each answers when it can, and the dialog works without. */
+  /**
+   * The users of this service and those of its peers. Each list comes when it
+   * is available. The dialog also operates without them.
+   */
   people: Promise<Recipient[]>[];
-  /** Null once it is shared, or why it is not. */
+  /** Null when the folder is shared, or the reason why it is not. */
   share(recipient: string, mode: ShareMode): Promise<string | null>;
 }
 
-/** Share a folder: who has it already, and a field for one more person. */
+/** Share a folder: the current recipients, and a field for one more person. */
 export class ShareModal extends Modal {
   private readonly folder: string;
   private readonly parts: ShareDialogParts;
   private people: Recipient[] = [];
-  /** The rows of who has the folder already, with their headings. */
+  /** The rows of the current recipients, with their headings. */
   private current: Setting[] = [];
 
   constructor(app: App, folder: string, parts: ShareDialogParts) {
@@ -107,7 +113,7 @@ export class ShareModal extends Modal {
     for (const answer of this.parts.people) {
       void answer.then((people) => {
         this.people = [...this.people, ...people];
-        // Typed or focused before the answer came: ask for suggestions again.
+        // The user typed, or the field got the focus, before the answer came. Ask for suggestions again.
         if (input && input.ownerDocument.activeElement === input) input.dispatchEvent(new Event('input'));
       });
     }
@@ -139,7 +145,10 @@ export class ShareModal extends Modal {
     );
   }
 
-  /** Above the row `before`, in the dialog itself: an empty box there would still count as its first row. */
+  /**
+   * The rows go above the row `before`, directly in the dialog. An empty box
+   * there is also the first row for the styles.
+   */
   private showCurrent(before: HTMLElement): void {
     for (const row of this.current) row.settingEl.remove();
     const shares = this.parts.shares();

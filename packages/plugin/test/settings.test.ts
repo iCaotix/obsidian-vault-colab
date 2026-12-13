@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { defaultSettings, loadSettings, type Secrets, storeSettings, TOKENS_SECRET } from '../src/settings.ts';
 
-// The plugin's settings (settings.ts).
+// The settings of the plugin (settings.ts).
 
-/** A keychain in memory, counting its writes. */
+/** A keychain in memory that counts its writes. */
 function keychain(entries: Record<string, string> = {}): Secrets & { entries: Record<string, string>; writes: number } {
   return {
     entries,
@@ -19,13 +19,13 @@ function keychain(entries: Record<string, string> = {}): Secrets & { entries: Re
 }
 
 describe('loadSettings', () => {
-  it('fills what data.json lacks from the defaults, and keeps what it has', () => {
+  it('uses the defaults for values that are missing in data.json, and keeps the other values', () => {
     const s = loadSettings({ username: 'alice', autoSync: false }, false, keychain());
     expect(s).toMatchObject({ username: 'alice', autoSync: false, live: true, sendDelaySeconds: 2, ignore: null });
     expect(loadSettings(null, false, keychain())).toEqual(defaultSettings(false));
   });
 
-  it('gives every load objects of its own, so one change never reaches the defaults', () => {
+  it('gives each load its own objects, thus a change does not go into the defaults', () => {
     const first = loadSettings(null, false, keychain());
     first.sizeWarned[7] = 3;
     first.pendingRenames.push(['a.md', 'b.md']);
@@ -34,11 +34,11 @@ describe('loadSettings', () => {
     expect(second.pendingRenames).toEqual([]);
   });
 
-  it('names the device after its kind until it is named', () => {
+  it('uses the type of the device as its name until the user gives a name', () => {
     expect(defaultSettings(true).deviceName).not.toBe(defaultSettings(false).deviceName);
   });
 
-  it('takes the session tokens from the keychain, never from data.json', () => {
+  it('reads the session tokens from the keychain, never from data.json', () => {
     const remote = { url: 'https://peer.example', token: 'stale', vaultId: 3, username: 'alice@peer' };
     const secrets = keychain({
       [TOKENS_SECRET]: JSON.stringify({ home: 'home-token', remote: { peer: 'peer-token' } }),
@@ -49,7 +49,7 @@ describe('loadSettings', () => {
     expect(s.remoteSessions.other?.token).toBeNull();
   });
 
-  it('is logged out with no keychain entry, an empty one, or one it cannot read', () => {
+  it('is logged out if the keychain entry is missing, empty or not readable', () => {
     for (const entry of [undefined, '', 'not json']) {
       const secrets = keychain(entry === undefined ? {} : { [TOKENS_SECRET]: entry });
       expect(loadSettings({ token: 'old' }, false, secrets).token).toBeNull();
@@ -60,7 +60,7 @@ describe('loadSettings', () => {
 describe('storeSettings', () => {
   const remote = { url: 'https://peer.example', token: 'peer-token', vaultId: 3, username: 'alice@peer' };
 
-  it('keeps the tokens out of what goes to data.json, and puts them in the keychain', () => {
+  it('removes the tokens from the data for data.json, and puts them in the keychain', () => {
     const secrets = keychain();
     const s = { ...defaultSettings(false), username: 'alice', token: 'home-token', remoteSessions: { peer: remote } };
     const stored = storeSettings(s, secrets);
@@ -70,7 +70,7 @@ describe('storeSettings', () => {
     expect(loadSettings(stored, false, secrets)).toEqual(s);
   });
 
-  it('writes the keychain only when a token changed', () => {
+  it('writes to the keychain only when a token changed', () => {
     const secrets = keychain();
     const s = defaultSettings(false);
     storeSettings(s, secrets);

@@ -1,7 +1,8 @@
-// The page's icons, each from its own module of lucide-preact (admin-page.ts
-// points `lucide-icons` at the package's folder of them). Its index exports
-// all of its 2000 icons, and esbuild parses every one before it drops the
-// unused: 200 MiB at the service's startup, against 30 MiB this way.
+// The icons of the page, each from its own module of lucide-preact
+// (admin-page.ts connects `lucide-icons` to the folder of these modules). The
+// index of the package exports all its 2000 icons, and esbuild parses each one
+// before it removes those that are not used. That uses 200 MiB at the start of
+// the service. This method uses 30 MiB.
 
 export { default as ChevronsUpDown } from 'lucide-icons/chevrons-up-down.mjs';
 export { default as FolderSymlink } from 'lucide-icons/folder-symlink.mjs';

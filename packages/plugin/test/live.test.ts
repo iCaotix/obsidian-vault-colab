@@ -14,8 +14,8 @@ import { ApiClient, type Transport } from '../src/api.ts';
 import { bringIn } from '../src/live/bring-in.ts';
 import { type EndReason, LiveManager, type LiveNote } from '../src/live/manager.ts';
 
-// The plugin's live notes against the real service on a real port: what the
-// editor binding builds on, without Obsidian.
+// The live notes of the plugin against the real service on a real port. The
+// editor binding uses these functions. Obsidian is not included.
 
 let root: string;
 let db: Db;
@@ -139,7 +139,7 @@ describe('live notes on the device', () => {
   let a: LiveNote;
   let b: LiveNote;
 
-  it('connect the owner and a recipient to one note, with presence', async () => {
+  it('connect the owner and a recipient to one note, with awareness', async () => {
     a = await alice.manager.open(mounts.alice, 'Projects/Trip/Packing.md', 'Projects/Trip/Packing.md');
     b = await bob.manager.open(mounts.bob, 'Packing.md', 'Trip/Packing.md');
     expect(b.text.toString()).toBe('- tent\n');
@@ -153,26 +153,26 @@ describe('live notes on the device', () => {
     expect(b.ended).toBeNull();
   });
 
-  it('follow a share that becomes read-only', async () => {
+  it('change when a share becomes read-only', async () => {
     await alice.api.setShareMode(shareId, 'ro');
     expect(await until(() => b.mode === 'ro')).toBe(true);
     await alice.api.setShareMode(shareId, 'rw');
     expect(await until(() => b.mode === 'rw')).toBe(true);
   });
 
-  it('end every note as offline when the connection drops, and open fresh ones after', async () => {
+  it('end all the notes as offline when the connection is lost, and open new ones after that', async () => {
     await stopService();
     expect(await until(() => a.ended === 'offline' && b.ended === 'offline')).toBe(true);
     expect(bob.ended).toContainEqual(['Trip/Packing.md', 'offline']);
     await startService();
-    // The edit made before the stop was committed on the way down, and the new document starts from Git.
+    // The service committed the edit from before the stop when it closed, and the new document starts from Git.
     b = await bob.manager.open(mounts.bob, 'Packing.md', 'Trip/Packing.md');
     a = await alice.manager.open(mounts.alice, 'Projects/Trip/Packing.md', 'Projects/Trip/Packing.md');
     expect(b.text.toString()).toBe('- tent\n- stove\n');
     expect(b.ydoc).not.toBe(a.ydoc);
   });
 
-  it('drop the connection on a wake after a long absence, so every note starts afresh', async () => {
+  it('close the connection after a long time in the background, thus all the notes start again', async () => {
     const woken: string[] = [];
     const stop = bob.manager.onWake(() => woken.push('bob'));
     bob.manager.wake(true);
@@ -183,10 +183,10 @@ describe('live notes on the device', () => {
     expect(b.text.toString()).toBe(a.text.toString());
   });
 
-  it('end a note deleted in Git as gone', async () => {
+  it('end a note as gone when it is deleted in Git', async () => {
     const tree = await alice.api.tree(mounts.alice);
     const sha = tree.files.find((f) => f.path === 'Projects/Trip/Packing.md')!.sha;
-    // Bob holds the note open; a second file keeps the shared folder alive.
+    // Bob has the note open. Because of a second file, the shared folder is not empty.
     await alice.api.changes(mounts.alice, {
       changes: [
         { op: 'create', path: 'Projects/Trip/Route.md', content: btoa('north\n') },
@@ -207,7 +207,7 @@ describe('live notes on the device', () => {
 describe('offline edits', () => {
   const phone = new Device('alice');
 
-  it("go into the live note as the device's own edits, next to the live ones", async () => {
+  it('go into the live note as edits of the device, together with the live edits', async () => {
     await phone.login();
     await alice.api.changes(mounts.alice, {
       changes: [{ op: 'create', path: 'List.md', content: btoa('one\ntwo\nthree\n') }],
@@ -215,7 +215,7 @@ describe('offline edits', () => {
     const laptop = await alice.manager.open(mounts.alice, 'List.md', 'List.md');
     laptop.text.insert(0, 'live on the laptop\n');
 
-    // The phone was offline: its file has its own change against the last Sync now.
+    // The phone was offline. Its file has a change against the last Sync now.
     const onPhone = await phone.manager.open(mounts.alice, 'List.md', 'List.md');
     expect(await until(() => onPhone.text.toString().startsWith('live on the laptop'))).toBe(true);
     const merged = bringIn(onPhone.text, 'one\ntwo\nthree\n', 'one\ntwo\nthree, edited offline\n');
@@ -224,7 +224,7 @@ describe('offline edits', () => {
 
     phone.manager.release(onPhone);
     alice.manager.release(laptop);
-    // In the service's working copy, for every device's next sync.
+    // The text is in the working copy of the service, for the next sync of all the devices.
     let inWork = '';
     for (let i = 0; i < 50 && inWork !== merged; i++) {
       await new Promise((r) => setTimeout(r, 100));
@@ -234,7 +234,7 @@ describe('offline edits', () => {
     expect(inWork).toBe(merged);
   });
 
-  it('keep the text the service last had all of, as the base after a dropped connection', async () => {
+  it('keep the last text that the service received fully, as the base after a lost connection', async () => {
     const note = await phone.manager.open(mounts.alice, 'List.md', 'List.md');
     note.text.insert(note.text.length, 'four\n');
     expect(await until(() => note.synced === note.text.toString() && note.synced.endsWith('four\n'))).toBe(true);

@@ -1,4 +1,4 @@
-// In-memory stand-ins for a device's vault and plugin state.
+// In-memory replacements for the vault and the plugin state of a device.
 import { randomBytes } from 'node:crypto';
 import type { FileStore, LocalFile, MountState, StateStore } from '../src/sync/types.ts';
 
@@ -61,7 +61,7 @@ export class MemoryFiles implements FileStore {
   }
 
   async rename(from: string, to: string): Promise<void> {
-    // As Obsidian's adapter does on every platform.
+    // The same as the adapter of Obsidian on all platforms.
     if (this.files.has(to)) throw new Error('Destination file already exists!');
     for (const [p, f] of [...this.files.entries()]) {
       if (p === from || p.startsWith(`${from}/`)) {
@@ -75,7 +75,7 @@ export class MemoryFiles implements FileStore {
     for (const p of [...this.files.keys()]) if (p.startsWith(`${folder}/`)) this.files.delete(p);
   }
 
-  /** No folder is ever empty here: one exists by its files alone. */
+  /** Here, there are no empty folders, because a folder exists only through its files. */
   async removeEmptyFolder(): Promise<boolean> {
     return false;
   }
