@@ -90,9 +90,8 @@ export class AdapterFiles implements FileStore {
     try {
       const { files, folders } = await this.adapter.list(folder);
       if (folders.length > 0 || files.some((f) => !f.endsWith('/.DS_Store'))) return false;
-      for (const f of files) await this.adapter.remove(strip(f));
-      // Not recursive, so it fails when a file has come in meanwhile.
-      await this.adapter.rmdir(folder, false);
+      // Recursive, though there is nothing in it: without, Obsidian's desktop adapter removes no folder at all.
+      await this.adapter.rmdir(folder, true);
       return true;
     } catch {
       // An empty folder too many is no reason to fail a sync.
