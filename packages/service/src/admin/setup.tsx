@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { when } from './format.ts';
 import { copy, Heading } from './ui.tsx';
 
-/** BRAT installs the plugin from this repo (README: Releasing the plugin). */
+/** BRAT installs the plugin from this repo (docs/releasing.md). */
 const PLUGIN_REPO = 'iCaotix/obsidian-vault-colab';
 
 /** It has an empty border of four modules, and is dark on white in all color schemes. */

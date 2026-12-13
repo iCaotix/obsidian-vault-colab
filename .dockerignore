@@ -4,6 +4,7 @@
 **/data
 dev
 .git
+.env
 packages/plugin/*
 !packages/plugin/package.json
 packages/*/test

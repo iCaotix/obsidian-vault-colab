@@ -4,3 +4,6 @@ data/
 *.log
 .DS_Store
 /dev/
+.env
+compose.override.yaml
+/caddy/

@@ -1,18 +1,27 @@
-# Runs the service from the Dockerfile of this repo on http://localhost:8080.
+# Runs the service from the Dockerfile of this repo. The service is available only
+# on this computer, at http://localhost:8080. A reverse proxy makes it available to
+# the devices (docs/self-hosting.md).
 #
-#   export VAULT_COLAB_MASTER_KEY="$(openssl rand -base64 32)"   # store it in a safe place
-#   VAULT_COLAB_ADMIN_PASSWORD='choose-one' docker compose up --build
+#   cp .env.example .env   # then enter the values
+#   docker compose up -d --build
 services:
   vault-colab:
     build: .
     image: vault-colab:dev
     ports:
       - 127.0.0.1:8080:8080
+    # All the settings in .env go to the service.
+    env_file:
+      - path: .env
+        required: false
     environment:
       VAULT_COLAB_MASTER_KEY: ${VAULT_COLAB_MASTER_KEY:?base64 of 32 random bytes. Store it in a safe place}
       VAULT_COLAB_ADMIN_PASSWORD: ${VAULT_COLAB_ADMIN_PASSWORD:-}
       VAULT_COLAB_PUBLIC_HOST: ${VAULT_COLAB_PUBLIC_HOST:-localhost}
       VAULT_COLAB_MAX_FILE_MB: ${VAULT_COLAB_MAX_FILE_MB:-25}
+      # The volume and the port above use these values.
+      VAULT_COLAB_DATA_DIR: /data
+      PORT: 8080
     volumes:
       - data:/data
     mem_limit: 256m

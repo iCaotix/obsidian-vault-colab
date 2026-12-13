@@ -3,17 +3,37 @@
 This guide is for people who use the Vault Colab plugin in Obsidian. They are owners of the
 repo of a vault, or people with whom a folder is shared. The plugin shows its texts in
 English, or in German when the language of Obsidian is Deutsch. This guide uses the English
-names of the commands. The [README](../README.md) tells you how to run the service. The
+names of the commands. The
+[guide for the service](self-hosting.md) tells you how to run the service. The
 [design doc](design.md) tells you how the service operates internally.
 
 **Contents**
 
+- [Installing the plugin](#installing-the-plugin)
 - [Adding a phone or tablet](#adding-a-phone-or-tablet)
 - [Syncing and saving](#syncing-and-saving)
 - [Sharing a folder](#sharing-a-folder)
 - [Commits from other Git clients](#commits-from-other-git-clients)
 - [Resolving a conflict](#resolving-a-conflict)
 - [When something goes wrong](#when-something-goes-wrong)
+
+## Installing the plugin
+
+Install the plugin with [BRAT](https://github.com/TfTHacker/obsidian42-brat), a plugin from the
+community plugins of Obsidian:
+
+1. In Obsidian, install BRAT and enable it.
+2. In BRAT, add the beta plugin `iCaotix/obsidian-vault-colab`.
+3. Open your setup link, or scan its QR code. The person who runs the service gives it to you.
+   As an alternative, run **Log in** and enter the address of the service.
+
+BRAT also installs the updates. The files of the plugin sync as all other files do. Thus the
+other devices of a vault get an update at their next sync.
+
+To stay on one version, enter its full tag in BRAT, for example `plugin-<version>`. To install the
+plugin without BRAT, copy the files of a
+[release](https://github.com/iCaotix/obsidian-vault-colab/releases) into
+`<vault>/.obsidian/plugins/vault-colab/`.
 
 ## Adding a phone or tablet
 

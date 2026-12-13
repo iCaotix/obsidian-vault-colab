@@ -1,5 +1,7 @@
 # Deployment
 
+[Running your own service](../self-hosting.md) contains the steps of a deployment with Docker Compose, and all the settings.
+
 The service is one small container on the owner's server. An Ansible role can deploy it, for example. For a Git host, only the deploy key of each repo is necessary. The disk of the server contains a full clone of each connected repo, with all the history and all the blobs.
 
 - **Role** `vault_colab`, with the prefix `vault_colab_` for all its variables. The files are in `/srv/vault_colab`: the SQLite database, its snapshot in `backup/`, and `clones/`.
@@ -12,4 +14,4 @@ The service is one small container on the owner's server. An Ansible role can de
 - **Limits:** `mem_limit` is 256m at first, for a server without swap. More memory can be necessary for fetches of large repos and for a maximum file size above the default.
 - **Monitoring:** `docker ps` shows the result of the `HEALTHCHECK` of the image on `/healthz`. **Status** in the admin page reads the memory of the container from its cgroup. There is no uptime probe, because devices show when there is no connection to the service.
 - **Logs:** the container log has one line for each answered request, `--> POST /mounts/3/changes 200 41ms`. It contains the method, the path, the status and the time, and never bodies or headers (`logger` of Hono). It does not include health checks.
-- **Plugin releases:** GitHub releases of the push mirror of this repo. A tag `plugin-<version>` runs `.github/workflows/release.yml`. This builds with `npm run release:plugin` (without a source map) and makes a draft release with `main.js`, `manifest.json` and `styles.css`. After the release is published, BRAT can find it, and devices install and update from it. A release in the community catalog is possible later.
+- **Plugin releases** ([steps](../releasing.md)): GitHub releases of the push mirror of this repo. A tag `plugin-<version>` runs `.github/workflows/release.yml`. This builds with `npm run release:plugin` (without a source map) and makes a draft release with `main.js`, `manifest.json` and `styles.css`. After the release is published, BRAT can find it, and devices install and update from it. A release in the community catalog is possible later.

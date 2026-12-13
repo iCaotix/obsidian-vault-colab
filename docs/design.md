@@ -15,7 +15,7 @@ architecture. Each part has its own document:
 | [federation.md](design/federation.md) | Shares between services |
 | [security.md](design/security.md) | Access rules, credentials, limits, and the public internet |
 | [deployment.md](design/deployment.md) | The container, backups and monitoring |
-| [development.md](design/development.md) | The tests, the code layout and upgrades |
+| [development.md](design/development.md) | The packages, the commands, the tests, the code layout and upgrades |
 
 These plans are not built: [git-lfs-plan.md](git-lfs-plan.md) and
 [encryption-plan.md](encryption-plan.md).

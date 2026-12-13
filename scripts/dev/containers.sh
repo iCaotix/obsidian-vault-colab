@@ -3,8 +3,8 @@
 # local test of federation as in production. The ports are available only on
 # loopback. Each service gives its peers and devices the URL
 # http://host.docker.internal:<port>. All containers resolve this name to this
-# machine. For Obsidian on this machine, you must map the name to 127.0.0.1 (see
-# the README).
+# machine. For Obsidian on this machine, you must map the name to 127.0.0.1
+# (docs/obsidian-test.md).
 #
 #   scripts/dev/containers.sh        build and start, and make the bare repos
 #   scripts/dev/containers.sh down   remove the two containers and their volumes

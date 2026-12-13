@@ -1,5 +1,60 @@
 # Development and testing
 
+## Packages
+
+| Package | Contents |
+| --- | --- |
+| [packages/shared](../../packages/shared) | The code that the plugin and the service both use: the Git blob hash, the path rules, the sync classification table and the API types |
+| [packages/service](../../packages/service) | The Vault Colab service. It uses Hono on Node.js, SQLite through `node:sqlite`, and `git` for all repo operations |
+| [packages/plugin](../../packages/plugin) | The Obsidian plugin. The sync engine in `src/sync/` does not use Obsidian. The Obsidian part is in `src/main.ts` and `src/obsidian/`. The texts in English and German are in `src/i18n/`. For a new text, add a key to `en.ts` and to `de.ts` |
+
+Node runs the TypeScript of the service directly. Thus the service has no build step. The oldest Node version is in `engines` in [package.json](../../package.json). esbuild bundles the plugin.
+
+## Commands
+
+```sh
+npm install
+npm test                 # unit, API and end-to-end sync tests
+npm run typecheck
+npm run check            # Biome: format and lint
+npm run fix              # Biome: apply the format and the safe fixes
+npm run build:plugin     # packages/plugin/dist/: main.js, manifest.json and styles.css
+```
+
+The [CI](../../.github/workflows/ci.yml) runs the checks, the tests and the build of the plugin. Before you push, run `npm run typecheck`, `npm test` and `npm run check`. The settings of Biome are in [biome.json](../../biome.json). Biome does not change Markdown files.
+
+This script tests SSH and Git against a temporary Gitea container on loopback ports. It removes the container after the test. Docker must be installed.
+
+```sh
+packages/service/scripts/spike-gitea.sh
+```
+
+## Dependencies
+
+There are only a small number of dependencies. The service uses Hono and zod. The plugin uses `node-diff3`. For the other functions, the code uses the built-in modules of Node (`node:sqlite`, `crypto.argon2`, WebCrypto). Some parts are custom code although a library exists, because the library is not better for this use:
+
+- **Git** runs as the `git` command, and not through a library such as isomorphic-git. The reasons are SSH, the speed of packs, and the Git functions of the host.
+- **Deploy keys** come from `ssh-keygen`. Node can make Ed25519 keys, but it cannot write them in the private key format of OpenSSH.
+- **Rate limits** are token buckets with `Retry-After` for each user and category. `hono-rate-limiter` counts in fixed windows.
+- **The lock for each repo and the subtree cache** are some lines of code each. `async-mutex` has no lock for each key. `lru-cache` adds a dependency for a small map.
+- **Path checks** are the most important part of the access rules. They stay in our own code, where all the rules are visible and have tests.
+
+## Running the service from source
+
+```sh
+cd packages/service
+VAULT_COLAB_MASTER_KEY="$(openssl rand -base64 32)" \
+VAULT_COLAB_ADMIN_PASSWORD='choose-one' \
+VAULT_COLAB_PUBLIC_HOST=localhost \
+VAULT_COLAB_DATA_DIR=./data \
+PORT=8080 \
+  npm start
+```
+
+The settings are in [Settings](../self-hosting.md#settings). For a test with Obsidian, `npm run dev:server` is easier ([End-to-end test in Obsidian](../obsidian-test.md)).
+
+## Tests
+
 These are the types of tests. All of them run on one machine and without a Git host:
 
 - **Unit and API tests** (`npm test`) run the service in the same process, against bare repos in a temporary folder. The sync engine of the plugin runs against the same service, with the files of the vault in memory or on the disk. Thus the tests include all the parts from end to end, but not the Obsidian shell.
@@ -7,7 +62,7 @@ These are the types of tests. All of them run on one machine and without a Git h
     - `npm test` runs the tests of the plugin and the shared package two times: without the methods and with them.
     - The methods of Node can be missing or incomplete. Thus the run with the methods replaces them with functions on `Buffer` (`test/with-native-encoding.ts`).
 - **The container** (`npm run docker:smoke`) builds the image and runs one commit through `git` in it.
-- **Obsidian** (`npm run dev:server`, `npm run dev:setup`, and the test procedure in the README) runs the service from source with its data in `dev/`. It prepares two vaults, Alice and Bob, with the plugin installed.
+- **Obsidian** (`npm run dev:server`, `npm run dev:setup`, and the [test procedure](../obsidian-test.md)) runs the service from source with its data in `dev/`. It prepares two vaults, Alice and Bob, with the plugin installed.
 
 **The file adapter of Obsidian.** The file layer uses these properties of the adapter:
 
@@ -83,4 +138,6 @@ The tests start their services from one fixture, `test/service.ts`. Each `descri
 - Headings use `setHeading()`.
 - On a phone, controls share a line if they fit, and wrap if they do not. The test for this is German at a width of 320 px, because the German texts are longer.
 
-**Upgrades**. A service and a plugin can upgrade from all lower versions, if the step includes a maximum of one new major version. For example, these steps are possible: 0.2 to 0.3 or to 0.6.2, 1.1 to 2.0, and 1.4 to 2.3.1. A step from 1.1 to 3.2 is not necessarily possible. This rule includes the database migrations and the state of the plugin (`data.json` and its state folder). A migration can be removed when it is two major versions old. The plugin and the service are released together. In 0.x, there is no guarantee that an older plugin operates with a newer service, or a newer plugin with an older service. Thus the protocol has no compatibility fields for them.
+## Upgrades
+
+A service and a plugin can upgrade from all lower versions, if the step includes a maximum of one new major version. For example, these steps are possible: 0.2 to 0.3 or to 0.6.2, 1.1 to 2.0, and 1.4 to 2.3.1. A step from 1.1 to 3.2 is not necessarily possible. This rule includes the database migrations and the state of the plugin (`data.json` and its state folder). A migration can be removed when it is two major versions old. The plugin and the service are released together. In 0.x, there is no guarantee that an older plugin operates with a newer service, or a newer plugin with an older service. Thus the protocol has no compatibility fields for them.

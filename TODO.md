@@ -3,7 +3,7 @@
 This is the backlog, sorted by priority. An item contains the decision, the size and a link
 to the mechanism. The design is in [docs/design.md](docs/design.md). When an item is
 complete, delete it and do not check it off. Move the parts that are still important to the
-design doc or the README.
+documents in [docs/](docs/).
 
 **Contents**
 
@@ -174,10 +174,10 @@ The owner does the deployment from the deployment repo, which contains only the 
 Each person runs their own service. After a peering, the users of the services can share folders
 with each other. A user logs in only at their own service. The content and the access control
 stay at the service that owns the repo. The mechanism is in
-[docs/design/federation.md](docs/design/federation.md). The README contains a test
-procedure with two services on one computer.
+[docs/design/federation.md](docs/design/federation.md). The
+[test procedure](docs/obsidian-test.md#federation-two-services) uses two services on one computer.
 
-- [ ] `M` **Federation between machines.** Do steps F1 to F6 of the README with two machines,
+- [ ] `M` **Federation between machines.** Do steps F1 to F6 of the test procedure with two machines,
       for example a server and a laptop, through the LAN and through HTTPS. Also test Obsidian
       mobile with a folder from a peer.
 
@@ -316,7 +316,7 @@ These are the ideas:
   commit for a saved file. Remotely Save writes files in this way.
 - **Commands for the command line of Obsidian**. `registerCliHandler` adds the commands of a
   plugin: status, sync now, save with a message, unsaved files and conflicts. They are for
-  scripts and for the test procedure in the README, which is manual now.
+  scripts and for the [test procedure](docs/obsidian-test.md), which is manual now.
 - **Ask less frequently to reload Obsidian**. A sync that changed a file in `.obsidian/` offers
   a reload. But Obsidian applies most settings automatically: hotkeys, the appearance, and the
   settings of core plugins.
