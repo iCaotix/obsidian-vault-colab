@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -202,6 +202,76 @@ describe('the plugin file layer on disk', () => {
     for (const id of await readdir(join(laptop.dir, PLUGIN_DIR, 'state/incoming'))) {
       expect(await readdir(join(laptop.dir, PLUGIN_DIR, 'state/incoming', id))).toEqual([]);
     }
+  });
+
+  describe('folders a sync emptied', () => {
+    let laptop: DiskVault;
+    const at = (v: DiskVault, path: string) => join(v.dir, path);
+    const folders = async (v: DiskVault, path = '') =>
+      (await readdir(at(v, path), { withFileTypes: true })).filter((e) => e.isDirectory()).map((e) => e.name);
+
+    beforeAll(async () => {
+      laptop = new DiskVault('alice', join(root, 'vaults', 'alice-folders'));
+      await mkdir(laptop.dir, { recursive: true });
+      laptop.api.token = alice.api.token;
+      laptop.vaultId = alice.vaultId;
+    });
+
+    /** Both of Alice's devices have these files. */
+    async function both(...paths: string[]) {
+      for (const p of paths) await alice.put(p, `${p}\n`);
+      await alice.sync();
+      await laptop.sync();
+    }
+
+    it('go with their subfolders when the folder was renamed, and count as its own changes', async () => {
+      await both('Old/a.md', 'Old/Sub/Deep/b.md');
+      // Finder writes these into every folder it shows.
+      await laptop.put('Old/.DS_Store', 'finder');
+      await rename(at(alice, 'Old'), at(alice, 'New'));
+      await alice.sync();
+      const [r] = await laptop.sync();
+      expect(existsSync(at(laptop, 'Old'))).toBe(false);
+      expect(await laptop.text('New/Sub/Deep/b.md')).toBe('Old/Sub/Deep/b.md\n');
+      // Automatic sync would take their deletion for the user's, and sync again.
+      expect(r!.changedLocally).toEqual(expect.arrayContaining(['Old', 'Old/Sub', 'Old/Sub/Deep']));
+    });
+
+    it('stay when they were empty before, or hold something that does not sync', async () => {
+      await both('Left/Full/a.md', 'Kept/a.md');
+      await mkdir(at(laptop, 'Left/Empty'));
+      await laptop.put('Kept/.git/config', 'a repo of its own');
+      await rm(at(alice, 'Left'), { recursive: true });
+      await rm(at(alice, 'Kept'), { recursive: true });
+      await alice.sync();
+      await laptop.sync();
+      expect(await folders(laptop, 'Left')).toEqual(['Empty']);
+      expect(await laptop.text('Kept/.git/config')).toBe('a repo of its own');
+      expect(existsSync(at(laptop, 'Kept/a.md'))).toBe(false);
+    });
+
+    it('stay where another file takes the place of the last one', async () => {
+      await both('Swap/a.md');
+      await rm(at(alice, 'Swap/a.md'));
+      await alice.put('Swap/b.md', 'b\n');
+      await alice.sync();
+      const before = (await stat(at(laptop, 'Swap'))).ino;
+      const [r] = await laptop.sync();
+      expect((await stat(at(laptop, 'Swap'))).ino).toBe(before);
+      expect(r!.changedLocally).not.toContain('Swap');
+    });
+
+    it('take a new name that differs in letter case only', async () => {
+      await both('case/a.md', 'case/b.md');
+      await rename(at(alice, 'case'), at(alice, 'Case'));
+      await alice.sync();
+      await laptop.sync();
+      expect((await folders(laptop)).filter((f) => f.toLowerCase() === 'case')).toEqual(['Case']);
+      // Nothing to send back, which would undo the rename everywhere.
+      const [r] = await laptop.sync();
+      expect(r).toMatchObject({ pushed: 0, pulled: 0, deletedLocally: 0 });
+      expect((await alice.sync())[0]).toMatchObject({ pushed: 0, pulled: 0, deletedLocally: 0 });
+    });
   });
 
   it('removes a revoked mount folder from disk', async () => {

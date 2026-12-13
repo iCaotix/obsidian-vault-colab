@@ -71,10 +71,6 @@ large files, and in the smoke test of 0.11.0.
         outright. Instead: `trashSystem`, and `trashLocal` where that fails. `.trash/`
         syncs today, so it has to be left out of sync first, or every device's trash
         reaches all the others. A file that only moved does not go to the trash.
-- [ ] `S` **Remove folders a sync emptied.** A folder renamed or moved on one device stays
-      on the others as an empty one, with its subfolders, since a sync deletes files only.
-      Remove a folder, and its parents, when this sync took the last file out of it; leave
-      alone one that was empty before.
 - [ ] `! S` **Take over the repo's `.gitignore` when it is connected.** Nothing reads it, so
       what it kept out of Git is uploaded and committed. A vault that comes from Obsidian
       Git often has one, and it may name `.obsidian/plugins`, whose `data.json` files can

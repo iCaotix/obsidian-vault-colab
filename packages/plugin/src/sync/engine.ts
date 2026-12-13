@@ -207,6 +207,7 @@ export class SyncEngine {
         if (replacing) action = 'pull';
         try {
           await this.apply(m, st, result, pushes, path, action, base, loc, rem);
+          if (action === 'delete-local') await this.removeEmptied(m, result, path, remote);
           if (replacing && result.changedLocally.includes(m.folder + path)) result.replaced.push(m.folder + path);
         } catch (e) {
           if (!isStaleBlob(e) && !(e instanceof LocalChangedError)) throw e;
@@ -374,6 +375,25 @@ export class SyncEngine {
       case 'merge':
         await this.merge(m, st, result, pushes, path, base, loc!, rem!);
         return;
+    }
+  }
+
+  /**
+   * The folders a deletion left empty, from the file's own up to the mount's, which stays. At once and
+   * not after the run: where letter case doesn't count, a folder renamed from `notes` to `Notes` has to
+   * go before the files of the new one come. A folder the service still has files in stays for them.
+   */
+  private async removeEmptied(
+    m: MountContext,
+    result: MountResult,
+    path: string,
+    remote: ReadonlyMap<string, TreeFile>,
+  ): Promise<void> {
+    for (let end = path.lastIndexOf('/'); end > 0; end = path.lastIndexOf('/', end - 1)) {
+      const folder = path.slice(0, end);
+      for (const p of remote.keys()) if (p.startsWith(`${folder}/`)) return;
+      if (!(await this.fs.removeEmptyFolder(m.folder + folder))) return;
+      result.changedLocally.push(m.folder + folder);
     }
   }
 

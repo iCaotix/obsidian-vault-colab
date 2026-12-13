@@ -26,6 +26,8 @@ export interface FileStore {
   rename(from: string, to: string): Promise<void>;
   /** Remove `folder` and everything in it. */
   removeFolder(folder: string): Promise<void>;
+  /** Remove `folder` if nothing is in it, Finder's .DS_Store aside; true when it went. */
+  removeEmptyFolder(folder: string): Promise<boolean>;
   exists(path: string): Promise<boolean>;
 }
 
@@ -154,7 +156,7 @@ export interface MountResult {
   readOnlyChanges: number;
   /** Local changes not uploaded because the service lost push access to the repo; the pulls still ran. */
   noPush: number;
-  /** Vault paths the sync wrote or deleted on this device. */
+  /** Vault paths the sync wrote or deleted on this device, the folders it emptied included. */
   changedLocally: string[];
   /** The share was revoked or left; the mount was cleaned up locally. */
   gone: boolean;

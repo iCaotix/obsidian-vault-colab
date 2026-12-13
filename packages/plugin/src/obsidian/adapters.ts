@@ -86,6 +86,20 @@ export class AdapterFiles implements FileStore {
     if (await this.adapter.exists(folder)) await this.adapter.rmdir(folder, true);
   }
 
+  async removeEmptyFolder(folder: string): Promise<boolean> {
+    try {
+      const { files, folders } = await this.adapter.list(folder);
+      if (folders.length > 0 || files.some((f) => !f.endsWith('/.DS_Store'))) return false;
+      for (const f of files) await this.adapter.remove(strip(f));
+      // Not recursive, so it fails when a file has come in meanwhile.
+      await this.adapter.rmdir(folder, false);
+      return true;
+    } catch {
+      // An empty folder too many is no reason to fail a sync.
+      return false;
+    }
+  }
+
   exists(path: string): Promise<boolean> {
     return this.adapter.exists(path);
   }

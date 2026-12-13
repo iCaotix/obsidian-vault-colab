@@ -75,6 +75,11 @@ export class MemoryFiles implements FileStore {
     for (const p of [...this.files.keys()]) if (p.startsWith(`${folder}/`)) this.files.delete(p);
   }
 
+  /** No folder is ever empty here: one exists by its files alone. */
+  async removeEmptyFolder(): Promise<boolean> {
+    return false;
+  }
+
   async exists(path: string): Promise<boolean> {
     return this.files.has(path) || [...this.files.keys()].some((p) => p.startsWith(`${path}/`));
   }

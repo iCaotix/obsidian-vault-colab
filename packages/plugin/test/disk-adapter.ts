@@ -2,7 +2,7 @@
 // Obsidian's desktop adapter: vault paths without a leading slash, "/" for
 // the root, hidden folders listed, and a mkdir that does NOT create parents.
 import { constants, existsSync } from 'node:fs';
-import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { DataAdapter } from 'obsidian';
 
@@ -54,7 +54,8 @@ export function diskAdapter(root: string): DataAdapter {
       await rm(abs(path));
     },
     async rmdir(path: string, recursive: boolean) {
-      await rm(abs(path), { recursive });
+      if (recursive) await rm(abs(path), { recursive });
+      else await rmdir(abs(path));
     },
     async rename(from: string, to: string) {
       if (existsSync(abs(to))) throw new Error('Destination file already exists!');
