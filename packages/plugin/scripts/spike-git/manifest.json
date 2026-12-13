@@ -1,0 +1,9 @@
+{
+  "id": "git-spike",
+  "name": "Git test",
+  "version": "0.0.1",
+  "minAppVersion": "1.13.0",
+  "description": "Temporary test for Vault Colab. It finds how Obsidian on this device can commit and push to a Git host.",
+  "author": "Marcel Schwarz",
+  "isDesktopOnly": false
+}

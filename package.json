@@ -24,6 +24,7 @@
     "dev:plugin": "node scripts/dev/setup.ts --plugin",
     "dev:reset": "rm -rf dev",
     "spike:large": "node packages/plugin/scripts/spike-large/run.ts",
+    "spike:git": "node packages/plugin/scripts/spike-git/run.ts",
     "docker:smoke": "scripts/docker/smoke.sh"
   },
   "devDependencies": {
