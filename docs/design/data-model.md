@@ -147,9 +147,20 @@ These tables protect the live documents against a [crash](live-editing.md).
 
 When a document is committed and closed, the service deletes its rows in these two tables.
 
-**Clones.** There is one full bare clone for each repo, with all the history and all the blobs. It is at `clones/<repo id>.git` in the data directory of the service. An upload from a device ([Large files](large-files.md)) is in `uploads/` there only during the transfer. The service makes that folder empty when it starts. Each clone also contains the working copy of its repo, with the changes that are synced but not saved ([Working copy and Save](working-copy.md)). The backup of the working copy is a ref on the host of the repo. If a clone is lost, the service fetches it again, with that ref.
+## snapshots
 
-**Plugin state, for each device.** The plugin keeps its state in its own folder, `<config dir>/plugins/vault-colab/`. `data.json` contains the vault id, the vault that it synced, and settings, for example the ignore list. The folder `state/` contains the sync state. These two do not sync. The session tokens of the home service and of the peers are in the keychain of Obsidian, as the entry `vault-colab-tokens`, and not in `data.json`. The code files of the plugin (`main.js`, `manifest.json`, `styles.css`) sync as all other files. `state/` contains:
+The encrypted [web pages](web-pages.md). The service has no key and no title.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text | Primary key, 128 random bits as base64url. The name of the file in `snapshots/` |
+| `user_id` | integer | References `users`. Indexed |
+| `size_bytes`, `received_bytes` | integer | The size of the file, and the bytes that came. A page is readable when the two are the same |
+| `created_at`, `expires_at` | timestamp | `expires_at` is empty for a page that is never deleted |
+
+**Clones.** There is one full bare clone for each repo, with all the history and all the blobs. It is at `clones/<repo id>.git` in the data directory of the service. An upload from a device ([Large files](large-files.md)) is in `uploads/` there only during the transfer. The encrypted web pages are in `snapshots/` ([Web pages](web-pages.md)). The service makes that folder empty when it starts. Each clone also contains the working copy of its repo, with the changes that are synced but not saved ([Working copy and Save](working-copy.md)). The backup of the working copy is a ref on the host of the repo. If a clone is lost, the service fetches it again, with that ref.
+
+**Plugin state, for each device.** The plugin keeps its state in its own folder, `<config dir>/plugins/vault-colab/`. `data.json` contains the vault id, the vault that it synced, the keys of the web pages that this device made, and settings, for example the ignore list. The folder `state/` contains the sync state. These two do not sync. The session tokens of the home service and of the peers are in the keychain of Obsidian, as the entry `vault-colab-tokens`, and not in `data.json`. The code files of the plugin (`main.js`, `manifest.json`, `styles.css`) sync as all other files. `state/` contains:
 
 - for each mount: the head commit at the last sync, and a map `path → {sha, size, mtime}`
 - for text files: a copy of the base content, thus merges operate offline

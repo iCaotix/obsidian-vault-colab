@@ -9,7 +9,7 @@ The plugin uses a JSON API. All the endpoints must have a session. The exception
 | `POST /login`, `POST /logout` | all users | Make or end a device session | none |
 | `POST /setup` | user of a setup link | `{code, device_name}`: a session of the account of the link, and the vault in the link | none |
 | `POST /setup-links` | all users | `{vault_id}`: a setup link for a second device of the user, with its QR code, for 15 minutes. It revokes the user's earlier unused links | none |
-| `GET /me` | all users | The profile, the vaults with their mounts, the owned repos, the offered shares | none |
+| `GET /me` | all users | The profile, the vaults with their mounts, the owned repos, the offered shares, the web pages | none |
 | `GET /users` | all users | The users with whom a folder can be shared here: the other active accounts of this service, with the username and the author name, never an email. Not for users of peers | none |
 | `GET /sessions`, `DELETE /sessions/{id}` | all users | List the logged-in devices of the user. End a session, for example of a lost device | none |
 | `PATCH /me` | all users | Change the author name, the email or the password. A new password ends all other sessions of the account, here and at peers. An account without a password sets its first one without the current one | none |
@@ -36,8 +36,10 @@ The plugin uses a JSON API. All the endpoints must have a session. The exception
 | `POST /mounts/{id}/live` | user of the vault | `{path}` of a Markdown note in the mount: `{id, mode}`, the id of its live document, and `ro` for a read-only share ([Live co-editing](live-editing.md)) | none |
 | `GET /live` (WebSocket) | user of the vault | The live documents, through Hocuspocus | see Live co-editing |
 | `GET /events` (WebSocket) | all users | Tells devices which mounts have a changed working copy, thus they sync ([Events](working-copy.md#events)) | none |
+| `POST /snapshots`, `POST /snapshots/{id}/data?offset=`, `DELETE /snapshots/{id}` | users of this service | Make an encrypted web page, send its bytes in pieces, or delete it ([Web pages](web-pages.md#the-service)) | none |
+| `GET /s/{id}`, `GET /s/{id}/data` | all clients, no session | The viewer page and the encrypted file of a web page | none |
 | `GET /admin` | all clients | The admin page. It logs in through `/login`, and the user must be an admin | none |
-| `/admin/…` | admin | JSON for the page. `invites`. `users`: make, change, delete, disable, enable, and for one user `setup-links` (also with `reset`) and `vaults`. `vaults/{id}`: rename, delete while empty, and `root`, which sets a repo of the admin and makes the user its co-owner, or clears it. `setup-links`: list, revoke. `sessions`: end. `overview` of vaults, repos and shares. `status`. `audit`, with `?before=<id>` for older entries | unsaved count for each repo, no fetch |
+| `/admin/…` | admin | JSON for the page. `invites`. `users`: make, change, delete, disable, enable, and for one user `setup-links` (also with `reset`) and `vaults`. `vaults/{id}`: rename, delete while empty, and `root`, which sets a repo of the admin and makes the user its co-owner, or clears it. `setup-links`: list, revoke. `sessions`: end. `overview` of vaults, repos and shares. `snapshots`: list, delete. `status`. `audit`, with `?before=<id>` for older entries | unsaved count for each repo, no fetch |
 
 Root mounts and share mounts have ids from the same table. Thus all sync calls have the same form.
 

@@ -4,5 +4,5 @@
     "lib": ["es2023", "dom", "dom.iterable"],
     "types": []
   },
-  "include": ["src", "scripts/spike-large/main.ts", "scripts/spike-render/main.ts"]
+  "include": ["src", "scripts/spike-large/main.ts"]
 }

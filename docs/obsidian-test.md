@@ -45,6 +45,19 @@ it goes to your own Obsidian.
 | 12 | Alice | **Manage shares** opens the settings. Under *Shared by you*, set Bob to *Read only*. Then Bob edits and syncs | The notice of Bob shows that changes in read-only folders are not uploaded |
 | 13 | Alice | Right-click `Projects/Trip` and use **Stop sharing…**. Then Bob syncs | The shared folder of Bob goes away. If it had edits that were not synced, it stays as `… (unshared)` |
 
+## Web pages
+
+Do these steps after step 3, while Alice is logged in. First copy the folder
+`scripts/dev/render-test` into the vault of Alice as `Render test`. Its notes contain callouts,
+math, a Mermaid diagram, code, a picture, embeds, footnotes and properties.
+
+| Step | In | Do | Result |
+| --- | --- | --- | --- |
+| W1 | Alice | Right-click `Render test`, use **Share as web page…**, keep 1 week, click **Create link** | The dialog lists `Welcome.md`, which an embed brings into the page. After **Continue**, it shows the link and the date of deletion |
+| W2 | a browser | Open the link | The page looks as the reading view of Alice, with the list of the three notes. A click on a note in the list, and on a link to *Second note*, shows that note. The folded callout is open |
+| W3 | Alice | Open `Render test/Second note.md`, use the command **Share the current note as a web page** with *Never*, and **Copy link** | The clipboard contains the link. Under *Web pages* in the settings, the two pages have **Copy link** and **Delete** |
+| W4 | Bob | Use **Share as web page…** on a note in `Trip/`. Then, in the settings of Alice, **Delete** the first page | Bob gets a notice that only notes of his own repo can become a web page. After the deletion, the link of the first page shows that the page is not available |
+
 ## Live editing
 
 Do these steps between steps 11 and 12, while the share is active and

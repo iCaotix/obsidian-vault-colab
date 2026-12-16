@@ -13,12 +13,13 @@ architecture. Each part has its own document:
 | [working-copy.md](design/working-copy.md) | Automatic sync, Save, the review before a save, and events |
 | [live-editing.md](design/live-editing.md) | More than one person in one note |
 | [federation.md](design/federation.md) | Shares between services |
+| [web-pages.md](design/web-pages.md) | A note or a folder as an encrypted web page for persons without an account |
 | [security.md](design/security.md) | Access rules, credentials, limits, and the public internet |
 | [deployment.md](design/deployment.md) | The container, backups and monitoring |
 | [development.md](design/development.md) | The packages, the commands, the tests, the code layout and upgrades |
 
-These plans are not built: [git-lfs-plan.md](git-lfs-plan.md),
-[encryption-plan.md](encryption-plan.md) and [web-page-plan.md](web-page-plan.md).
+These plans are not built: [git-lfs-plan.md](git-lfs-plan.md) and
+[encryption-plan.md](encryption-plan.md).
 
 ## Summary
 

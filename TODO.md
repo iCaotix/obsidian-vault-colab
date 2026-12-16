@@ -136,10 +136,13 @@ The owner does the deployment from the deployment repo, which contains only the 
 
 ## Features
 
-- [ ] `! L` **Share a note or a folder as a web page.** The device renders a fixed snapshot with
-      the look of the vault, encrypts it, and uploads it. The key is only in the link. The user
-      selects when the service deletes it, or never ([plan](docs/web-page-plan.md)). The render
-      test on the Mac and the format are done. Next: the same test on the phone and the iPad, with the owner.
+- [ ] `S` **Test web pages on more devices and browsers**, with the owner. Make a page of a
+      folder on the phone and on the iPad, with a theme that has its own fonts, with a community
+      plugin that renders (for example Dataview), and of a large folder for the time and the size.
+      Open it in Safari, also its footnote links, and in Firefox
+      ([Web pages, Tests](docs/design/web-pages.md#tests)). Also decide if a public page can
+      contain the CSS rules of Obsidian that the notes use. Most themes need them. The
+      alternative is our own base CSS with the same CSS variables, which looks less similar.
 - [ ] `! L` **Git LFS per repo, one switch**. Owners get **Use Git LFS** in **Manage this
       vault's repo**. There is also a list of file types, which contains pictures, PDF, audio,
       video and `zip` by default. The service does all the other work:

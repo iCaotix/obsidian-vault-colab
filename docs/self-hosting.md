@@ -190,6 +190,9 @@ docker compose exec vault-colab node src/backup.ts
 docker compose cp vault-colab:/data/backup/vault-colab.sqlite ./vault-colab.sqlite
 ```
 
+A backup of `/data/snapshots` is not necessary. It contains the encrypted web pages. After a
+restore, the service deletes the pages without a file, and the users can make them again.
+
 A backup of `/data/clones` is not necessary. This folder contains the working copy of each repo,
 with the changes that are synced but not saved. The service pushes the working copy to the host
 of the repo as `refs/vault-colab/work`, less than 5 minutes after a change.
@@ -224,6 +227,8 @@ After a change in `.env`, run `docker compose up -d`.
 | `VAULT_COLAB_AUTOSAVE_HOUR` | `3` | The hour of the automatic save at night, in the time zone of the service. It applies to repos with the setting for each night (the default). `off` stops it |
 | `VAULT_COLAB_BACKUP_INTERVAL_MS` | `3600000` | The time between database snapshots for backups. `0` stops them |
 | `VAULT_COLAB_MAX_FILE_MB` | `25` | The largest file that the service accepts, in MiB (1 to 2048). The plugin skips larger files and shows a notice. Large files stream to the disk and through git. Thus the memory of the service does not increase with this value. But each device has a full file in memory while it sends or verifies the file. Thus test a larger value with the phones and tablets that sync |
+| `VAULT_COLAB_MAX_PAGE_MB` | `50` | The largest web page, in MiB (1 to 2048). A device has the full page in memory while it makes the page |
+| `VAULT_COLAB_PAGE_QUOTA_MB` | `500` | All the web pages of one user together, in MiB. `0` stops web pages |
 | `VAULT_COLAB_TRUST_PROXY` | not set | Set this to `1` behind a reverse proxy, for example Caddy. The login limit for each client address then uses the last `X-Forwarded-For` entry |
 | `VAULT_COLAB_PRIVATE_GIT_HOSTS` | not set | Git hosts on private addresses that repos can use, for example a Gitea on the LAN. Enter host names, addresses or subnets with commas between them (`git.lan,192.168.1.0/24`). The service rejects all other private addresses as the host of a repo |
 | `TZ` | UTC in the container | The time zone of the service, for example `Europe/Berlin` |

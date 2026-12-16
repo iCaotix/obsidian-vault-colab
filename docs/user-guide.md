@@ -13,6 +13,7 @@ names of the commands. The
 - [Adding a phone or tablet](#adding-a-phone-or-tablet)
 - [Syncing and saving](#syncing-and-saving)
 - [Sharing a folder](#sharing-a-folder)
+- [Sharing a note or a folder as a web page](#sharing-a-note-or-a-folder-as-a-web-page)
 - [Commits from other Git clients](#commits-from-other-git-clients)
 - [Resolving a conflict](#resolving-a-conflict)
 - [When something goes wrong](#when-something-goes-wrong)
@@ -174,6 +175,37 @@ you, although the pictures are not shared. This has these effects:
   changes. Then the embed does not find the picture of the other person.
 - An embed with a folder name, for example `![[Attachments/beach.jpg]]`, is less reliable if
   the folders in the two vaults are different.
+
+## Sharing a note or a folder as a web page
+
+A web page is a copy of a note or a folder that each person with the link can read in a
+browser. The person does not need an account or Obsidian. The page looks as the notes look in
+your reading view, with your theme and your CSS snippets.
+
+1. Right-click a note or a folder. On a phone, press and hold it. For the open note, you can
+   also use the command **Share the current note as a web page**.
+2. Click **Share as web page…**.
+3. Select when the service deletes the page: after 1 day, 1 week or 1 month, or never.
+4. Click **Create link**. If an embed puts a note from outside the folder into the page, the
+   dialog lists that note. Click **Continue** to include it.
+5. Click **Copy link**, and send the link to the persons who must read the page.
+
+Things to know:
+
+- **The page does not change.** Later edits of your notes are not on it. For a new version,
+  make a new page.
+- **Anyone with the link can read the page**, and can keep a copy of it. Send the link only to
+  persons who can read the notes.
+- **The service cannot read the page.** The page is encrypted, and the key is only in the
+  link. The operator of the service can see that you made a page, its size, and when a person
+  opens it.
+- **Only this device has the link.** The settings of the plugin list all your web pages under
+  *Web pages*, on each of your devices. Only the device that made a page has **Copy link**.
+  Each device can **Delete** a page. After that, the link does not work.
+- **Only your own notes.** You cannot make a web page of a folder that a person shares with
+  you.
+- The page has no scripts. A folded callout is open, and a link to a note that is not in the
+  page becomes text. Pictures that the device cannot read are not on the page.
 
 ## Commits from other Git clients
 

@@ -1,0 +1,235 @@
+# Web pages
+
+A user shares a **fixed snapshot** of a note or a folder through a link. Each person who has the
+link can open it in a browser, also without an account. The page looks as the notes look in the
+user's Obsidian, with the theme and the CSS snippets of that vault.
+
+- The snapshot never changes. A new version of the notes needs a new link.
+- The service deletes the snapshot after one day, one week or one month, or never. The user can
+  delete it earlier.
+- The operator of the service cannot read the snapshot. Thus this function agrees with
+  [sealed repos](../encryption-plan.md).
+
+**Not included:**
+
+- Changes by the persons who open the link. A web page is only for reading.
+- Protection from a person who has the link. They can keep a copy.
+- Scripts in the page. The page shows the result that Obsidian rendered, for example a Mermaid
+  diagram as a picture, but it is not interactive.
+- A password in addition to the key.
+
+**Compared with Obsidian Publish.** Publish uploads the Markdown files and renders them in the
+browser of the reader. Thus the output of community plugins, for example Dataview, is not on the
+page. A site has its own `publish.css`, and does not use the theme or the snippets of the vault.
+Obsidian can read the notes. Here, the device renders the page. Thus the page looks as the reading
+view, and includes the output of plugins. The service cannot read the page, and each link has its
+own date of deletion.
+
+**Contents**
+
+- [How it works](#how-it-works)
+- [What the operator can see](#what-the-operator-can-see)
+- [Rendering on the device](#rendering-on-the-device)
+- [The look](#the-look)
+- [The bundle](#the-bundle)
+- [The service](#the-service)
+- [The viewer page](#the-viewer-page)
+- [Tests](#tests)
+- [Decided against](#decided-against)
+
+## How it works
+
+```mermaid
+sequenceDiagram
+  participant D as Device of the user
+  participant S as Vault Colab service
+  participant B as Browser of a reader
+  D->>D: Render the notes, collect the CSS and the pictures
+  D->>D: Compress, and encrypt with a random key
+  D->>S: POST /snapshots {size, expires_days}
+  S-->>D: id
+  D->>S: The encrypted bytes, in pieces
+  D->>D: Link = https://service/s/{id}#{key}
+  B->>S: GET /s/{id} (the browser does not send #{key})
+  S-->>B: Viewer page, the same for all snapshots
+  B->>S: GET /s/{id}/data
+  B->>B: Decrypt with the key from the link, show the page
+```
+
+1. The user selects **Share as web page…** in the menu of a note or a folder, or the command for
+   the current note. The dialog asks for the time until the service deletes the page.
+2. The device renders the notes and makes one HTML document. If an embed puts a note from
+   outside the note or folder into the page, the dialog lists these notes and asks first.
+3. The device encrypts and uploads the document. The dialog shows the link with **Copy link**.
+4. **Web pages** in the settings lists the user's pages, with **Copy link** and **Delete**.
+
+Only notes of the user's own repo can become a web page. A recipient of a shared folder can copy
+its notes, but the owner possibly does not expect a web page of them.
+
+## What the operator can see
+
+The dialog tells this to the user.
+
+- which user made a page, its size, and when it was made and when it is deleted
+- when a page is opened, and from which address
+- **the content, if the operator changes the viewer page.** The browser gets the code that
+  decrypts from the service. An operator who changes this code can get the key of each link that a
+  reader opens after the change. All encryption in web pages has this limit, for example PrivateBin
+  and Excalidraw.
+
+## Rendering on the device
+
+`obsidian/render.ts` renders, and `web-page.ts` makes the document. The second part uses only the
+DOM. Thus the tests can run it in jsdom.
+
+- `MarkdownRenderer.render` renders each note into an element that is not visible. This is the
+  same renderer as the reading view. Thus callouts, math, embeds of other notes and the output of
+  community plugins are in the page.
+- Some parts finish after the promise of `render`, for example Mermaid. The device waits until the
+  element did not change for a short time, with a maximum time.
+- **Blocks.** The reading view puts each block into a `div` with the class `el-<tag>`, for example
+  `div.el-p > p`. The renderer does not do this, but themes use these `div`s. Minimal uses them for
+  the line width. Thus the device adds them.
+- **Properties** are not a part of the renderer. The device makes the same elements as the reading
+  view (`metadata-container`, `metadata-property`, `multi-select-pill`). The key is a `readonly`
+  `<input>`, as in Obsidian, because its CSS gives the space after the icon. The pills have no
+  remove button. Thus the page adds the space after the text that the button gives in Obsidian.
+- **Folded callouts are unfolded**, because the page has no scripts to open them.
+- **Pictures** have `app://` addresses. The device reads each file from the vault and writes it into
+  the page as a `data:` URL. It also downloads pictures from the internet and writes them into the
+  page. Thus the page loads nothing from other hosts. A picture that the device cannot read is not
+  in the page, and the dialog tells this. Other attachments, for example PDF, audio and video,
+  become their name as text.
+- **Links.** A link to a note of the page opens that note. A link to a different note becomes its
+  text. External links open in a new tab, without the referrer.
+- The device removes all `<script>`, all event attributes, `<iframe>`, `<object>`, `<embed>`,
+  `<form>`, `<link>`, `<meta>` and `<base>`, and all addresses that are not `data:` pictures,
+  `https:`, `mailto:` or an anchor. The renderer of Obsidian already removes scripts, event
+  attributes and `javascript:` links. The removal on the device is a second layer. The sandbox of
+  the viewer is the protection that counts.
+
+## The look
+
+- The device collects the CSS rules of the document from `document.styleSheets`: the CSS of
+  Obsidian, the theme, the snippets and the styles of plugins.
+- It keeps only the rules that match an element of the page, the rules for `:root` and `body` with
+  the CSS variables, and the fonts that the page uses. Fonts become `data:` URLs.
+- **Fonts.** A font is in the page only if an element names it before the first system font
+  (`ui-sans-serif`, `ui-monospace`, `system-ui` and similar). Obsidian names Inter and Source Code
+  Pro only after the system fonts. Thus the reader sees the system font of their computer, as
+  Obsidian on that computer does. The fonts of MathJax and of a theme stay in.
+- The class and `style` attributes of `html` and `body` go into the page. Obsidian keeps settings
+  there, for example the font size.
+- The page has the structure of the reading view, for example
+  `body.theme-dark > div.markdown-preview-view.markdown-rendered`. Thus the selectors of the theme
+  match.
+- A folder gets a list of its notes at the side, similar to the file explorer. On a narrow screen,
+  the list is above the note.
+
+## The bundle
+
+- One HTML document contains all the notes, the CSS and the pictures.
+- **Navigation without scripts and without links.** For each note there is a hidden radio button at
+  the start of `body`. The list of notes and the links between notes are `<label>`s for these
+  buttons. The CSS shows the note of the selected button, and marks its row in the list. Links to
+  `#note-2` do not operate in Safari in the sandboxed frame. Labels do not navigate, and thus do not
+  depend on the browser. A reader cannot open a link to one note of a folder, and the back button
+  does not go to the previous note.
+- **The file** (`shared/src/snapshot.ts`): the header `VCSN` with a version byte, a 12-byte random
+  IV, then AES-256-GCM of the gzip of the UTF-8 document. The header is the additional data of GCM.
+  Thus a change to any byte, or an incorrect key, gives an error. The code uses WebCrypto and
+  `CompressionStream`, which Node, Obsidian mobile and browsers have.
+- **The key** has 256 random bits, as base64url. It is only in the link, after `#`. Browsers do not
+  send that part to the service, and it is not in the access logs or the `Referer`.
+- **Keys stay on the device that made the page**, in `webPages` of `data.json`, with the title and
+  the login. `data.json` never syncs. The list in the settings comes from `/me`. Thus each device of
+  the user sees all the pages, and can delete them, but only the device that made a page can copy
+  its link. The service has no title, because the title can tell what the notes contain.
+  The plugin forgets the key of a page that is not in `/me` anymore, but not in the first minutes
+  after its upload, because an earlier `/me` answer can come after the upload.
+
+## The service
+
+The encrypted files are in `snapshots/` in the data folder, with the id as the name. The table
+`snapshots` ([Data model](data-model.md)) has the size, the bytes that came, the times and the user.
+
+| Method and path | Caller | Function |
+| --- | --- | --- |
+| `POST /snapshots` | users of this service | `{size_bytes, expires_days}`, `expires_days` from 1 to 3660 or null for never. Returns the `SnapshotInfo` with its `id` (128 random bits, base64url). `413 snapshot_too_large`, `409 snapshot_quota`, `403 pages_off` |
+| `POST /snapshots/{id}/data?offset=` | the user of the page | A piece of the encrypted file, as raw bytes, with a maximum of 4 MiB: `{received}`. A piece that does not start at `received` gives `409 upload_offset` with the correct position, as for [large files](large-files.md). The page is readable after its last piece |
+| `DELETE /snapshots/{id}` | the user of the page | Delete it immediately |
+| `GET /me` | all users | Also `snapshots`, the complete pages of the user, and `max_snapshot_bytes` and `snapshot_quota_bytes` in `limits` |
+| `GET /admin/snapshots`, `DELETE /admin/snapshots/{id}` | admin | All the pages with their user, size and dates, never the content. Delete one |
+| `GET /s/{id}` | all clients, no session | The viewer page. `410` with the same page if there is no complete page with this id, or if its time ended. The script then shows the message |
+| `GET /s/{id}/data` | all clients, no session | The encrypted file. `410` as above |
+
+- **Limits.** One page can have `VAULT_COLAB_MAX_PAGE_MB` (50 MiB by default). The pages of one user
+  together, also the unfinished ones, can have `VAULT_COLAB_PAGE_QUOTA_MB` (500 MiB by default). `0`
+  turns off web pages. A
+  user can have 2 uploads of pages at the same time, and all users together 8. The routes without a
+  session permit 60 requests in one minute for each client address. One view is two requests. Their
+  downloads count in the limit of downloads for all clients together
+  ([File transfers](security.md)).
+- **Deletion.** Every 10 minutes, and when the service starts, it deletes the pages whose time
+  ended, the unfinished pages after the time of an upload (1 hour), the files without a row (for
+  example of a deleted account), and the rows with bytes but without a file.
+- **Backups** do not contain the pages. A restored database thus has rows without files, and the
+  next sweep deletes them. The user can make a page again.
+- The audit log records `page.created` and `page.deleted`.
+- The admin page has the page **Web pages**, with the user, the size, the dates and **Delete**.
+
+## The viewer page
+
+`viewer-page.ts` and `viewer/main.ts`. esbuild bundles the script when the service starts, as for
+the admin page.
+
+- It is the same for all pages. Its script reads the key after `#`, gets the file, decrypts it, and
+  shows it. It shows a message in German or English, after the language of the browser, if the
+  link has no key, if the key is incorrect, or if the page was deleted.
+- **The content goes into an `<iframe sandbox>` as a `blob:` URL, without `allow-scripts`,
+  `allow-same-origin` and `allow-forms`.** Not `srcdoc`: in a `srcdoc` frame, an anchor link, for
+  example to a footnote, goes to the address of the viewer, and the frame loads the viewer again.
+  The service cannot examine the encrypted content. Thus the viewer must also be safe if the user
+  who made the page has bad intentions. In the frame, the content cannot run code on the domain of
+  the service, cannot read its storage, and cannot send a form, for example a false login page.
+  External links need `allow-popups` and `allow-popups-to-escape-sandbox`, and `target="_blank"`.
+- **Headers:** a CSP with `default-src 'none'`, only the script of the page by its hash,
+  `style-src 'unsafe-inline'`, `img-src data:`, `font-src data:`, `connect-src 'self'`,
+  `frame-src blob:`, `base-uri 'none'` and `form-action 'none'`. The `blob:` document gets this
+  CSP. Thus the content loads nothing from other hosts, also no tracking pictures, and a link that
+  opens in the frame is blocked. The page needs `'unsafe-inline'` for its `<style>` and its `style`
+  attributes. Without scripts, this does not permit an attack. Also `Referrer-Policy: no-referrer`,
+  `X-Robots-Tag: noindex, nofollow`, `X-Content-Type-Options: nosniff` and `Cache-Control:
+  no-store`.
+
+## Tests
+
+- `shared/test/snapshot.test.ts`: the file format. Each changed byte, an incorrect key, and
+  encrypted content that is not gzip give an error.
+- `service/test/web-pages.test.ts`: the routes, the pieces, the limits, the deletion by the user,
+  the admin and the sweep, the headers and the sandbox of the viewer page, and the rate limit.
+- `plugin/test/web-page.test.ts` (jsdom): the removal of unsafe parts, the unfolded callouts, the
+  blocks, the document and its navigation, and the list in the settings.
+  `plugin/test/web-pages.test.ts`: the upload in pieces through the service, and after a lost
+  answer.
+- **A hostile page in Chrome.** A page with a `<script>`, an event attribute, an external picture,
+  CSS with external addresses, a stylesheet link, a frame, an object, a meta refresh and a form. A
+  local server recorded all requests. In the viewer, no script ran, the meta refresh did not run,
+  and the server got no request. A click on **Log in** sent nothing. A link that opens in the frame
+  was blocked. A link with `target="_blank"` opened in a new tab. An anchor link scrolled in the
+  frame and did not load the viewer again.
+- **In Obsidian**, the steps W1 to W4 in [the end-to-end test](../obsidian-test.md#web-pages).
+- **Not yet tested:** the phone and the iPad, a theme with its own fonts, a community plugin that
+  renders (for example Dataview), a large folder for the time and the size, Safari, and Firefox.
+
+## Decided against
+
+| Alternative | Reason against it |
+| --- | --- |
+| The service renders the notes from its working copy | The service must read the notes. This is against the goal of sealed repos. It also does not look as in Obsidian of the user |
+| A snapshot that changes with the notes | The user wants to send a fixed state |
+| The key or a token in the path of the link | Access logs and the `Referer` then contain it |
+| Scripts in the snapshot | The content then runs code on the domain of the service |
+| One request for the full file | On phones and tablets, `requestUrl` uses all the memory if one request contains a large file |
+| The keys in a file that syncs | The plugin's own files never sync, and a file in the vault goes to the Git repo and to the recipients of a shared folder |
+| The title on the service | The title can tell what the notes contain |

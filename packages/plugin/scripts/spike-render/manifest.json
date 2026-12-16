@@ -1,9 +1,0 @@
-{
-  "id": "render-spike",
-  "name": "Web page render test",
-  "version": "0.0.1",
-  "minAppVersion": "1.13.0",
-  "description": "Temporary test for Vault Colab. It renders notes into one HTML file, as for a shared web page.",
-  "author": "Marcel Schwarz",
-  "isDesktopOnly": false
-}
