@@ -2,7 +2,7 @@ import type { OwnedShareInfo, Recipient, ShareMode } from '@vault-colab/shared';
 import { AbstractInputSuggest, type App, Modal, Setting } from 'obsidian';
 import { stateText, t } from '../../i18n/index.ts';
 import { suggestRecipients } from '../../shares.ts';
-import { SCOPE } from './form.ts';
+import { enterSubmits, SCOPE } from './form.ts';
 
 class RecipientSuggest extends AbstractInputSuggest<Recipient> {
   private readonly find: (query: string) => Recipient[];
@@ -76,6 +76,7 @@ export class ShareModal extends Modal {
   constructor(app: App, folder: string, parts: ShareDialogParts) {
     super(app);
     this.modalEl.addClass(SCOPE);
+    enterSubmits(this);
     this.folder = folder;
     this.parts = parts;
   }

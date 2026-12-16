@@ -28,6 +28,29 @@ export function stacked(row: Setting): Setting {
   return row;
 }
 
+/**
+ * Enter in a field of one line clicks a button: the button of the same row if
+ * the row has one, and it does not delete. If not, the only main button of the
+ * dialog. A suggestion list that is open has its own scope, and gets the Enter.
+ */
+export function enterSubmits(modal: Modal): void {
+  modal.scope.register([], 'Enter', (evt) => {
+    // instanceOf also operates for a dialog in a different window.
+    const field = evt.target as Node | null;
+    if (evt.isComposing || !field?.instanceOf(HTMLInputElement) || !TEXT_TYPES.has(field.type)) return true;
+    const visible = (b: HTMLButtonElement) => !b.disabled && b.offsetParent !== null;
+    const row = [...(field.closest('.setting-item')?.querySelectorAll('button') ?? [])].filter(visible);
+    const main = [...modal.contentEl.querySelectorAll<HTMLButtonElement>('button.mod-cta')].filter(visible);
+    const button =
+      row.length === 1 && !row[0]!.hasClass('mod-warning') ? row[0] : main.length === 1 ? main[0] : undefined;
+    if (!button) return true;
+    button.click();
+    return false;
+  });
+}
+
+const TEXT_TYPES = new Set(['text', 'password', 'number', 'url', 'email', 'search']);
+
 export abstract class FormModal<T> extends Modal {
   private resolve: (value: T | null) => void = () => {};
   private done = false;
@@ -35,6 +58,7 @@ export abstract class FormModal<T> extends Modal {
   constructor(app: App) {
     super(app);
     this.modalEl.addClass(SCOPE);
+    enterSubmits(this);
   }
 
   ask(): Promise<T | null> {
