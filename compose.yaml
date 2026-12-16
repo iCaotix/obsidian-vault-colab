@@ -20,6 +20,9 @@ services:
       VAULT_COLAB_ADMIN_PASSWORD: ${VAULT_COLAB_ADMIN_PASSWORD:-}
       VAULT_COLAB_PUBLIC_HOST: ${VAULT_COLAB_PUBLIC_HOST:-localhost}
       VAULT_COLAB_MAX_FILE_MB: ${VAULT_COLAB_MAX_FILE_MB:-25}
+      # Web pages: the largest page, and all the pages of one user together. 0 stops web pages.
+      VAULT_COLAB_MAX_PAGE_MB: ${VAULT_COLAB_MAX_PAGE_MB:-50}
+      VAULT_COLAB_PAGE_QUOTA_MB: ${VAULT_COLAB_PAGE_QUOTA_MB:-500}
       # The bind mount and the port above use these values.
       VAULT_COLAB_DATA_DIR: /data
       PORT: 8080

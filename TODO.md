@@ -399,9 +399,6 @@ operate:
   tells nothing about the content, because the key and the IV are random. This check does not
   stop a person who changes the traffic on plain HTTP, because that person can also change the
   hash. A page that they change does not open, because of AES-GCM.
-- **The page limits in `compose.yaml`**. It contains `VAULT_COLAB_MAX_FILE_MB`, but not the two
-  limits of web pages. Thus an operator of the Docker Compose deployment possibly does not know
-  them.
 - **The limits on the page Web pages of the admin page**. Show the two limits, and for each user
   the part of the quota that their pages use.
 - **A limit for all the users together**. Now the pages can use the number of users multiplied
