@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { newSnapshotKey, openSnapshot, SnapshotError, sealSnapshot, snapshotLink } from '../src/index.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  type GcmDecrypt,
+  newSnapshotKey,
+  openSnapshot,
+  SnapshotError,
+  sealSnapshot,
+  snapshotLink,
+} from '../src/index.ts';
 
 const html = '<!DOCTYPE html>\n<html><body><p>München → 東京 🗺️</p></body></html>\n';
 
@@ -92,5 +99,40 @@ describe('sealSnapshot and openSnapshot', () => {
     );
     const file = new Uint8Array([...header, ...iv, ...new Uint8Array(cipher)]);
     await expect(openSnapshot(file, key)).rejects.toThrow('The content of the snapshot is not valid');
+  });
+});
+
+describe('openSnapshot without WebCrypto', () => {
+  // As in a browser on plain HTTP: crypto has getRandomValues, but no subtle.
+  const { subtle } = crypto;
+  const withoutSubtle = () => vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+  const viaSaved: GcmDecrypt = async (key, iv, additionalData, data) => {
+    const k = await subtle.importKey('raw', key, 'AES-GCM', false, ['decrypt']);
+    return new Uint8Array(await subtle.decrypt({ name: 'AES-GCM', iv, additionalData }, k, data));
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('uses the fallback', async () => {
+    const key = newSnapshotKey();
+    const sealed = await sealSnapshot(html, key);
+    withoutSubtle();
+    const fallback = vi.fn(viaSaved);
+    expect(await openSnapshot(sealed, key, fallback)).toBe(html);
+    expect(fallback).toHaveBeenCalledOnce();
+  });
+
+  it('gives SnapshotError if the fallback refuses the key', async () => {
+    const sealed = await sealSnapshot(html, newSnapshotKey());
+    withoutSubtle();
+    await expect(openSnapshot(sealed, newSnapshotKey(), viaSaved)).rejects.toBeInstanceOf(SnapshotError);
+  });
+
+  it('gives a different error without a fallback, because the key can be correct', async () => {
+    const key = newSnapshotKey();
+    const sealed = await sealSnapshot(html, key);
+    withoutSubtle();
+    const error = await openSnapshot(sealed, key).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(SnapshotError);
   });
 });

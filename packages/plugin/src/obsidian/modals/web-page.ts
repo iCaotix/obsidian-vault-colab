@@ -19,16 +19,24 @@ const DAY_TEXT = { 1: 'webPage.day', 7: 'webPage.week', 30: 'webPage.month' } as
 /** docs/design/web-pages.md, How it works. */
 export class WebPageModal extends Modal implements WebPageDialog {
   private readonly name: string;
+  /** The service URL is plain HTTP, not on localhost. */
+  private readonly plainHttp: boolean;
   private readonly run: (days: number | null, dialog: WebPageDialog) => Promise<void>;
   private days: number | null = 7;
   private statusEl: HTMLElement | null = null;
   private cancel: (() => void) | null = null;
   closed = false;
 
-  constructor(app: App, name: string, run: (days: number | null, dialog: WebPageDialog) => Promise<void>) {
+  constructor(
+    app: App,
+    name: string,
+    plainHttp: boolean,
+    run: (days: number | null, dialog: WebPageDialog) => Promise<void>,
+  ) {
     super(app);
     this.modalEl.addClass(SCOPE);
     this.name = name;
+    this.plainHttp = plainHttp;
     this.run = run;
   }
 
@@ -37,6 +45,7 @@ export class WebPageModal extends Modal implements WebPageDialog {
     const c = this.contentEl;
     c.createEl('p', { text: t('webPage.intro', { name: this.name }) });
     c.createEl('p', { text: t('webPage.operator'), cls: 'setting-item-description' });
+    if (this.plainHttp) c.createEl('p', { text: t('webPage.plainHttp'), cls: 'mod-warning' });
     new Setting(c)
       .setName(t('webPage.expires'))
       .setDesc(t('webPage.expiresDesc'))

@@ -466,6 +466,8 @@ export const en = {
     'Anyone with the link can read a copy of {name} as it looks now, with your theme. Later changes are not in the page. The page is encrypted, and the key is only in the link.',
   'webPage.operator':
     'The operator of the service can see that you made a page, its size, and when someone opens it. The operator cannot read the page.',
+  'webPage.plainHttp':
+    'Plain HTTP: all persons on the network between a reader and the service can read the page. Use this only on your own network.',
   'webPage.expires': 'Delete after',
   'webPage.expiresDesc': 'The service deletes the page at this time. You can also delete it earlier.',
   'webPage.day': '1 day',

@@ -473,6 +473,8 @@ export const de: Texts = {
     'Alle mit dem Link können eine Kopie von {name} lesen, so wie es jetzt aussieht, mit deinem Theme. Spätere Änderungen sind nicht auf der Seite. Die Seite ist verschlüsselt, und der Schlüssel ist nur im Link.',
   'webPage.operator':
     'Der Betreiber des Dienstes sieht, dass du eine Seite erstellt hast, ihre Größe, und wann jemand sie öffnet. Lesen kann er die Seite nicht.',
+  'webPage.plainHttp':
+    'Unverschlüsseltes HTTP: Alle im Netz zwischen Leser und Dienst können die Seite lesen. Nutze das nur im eigenen Netz.',
   'webPage.expires': 'Löschen nach',
   'webPage.expiresDesc': 'Der Dienst löscht die Seite zu dieser Zeit. Du kannst sie auch früher löschen.',
   'webPage.day': '1 Tag',

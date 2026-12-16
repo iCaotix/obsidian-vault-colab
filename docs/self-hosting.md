@@ -161,6 +161,9 @@ plain text. Use this only in a network that you trust.
 If your Git host is also in the local network, set `VAULT_COLAB_PRIVATE_GIT_HOSTS`. If not, the
 service rejects its address.
 
+Web pages also operate on HTTP. All persons on the network between a reader and the service can
+then read a web page ([Web pages](design/web-pages.md#what-the-operator-can-see)).
+
 ## Updates
 
 An update can change the database. To go back to the version before, you must then have a copy of

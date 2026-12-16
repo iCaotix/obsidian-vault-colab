@@ -1,8 +1,12 @@
-import { openSnapshot, SnapshotError } from '@vault-colab/shared';
+import { gcm } from '@noble/ciphers/aes.js';
+import { type GcmDecrypt, openSnapshot, SnapshotError } from '@vault-colab/shared';
 
 // The script of the viewer page (docs/design/web-pages.md, The viewer page). It
 // reads the key after # in the address, gets the encrypted file, decrypts it,
 // and shows it in the sandboxed frame. The key never goes to the service.
+
+/** On plain HTTP, the browser has no WebCrypto. Then the viewer decrypts in JavaScript. */
+const decryptInScript: GcmDecrypt = (key, iv, additionalData, data) => gcm(key, iv, additionalData).decrypt(data);
 
 const TEXTS = {
   en: {
@@ -46,7 +50,7 @@ async function load(): Promise<string | null> {
   if (!res.ok) return texts.failed;
   let html: string;
   try {
-    html = await openSnapshot(new Uint8Array(await res.arrayBuffer()), key);
+    html = await openSnapshot(new Uint8Array(await res.arrayBuffer()), key, decryptInScript);
   } catch (e) {
     return e instanceof SnapshotError ? texts.wrongKey : texts.failed;
   }

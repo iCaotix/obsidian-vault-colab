@@ -1,6 +1,6 @@
 import { newSnapshotKey, type SnapshotInfo, sealSnapshot, snapshotLink } from '@vault-colab/shared';
 import { type Menu, Notice, type TAbstractFile, TFile, TFolder } from 'obsidian';
-import { ApiError } from '../api.ts';
+import { ApiError, plainHttpWarning } from '../api.ts';
 import { sizeText, t } from '../i18n/index.ts';
 import { shareableRoot } from '../shares.ts';
 import { staleWebPages, type WebPageRow, webPageRows } from '../web-page.ts';
@@ -59,7 +59,8 @@ export class WebPageCommands {
       new Notice(t('webPage.noNotes', { name }));
       return;
     }
-    new WebPageModal(this.core.app, name, (days, dialog) => this.make(target, days, dialog, max)).open();
+    const plainHttp = plainHttpWarning(this.core.settings.serviceUrl) !== null;
+    new WebPageModal(this.core.app, name, plainHttp, (days, dialog) => this.make(target, days, dialog, max)).open();
   }
 
   /** Renders, encrypts and uploads. The key stays on this device and in the link. */

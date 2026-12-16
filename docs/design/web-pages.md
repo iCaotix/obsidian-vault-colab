@@ -76,6 +76,8 @@ The dialog tells this to the user.
   decrypts from the service. An operator who changes this code can get the key of each link that a
   reader opens after the change. All encryption in web pages has this limit, for example PrivateBin
   and Excalidraw.
+- **On plain HTTP, all persons on the network** between a reader and the service can also change
+  the viewer page, and thus read the page. The dialog then tells this.
 
 ## Rendering on the device
 
@@ -151,7 +153,9 @@ DOM. Thus the tests can run it in jsdom.
 - **The file** (`shared/src/snapshot.ts`): the header `VCSN` with a version byte, a 12-byte random
   IV, then AES-256-GCM of the gzip of the UTF-8 document. The header is the additional data of GCM.
   Thus a change to any byte, or an incorrect key, gives an error. The code uses WebCrypto and
-  `CompressionStream`, which Node, Obsidian mobile and browsers have.
+  `CompressionStream`, which Node, Obsidian mobile and browsers have. A browser has WebCrypto only
+  on HTTPS and on localhost. On plain HTTP, the viewer decrypts with
+  [`@noble/ciphers`](https://github.com/paulmillr/noble-ciphers) in its script.
 - **The key** has 256 random bits, as base64url. It is only in the link, after `#`. Browsers do not
   send that part to the service, and it is not in the access logs or the `Referer`.
 - **Keys stay on the device that made the page**, in `webPages` of `data.json`, with the title and
@@ -199,6 +203,9 @@ the admin page.
 - It is the same for all pages. Its script reads the key after `#`, gets the file, decrypts it, and
   shows it. It shows a message in German or English, after the language of the browser, if the
   link has no key, if the key is incorrect, or if the page was deleted.
+- **Plain HTTP.** On a service in the local network without HTTPS, the browser has no WebCrypto.
+  Then the script decrypts with AES-GCM of `@noble/ciphers`. The plugin seals with WebCrypto in all
+  cases, because Obsidian has it.
 - **The content goes into an `<iframe sandbox>` as a `blob:` URL, without `allow-scripts`,
   `allow-same-origin` and `allow-forms`.** Not `srcdoc`: in a `srcdoc` frame, an anchor link, for
   example to a footnote, goes to the address of the viewer, and the frame loads the viewer again.
@@ -218,7 +225,9 @@ the admin page.
 ## Tests
 
 - `shared/test/snapshot.test.ts`: the file format. Each changed byte, an incorrect key, and
-  encrypted content that is not gzip give an error.
+  encrypted content that is not gzip give an error. Without WebCrypto, the fallback decrypts.
+- `service/test/viewer-decrypt.test.ts`: `@noble/ciphers` opens a page that WebCrypto sealed, and
+  refuses an incorrect key and each changed byte.
 - `service/test/web-pages.test.ts`: the routes, the pieces, the limits, the deletion by the user,
   the admin and the sweep, the headers and the sandbox of the viewer page, and the rate limit.
 - `plugin/test/web-page.test.ts` (jsdom): the removal of unsafe parts, the unfolded callouts, the
@@ -243,6 +252,9 @@ the admin page.
   snippet that loads a web font with `@import` from a different host, and Dataview with a table
   and an inline query. The page looked as the reading view, with the colors of the callouts, the
   fonts, the output of Dataview and the math. It contained no rule of `app.css`.
+- **Plain HTTP**, in Chrome at the address of the computer in the local network: the page opened
+  without WebCrypto, and an incorrect key gave the message. On `localhost`, the page opened with
+  WebCrypto.
 - **Not yet tested:** Obsidian on the phone and the iPad, Safari, and Firefox.
 
 ## Decided against
