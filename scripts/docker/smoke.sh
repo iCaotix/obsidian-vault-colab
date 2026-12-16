@@ -91,6 +91,15 @@ done
 [[ "$(docker exec "$name" git -C /data/remote.git log -1 --format=%s main)" == 'smoke: saved 1 file via Vault Colab' ]] \
   || fail 'there is no save of the live edit'
 
+step 'a web page, whose viewer the service bundles when it starts'
+page=$(api POST /snapshots "$user" '{"size_bytes":5,"expires_days":1}' | json .id)
+curl -fsS -X POST "$base/snapshots/$page/data?offset=0" -H "authorization: Bearer $user" \
+  -H 'content-type: application/octet-stream' --data-binary 'VCSN!' >/dev/null || fail 'page upload'
+headers=$(curl -fsS -D - -o /dev/null "$base/s/$page") || fail 'viewer page'
+grep -qi "^content-security-policy: default-src 'none'; script-src 'sha256-" <<<"$headers" || fail "viewer CSP: $headers"
+[[ "$(curl -fsS "$base/s/$page/data")" == 'VCSN!' ]] || fail 'page data'
+docker exec "$name" test -s "/data/snapshots/$page" || fail 'the page is not in /data/snapshots'
+
 step 'database snapshot'
 docker exec "$name" test -s /data/backup/vault-colab.sqlite || fail 'there is no snapshot after the start'
 docker exec "$name" node src/backup.ts | grep -q 'snapshot written' || fail 'backup command'

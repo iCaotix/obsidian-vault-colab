@@ -27,6 +27,10 @@ export interface ServiceLimits {
   max_inline_bytes: number;
   max_piece_bytes: number;
   max_changes_per_commit: number;
+  /** The largest web page (docs/design/web-pages.md). A service of an older version does not give it. */
+  max_snapshot_bytes?: number;
+  /** All the web pages of one user together. */
+  snapshot_quota_bytes?: number;
 }
 
 export interface SyncLimits {
@@ -265,7 +269,35 @@ export interface MeResponse {
   shares_offered: OfferedShareInfo[];
   remote_offers: RemoteOfferInfo[];
   limits: ServiceLimits;
+  /** The newest is first. A service of an older version, and a peer, do not give them. */
+  snapshots?: SnapshotInfo[];
 }
+
+// --- web pages (docs/design/web-pages.md) --------------------------------------
+
+/** An encrypted snapshot of a note or a folder. The service has no key, and thus no title. */
+export interface SnapshotInfo {
+  id: string;
+  size_bytes: number;
+  created_at: string;
+  /** Null for never. */
+  expires_at: string | null;
+}
+
+/** POST /snapshots. The device then sends the bytes in pieces to /snapshots/{id}/data. */
+export interface SnapshotRequest {
+  size_bytes: number;
+  /** Null for never. */
+  expires_days: number | null;
+}
+
+/** POST /snapshots/{id}/data?offset=. The snapshot is complete when `received` is its size. */
+export interface SnapshotPieceResponse {
+  received: number;
+}
+
+/** The times until deletion that the plugin offers, in days. Null is never. */
+export const SNAPSHOT_DAYS = [1, 7, 30, null] as const;
 
 // --- sync -----------------------------------------------------------------
 
@@ -671,6 +703,11 @@ export interface AdminShareInfo {
   created_at: string;
   accepted_at: string | null;
   revoked_at: string | null;
+}
+
+/** GET /admin/snapshots. */
+export interface AdminSnapshotInfo extends SnapshotInfo {
+  username: string;
 }
 
 /** GET /admin/overview. It contains no note content and no credentials. */

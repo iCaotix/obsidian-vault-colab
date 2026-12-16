@@ -97,6 +97,8 @@ export function deleteUser(db: Db, id: number): void {
   db.run('UPDATE users SET invited_by = NULL WHERE invited_by = ?', id);
   db.run('UPDATE peers SET created_by = NULL WHERE created_by = ?', id);
   db.run('DELETE FROM peer_invites WHERE created_by = ?', id);
+  // The service deletes their files in its next sweep (snapshots.ts).
+  db.run('DELETE FROM snapshots WHERE user_id = ?', id);
   db.run('DELETE FROM users WHERE id = ?', id);
 }
 

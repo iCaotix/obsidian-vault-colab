@@ -9,7 +9,9 @@ import type { Mounts } from '../domain/mounts.ts';
 import { badRequest, forbidden, HttpError, notFound } from '../errors.ts';
 import type { Directory } from '../federation/directory.ts';
 import type { Federation } from '../federation/peering.ts';
+import type { Slots } from '../ratelimit.ts';
 import type { RepoManager } from '../repos.ts';
+import type { Snapshots } from '../snapshots.ts';
 import type { Connections } from '../status.ts';
 import type { AuditLog } from '../store/audit.ts';
 import type { UserRow } from '../store/rows.ts';
@@ -31,6 +33,13 @@ export interface Deps {
   audit: AuditLog;
   federation: Federation;
   directory: Directory;
+  /** The encrypted files of web pages (docs/design/web-pages.md). */
+  snapshots: Snapshots;
+  /**
+   * Downloads in progress, for all clients together (docs/design/security.md,
+   * File transfers). The key is `user:<id>`, or `address:<address>` for a web page.
+   */
+  downloads: Slots<string>;
   /** Login attempts (docs/design/security.md, Rate limits). */
   rate: { byAddress(c: Context): void; byName(username: string): void };
   /** For the status page. Null where the live server and the event server do not run. */
@@ -140,11 +149,12 @@ export function commitBodyLimit(): MiddlewareHandler {
 export const isCommit = (c: Context) =>
   c.req.method === 'POST' && /^\/mounts\/[^/]+\/(changes|save|revert)$/.test(c.req.path);
 export const isBlobUpload = (c: Context) =>
-  c.req.method === 'POST' && /^\/mounts\/[^/]+\/blobs\/[^/]+$/.test(c.req.path);
+  c.req.method === 'POST' &&
+  (/^\/mounts\/[^/]+\/blobs\/[^/]+$/.test(c.req.path) || /^\/snapshots\/[^/]+\/data$/.test(c.req.path));
 /**
  * Requests with file content in the body. A commit has its own limit. The
  * service counts the bytes of an upload while it streams them to the disk
- * (uploads.ts).
+ * (uploads.ts, snapshots.ts).
  */
 export const isUpload = (c: Context) =>
   isBlobUpload(c) || (c.req.method === 'POST' && /^\/mounts\/[^/]+\/changes$/.test(c.req.path));

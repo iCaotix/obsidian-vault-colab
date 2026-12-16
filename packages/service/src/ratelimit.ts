@@ -73,6 +73,13 @@ export interface RateLimits {
   readsPerMinute: number;
   /** For /login and /register from each client address, and for /login with each username. */
   loginsPerMinute: number;
+  /** For the web pages (/s/…) from each client address. One view is two requests. */
+  pageRequestsPerMinute: number;
 }
 
-export const DEFAULT_RATE_LIMITS: RateLimits = { commitsPerMinute: 60, readsPerMinute: 600, loginsPerMinute: 10 };
+export const DEFAULT_RATE_LIMITS: RateLimits = {
+  commitsPerMinute: 60,
+  readsPerMinute: 600,
+  loginsPerMinute: 10,
+  pageRequestsPerMinute: 60,
+};

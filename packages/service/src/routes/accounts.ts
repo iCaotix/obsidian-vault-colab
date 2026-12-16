@@ -10,6 +10,7 @@ import {
   type VaultInfo,
 } from '@vault-colab/shared';
 import { Hono } from 'hono';
+import { snapshotLimits } from '../config.ts';
 import { changeOwnAccount, endSession, logIn, logInWithSetupLink, ownSetupLink, register } from '../domain/accounts.ts';
 import { mountsOf } from '../domain/vaults.ts';
 import { folderName, remoteOffersOf } from '../federation/shares.ts';
@@ -55,7 +56,7 @@ export function publicAccountRoutes(deps: Deps) {
 /** After the session check. */
 export function accountRoutes(deps: Deps) {
   const r = new Hono<Env>();
-  const { db, config, repos, rate } = deps;
+  const { db, config, repos, rate, snapshots } = deps;
 
   r.post('/logout', (c) => {
     deleteSessionByHash(db, c.get('sessionHash'));
@@ -116,6 +117,8 @@ export function accountRoutes(deps: Deps) {
         max_inline_bytes: LIMITS.maxInlineBytes,
         max_piece_bytes: LIMITS.pieceBytes,
         max_changes_per_commit: LIMITS.maxChangesPerCommit,
+        max_snapshot_bytes: snapshotLimits(config).maxBytes,
+        snapshot_quota_bytes: snapshotLimits(config).quotaBytes,
       },
       user: userInfo(user),
       vaults,
@@ -123,6 +126,7 @@ export function accountRoutes(deps: Deps) {
       shares_owned: owned,
       shares_offered: offered,
       remote_offers: remoteOffersOf(db, user.id),
+      snapshots: snapshots.of(user.id),
     };
     return c.json(me);
   });

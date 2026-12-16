@@ -3,6 +3,7 @@ import {
   type AdminOverview,
   type AdminSessionInfo,
   type AdminSetupLinkInfo,
+  type AdminSnapshotInfo,
   type AdminStatus,
   type AdminUserInfo,
   type AuditEntry,
@@ -23,6 +24,7 @@ import {
   FolderSymlink,
   Gauge,
   GitBranch,
+  Globe,
   History,
   KeyRound,
   LogOut,
@@ -43,6 +45,7 @@ import { SessionsPage } from './pages/sessions.tsx';
 import { SharesPage } from './pages/shares.tsx';
 import { StatusPage } from './pages/status.tsx';
 import { VaultsPage } from './pages/vaults.tsx';
+import { WebPagesPage } from './pages/web-pages.tsx';
 import { usePrintReset, WelcomeSheet } from './setup.tsx';
 import { App, type AppActions, Filter, Row, useApp } from './ui.tsx';
 
@@ -58,13 +61,14 @@ interface Answers {
   users: AdminUserInfo[];
   sessions: AdminSessionInfo[];
   overview: AdminOverview;
+  pages: AdminSnapshotInfo[];
   peers: PeerInfo[];
   about: FederationAbout;
   audit: AuditEntry[];
 }
 
 async function load(): Promise<Answers> {
-  const [mine, status, invites, setupLinks, users, sessions, overview, peers, about, audit] = await Promise.all([
+  const [mine, status, invites, setupLinks, users, sessions, overview, pages, peers, about, audit] = await Promise.all([
     api<MeResponse>('GET', '/me'),
     api<AdminStatus>('GET', '/admin/status'),
     api<AdminInviteInfo[]>('GET', '/admin/invites'),
@@ -72,11 +76,12 @@ async function load(): Promise<Answers> {
     api<AdminUserInfo[]>('GET', '/admin/users'),
     api<AdminSessionInfo[]>('GET', '/admin/sessions'),
     api<AdminOverview>('GET', '/admin/overview'),
+    api<AdminSnapshotInfo[]>('GET', '/admin/snapshots'),
     api<PeerInfo[]>('GET', '/admin/peers'),
     api<FederationAbout>('GET', '/federation/v1/about'),
     api<AuditEntry[]>('GET', '/admin/audit'),
   ]);
-  return { mine, status, invites, setupLinks, users, sessions, overview, peers, about, audit };
+  return { mine, status, invites, setupLinks, users, sessions, overview, pages, peers, about, audit };
 }
 
 // --- the pages in the sidebar -------------------------------------------------------------
@@ -90,6 +95,7 @@ type Tab =
   | 'vaults'
   | 'repos'
   | 'shares'
+  | 'pages'
   | 'peers'
   | 'password';
 
@@ -115,6 +121,7 @@ const GROUPS: { title: string; tabs: [Tab, string, LucideIcon][] }[] = [
       ['vaults', 'Vaults', Vault],
       ['repos', 'Repos', GitBranch],
       ['shares', 'Shares', FolderSymlink],
+      ['pages', 'Web pages', Globe],
     ],
   },
   { title: 'Federation', tabs: [['peers', 'Peers', Network]] },
@@ -187,6 +194,7 @@ function AdminApp(props: {
         vaults: <VaultsPage vaults={a.overview.vaults} ownRepos={a.mine.repos} users={a.users} />,
         repos: <ReposPage repos={a.overview.repos} healths={a.status.repos} ownRepos={a.mine.repos} users={a.users} />,
         shares: <SharesPage shares={a.overview.shares} />,
+        pages: <WebPagesPage pages={a.pages} />,
         peers: <PeersPage peers={a.peers} about={a.about} />,
         password: <PasswordPage hasPassword={Boolean(a.users.find((u) => u.username === me)?.has_password)} />,
       }

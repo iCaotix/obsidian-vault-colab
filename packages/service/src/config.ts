@@ -42,6 +42,10 @@ export interface Config {
   trustProxy?: boolean;
   /** The plugin skips larger files. */
   maxFileBytes: number;
+  /** The largest web page (docs/design/web-pages.md). The default is 50 MiB. */
+  maxSnapshotBytes?: number;
+  /** All the web pages of one user together. The default is 500 MiB. */
+  snapshotQuotaBytes?: number;
   /** This is on in the service and off in tests. */
   accessLog?: boolean;
   /** Values that replace the default limits. Tests use small values. */
@@ -79,6 +83,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     trustProxy: env.VAULT_COLAB_TRUST_PROXY === '1',
     maxFileBytes:
       whole(env, 'VAULT_COLAB_MAX_FILE_MB', 25, 1, 2048, 'an integer number of MiB from 1 to 2048') * 1024 * 1024,
+    maxSnapshotBytes:
+      whole(env, 'VAULT_COLAB_MAX_PAGE_MB', 50, 1, 2048, 'an integer number of MiB from 1 to 2048') * 1024 * 1024,
+    snapshotQuotaBytes:
+      whole(env, 'VAULT_COLAB_PAGE_QUOTA_MB', 500, 0, 1_048_576, 'an integer number of MiB from 0 to 1048576') *
+      1024 *
+      1024,
     accessLog: true,
   };
 }
@@ -98,6 +108,16 @@ function serverName(raw: string): string {
     );
   }
   return name;
+}
+
+export const DEFAULT_MAX_SNAPSHOT_BYTES = 50 * 1024 * 1024;
+export const DEFAULT_SNAPSHOT_QUOTA_BYTES = 500 * 1024 * 1024;
+
+export function snapshotLimits(config: Pick<Config, 'maxSnapshotBytes' | 'snapshotQuotaBytes'>) {
+  return {
+    maxBytes: config.maxSnapshotBytes ?? DEFAULT_MAX_SNAPSHOT_BYTES,
+    quotaBytes: config.snapshotQuotaBytes ?? DEFAULT_SNAPSHOT_QUOTA_BYTES,
+  };
 }
 
 export function ownUrl(config: Pick<Config, 'publicUrl' | 'publicHost' | 'port'>): string {

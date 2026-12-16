@@ -25,16 +25,14 @@ import { deleteMount, mountsInVault, renameMount } from '../store/mounts.ts';
 // first finds the mount under the access rules (domain/mounts.ts).
 
 /**
- * The limits on concurrent file transfers: for each user, and for all users. A
- * device sends and gets one file at a time. A download that waits for its device
- * uses some MiB of the memory of the container. An upload uses almost no memory.
+ * The limits on concurrent uploads: for each user, and for all users. An upload
+ * uses almost no memory. The limits on downloads are in app.ts.
  */
-const DOWNLOADS = [6, 12] as const;
 const UPLOADS = [16, 32] as const;
 
 /** If there is no free slot, the answer is 429. The plugin then waits and tries again. */
-function slot(slots: Slots<number>, userId: number): () => void {
-  const done = slots.take(userId);
+export function slot<K>(slots: Slots<K>, key: K): () => void {
+  const done = slots.take(key);
   if (!done) throw new HttpError(429, 'rate_limited', 'too many concurrent file transfers', { retry_after: 5 });
   return done;
 }
@@ -43,8 +41,7 @@ export function mountRoutes(deps: Deps) {
   const r = new Hono<Env>();
   // Only a commit gets the larger limit, and only after the session check (app.ts).
   const commitBody = commitBodyLimit();
-  const { db, config, repos, mounts, uploads } = deps;
-  const downloadSlots = new Slots<number>(...DOWNLOADS);
+  const { db, config, repos, mounts, uploads, downloads } = deps;
   const uploadSlots = new Slots<number>(...UPLOADS);
 
   r.patch('/mounts/:id', async (c) => {
@@ -172,7 +169,7 @@ export function mountRoutes(deps: Deps) {
     const headers = { 'content-type': 'application/octet-stream', 'content-length': String(bytes) };
     // Hono uses this route for HEAD and discards the body.
     if (c.req.method === 'HEAD') return c.body(null, 200, headers);
-    stream.once('close', slot(downloadSlots, user.id));
+    stream.once('close', slot(downloads, `user:${user.id}`));
     return c.body(sendStream(stream, config.stallMs ?? STALL_MS), 200, headers);
   });
 

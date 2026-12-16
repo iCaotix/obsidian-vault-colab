@@ -37,6 +37,17 @@ export interface SetupCodeRow {
   used_device: string | null;
 }
 
+/** docs/design/web-pages.md. */
+export interface SnapshotRow {
+  id: string;
+  user_id: number;
+  size_bytes: number;
+  received_bytes: number;
+  created_at: string;
+  /** Null for never. */
+  expires_at: string | null;
+}
+
 export interface VaultRow {
   id: number;
   user_id: number;

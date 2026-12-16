@@ -7,6 +7,7 @@ export { default as ChevronsUpDown } from 'lucide-icons/chevrons-up-down.mjs';
 export { default as FolderSymlink } from 'lucide-icons/folder-symlink.mjs';
 export { default as Gauge } from 'lucide-icons/gauge.mjs';
 export { default as GitBranch } from 'lucide-icons/git-branch.mjs';
+export { default as Globe } from 'lucide-icons/globe.mjs';
 export { default as KeyRound } from 'lucide-icons/key-round.mjs';
 export { default as LogOut } from 'lucide-icons/log-out.mjs';
 export { default as MonitorSmartphone } from 'lucide-icons/monitor-smartphone.mjs';

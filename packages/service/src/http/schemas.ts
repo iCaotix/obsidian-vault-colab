@@ -7,6 +7,7 @@ import {
   type RevertRequest,
   type SaveRequest,
   type SetupRequest,
+  type SnapshotRequest,
 } from '@vault-colab/shared';
 import { z } from 'zod';
 
@@ -150,3 +151,10 @@ const whole = z
 export const BlobPart = z.object({ offset: whole, length: whole.pipe(z.number().min(1).max(LIMITS.pieceBytes)) });
 /** `offset` is the position of the piece in its file. `size` is the length of that file. */
 export const UploadPiece = z.object({ offset: whole, size: whole.pipe(z.number().min(1)) });
+
+/** docs/design/web-pages.md. */
+export const SnapshotBody = z.object({
+  size_bytes: z.number().int().min(1),
+  expires_days: z.number().int().min(1).max(3660).nullable(),
+}) satisfies z.ZodType<SnapshotRequest>;
+export const SnapshotPiece = z.object({ offset: whole });

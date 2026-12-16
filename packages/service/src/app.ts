@@ -34,12 +34,15 @@ import { adminServiceRoutes } from './routes/admin-service.ts';
 import { adminVaultRoutes } from './routes/admin-vaults.ts';
 import { liveRoutes } from './routes/live.ts';
 import { mountRoutes } from './routes/mounts.ts';
+import { pageRoutes } from './routes/pages.ts';
 import { peerRoutes } from './routes/peers.ts';
 import { repoRoutes } from './routes/repos.ts';
 import { shareRoutes } from './routes/shares.ts';
+import { snapshotRoutes } from './routes/snapshots.ts';
 import { vaultRoutes } from './routes/vaults.ts';
 import { hashPassword } from './security.ts';
 import { noteClientVersion, sessionUser } from './session.ts';
+import { Snapshots } from './snapshots.ts';
 import type { Connections } from './status.ts';
 import { AuditLog } from './store/audit.ts';
 import { mountWithUser } from './store/mounts.ts';
@@ -70,6 +73,13 @@ const HOST_ERROR_FOR_RECIPIENTS = "the owner's repo is not available now. The ow
 /** Without uploads. This is much more than one household uses. */
 const BODIES_PER_ADDRESS = 100;
 
+/**
+ * Concurrent downloads: for each user or client address, and for all together
+ * (docs/design/security.md, File transfers). A download that waits for its
+ * client uses some MiB of the memory of the container.
+ */
+const DOWNLOADS = [6, 12] as const;
+
 export interface AppOptions {
   /** For the status page (main.ts). */
   connections?: () => Connections | null;
@@ -81,6 +91,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   const mounts = new Mounts(db, repos);
   const autosave = new Autosave(db, repos);
   const uploads = new Uploads(join(config.dataDir, 'uploads'), repos);
+  const snapshots = new Snapshots(db, join(config.dataDir, 'snapshots'));
 
   // --- access log --------------------------------------------------------------
 
@@ -111,6 +122,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   const readLimit = new RateLimiter(limits.readsPerMinute);
   const loginByAddress = new RateLimiter(limits.loginsPerMinute);
   const loginByName = new RateLimiter(limits.loginsPerMinute);
+  const pagesByAddress = new RateLimiter(limits.pageRequestsPerMinute);
 
   const limit = (limiter: RateLimiter, key: string) => {
     const wait = limiter.take(key);
@@ -195,6 +207,8 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
     audit: new AuditLog(db),
     federation,
     directory: new Directory(federation),
+    snapshots,
+    downloads: new Slots<string>(...DOWNLOADS),
     rate: {
       byAddress: (c) => limit(loginByAddress, clientAddress(c)),
       byName: (username) => limit(loginByName, username.toLowerCase()),
@@ -239,6 +253,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   app.get('/favicon.ico', (c) => c.body(null, 204));
 
   app.route('/', publicAccountRoutes(deps));
+  app.route('/', pageRoutes(deps, pagesByAddress, clientAddress));
 
   // --- the session -------------------------------------------------------------
 
@@ -283,8 +298,16 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   app.route('/', shareRoutes(deps));
   app.route('/', mountRoutes(deps));
   app.route('/', liveRoutes(deps));
+  app.route('/', snapshotRoutes(deps));
 
-  return { app, repos, autosave, uploads, live: liveBackend({ db, repos, mounts, config }, accessListeners) };
+  return {
+    app,
+    repos,
+    autosave,
+    uploads,
+    snapshots,
+    live: liveBackend({ db, repos, mounts, config }, accessListeners),
+  };
 }
 
 export async function bootstrapAdmin(db: Db, config: Config): Promise<void> {

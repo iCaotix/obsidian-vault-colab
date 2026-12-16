@@ -21,7 +21,7 @@ describe('the routes that must have a session', () => {
     return seen;
   };
 
-  it('are all but the login, the files of the admin page and the federation', async () => {
+  it('are all but the login, the files of the admin page, the web pages and the federation', async () => {
     const open: string[] = [];
     for (const [name, [method, path]] of requests()) {
       if (path.startsWith('/federation/')) continue;
@@ -35,6 +35,8 @@ describe('the routes that must have a session', () => {
       'GET /admin/main.js',
       'GET /favicon.ico',
       'GET /healthz',
+      'GET /s/:id',
+      'GET /s/:id/data',
       'POST /login',
       'POST /register',
       'POST /setup',

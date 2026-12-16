@@ -161,7 +161,7 @@ const key = (userId: number, repoId: number, sha: string) => `${userId}:${repoId
  * Rejects the body immediately when it is larger than `max`. bodyLimit of Hono
  * keeps a body without a Content-Length in memory to count it.
  */
-async function append(file: string, body: AsyncIterable<Uint8Array> | null, max: number): Promise<number> {
+export async function append(file: string, body: AsyncIterable<Uint8Array> | null, max: number): Promise<number> {
   if (!body) throw badRequest('the request has no body');
   let size = 0;
   async function* counted(chunks: AsyncIterable<Uint8Array>) {
@@ -180,7 +180,7 @@ async function append(file: string, body: AsyncIterable<Uint8Array> | null, max:
  * earlier, the connection closes while the device still sends. The device then
  * sees a network error and not the answer.
  */
-async function discard(body: AsyncIterable<Uint8Array> | null): Promise<void> {
+export async function discard(body: AsyncIterable<Uint8Array> | null): Promise<void> {
   if (!body) return;
   let size = 0;
   try {

@@ -25,6 +25,7 @@ const {
   repos,
   autosave,
   uploads,
+  snapshots,
   live: liveBackend,
 } = createApp(db, config, {
   connections: () => (servers ? { live: servers.live.stats(), events: servers.events.stats() } : null),
@@ -52,6 +53,10 @@ setInterval(() => {
 setInterval(() => {
   uploads.sweep().catch((e: unknown) => console.error('could not remove old uploads:', e));
 }, 10 * 60_000).unref();
+// docs/design/web-pages.md: expired and unfinished web pages.
+const sweepPages = () => snapshots.sweep().catch((e: unknown) => console.error('could not remove old web pages:', e));
+void sweepPages();
+setInterval(sweepPages, 10 * 60_000).unref();
 // Working copies that changed after their last backup, before the service stopped.
 void repos.backups.all();
 

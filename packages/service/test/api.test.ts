@@ -1066,6 +1066,8 @@ describe('file sizes', () => {
       max_inline_bytes: 1024 * 1024,
       max_piece_bytes: 4 * 1024 * 1024,
       max_changes_per_commit: 50,
+      max_snapshot_bytes: 50 * 1024 * 1024,
+      snapshot_quota_bytes: 500 * 1024 * 1024,
     });
     const mib = (n: number, fill: number) => Buffer.alloc(Math.round(n * 1024 * 1024), fill).toString('base64');
     const commit = (changes: unknown[]) =>

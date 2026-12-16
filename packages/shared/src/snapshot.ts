@@ -1,4 +1,4 @@
-// The encrypted file of a web page (docs/web-page-plan.md, The bundle). The device
+// The encrypted file of a web page (docs/design/web-pages.md, The bundle). The device
 // seals the HTML document, the service keeps the result, and the viewer opens it
 // with the key from the link. The service never has the key.
 //
@@ -15,6 +15,9 @@ const HEADER_BYTES = MAGIC.length + 1;
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 const KEY_BYTES = 32;
+
+/** The id that the service gives: 128 random bits as base64url. */
+export const SNAPSHOT_ID = /^[A-Za-z0-9_-]{22}$/;
 
 export class SnapshotError extends Error {
   constructor(message: string) {

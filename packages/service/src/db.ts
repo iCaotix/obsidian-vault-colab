@@ -408,6 +408,18 @@ CREATE INDEX audit_log_at ON audit_log (at);`;
 
 const SCHEMA_V15 = `ALTER TABLE invites ADD COLUMN label TEXT;`;
 
+/** Web pages (docs/design/web-pages.md). The encrypted file is in the data folder, with the id as its name. */
+const SCHEMA_V16 = `
+CREATE TABLE snapshots (
+  id TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  size_bytes INTEGER NOT NULL,
+  received_bytes INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  expires_at TEXT
+);
+CREATE INDEX snapshots_user ON snapshots (user_id);`;
+
 interface Migration {
   sql: string;
   /** Makes new tables for tables that other tables reference. Run it with foreign keys off, and then examine them. */
@@ -434,6 +446,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { sql: SCHEMA_V13 },
   { sql: SCHEMA_V14 },
   { sql: SCHEMA_V15 },
+  { sql: SCHEMA_V16 },
 ];
 
 export type Row = Record<string, SQLInputValue>;
