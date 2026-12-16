@@ -120,6 +120,17 @@ export function sanitize(root: HTMLElement): void {
   }
 }
 
+/** A sheet of Obsidian itself: a page never contains its rules. Themes, snippets and plugins have their CSS in `<style>` elements. */
+export const isAppSheet = (href: string | null, origin: string): boolean => href?.startsWith(`${origin}/`) === true;
+
+/** One rule with CSS variables. A value that could end the rule or the style element stays out. */
+export function variablesRule(selector: string, variables: Iterable<[string, string]>): string {
+  const lines = [...variables]
+    .filter(([, value]) => value !== '' && !/[{}<]/.test(value))
+    .map(([n, v]) => `${n}: ${v};`);
+  return lines.length > 0 ? `${selector} { ${lines.join(' ')} }\n` : '';
+}
+
 /** The class and style attributes of `html` or `body`, because themes and settings use them. */
 export function rootAttributes(el: HTMLElement): string {
   const parts: string[] = [];
@@ -165,14 +176,6 @@ function layoutCss(notes: PageNote[]): string {
   return `
 .snapshot-note { display: none !important; }
 ${shown}
-label.internal-link { cursor: pointer; }
-.multi-select-pill-content { margin-inline-end: var(--pill-padding-x); }
-.markdown-reading-view { height: 100%; }
-.snapshot-nav { width: 260px; flex: none; overflow-y: auto; padding: 8px; background: var(--background-secondary); border-right: 1px solid var(--divider-color); }
-.snapshot-nav .nav-file-title { cursor: pointer; }
-.workspace { display: flex; }
-.workspace-split.mod-root { flex: 1; min-width: 0; }
-@media (max-width: 700px) { .workspace { flex-direction: column; } .snapshot-nav { width: auto; max-height: 30vh; border-right: 0; border-bottom: 1px solid var(--divider-color); } }
 `;
 }
 

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   escapeHtml,
   expandCallouts,
+  isAppSheet,
   type PageNote,
   pageBody,
   pageDocument,
@@ -11,10 +12,12 @@ import {
   sanitize,
   splitSelectors,
   staleWebPages,
+  variablesRule,
   type WebPageEntry,
   webPageRows,
   wrapBlocks,
 } from '../src/web-page.ts';
+import { BASE_CSS } from '../src/web-page-css.ts';
 
 // docs/design/web-pages.md, Rendering on the device and The bundle.
 
@@ -156,6 +159,57 @@ describe('the page', () => {
       'class="theme-dark mod-macos" style="--font-text-size: 18px; font-family: &#34;x&#34;"',
     );
     expect(escapeHtml(`<a href="x">'&`)).toBe('&#60;a href=&#34;x&#34;&#62;&#39;&#38;');
+  });
+});
+
+describe('the CSS of a page', () => {
+  it('never contains the sheets of Obsidian itself, only those of themes, snippets and plugins', () => {
+    expect(isAppSheet('app://obsidian.md/app.css', 'app://obsidian.md')).toBe(true);
+    expect(isAppSheet('http://localhost/lib/x.css', 'http://localhost')).toBe(true);
+    expect(isAppSheet(null, 'app://obsidian.md')).toBe(false);
+    expect(isAppSheet('https://fonts.example/css', 'app://obsidian.md')).toBe(false);
+  });
+
+  it('writes the values of the CSS variables, without values that could end the rule', () => {
+    expect(
+      variablesRule('body', [
+        ['--text-normal', '#dadada'],
+        ['--font-text', '"Inter", sans-serif'],
+        ['--empty', ''],
+        ['--bad', 'red} body { display: none'],
+        ['--worse', '</style><script>'],
+      ]),
+    ).toBe('body { --text-normal: #dadada; --font-text: "Inter", sans-serif; }\n');
+    expect(variablesRule('.x', [])).toBe('');
+  });
+
+  it('has a base CSS that loads nothing from other hosts and does not end its style element', () => {
+    expect(BASE_CSS).not.toMatch(/<\/style/i);
+    for (const url of BASE_CSS.matchAll(/url\(\s*["']?([^"')]+)/g)) expect(url[1]).toMatch(/^data:/);
+  });
+
+  it('hides the frontmatter block and the fold controls, but not a note with properties', () => {
+    const style = document.createElement('style');
+    style.textContent = BASE_CSS;
+    document.head.append(style);
+    const root = fragment(
+      '<div class="markdown-preview-view markdown-rendered"><div class="markdown-preview-sizer mod-frontmatter mod-ui">' +
+        '<div class="el-pre mod-frontmatter mod-ui"><pre class="frontmatter">a: 1</pre></div>' +
+        '<div class="el-h2"><h2>T<div class="heading-collapse-indicator collapse-indicator"></div></h2></div>' +
+        '<div class="el-p"><p>text</p></div></div></div>',
+    );
+    document.body.append(root);
+    const display = (selector: string) => getComputedStyle(root.querySelector(selector)!).display;
+    try {
+      expect(display('.markdown-preview-sizer')).not.toBe('none');
+      expect(display('.el-p')).not.toBe('none');
+      expect(display('.el-pre')).toBe('none');
+      expect(display('pre.frontmatter')).toBe('none');
+      expect(display('.collapse-indicator')).toBe('none');
+    } finally {
+      root.remove();
+      style.remove();
+    }
   });
 });
 

@@ -12,6 +12,7 @@ import {
 import { toBase64 } from '../api.ts';
 import {
   expandCallouts,
+  isAppSheet,
   mimeOf,
   type PageNote,
   pageBody,
@@ -19,14 +20,17 @@ import {
   rootAttributes,
   sanitize,
   splitSelectors,
+  variablesRule,
   wrapBlocks,
 } from '../web-page.ts';
+import { BASE_CSS } from '../web-page-css.ts';
 
 // Renders notes for a web page (docs/design/web-pages.md, Rendering on the
 // device). It uses the renderer of the reading view. Thus the page contains
-// callouts, math, embeds and the output of community plugins. It collects the
-// CSS rules of the document that the notes use, with the theme and the
-// snippets of this vault. Pictures and fonts go into the page as data: URLs.
+// callouts, math, embeds and the output of community plugins. The page gets the
+// values of the CSS variables, the base CSS of web-page-css.ts, and the rules of
+// the theme, the snippets and the plugins that the notes use, but no rule of
+// the CSS of Obsidian. Pictures and fonts go into the page as data: URLs.
 
 /**
  * The renderer is done when the notes did not change for this time. Mermaid
@@ -111,6 +115,7 @@ export class PageRenderer {
     const components: Component[] = [];
     const notes: PageNote[] = [];
     const fonts = new Set<string>();
+    let variables = '';
     try {
       const views: HTMLElement[] = [];
       for (const [i, file] of files.entries()) {
@@ -127,6 +132,12 @@ export class PageRenderer {
         views.push(view);
       }
       await settle(host, MAX_SETTLE_MS + files.length * SETTLE_MS_PER_NOTE);
+      variables = this.variables(views[0]!);
+      // The base CSS has no rule for each type of callout. Thus each callout gets its color.
+      for (const callout of Array.from(host.querySelectorAll<HTMLElement>('.callout'))) {
+        const color = getComputedStyle(callout).getPropertyValue('--callout-color').trim();
+        if (color) callout.style.setProperty('--callout-color', color);
+      }
       for (const [i, file] of files.entries()) {
         const view = views[i]!;
         const sizer = view.querySelector<HTMLElement>('.markdown-preview-sizer')!;
@@ -152,7 +163,7 @@ export class PageRenderer {
 
     const title = target instanceof TFile ? target.basename : target.name;
     const body = pageBody(notes);
-    const css = await this.collectCss(body, fonts);
+    const css = variables + BASE_CSS + (await this.collectCss(body, fonts));
     const html = pageDocument({
       title,
       notes,
@@ -162,6 +173,26 @@ export class PageRenderer {
       bodyAttrs: rootAttributes(document.body),
     });
     return { html, title, outside: [...this.outside].sort(), missing: this.missing };
+  }
+
+  /**
+   * The values of all CSS variables: those of body, and those of the reading
+   * view that are different. Thus the page has the colors, sizes and fonts of
+   * the theme and the settings, without the CSS of Obsidian.
+   */
+  private variables(view: HTMLElement): string {
+    const read = (el: Element) => {
+      const style = getComputedStyle(el);
+      const out = new Map<string, string>();
+      for (let i = 0; i < style.length; i++) {
+        const name = style[i]!;
+        if (name.startsWith('--')) out.set(name, style.getPropertyValue(name).trim());
+      }
+      return out;
+    };
+    const body = read(document.body);
+    const own = [...read(view)].filter(([name, value]) => body.get(name) !== value);
+    return variablesRule('body', body) + variablesRule('.markdown-preview-view', own);
   }
 
   /** The properties as in the reading view. The key is a readonly input, because its CSS gives the space after the icon. */
@@ -308,7 +339,27 @@ export class PageRenderer {
         }
       });
 
-    const keep = (rules: CSSRuleList, base: string): string => {
+    /**
+     * The script cannot read the rules of a sheet from a different host, for
+     * example the web fonts of a theme. Thus the device gets its text and parses it.
+     */
+    const rulesOf = async (sheet: CSSStyleSheet): Promise<CSSRuleList | null> => {
+      try {
+        return sheet.cssRules;
+      } catch {
+        if (!sheet.href) return null;
+        const found = await this.readUrl(sheet.href);
+        if (!found) {
+          this.missing.push(sheet.href);
+          return null;
+        }
+        const parsed = new CSSStyleSheet();
+        parsed.replaceSync(new TextDecoder().decode(found.bytes));
+        return parsed.cssRules;
+      }
+    };
+
+    const keep = async (rules: CSSRuleList, base: string): Promise<string> => {
       let out = '';
       for (const rule of Array.from(rules)) {
         if (rule instanceof CSSStyleRule) {
@@ -317,9 +368,10 @@ export class PageRenderer {
           const family = rule.style.getPropertyValue('font-family').replace(/["']/g, '').trim().toLowerCase();
           if (fonts.has(family)) out += rebase(rule.cssText, base);
         } else if (rule instanceof CSSImportRule) {
-          if (rule.styleSheet) out += keep(rule.styleSheet.cssRules, rule.styleSheet.href ?? base);
+          const inner = rule.styleSheet && (await rulesOf(rule.styleSheet));
+          if (inner) out += await keep(inner, rule.styleSheet?.href ?? base);
         } else if ('cssRules' in rule && !(rule instanceof CSSKeyframesRule)) {
-          const inner = keep((rule as CSSGroupingRule).cssRules, base);
+          const inner = await keep((rule as CSSGroupingRule).cssRules, base);
           if (inner) out += `${rule.cssText.slice(0, rule.cssText.indexOf('{'))}{${inner}}`;
         } else {
           out += rebase(rule.cssText, base);
@@ -330,15 +382,10 @@ export class PageRenderer {
 
     let css = '';
     for (const sheet of Array.from(document.styleSheets)) {
-      if (sheet.disabled) continue;
-      let rules: CSSRuleList;
-      try {
-        rules = sheet.cssRules;
-      } catch {
-        // A sheet from a different origin.
-        continue;
-      }
-      const inner = keep(rules, sheet.href ?? location.href);
+      if (sheet.disabled || isAppSheet(sheet.href, location.origin)) continue;
+      const rules = await rulesOf(sheet);
+      if (!rules) continue;
+      const inner = await keep(rules, sheet.href ?? location.href);
       const media = sheet.media.mediaText;
       css += media && media !== 'all' ? `@media ${media}{${inner}}` : inner;
     }

@@ -129,7 +129,7 @@ The tests start their services from one fixture, `test/service.ts`. Each `descri
     - `review.ts`: the confirmation of a revert
     - `shares.ts`: the share status of a folder, the effect of a rename, and the recipients that the share dialog suggests
     - `folder-marks.ts`: the marks in the file explorer
-    - `web-page.ts`: the HTML document of a web page, the removal of unsafe parts, and the list of web pages. It uses the DOM, and its tests run in jsdom
+    - `web-page.ts`: the HTML document of a web page, the removal of unsafe parts, and the list of web pages. It uses the DOM, and its tests run in jsdom. `web-page-css.ts` is the base CSS of a web page
     - `repos.ts`: the managed repo and its automatic saves
     - `live/user.ts`: the colors of the live cursors
 - `sync/` and `live/` contain the engines, which do not use Obsidian.

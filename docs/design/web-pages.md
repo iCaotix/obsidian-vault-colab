@@ -112,10 +112,21 @@ DOM. Thus the tests can run it in jsdom.
 
 ## The look
 
-- The device collects the CSS rules of the document from `document.styleSheets`: the CSS of
-  Obsidian, the theme, the snippets and the styles of plugins.
-- It keeps only the rules that match an element of the page, the rules for `:root` and `body` with
-  the CSS variables, and the fonts that the page uses. Fonts become `data:` URLs.
+- **The page does not contain the CSS of Obsidian.** It has three parts:
+  1. The values of all CSS variables, as the vault computes them: on `body`, and those of the
+     reading view that are different. Thus the page has the colors, sizes and fonts of the theme
+     and of the settings.
+  2. Our own base CSS (`web-page-css.ts`). It gives the reading view its form with these
+     variables: headings, lists, tasks, callouts, tables, code, embeds, properties, and the list
+     of notes. The check mark of a task and the icon of an external link are our own.
+  3. The rules of the theme, the snippets and the plugins from `document.styleSheets`, and the CSS
+     of MathJax. The device keeps only the rules that match an element of the page, and the fonts
+     that the page uses. The sheets on the origin of Obsidian itself, for example `app.css`, stay
+     out. A sheet from a different host, for example the web fonts of a theme, cannot be read by
+     the script. Thus the device gets its text again and parses it.
+- Each callout gets its color as a `style` attribute, because the base CSS has no rule for each
+  type of callout.
+- Fonts and pictures in the CSS become `data:` URLs.
 - **Fonts.** A font is in the page only if an element names it before the first system font
   (`ui-sans-serif`, `ui-monospace`, `system-ui` and similar). Obsidian names Inter and Source Code
   Pro only after the system fonts. Thus the reader sees the system font of their computer, as
@@ -228,8 +239,11 @@ the admin page.
   snippet with its own font as a `data:` URL, as themes have it, gave the same font in the page. A
   test plugin that fills a code block 0.7 seconds after the renderer, as Dataview does, had its
   output in the page. With the width of a phone, the list of notes is above the note.
-- **Not yet tested:** Obsidian on the phone and the iPad, a theme from the community with fonts
-  from the internet, Dataview itself, Safari, and Firefox.
+- **Themes and plugins**, in Obsidian on the Mac and in Chrome: the default theme and Minimal, a
+  snippet that loads a web font with `@import` from a different host, and Dataview with a table
+  and an inline query. The page looked as the reading view, with the colors of the callouts, the
+  fonts, the output of Dataview and the math. It contained no rule of `app.css`.
+- **Not yet tested:** Obsidian on the phone and the iPad, Safari, and Firefox.
 
 ## Decided against
 
@@ -242,3 +256,4 @@ the admin page.
 | One request for the full file | On phones and tablets, `requestUrl` uses all the memory if one request contains a large file |
 | The keys in a file that syncs | The plugin's own files never sync, and a file in the vault goes to the Git repo and to the recipients of a shared folder |
 | The title on the service | The title can tell what the notes contain |
+| The rules of the CSS of Obsidian in the page | The CSS belongs to Obsidian, and a page is public for each person with the link. Our base CSS with the variables of the vault looks almost the same |
