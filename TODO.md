@@ -138,7 +138,9 @@ The owner does the deployment from the deployment repo, which contains only the 
 
 - [ ] `S` **Test web pages on more devices and browsers**, with the owner. Make a page of a
       folder in Obsidian on the phone and on the iPad. Open it in Safari, also its footnote links,
-      and in Firefox ([Web pages, Tests](docs/design/web-pages.md#tests)).
+      and in Firefox ([Web pages, Tests](docs/design/web-pages.md#tests)). If possible, also open
+      it in Safari before 16.4. The viewer must tell that the browser is too old, and not that the
+      link is not correct.
 - [ ] `! L` **Git LFS per repo, one switch**. Owners get **Use Git LFS** in **Manage this
       vault's repo**. There is also a list of file types, which contains pictures, PDF, audio,
       video and `zip` by default. The service does all the other work:
@@ -378,3 +380,42 @@ These are the ideas:
 - **Ask for the next piece during the write of the current one**. A download writes each piece
   before it asks for the next one. Thus one request in advance can save the time of the write,
   and uses the memory of one more piece.
+
+**Ideas from a review of web pages.** The limits of web pages stay environment variables
+(`VAULT_COLAB_MAX_PAGE_MB`, `VAULT_COLAB_PAGE_QUOTA_MB`), as all the limits of the service. A
+page is not a new risk: only users with an account make pages, and a note with a large
+attachment uses the disk in the same way. These items make web pages more reliable or easier to
+operate:
+
+- **Verify the encrypted file at its upload**. The service cannot open a page, because it has no
+  key. Thus a file that was damaged on the way or on the disk shows only to the reader, as "The
+  link is not correct". The user who made the page does not know it. An upload of a large file
+  has this check already: the service compares the Git sha at the last piece.
+
+  Solution: `POST /snapshots` also gets the SHA-256 of the encrypted file. At the last piece,
+  the service calculates it from the file. If it is different, the service deletes the page and
+  answers `409 upload_mismatch`. The plugin then encrypts the page again with a new key and tries
+  one more time. The field is optional, thus plugins without it can still make pages. The hash
+  tells nothing about the content, because the key and the IV are random. This check does not
+  stop a person who changes the traffic on plain HTTP, because that person can also change the
+  hash. A page that they change does not open, because of AES-GCM.
+- **The page limits in `compose.yaml`**. It contains `VAULT_COLAB_MAX_FILE_MB`, but not the two
+  limits of web pages. Thus an operator of the Docker Compose deployment possibly does not know
+  them.
+- **The limits on the page Web pages of the admin page**. Show the two limits, and for each user
+  the part of the quota that their pages use.
+- **A limit for all the users together**. Now the pages can use the number of users multiplied
+  by the quota. Invited users are trusted not to fill the disk intentionally
+  ([security.md](docs/design/security.md)).
+- **A different quota for one user, set in the admin page**. The service has no settings that
+  the admin page changes. Thus this needs a new table of settings.
+- **Fewer log entries for downloads that stall**. `@hono/node-server` logs an error for each
+  stream that ends with an error. Thus each reader that stops reading writes a stack to the log.
+  This also applies to the files of the users. The rate limit keeps the number low. Open: end
+  the stream in a way that the library logs as an abort.
+- **A maximum size of the document in the viewer**. A user can make a page whose gzip becomes
+  many GiB. Its readers' browser tabs then stop. The service is not affected, because it never
+  opens a page. Solution: `openSnapshot` stops at a maximum that comes from the page limit.
+- **Keep an unfinished page while its pieces still come**. The sweep deletes an unfinished page
+  one hour after it was made, also when its upload still continues. This affects only a large
+  page on a very slow connection. Solution: measure the time from the last piece.
