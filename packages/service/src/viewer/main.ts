@@ -16,6 +16,7 @@ const TEXTS = {
     wrongKey: 'This page cannot be opened. The link is not correct.',
     busy: 'Too many requests. Wait a minute, then load the page again.',
     failed: 'This page cannot be loaded now. Try again later.',
+    oldBrowser: 'This browser cannot open the page. Use a newer browser.',
   },
   de: {
     loading: 'Wird geladen…',
@@ -24,6 +25,7 @@ const TEXTS = {
     wrongKey: 'Diese Seite kann nicht geöffnet werden. Der Link ist nicht korrekt.',
     busy: 'Zu viele Anfragen. Warte eine Minute und lade die Seite dann neu.',
     failed: 'Diese Seite kann jetzt nicht geladen werden. Versuche es später noch einmal.',
+    oldBrowser: 'Dieser Browser kann die Seite nicht öffnen. Verwende einen neueren Browser.',
   },
 };
 
@@ -39,6 +41,8 @@ async function load(): Promise<string | null> {
   show(texts.loading);
   const key = location.hash.slice(1);
   if (!key) return texts.noKey;
+  // For example Safari before 16.4. openSnapshot would report an incorrect link.
+  if (typeof DecompressionStream === 'undefined') return texts.oldBrowser;
   let res: Response;
   try {
     res = await fetch(`${location.pathname.replace(/\/+$/, '')}/data`, { cache: 'no-store', credentials: 'omit' });
@@ -64,6 +68,8 @@ async function load(): Promise<string | null> {
   return null;
 }
 
-void load().then((problem) => {
-  if (problem) show(problem);
-});
+void load()
+  .catch(() => texts.failed)
+  .then((problem) => {
+    if (problem) show(problem);
+  });

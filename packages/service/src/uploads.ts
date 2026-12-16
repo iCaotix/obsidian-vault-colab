@@ -117,13 +117,13 @@ export class Uploads {
       transfer.until = this.now() + UPLOAD_TTL_MS;
       const room = Math.min(LIMITS.pieceBytes, size - received);
       try {
-        const bytes = await append(transfer.file, body, room);
+        const bytes = await writePiece(transfer.file, received, body, room);
         if (bytes === 0) throw badRequest('the piece is empty');
         transfer.received += bytes;
       } catch (e) {
-        // Remove the bytes of this piece from the file again. Thus `received` stays correct.
+        // Remove the bytes of this piece from the file again. The next piece overwrites them if this fails.
         if (received === 0) await this.drop(k, transfer);
-        else await truncate(transfer.file, received);
+        else await truncate(transfer.file, received).catch(() => undefined);
         throw e;
       }
       if (transfer.received < size) return { received: transfer.received };
@@ -158,10 +158,17 @@ export class Uploads {
 const key = (userId: number, repoId: number, sha: string) => `${userId}:${repoId}:${sha}`;
 
 /**
+ * Writes a piece at `start`, which is the length of the pieces that came. A
+ * piece that failed and stays in the file thus does not change the next piece.
  * Rejects the body immediately when it is larger than `max`. bodyLimit of Hono
  * keeps a body without a Content-Length in memory to count it.
  */
-export async function append(file: string, body: AsyncIterable<Uint8Array> | null, max: number): Promise<number> {
+export async function writePiece(
+  file: string,
+  start: number,
+  body: AsyncIterable<Uint8Array> | null,
+  max: number,
+): Promise<number> {
   if (!body) throw badRequest('the request has no body');
   let size = 0;
   async function* counted(chunks: AsyncIterable<Uint8Array>) {
@@ -171,7 +178,7 @@ export async function append(file: string, body: AsyncIterable<Uint8Array> | nul
       yield chunk;
     }
   }
-  await pipeline(body, counted, createWriteStream(file, { flags: 'a' }));
+  await pipeline(body, counted, createWriteStream(file, { flags: start === 0 ? 'w' : 'r+', start }));
   return size;
 }
 

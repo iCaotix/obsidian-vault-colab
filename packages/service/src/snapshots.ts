@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir, readdir, rm, stat, truncate } from 'node:fs/promises';
+import { type FileHandle, mkdir, open, readdir, rm, stat, truncate } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type AdminSnapshotInfo, LIMITS, SNAPSHOT_ID, type SnapshotInfo } from '@vault-colab/shared';
 import type { Db } from './db.ts';
@@ -17,7 +17,7 @@ import {
   snapshotReceipts,
   staleSnapshotIds,
 } from './store/snapshots.ts';
-import { append, discard, UPLOAD_TTL_MS } from './uploads.ts';
+import { discard, UPLOAD_TTL_MS, writePiece } from './uploads.ts';
 
 // The encrypted files of web pages (docs/design/web-pages.md). The service
 // cannot read them. A device sends a file in pieces, as a large file
@@ -103,13 +103,13 @@ export class Snapshots {
       await mkdir(this.dir, { recursive: true });
       const file = join(this.dir, id);
       try {
-        const bytes = await append(file, body, Math.min(LIMITS.pieceBytes, row.size_bytes - received));
+        const bytes = await writePiece(file, received, body, Math.min(LIMITS.pieceBytes, row.size_bytes - received));
         if (bytes === 0) throw badRequest('the piece is empty');
         setSnapshotReceived(this.db, id, received + bytes);
         return received + bytes;
       } catch (e) {
-        // Thus `received_bytes` stays correct.
-        if (received === 0) await rm(file, { force: true });
+        // The next piece overwrites the bytes of this piece if this fails.
+        if (received === 0) await rm(file, { force: true }).catch(() => undefined);
         else await truncate(file, received).catch(() => undefined);
         throw e;
       }
@@ -126,25 +126,53 @@ export class Snapshots {
     return completeSnapshots(this.db, this.iso(), null).map((r) => ({ ...info(r), username: r.username }));
   }
 
-  /** The user of the snapshot, or null for any user (the admin). Returns false if there is no such snapshot. */
+  /**
+   * The user of the snapshot, or null for any user (the admin). Returns false if
+   * there is no such snapshot. Without its row, nobody can read the file. If the
+   * file stays, the sweep tries again and logs the error.
+   */
   async delete(id: string, userId: number | null): Promise<boolean> {
     const row = SNAPSHOT_ID.test(id) ? this.row(id) : undefined;
     if (!row || (userId !== null && row.user_id !== userId)) return false;
     deleteSnapshotRow(this.db, id);
-    await rm(join(this.dir, id), { force: true });
+    await rm(join(this.dir, id), { force: true }).catch(() => undefined);
     return true;
   }
 
-  /** The file of a complete snapshot that is not expired, or null. */
-  async readable(id: string): Promise<{ file: string; size: number } | null> {
-    const row = SNAPSHOT_ID.test(id) ? this.row(id) : undefined;
-    if (!row || row.received_bytes !== row.size_bytes || this.expired(row)) return null;
-    const file = join(this.dir, id);
+  /** True for a complete snapshot that is not expired, with a file of its full size. */
+  async readable(id: string): Promise<boolean> {
+    const row = this.complete(id);
+    if (!row) return false;
     try {
-      return { file, size: (await stat(file)).size };
+      const s = await stat(join(this.dir, id));
+      return s.isFile() && s.size === row.size_bytes;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * The open file of a readable snapshot, or null. The caller closes it. The
+   * file is open before the answer starts. Thus a file that the sweep or a
+   * delete removes at the same time does not break an answer with status 200.
+   */
+  async open(id: string): Promise<{ handle: FileHandle; size: number } | null> {
+    const row = this.complete(id);
+    if (!row) return null;
+    let handle: FileHandle;
+    try {
+      handle = await open(join(this.dir, id), 'r');
     } catch {
       return null;
     }
+    try {
+      const s = await handle.stat();
+      if (s.isFile() && s.size === row.size_bytes) return { handle, size: row.size_bytes };
+    } catch {
+      // as for a file of a different size
+    }
+    await handle.close().catch(() => undefined);
+    return null;
   }
 
   /**
@@ -159,11 +187,24 @@ export class Snapshots {
     const rows = snapshotReceipts(this.db);
     const files = new Set(await readdir(this.dir).catch(() => [] as string[]));
     for (const row of rows) if (row.received_bytes > 0 && !files.has(row.id)) await this.delete(row.id, null);
-    for (const name of files) if (!this.row(name)) await rm(join(this.dir, name), { force: true, recursive: true });
+    // One file that cannot be removed must not stop the others. The caller logs the first error.
+    let failure: unknown = null;
+    for (const name of files) {
+      if (this.row(name)) continue;
+      await rm(join(this.dir, name), { force: true, recursive: true }).catch((e: unknown) => {
+        failure ??= e;
+      });
+    }
+    if (failure) throw failure;
   }
 
   private row(id: string): SnapshotRow | undefined {
     return snapshotById(this.db, id);
+  }
+
+  private complete(id: string): SnapshotRow | undefined {
+    const row = SNAPSHOT_ID.test(id) ? this.row(id) : undefined;
+    return row && row.received_bytes === row.size_bytes && !this.expired(row) ? row : undefined;
   }
 
   private expired(row: SnapshotRow): boolean {

@@ -177,7 +177,7 @@ The encrypted files are in `snapshots/` in the data folder, with the id as the n
 | `DELETE /snapshots/{id}` | the user of the page | Delete it immediately |
 | `GET /me` | all users | Also `snapshots`, the complete pages of the user, and `max_snapshot_bytes` and `snapshot_quota_bytes` in `limits` |
 | `GET /admin/snapshots`, `DELETE /admin/snapshots/{id}` | admin | All the pages with their user, size and dates, never the content. Delete one |
-| `GET /s/{id}` | all clients, no session | The viewer page. `410` with the same page if there is no complete page with this id, or if its time ended. The script then shows the message |
+| `GET /s/{id}` | all clients, no session | The viewer page. `410` with the same page if there is no complete page with this id, if its time ended, or if its file is not there with its full size. The script then shows the message. `/s/{id}/` goes to `/s/{id}` with `301`, because some apps add a slash to the end of a link |
 | `GET /s/{id}/data` | all clients, no session | The encrypted file. `410` as above |
 
 - **Limits.** One page can have `VAULT_COLAB_MAX_PAGE_MB` (50 MiB by default). The pages of one user
@@ -185,11 +185,17 @@ The encrypted files are in `snapshots/` in the data folder, with the id as the n
   turns off web pages. A
   user can have 2 uploads of pages at the same time, and all users together 8. The routes without a
   session permit 60 requests in one minute for each client address. One view is two requests. Their
-  downloads count in the limit of downloads for all clients together
-  ([File transfers](security.md)).
+  downloads have their own limit: 6 at the same time for each client address, and 12 for all
+  addresses together. Thus readers cannot block the downloads of the users
+  ([File transfers](security.md)). A download never sends more bytes than its `content-length`,
+  also if the file changes.
 - **Deletion.** Every 10 minutes, and when the service starts, it deletes the pages whose time
   ended, the unfinished pages after the time of an upload (1 hour), the files without a row (for
-  example of a deleted account), and the rows with bytes but without a file.
+  example of a deleted account), and the rows with bytes but without a file. If it cannot remove a
+  file, it continues with the others and logs the error. A delete of the user or of the admin
+  removes the row first. Thus the page is gone also if its file stays until the next sweep.
+- **Pieces** go to their position in the file, not to its end. Thus the bytes of a piece that failed
+  and that stayed in the file do not change the next piece.
 - **Backups** do not contain the pages. A restored database thus has rows without files, and the
   next sweep deletes them. The user can make a page again.
 - The audit log records `page.created` and `page.deleted`.
@@ -202,7 +208,8 @@ the admin page.
 
 - It is the same for all pages. Its script reads the key after `#`, gets the file, decrypts it, and
   shows it. It shows a message in German or English, after the language of the browser, if the
-  link has no key, if the key is incorrect, or if the page was deleted.
+  link has no key, if the key is incorrect, if the page was deleted, or if the browser has no
+  `DecompressionStream` (for example Safari before 16.4).
 - **Plain HTTP.** On a service in the local network without HTTPS, the browser has no WebCrypto.
   Then the script decrypts with AES-GCM of `@noble/ciphers`. The plugin seals with WebCrypto in all
   cases, because Obsidian has it.
@@ -229,7 +236,13 @@ the admin page.
 - `service/test/viewer-decrypt.test.ts`: `@noble/ciphers` opens a page that WebCrypto sealed, and
   refuses an incorrect key and each changed byte.
 - `service/test/web-pages.test.ts`: the routes, the pieces, the limits, the deletion by the user,
-  the admin and the sweep, the headers and the sandbox of the viewer page, and the rate limit.
+  the admin and the sweep, the headers and the sandbox of the viewer page, and the rate limit. Also
+  hostile clients and odd timing, through HTTP: addresses that are not valid, files that are
+  missing, that are a folder, or that become longer or shorter during a download, clients that go
+  away or stop reading, pieces that are cut off, that stall or that are not valid, two devices that
+  send the same piece, a delete during an upload, a sweep that cannot remove a file, and many
+  views, deletes and sweeps at the same time. The service must give no `5xx`, keep no file open,
+  and free all download slots.
 - `plugin/test/web-page.test.ts` (jsdom): the removal of unsafe parts, the unfolded callouts, the
   blocks, the document and its navigation, and the list in the settings.
   `plugin/test/web-pages.test.ts`: the upload in pieces through the service, and after a lost

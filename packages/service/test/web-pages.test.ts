@@ -1,5 +1,18 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, readdir, writeFile } from 'node:fs/promises';
+import { readdirSync } from 'node:fs';
+import {
+  appendFile,
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  truncate,
+  writeFile,
+} from 'node:fs/promises';
+import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -11,11 +24,11 @@ import {
   type SnapshotInfo,
   sealSnapshot,
 } from '@vault-colab/shared';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Db } from '../src/db.ts';
 import { Snapshots } from '../src/snapshots.ts';
 import { UPLOAD_TTL_MS } from '../src/uploads.ts';
-import { removeRoot, type Service, useService } from './service.ts';
+import { b64, removeRoot, type Service, until, useService } from './service.ts';
 
 // docs/design/web-pages.md.
 
@@ -246,13 +259,13 @@ describe('Snapshots', () => {
 
       t += UPLOAD_TTL_MS + 1000;
       await pages.sweep();
-      expect(await pages.readable(day.id)).not.toBeNull();
+      expect(await pages.readable(day.id)).toBe(true);
       expect((await readdir(join(root, 'snapshots'))).sort()).toEqual([day.id, never.id].sort());
       expect(pages.of(anna).map((p) => p.id)).not.toContain(unfinished.id);
 
       t = Date.parse('2026-12-02T00:00:00Z');
       // Expired before the sweep: no longer readable.
-      expect(await pages.readable(day.id)).toBeNull();
+      expect(await pages.readable(day.id)).toBe(false);
       expect(pages.of(anna).map((p) => p.id)).toEqual([never.id]);
       await pages.sweep();
       expect(await readdir(join(root, 'snapshots'))).toEqual([never.id]);
@@ -265,5 +278,281 @@ describe('Snapshots', () => {
     } finally {
       await removeRoot(root);
     }
+  });
+});
+
+describe('web pages with hostile clients and odd timing', () => {
+  const s = useService({
+    people: ['anna'],
+    serve: {},
+    config: {
+      stallMs: 400,
+      trustProxy: true,
+      rateLimits: { loginsPerMinute: 1000, pageRequestsPerMinute: 100_000 },
+    },
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  /** Sends `text` on a new connection. Resolves to all that the service sent when the connection closes. */
+  function connect(text: string | Buffer) {
+    const socket = net.connect(Number(new URL(s.url).port), '127.0.0.1');
+    socket.on('error', () => {});
+    let out = Buffer.alloc(0);
+    socket.on('data', (d) => {
+      out = Buffer.concat([out, d]);
+    });
+    socket.on('connect', () => socket.write(text));
+    const closed = new Promise<Buffer>((resolve) => socket.on('close', () => resolve(out)));
+    return { socket, closed };
+  }
+  const get = (path: string, close = true, from = '192.0.2.1') =>
+    `GET ${path} HTTP/1.1\r\nHost: x\r\nX-Forwarded-For: ${from}\r\n${close ? 'Connection: close\r\n' : ''}\r\n`;
+  const status = (answer: Buffer) => Number(/^HTTP\/1\.1 (\d{3})/.exec(answer.toString('latin1'))?.[1]);
+  const healthy = async () => (await fetch(`${s.url}/healthz`)).status === 200;
+  const openFiles = () => readdirSync('/dev/fd').length;
+  const fileOf = (id: string) => join(s.root, 'snapshots', id);
+  const piece = (id: string, offset: number, body: BodyInit) =>
+    fetch(`${s.url}/snapshots/${id}/data?offset=${offset}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${s.tokens.anna}` },
+      body,
+    });
+  const download = async (id: string) => {
+    const res = await fetch(`${s.url}/s/${id}/data`);
+    return [res.status, (await res.arrayBuffer()).byteLength];
+  };
+
+  it('answer odd addresses without an error, and send a link with a slash at its end to the viewer', async () => {
+    const id = await upload(s, 'anna', random(100));
+    for (const path of [
+      '/s/%',
+      '/s/%ZZ/data',
+      '/s/%E0%A4%A',
+      '/s/%00/data',
+      `/s/${'a'.repeat(6000)}`,
+      '/s/..%2F..%2Fdb.sqlite/data',
+      '/s/..%2Fsnapshots/data',
+    ]) {
+      expect(status(await connect(get(path)).closed), path).toBe(410);
+    }
+    const slash = await fetch(`${s.url}/s/${id}/`, { redirect: 'manual' });
+    expect(slash.status).toBe(301);
+    expect(slash.headers.get('location')).toBe(`/s/${id}`);
+    const odd = await fetch(`${s.url}/s/%2F%2Fother.example/`, { redirect: 'manual' });
+    expect(odd.headers.get('location')).toBe('/s/%2F%2Fother.example');
+    expect(await healthy()).toBe(true);
+  });
+
+  it('give 410 for a file that is missing, a folder, or a different size, and never more bytes than content-length', async () => {
+    const missing = await upload(s, 'anna', random(100));
+    await rm(fileOf(missing));
+    const folder = await upload(s, 'anna', random(100));
+    await rm(fileOf(folder));
+    await mkdir(fileOf(folder));
+    const longer = await upload(s, 'anna', random(100));
+    await appendFile(fileOf(longer), 'x');
+    const shorter = await upload(s, 'anna', random(100));
+    await truncate(fileOf(shorter), 99);
+    for (const id of [missing, folder, longer, shorter]) {
+      expect((await fetch(`${s.url}/s/${id}`)).status).toBe(410);
+      expect((await fetch(`${s.url}/s/${id}/data`)).status).toBe(410);
+    }
+
+    // The file becomes longer after the service opened it.
+    const grows = await upload(s, 'anna', random(1000));
+    const open = s.parts.snapshots.open.bind(s.parts.snapshots);
+    vi.spyOn(s.parts.snapshots, 'open').mockImplementation(async (id) => {
+      const found = await open(id);
+      await appendFile(fileOf(id), Buffer.alloc(MIB));
+      return found;
+    });
+    const answer = await connect(get(`/s/${grows}/data`)).closed;
+    const body = answer.subarray(answer.indexOf('\r\n\r\n') + 4);
+    expect(body.byteLength).toBe(1000);
+    expect(await healthy()).toBe(true);
+  });
+
+  it('end a download whose file becomes shorter, and continue', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const id = await upload(s, 'anna', random(9 * MIB));
+    const res = await fetch(`${s.url}/s/${id}/data`);
+    await truncate(fileOf(id), 1000);
+    await expect(res.arrayBuffer()).rejects.toThrow();
+    expect(await healthy()).toBe(true);
+  });
+
+  it('free the download slots and the files after aborted, stalled and HEAD requests', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const size = 9 * MIB;
+    const id = await upload(s, 'anna', random(size));
+    const before = openFiles();
+    // Clients that go away at different times: before the answer, during the answer, and with a delay.
+    await Promise.all(
+      Array.from({ length: 60 }, (_, i) => {
+        const c = connect(get(`/s/${id}/data`, false));
+        c.socket.on('connect', () => {
+          if (i % 3 === 0) process.nextTick(() => c.socket.resetAndDestroy());
+          else if (i % 3 === 1) setImmediate(() => c.socket.resetAndDestroy());
+          else setTimeout(() => c.socket.resetAndDestroy(), 5 + (i % 7) * 4);
+        });
+        return c.closed;
+      }),
+    );
+    for (let i = 0; i < 30; i++) await fetch(`${s.url}/s/${id}/data`, { method: 'HEAD' });
+    // Readers that never read. They keep all the slots of this address until the time without progress ends.
+    const stalled = Array.from({ length: 6 }, () => {
+      const c = connect(get(`/s/${id}/data`, false));
+      c.socket.pause();
+      return c;
+    });
+    expect(await until(async () => (await fetch(`${s.url}/s/${id}/data`)).status === 429)).toBe(true);
+    expect(await until(async () => (await download(id))[0] === 200)).toBe(true);
+    for (const c of stalled) c.socket.destroy();
+
+    const all = await Promise.all(Array.from({ length: 6 }, () => download(id)));
+    expect(all).toEqual(Array.from({ length: 6 }, () => [200, size]));
+    // A few sockets of fetch can stay open for the next request.
+    expect(await until(() => openFiles() <= before + 8)).toBe(true);
+  });
+
+  it('do not take the download slots of the users', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const id = await upload(s, 'anna', random(9 * MIB));
+    const { mount } = await s.vaultWithRepo('admin', 'Blobs');
+    await s.ok('admin', 'POST', `/mounts/${mount}/changes`, {
+      changes: [{ op: 'create', path: 'a.md', content: b64('text') }],
+    });
+    const sha = await s.sha('admin', mount, 'a.md');
+    // Two addresses take all the slots of the readers, until the time without progress ends.
+    const stalled = Array.from({ length: 12 }, (_, i) => {
+      const c = connect(get(`/s/${id}/data`, false, `192.0.2.${i % 2}`));
+      c.socket.pause();
+      return c;
+    });
+    expect(await until(async () => (await fetch(`${s.url}/s/${id}/data`)).status === 429)).toBe(true);
+    const blob = await fetch(`${s.url}/mounts/${mount}/blob/${sha}`, {
+      headers: { authorization: `Bearer ${s.tokens.admin}` },
+    });
+    expect(blob.status).toBe(200);
+    expect(await blob.text()).toBe('text');
+    for (const c of stalled) c.socket.destroy();
+  });
+
+  it('continue an upload after pieces that were cut off, that stalled or that were not valid', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const file = random(LIMITS.pieceBytes + 1000);
+    const { id } = await s.ok<SnapshotInfo>('anna', 'POST', '/snapshots', {
+      size_bytes: file.byteLength,
+      expires_days: 1,
+    });
+    const auth = `Authorization: Bearer ${s.tokens.anna}\r\n`;
+    const post = (query: string, headers: string, body: Buffer | string = '') =>
+      Buffer.concat([
+        Buffer.from(`POST /snapshots/${id}/data?${query} HTTP/1.1\r\nHost: x\r\n${auth}${headers}\r\n`),
+        Buffer.from(body),
+      ]);
+    await Promise.all(
+      Array.from({ length: 10 }, (_, i) => {
+        const c = connect(post('offset=0', `Content-Length: ${MIB}\r\n`, Buffer.from(file.subarray(0, i * 10_000))));
+        setTimeout(() => c.socket.resetAndDestroy(), 20 + i * 5);
+        return c.closed;
+      }),
+    );
+    const stall = await connect(post('offset=0', 'Transfer-Encoding: chunked\r\n', '5\r\nhello\r\n')).closed;
+    expect(status(stall)).toBe(408);
+    const framing = 'Transfer-Encoding: chunked\r\nConnection: close\r\n';
+    expect(status(await connect(post('offset=0', framing, 'ZZ\r\nhello\r\n0\r\n\r\n')).closed)).toBe(400);
+    for (const query of ['', 'offset=-1', 'offset=abc', 'offset=1e3', 'offset=%ZZ', `offset=${'9'.repeat(30)}`]) {
+      const answer = await connect(post(query, 'Content-Length: 3\r\nConnection: close\r\n', 'abc')).closed;
+      expect(status(answer), query).toBe(400);
+    }
+    expect(status(await connect(post('offset=0', 'Content-Length: 0\r\nConnection: close\r\n')).closed)).toBe(400);
+
+    // Two devices send the first piece at the same time. One of them gets the correct position.
+    const both = await Promise.all([0, 1].map(() => piece(id, 0, file.subarray(0, LIMITS.pieceBytes))));
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    const last = await piece(id, LIMITS.pieceBytes, file.subarray(LIMITS.pieceBytes));
+    expect(await last.json()).toEqual({ received: file.byteLength });
+    expect(new Uint8Array(await (await fetch(`${s.url}/s/${id}/data`)).arrayBuffer())).toEqual(file);
+    expect(await healthy()).toBe(true);
+  });
+
+  it('keep the file correct when the bytes of a failed piece stay in it', async () => {
+    const file = random(20);
+    const { id } = await s.ok<SnapshotInfo>('anna', 'POST', '/snapshots', { size_bytes: 20, expires_days: 1 });
+    await piece(id, 0, file.subarray(0, 10));
+    await appendFile(fileOf(id), 'xxxxx');
+    expect(await (await piece(id, 10, file.subarray(10))).json()).toEqual({ received: 20 });
+    expect(new Uint8Array(await readFile(fileOf(id)))).toEqual(file);
+  });
+
+  it('stop an upload when its page is deleted during a piece, and leave no file', async () => {
+    const { id } = await s.ok<SnapshotInfo>('anna', 'POST', '/snapshots', { size_bytes: 3 * MIB, expires_days: 1 });
+    const c = connect(
+      Buffer.concat([
+        Buffer.from(
+          `POST /snapshots/${id}/data?offset=0 HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer ${s.tokens.anna}\r\n` +
+            `Content-Length: ${MIB}\r\nConnection: close\r\n\r\n`,
+        ),
+        Buffer.alloc(1000),
+      ]),
+    );
+    await new Promise((r) => setTimeout(r, 100));
+    expect((await s.call('anna', 'DELETE', `/snapshots/${id}`)).status).toBe(204);
+    c.socket.write(Buffer.alloc(MIB - 1000));
+    expect(status(await c.closed)).toBeLessThan(500);
+    expect((await piece(id, MIB, new Uint8Array(10))).status).toBe(404);
+    await s.parts.snapshots.sweep();
+    expect(await readdir(join(s.root, 'snapshots'))).not.toContain(id);
+  });
+
+  it('survive many views, downloads, deletes and sweeps at the same time', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const ids: string[] = [];
+    for (let i = 0; i < 6; i++) ids.push(await upload(s, 'anna', random(2 * MIB)));
+    const statuses = await Promise.all(
+      Array.from({ length: 120 }, async (_, i) => {
+        const id = ids[i % ids.length]!;
+        if (i % 20 === 7) return (await s.call('anna', 'DELETE', `/snapshots/${id}`)).status;
+        if (i % 30 === 11) return s.parts.snapshots.sweep().then(() => 200);
+        const res = await fetch(`${s.url}/s/${id}${i % 2 ? '/data' : ''}`, { method: i % 5 ? 'GET' : 'HEAD' });
+        await res.arrayBuffer().catch(() => undefined);
+        return res.status;
+      }),
+    );
+    expect(statuses.filter((x) => x >= 500)).toEqual([]);
+    expect(await healthy()).toBe(true);
+  });
+
+  it('delete a page whose file cannot be removed, and continue a sweep after such a file', async () => {
+    const dir = join(s.root, 'snapshots');
+    await mkdir(dir, { recursive: true });
+    const locked = join(dir, 'a-locked');
+    await mkdir(locked);
+    await writeFile(join(locked, 'f'), 'x');
+    await chmod(locked, 0o500);
+    await writeFile(join(dir, 'b-stray'), 'x');
+    try {
+      await s.parts.snapshots.sweep().catch(() => undefined);
+      expect(await readdir(dir)).not.toContain('b-stray');
+    } finally {
+      await chmod(locked, 0o700);
+      await rm(locked, { recursive: true });
+    }
+
+    const id = await upload(s, 'anna', random(10));
+    const files = join(s.root, 'snapshots-moved');
+    await rm(files, { recursive: true, force: true });
+    await rename(dir, files);
+    await writeFile(dir, 'not a folder');
+    try {
+      expect((await s.call('anna', 'DELETE', `/snapshots/${id}`)).status).toBe(204);
+      await s.parts.snapshots.sweep();
+    } finally {
+      await rm(dir);
+      await rename(files, dir);
+    }
+    expect((await fetch(`${s.url}/s/${id}`)).status).toBe(410);
   });
 });

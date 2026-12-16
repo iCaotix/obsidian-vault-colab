@@ -36,6 +36,7 @@ describe('the routes that must have a session', () => {
       'GET /favicon.ico',
       'GET /healthz',
       'GET /s/:id',
+      'GET /s/:id/',
       'GET /s/:id/data',
       'POST /login',
       'POST /register',
