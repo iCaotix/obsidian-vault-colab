@@ -1,6 +1,7 @@
 import { t } from './i18n/index.ts';
 import type { RemoteSession } from './services.ts';
 import type { SyncedVault } from './synced-vault.ts';
+import type { WebPageEntry } from './web-page.ts';
 
 // The settings of the plugin, in data.json, which never syncs. data.json does
 // not contain the session tokens. They are in the keychain of Obsidian
@@ -44,6 +45,8 @@ export interface Settings {
   ignore: string | null;
   /** By the name of the peer service (federation). They come from the home session, and never from a login. */
   remoteSessions: Record<string, RemoteSession>;
+  /** The web pages that this device made, by their id (docs/design/web-pages.md). Only here is their key. */
+  webPages: Record<string, WebPageEntry>;
 }
 
 /** Each call makes a new object. Thus two callers do not share data. */
@@ -68,6 +71,7 @@ export function defaultSettings(isMobile: boolean): Settings {
     liveBases: {},
     ignore: null,
     remoteSessions: {},
+    webPages: {},
   };
 }
 

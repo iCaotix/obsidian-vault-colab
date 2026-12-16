@@ -8,17 +8,19 @@ import {
   type SettingDefinitionItem,
   type SettingGroupItem,
 } from 'obsidian';
-import { stateText, t } from '../i18n/index.ts';
+import { sizeText, stateText, t } from '../i18n/index.ts';
 import type { Settings } from '../settings.ts';
 import { type IncomingShare, sharedPath } from '../shares.ts';
 import { ignoreProblems } from '../sync/ignore.ts';
 import { lockedVault } from '../synced-vault.ts';
+import type { WebPageRow } from '../web-page.ts';
 import type { AccountCommands } from './account.ts';
 import { type Core, message } from './core.ts';
 import { SCOPE, stacked } from './modals/form.ts';
 import { shareControls } from './modals/share.ts';
 import type { RepoCommands } from './repo.ts';
 import type { ShareCommands } from './sharing.ts';
+import type { WebPageCommands } from './web-pages.ts';
 
 // The settings tab, in the form that the settings search of Obsidian can index.
 // update() makes Obsidian ask for the definitions again. It runs after an action
@@ -33,6 +35,7 @@ export interface SettingsTabParts {
   account: AccountCommands;
   repos: RepoCommands;
   shares: ShareCommands;
+  webPages: WebPageCommands;
   setSendDelay(seconds: number): void;
   defaultDeviceName: string;
 }
@@ -78,6 +81,8 @@ export class VaultColabSettingTab extends PluginSettingTab {
       pending && [pending.id, pending.url, pending.state, pending.public_key],
       this.core.me?.shares_owned,
       this.parts.shares.incoming(),
+      this.core.me?.snapshots,
+      Object.keys(s.webPages),
     ]);
   }
 
@@ -183,6 +188,17 @@ export class VaultColabSettingTab extends PluginSettingTab {
             state: s.state === 'broken' ? stateText(s.state) : folderText(s),
           }),
           render: (row) => this.sharedWithYou(row, s),
+        })),
+      },
+      {
+        type: 'list',
+        heading: t('settings.webPages'),
+        visible: loggedIn,
+        emptyState: t('settings.webPagesNone'),
+        items: this.parts.webPages.rows().map((row) => ({
+          name: row.local?.title ?? t('webPages.otherDevice'),
+          desc: webPageText(row),
+          render: (setting) => this.webPage(setting, row),
         })),
       },
       {
@@ -347,6 +363,19 @@ export class VaultColabSettingTab extends PluginSettingTab {
       row.setDesc(t('settings.repoValue', { url: repo.url, state: stateText(share.state) }));
   }
 
+  private webPage(row: Setting, { page, local }: WebPageRow): void {
+    if (local)
+      row.addButton((b) =>
+        b.setButtonText(t('button.copyLink')).onClick(() => void this.parts.webPages.copyLink(page.id)),
+      );
+    row.addButton((b) =>
+      b
+        .setButtonText(t('webPages.delete'))
+        .setDestructive()
+        .onClick(() => void this.parts.webPages.delete(page)),
+    );
+  }
+
   private sharedWithYou(row: Setting, share: IncomingShare): void {
     row.settingEl.addClass('vault-colab-person');
     if (share.folder === null && this.core.currentVault())
@@ -358,6 +387,17 @@ export class VaultColabSettingTab extends PluginSettingTab {
         .onClick(() => void this.parts.shares.leave(share)),
     );
   }
+}
+
+function webPageText({ page, local }: WebPageRow): string {
+  const made = t('webPages.made', {
+    size: sizeText(page.size_bytes),
+    time: new Date(page.created_at).toLocaleString(),
+  });
+  const until = page.expires_at
+    ? t('webPages.until', { time: new Date(page.expires_at).toLocaleString() })
+    : t('webPages.forever');
+  return local ? `${made}, ${until}` : `${made}, ${until}. ${t('webPages.noKey')}`;
 }
 
 const folderText = (s: IncomingShare) =>

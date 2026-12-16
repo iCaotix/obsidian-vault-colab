@@ -8,6 +8,7 @@ import {
   type FederationSession,
   type HeadsResponse,
   type InviteResponse,
+  LIMITS,
   type LiveRequest,
   type LiveResponse,
   type LoginRequest,
@@ -30,6 +31,9 @@ import {
   type SetupRequest,
   type SetupResponse,
   type ShareMode,
+  type SnapshotInfo,
+  type SnapshotPieceResponse,
+  type SnapshotRequest,
   type TreeResponse,
   type UnsavedResponse,
   type UploadResponse,
@@ -383,6 +387,45 @@ export class ApiClient implements SyncApi {
 
   heads(vaultId: number): Promise<HeadsResponse> {
     return this.json('GET', `/vaults/${vaultId}/heads`);
+  }
+
+  // --- web pages (docs/design/web-pages.md) ---
+
+  /**
+   * Sends an encrypted page in pieces, as a large file. If an answer is lost,
+   * the next piece starts at the position that the service gives.
+   */
+  async uploadSnapshot(
+    sealed: Uint8Array,
+    expiresDays: number | null,
+    progress?: (sent: number) => void,
+  ): Promise<SnapshotInfo> {
+    const size = sealed.byteLength;
+    const page = await this.json<SnapshotInfo>('POST', '/snapshots', {
+      size_bytes: size,
+      expires_days: expiresDays,
+    } satisfies SnapshotRequest);
+    let offset = 0;
+    let moved = 0;
+    while (offset < size) {
+      progress?.(offset);
+      const path = `/snapshots/${page.id}/data?offset=${offset}`;
+      const piece = sealed.subarray(offset, offset + LIMITS.pieceBytes);
+      try {
+        offset = (await this.patiently(() => this.json<SnapshotPieceResponse>('POST', path, piece))).received;
+        moved = 0;
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.code !== 'upload_offset' || e.received === null) throw e;
+        if (++moved > MAX_OFFSET_ANSWERS) throw e;
+        offset = e.received;
+      }
+    }
+    progress?.(size);
+    return page;
+  }
+
+  deleteSnapshot(id: string): Promise<void> {
+    return this.json('DELETE', `/snapshots/${encodeURIComponent(id)}`);
   }
 
   // --- live co-editing ---

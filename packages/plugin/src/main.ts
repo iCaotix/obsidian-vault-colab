@@ -16,6 +16,7 @@ import { openSettings, VaultColabSettingTab } from './obsidian/settings-tab.ts';
 import { ShareCommands } from './obsidian/sharing.ts';
 import { StatusBar } from './obsidian/status-bar.ts';
 import { Syncing } from './obsidian/syncing.ts';
+import { WebPageCommands } from './obsidian/web-pages.ts';
 import { Services } from './services.ts';
 import { defaultSettings, loadSettings, type Settings, storeSettings } from './settings.ts';
 import { AutoSync } from './sync/auto.ts';
@@ -157,6 +158,7 @@ export default class VaultColabPlugin extends Plugin {
       forgetSynced: () => state.forget(),
     });
     const shares = new ShareCommands(core, () => syncing.syncNow());
+    const webPages = new WebPageCommands(core);
     const marks = new FolderMarks(core);
     this.register(() => marks.remove());
 
@@ -205,10 +207,20 @@ export default class VaultColabPlugin extends Plugin {
     this.addCommand({ id: 'devices', name: t('command.devices'), callback: () => void account.manageSessions() });
     this.addCommand({ id: 'add-device', name: t('command.addDevice'), callback: () => void account.addDevice() });
     this.addCommand({ id: 'manage-repo', name: t('command.manageRepo'), callback: () => void repos.manageRepo() });
+    this.addCommand({
+      id: 'share-web-page',
+      name: t('command.shareWebPage'),
+      checkCallback: (checking) => {
+        const note = webPages.activeNote();
+        if (note && !checking) void webPages.share(note);
+        return note !== null;
+      },
+    });
 
     this.registerEvent(
       this.app.workspace.on('file-menu', (menu, file) => {
         if (file instanceof TFolder && !file.isRoot()) shares.folderMenu(menu, file.path);
+        webPages.fileMenu(menu, file);
         if (file instanceof TFile && isConflictCopy(file.path)) {
           menu.addItem((i) =>
             i
@@ -230,6 +242,7 @@ export default class VaultColabPlugin extends Plugin {
         account,
         repos,
         shares,
+        webPages,
         setSendDelay: (seconds) => this.auto.setChangeDelay(seconds * 1000),
         defaultDeviceName: defaultSettings(Platform.isMobile).deviceName,
       }),

@@ -1,0 +1,197 @@
+// @vitest-environment jsdom
+import type { SnapshotInfo } from '@vault-colab/shared';
+import { describe, expect, it } from 'vitest';
+import {
+  escapeHtml,
+  expandCallouts,
+  type PageNote,
+  pageBody,
+  pageDocument,
+  rootAttributes,
+  sanitize,
+  splitSelectors,
+  staleWebPages,
+  type WebPageEntry,
+  webPageRows,
+  wrapBlocks,
+} from '../src/web-page.ts';
+
+// docs/design/web-pages.md, Rendering on the device and The bundle.
+
+const fragment = (html: string) => {
+  const div = document.createElement('div');
+  div.innerHTML = html;
+  return div;
+};
+
+describe('sanitize', () => {
+  it('removes the parts that can run code, send a form or load from other hosts', () => {
+    const root = fragment(`
+      <script>alert(1)</script>
+      <p onclick="alert(2)" onmouseover="x()">text</p>
+      <iframe src="https://evil.example"></iframe>
+      <object data="x.swf"></object><embed src="x"><link rel="stylesheet" href="https://evil.example/a.css">
+      <meta http-equiv="refresh" content="0;url=https://evil.example"><base href="https://evil.example/">
+      <form action="https://evil.example/login"><input name="password"><button>Log in</button></form>
+      <img id="external" src="https://tracker.example/pixel.png">
+      <img id="inline" src="data:image/png;base64,AAAA">
+      <a id="js" href="javascript:alert(3)">js</a>
+      <a id="http" href="http://example.com">http</a>
+      <a id="https" href="https://example.com">https</a>
+      <a id="anchor" href="#fn-1">1</a>
+      <svg><a id="svg" xlink:href="javascript:alert(4)">x</a></svg>
+      <div id="bg" style="color: red; background: url(https://tracker.example/b.png)"></div>
+      <div id="bgdata" style="background: url(data:image/png;base64,AAAA)"></div>
+      <div id="edit" contenteditable="true"></div>
+      <input id="task" type="checkbox" checked>
+      <button class="copy-code-button">Copy</button>
+    `);
+    sanitize(root);
+    const html = root.innerHTML;
+    for (const gone of [
+      '<script',
+      '<iframe',
+      '<object',
+      '<embed',
+      '<link',
+      '<meta',
+      '<base',
+      '<form',
+      'copy-code-button',
+    ]) {
+      expect(html, gone).not.toContain(gone);
+    }
+    expect(html).not.toMatch(/\bon\w+=/);
+    expect(root.querySelector('#external')?.hasAttribute('src')).toBe(false);
+    expect(root.querySelector('#inline')?.getAttribute('src')).toBe('data:image/png;base64,AAAA');
+    expect(root.querySelector('#js')?.hasAttribute('href')).toBe(false);
+    expect(root.querySelector('#http')?.hasAttribute('href')).toBe(false);
+    expect(root.querySelector('#https')?.getAttribute('href')).toBe('https://example.com');
+    expect(root.querySelector('#anchor')?.getAttribute('href')).toBe('#fn-1');
+    expect(root.querySelector('#svg')?.attributes.length).toBe(1);
+    expect(root.querySelector('#bg')?.getAttribute('style')).toBe('color: red; background: none');
+    expect(root.querySelector('#bgdata')?.getAttribute('style')).toContain('data:image/png');
+    expect(root.querySelector('#edit')?.hasAttribute('contenteditable')).toBe(false);
+    expect(root.querySelector('#task')?.hasAttribute('disabled')).toBe(true);
+  });
+});
+
+describe('expandCallouts', () => {
+  it('unfolds folded callouts and removes their fold arrow', () => {
+    const root = fragment(
+      '<div class="callout is-collapsible is-collapsed"><div class="callout-title">T<div class="callout-fold"></div></div><div class="callout-content" style="display: none;">C</div></div>',
+    );
+    expandCallouts(root);
+    const callout = root.querySelector('.callout')!;
+    expect(callout.className).toBe('callout');
+    expect(root.querySelector('.callout-fold')).toBeNull();
+    expect(root.querySelector<HTMLElement>('.callout-content')?.style.display).toBe('');
+  });
+});
+
+describe('wrapBlocks', () => {
+  it('puts each block into a div with the class el-<tag>, as the reading view does', () => {
+    const sizer = fragment(
+      '<div class="mod-header"></div><p>a</p><pre class="frontmatter"></pre><section class="footnotes"></section>',
+    );
+    wrapBlocks(sizer);
+    expect(sizer.innerHTML).toBe(
+      '<div class="mod-header"></div><div class="el-p"><p>a</p></div><div class="el-pre mod-frontmatter mod-ui"><pre class="frontmatter"></pre></div><div class="el-section mod-footnotes"><section class="footnotes"></section></div>',
+    );
+  });
+});
+
+describe('splitSelectors', () => {
+  it('splits only at the commas of the top level', () => {
+    expect(splitSelectors('a, b:is(.c, .d) > e, [data-x="1,2"]')).toEqual(['a', 'b:is(.c, .d) > e', '[data-x="1,2"]']);
+  });
+});
+
+describe('the page', () => {
+  const notes: PageNote[] = [
+    { id: 'note-1', label: 'Main <note>', html: '<div id="note-1" class="snapshot-note">one</div>' },
+    { id: 'note-2', label: 'Sub/Second', html: '<div id="note-2" class="snapshot-note">two</div>' },
+  ];
+
+  it('has a radio button for each note, the first one selected, and labels in the list of notes', () => {
+    const doc = new DOMParser().parseFromString(pageBody(notes), 'text/html');
+    const radios = Array.from(doc.querySelectorAll<HTMLInputElement>('input.snapshot-radio'));
+    expect(radios.map((r) => [r.id, r.checked])).toEqual([
+      ['show-note-1', true],
+      ['show-note-2', false],
+    ]);
+    expect(Array.from(doc.querySelectorAll('nav label'), (l) => [l.getAttribute('for'), l.textContent])).toEqual([
+      ['show-note-1', 'Main <note>'],
+      ['show-note-2', 'Sub/Second'],
+    ]);
+    expect(doc.querySelector('.markdown-reading-view')?.children).toHaveLength(2);
+  });
+
+  it('has no list of notes for one note', () => {
+    expect(pageBody(notes.slice(0, 1))).not.toContain('<nav');
+  });
+
+  it('is one document without scripts, with the title as text and the CSS of the vault', () => {
+    const html = pageDocument({
+      title: 'A & <B>',
+      notes,
+      body: pageBody(notes),
+      css: 'body { color: red; } .x::after { content: "</style><script>alert(1)</script>"; }',
+      htmlAttrs: 'class="theme-dark"',
+      bodyAttrs: 'class="theme-dark mod-macos"',
+    });
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    expect(doc.title).toBe('A & <B>');
+    expect(doc.querySelectorAll('script')).toHaveLength(0);
+    expect(doc.querySelectorAll('style')).toHaveLength(2);
+    expect(doc.body.className).toBe('theme-dark mod-macos');
+    expect(html).toContain('#show-note-2:checked ~ .app-container #note-2');
+  });
+
+  it('keeps the class and style attributes of html and body, without the focus state', () => {
+    const el = document.createElement('body');
+    el.className = 'theme-dark is-focused mod-macos';
+    el.setAttribute('style', '--font-text-size: 18px; font-family: "x"');
+    expect(rootAttributes(el)).toBe(
+      'class="theme-dark mod-macos" style="--font-text-size: 18px; font-family: &#34;x&#34;"',
+    );
+    expect(escapeHtml(`<a href="x">'&`)).toBe('&#60;a href=&#34;x&#34;&#62;&#39;&#38;');
+  });
+});
+
+describe('the list of web pages', () => {
+  const page = (id: string): SnapshotInfo => ({
+    id,
+    size_bytes: 10,
+    created_at: '2026-12-01T00:00:00Z',
+    expires_at: null,
+  });
+  const entry = (created_at: string, service = 'https://a', username = 'anna'): WebPageEntry => ({
+    key: 'k',
+    service,
+    username,
+    title: 'T',
+    created_at,
+  });
+  const login = { service: 'https://a', username: 'anna' };
+
+  it('shows the pages of the service, with the title and the key if this device made them', () => {
+    const rows = webPageRows([page('a'), page('b')], { a: entry('2026-12-01T00:00:00Z') });
+    expect(rows.map((r) => [r.page.id, r.local?.title ?? null])).toEqual([
+      ['a', 'T'],
+      ['b', null],
+    ]);
+  });
+
+  it('forgets the keys of deleted pages of this login, but not of a new page or of a different login', () => {
+    const now = Date.parse('2026-12-01T01:00:00Z');
+    const local = {
+      live: entry('2026-12-01T00:00:00Z'),
+      deleted: entry('2026-12-01T00:00:00Z'),
+      fresh: entry('2026-12-01T00:58:00Z'),
+      otherService: entry('2026-12-01T00:00:00Z', 'https://b'),
+      otherUser: entry('2026-12-01T00:00:00Z', 'https://a', 'bob'),
+    };
+    expect(staleWebPages([page('live')], local, login, now)).toEqual(['deleted']);
+  });
+});
