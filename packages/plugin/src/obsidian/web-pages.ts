@@ -107,13 +107,6 @@ export class WebPageCommands {
     return webPageRows(this.core.me?.snapshots ?? [], this.core.settings.webPages);
   }
 
-  async copyLink(id: string): Promise<void> {
-    const link = this.link(id);
-    if (!link) return;
-    await navigator.clipboard.writeText(link);
-    new Notice(t('webPage.copied'));
-  }
-
   /** Returns false if the user cancels it, or after an error. */
   async delete(page: SnapshotInfo): Promise<boolean> {
     const title = this.core.settings.webPages[page.id]?.title;

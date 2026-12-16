@@ -1,7 +1,7 @@
 import type { SetupLinkInfo } from '@vault-colab/shared';
 import { type App, Setting } from 'obsidian';
 import { t } from '../../i18n/index.ts';
-import { FormModal } from './form.ts';
+import { copyButton, FormModal } from './form.ts';
 
 /** The empty border around the code, in modules, which scanners must have. */
 const QUIET = 4;
@@ -49,7 +49,7 @@ export class AddDeviceModal extends FormModal<true> {
     this.contentEl.createEl('p', { text: t('addDevice.private'), cls: 'mod-warning' });
     new Setting(this.contentEl)
       .setDesc(t('addDevice.noCamera'))
-      .addButton((b) => b.setButtonText(t('button.copyLink')).onClick(() => navigator.clipboard.writeText(link.link)))
+      .addButton((b) => copyButton(b, t('button.copyLink'), () => link.link))
       .addButton((b) =>
         b
           .setButtonText(t('button.done'))

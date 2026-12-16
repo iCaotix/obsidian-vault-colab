@@ -342,6 +342,8 @@ export const de: Texts = {
     'Keine Kamera? Kopiere den Link und füge ihn auf dem Gerät unter „Anmelden“, „Ich habe einen Einrichtungslink“ ein.',
   'button.copy': 'Kopieren',
   'button.copyLink': 'Link kopieren',
+  'button.copied': 'Kopiert ✓',
+  'copy.failed': 'Der Text konnte nicht in die Zwischenablage kopiert werden: {error}',
   'button.done': 'Fertig',
   'picker.title': 'Welcher Vault ist das?',
   'picker.mounts.one': '{n} Ordner',
@@ -491,7 +493,6 @@ export const de: Texts = {
   'webPage.tooLarge': 'Die Seite hat {size}. Der Dienst nimmt maximal {max} an.',
   'webPage.notSupported': 'Der Dienst hat keine Webseiten. Sein Admin muss ihn aktualisieren.',
   'webPage.off': 'Der Admin des Dienstes hat Webseiten ausgeschaltet.',
-  'webPage.copied': 'Link kopiert.',
   'webPage.deleteConfirm': 'Die Webseite {title} löschen? Der Link funktioniert dann nicht mehr.',
   'webPage.deleteConfirmOther':
     'Diese Webseite von einem anderen Gerät löschen? Der Link funktioniert dann nicht mehr.',

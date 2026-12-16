@@ -1,6 +1,6 @@
 import { type App, Setting } from 'obsidian';
 import { t } from '../../i18n/index.ts';
-import { FormModal } from './form.ts';
+import { copyButton, FormModal } from './form.ts';
 
 /** Waits until the owner tells that they added the key. */
 export class DeployKeyModal extends FormModal<true> {
@@ -18,7 +18,7 @@ export class DeployKeyModal extends FormModal<true> {
     });
     this.contentEl.createEl('pre', { text: this.publicKey, cls: 'vault-colab-code' });
     new Setting(this.contentEl)
-      .addButton((b) => b.setButtonText(t('button.copy')).onClick(() => navigator.clipboard.writeText(this.publicKey)))
+      .addButton((b) => copyButton(b, t('button.copy'), () => this.publicKey))
       .addButton((b) =>
         b
           .setButtonText(t('deployKey.added'))

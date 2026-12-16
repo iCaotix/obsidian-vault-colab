@@ -16,7 +16,7 @@ import { lockedVault } from '../synced-vault.ts';
 import type { WebPageRow } from '../web-page.ts';
 import type { AccountCommands } from './account.ts';
 import { type Core, message } from './core.ts';
-import { SCOPE, stacked } from './modals/form.ts';
+import { copyButton, SCOPE, stacked } from './modals/form.ts';
 import { shareControls } from './modals/share.ts';
 import type { RepoCommands } from './repo.ts';
 import type { ShareCommands } from './sharing.ts';
@@ -326,11 +326,8 @@ export class VaultColabSettingTab extends PluginSettingTab {
         render: (row) => {
           if (!pending) return;
           if (pending.public_key) {
-            row.addButton((b) =>
-              b
-                .setButtonText(t('button.copyDeployKey'))
-                .onClick(() => navigator.clipboard.writeText(pending.public_key!)),
-            );
+            const key = pending.public_key;
+            row.addButton((b) => copyButton(b, t('button.copyDeployKey'), () => key));
           }
           row.addButton((b) =>
             b
@@ -364,10 +361,8 @@ export class VaultColabSettingTab extends PluginSettingTab {
   }
 
   private webPage(row: Setting, { page, local }: WebPageRow): void {
-    if (local)
-      row.addButton((b) =>
-        b.setButtonText(t('button.copyLink')).onClick(() => void this.parts.webPages.copyLink(page.id)),
-      );
+    const link = local ? this.parts.webPages.link(page.id) : null;
+    if (link) row.addButton((b) => copyButton(b, t('button.copyLink'), () => link));
     row.addButton((b) =>
       b
         .setButtonText(t('webPages.delete'))

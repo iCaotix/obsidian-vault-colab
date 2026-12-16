@@ -1,6 +1,6 @@
 import { type App, Setting } from 'obsidian';
 import { t } from '../../i18n/index.ts';
-import { FormModal } from './form.ts';
+import { copyButton, FormModal } from './form.ts';
 
 /** The service keeps only the hash of the code. Thus it can show the code only one time. */
 export class InviteModal extends FormModal<true> {
@@ -20,7 +20,7 @@ export class InviteModal extends FormModal<true> {
     });
     this.contentEl.createEl('pre', { text: this.token, cls: 'vault-colab-code' });
     new Setting(this.contentEl)
-      .addButton((b) => b.setButtonText(t('button.copy')).onClick(() => navigator.clipboard.writeText(this.token)))
+      .addButton((b) => copyButton(b, t('button.copy'), () => this.token))
       .addButton((b) =>
         b
           .setButtonText(t('button.done'))

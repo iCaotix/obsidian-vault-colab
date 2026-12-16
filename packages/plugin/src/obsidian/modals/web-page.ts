@@ -1,7 +1,7 @@
 import { SNAPSHOT_DAYS } from '@vault-colab/shared';
 import { type App, Modal, Setting } from 'obsidian';
 import { t, tn } from '../../i18n/index.ts';
-import { SCOPE } from './form.ts';
+import { copyButton, SCOPE } from './form.ts';
 
 /** What the dialog shows while the plugin makes the page. */
 export interface WebPageDialog {
@@ -106,7 +106,7 @@ export class WebPageModal extends Modal implements WebPageDialog {
     });
     if (missing > 0) c.createEl('p', { text: tn('webPage.missing', missing), cls: 'mod-warning' });
     new Setting(c)
-      .addButton((b) => b.setButtonText(t('button.copyLink')).onClick(() => navigator.clipboard.writeText(link)))
+      .addButton((b) => copyButton(b, t('button.copyLink'), () => link))
       .addButton((b) =>
         b
           .setButtonText(t('button.done'))

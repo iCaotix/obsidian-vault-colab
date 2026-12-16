@@ -1,7 +1,7 @@
 import { type AutosaveMode, ignoreProblems, type RepoInfo } from '@vault-colab/shared';
 import { type App, Setting } from 'obsidian';
 import { sizeText, stateText, t } from '../../i18n/index.ts';
-import { FormModal, stacked } from './form.ts';
+import { copyButton, FormModal, stacked } from './form.ts';
 
 export type RepoAction =
   /** An HTTPS repo that moves to a different host must have a new username and token. */
@@ -60,9 +60,7 @@ export class ManageRepoModal extends FormModal<RepoAction> {
       new Setting(this.contentEl)
         .setName(t('repoDialog.deployKey'))
         .setDesc(t('repoDialog.deployKeyDesc'))
-        .addButton((b) =>
-          b.setButtonText(t('button.copy')).onClick(() => navigator.clipboard.writeText(r.public_key ?? '')),
-        )
+        .addButton((b) => copyButton(b, t('button.copy'), () => r.public_key ?? ''))
         .addButton((b) => b.setButtonText(t('repoDialog.newKey')).onClick(() => this.finish({ kind: 'rotate-key' })));
     } else if (r.auth_kind === 'https') {
       const credential = stacked(new Setting(this.contentEl))
