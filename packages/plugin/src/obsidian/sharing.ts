@@ -57,8 +57,8 @@ export class ShareCommands {
   }
 
   async shareFolder(path: string): Promise<void> {
-    if (!this.core.requireVault()) return;
-    const root = shareableRoot((await this.core.refreshMe()) && this.core.currentVault(), path);
+    if (!this.core.requireVault() || !(await this.core.requireMe())) return;
+    const root = shareableRoot(this.core.currentVault(), path);
     if (!root) {
       new Notice(t('share.onlyOwn'));
       return;
@@ -97,8 +97,7 @@ export class ShareCommands {
 
   /** One of the folders that this vault does not have, or only this one. */
   async acceptShares(only?: IncomingShare): Promise<void> {
-    if (!this.core.requireVault()) return;
-    if (!(await this.core.refreshMe())) return;
+    if (!this.core.requireVault() || !(await this.core.requireMe())) return;
     const offered = this.incoming().filter(
       (s) => s.folder === null && (!only || (s.id === only.id && s.remote === only.remote)),
     );

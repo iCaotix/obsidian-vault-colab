@@ -43,11 +43,8 @@ export class WebPageCommands {
 
   async share(target: TFile | TFolder): Promise<void> {
     if (!this.core.requireVault()) return;
-    const me = await this.core.refreshMe();
-    if (!me) {
-      new Notice(t('webPage.failed', { error: t('sync.unreachable') }));
-      return;
-    }
+    const me = await this.core.requireMe();
+    if (!me) return;
     const max = me.limits.max_snapshot_bytes;
     if (max === undefined || me.limits.snapshot_quota_bytes === 0) {
       new Notice(t(max === undefined ? 'webPage.notSupported' : 'webPage.off'));

@@ -59,6 +59,7 @@ export const de: Texts = {
     'Dieser Obsidian-Vault synchronisiert einen Vault von {user} bei {url}. Für ein anderes Konto lege einen neuen Obsidian-Vault an und hol dir dafür einen neuen Einrichtungslink: Dieser ist verbraucht.',
   'setup.otherVault':
     'Der Einrichtungslink ist für einen anderen Vault, aber dieser Obsidian-Vault synchronisiert weiterhin {vault}. Für den anderen lege einen neuen Obsidian-Vault an und hol dir dafür einen neuen Einrichtungslink.',
+  'logout.done': 'Du bist bei Vault Colab abgemeldet.',
   'need.login': 'Melde dich zuerst bei Vault Colab an.',
   'invite.adminOnly': 'Nur der Admin kann Einladungen erstellen.',
   'invite.failed': 'Die Einladung konnte nicht erstellt werden: {error}',
@@ -298,6 +299,7 @@ export const de: Texts = {
   'settings.verifyRepoDesc': '{url}: {state}.',
   'button.copyDeployKey': 'Deploy-Key kopieren',
   'button.verify': 'Verifizieren',
+  'button.verifying': 'Wird verifiziert…',
   'settings.verified': 'Repo verifiziert.',
   'settings.verifyFailed': 'Verifizierung fehlgeschlagen: {error}',
   'settings.sharedByYou': 'Von dir geteilt',

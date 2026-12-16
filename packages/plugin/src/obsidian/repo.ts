@@ -73,7 +73,7 @@ export class RepoCommands {
   }
 
   async manageRepo(): Promise<void> {
-    if (!this.core.requireVault() || !(await this.core.refreshMe())) return;
+    if (!this.core.requireVault() || !(await this.core.requireMe())) return;
     const repo = this.managedRepo();
     if (!repo) {
       new Notice(t('repo.none'));

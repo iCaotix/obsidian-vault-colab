@@ -334,6 +334,7 @@ export class VaultColabSettingTab extends PluginSettingTab {
               .setButtonText(t('button.verify'))
               .setCta()
               .onClick(async () => {
+                b.setDisabled(true).setButtonText(t('button.verifying'));
                 try {
                   if (root) {
                     if (await this.parts.repos.verifyRepo(pending.id)) new Notice(t('settings.verified'));
@@ -343,6 +344,7 @@ export class VaultColabSettingTab extends PluginSettingTab {
                 } catch (e) {
                   new Notice(t('settings.verifyFailed', { error: message(e) }), 10_000);
                 }
+                b.setDisabled(false).setButtonText(t('button.verify'));
                 this.update();
               }),
           );

@@ -213,6 +213,8 @@ These items are not planned:
   - a storage limit
 
 - a function that skips a file that crashed Obsidian
+- progress while the service saves after **Save**, and while a login runs after its dialog
+  closes. Now nothing shows until the notice
 
 - **Log in without a password, with other methods than setup links**. There are two methods. In
   the first, a logged-in device approves a new device with a short code. This is for a device

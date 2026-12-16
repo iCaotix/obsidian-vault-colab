@@ -148,11 +148,8 @@ export class AccountCommands {
   }
 
   async createInvite(): Promise<void> {
-    const me = await this.core.refreshMe();
-    if (!me) {
-      new Notice(t('need.login'));
-      return;
-    }
+    const me = await this.core.requireMe();
+    if (!me) return;
     if (!me.user.is_admin) {
       new Notice(t('invite.adminOnly'));
       return;
@@ -167,11 +164,7 @@ export class AccountCommands {
 
   /** A person who has the code can log in with it (docs/design/accounts.md, Setup links). */
   async addDevice(): Promise<void> {
-    const me = await this.core.refreshMe();
-    if (!me) {
-      new Notice(t('need.login'));
-      return;
-    }
+    if (!(await this.core.requireMe())) return;
     try {
       const link = await this.core.api.ownSetupLink(this.core.currentVault()?.id ?? null);
       await new AddDeviceModal(this.core.app, link).ask();
@@ -209,6 +202,7 @@ export class AccountCommands {
       // the device deletes the session in all conditions
     }
     await this.core.forgetSession();
+    new Notice(t('logout.done'));
   }
 
   /**
@@ -231,7 +225,7 @@ export class AccountCommands {
   }
 
   async chooseVault(): Promise<void> {
-    const me = await this.core.refreshMe();
+    const me = await this.core.requireMe();
     if (!me || this.refuseAnother(me.vaults)) return;
     const choice = await new VaultPickerModal(this.core.app, me.vaults, this.core.app.vault.getName()).ask();
     // The previous vault can do its first sync while the dialog is open.

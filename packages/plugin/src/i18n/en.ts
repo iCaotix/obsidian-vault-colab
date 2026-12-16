@@ -55,6 +55,7 @@ export const en = {
     'this Obsidian vault syncs a vault of {user} at {url}. To use a different account, create a new Obsidian vault and get a new setup link for it. You cannot use this link again.',
   'setup.otherVault':
     'The setup link is for a different vault. This Obsidian vault continues to sync {vault}. To sync the other vault, create a new Obsidian vault and get a new setup link for it.',
+  'logout.done': 'You are logged out of Vault Colab.',
   'need.login': 'Log in to Vault Colab first.',
   'invite.adminOnly': 'Only the admin can create invites.',
   'invite.failed': 'Cannot create an invite: {error}',
@@ -287,6 +288,7 @@ export const en = {
   'settings.verifyRepoDesc': '{url} is {state}.',
   'button.copyDeployKey': 'Copy deploy key',
   'button.verify': 'Verify',
+  'button.verifying': 'Verifying…',
   'settings.verified': 'The repo is verified.',
   'settings.verifyFailed': 'Cannot verify the repo: {error}',
   'settings.sharedByYou': 'Shared by you',

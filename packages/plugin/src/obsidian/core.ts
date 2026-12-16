@@ -117,6 +117,13 @@ export class Core {
     this.forgetListeners.add(listener);
   }
 
+  /** For commands: a new /me answer. If the result is null, a notice tells why. */
+  async requireMe(): Promise<MeResponse | null> {
+    const me = this.settings.token ? await this.refreshMe() : null;
+    if (!me) new Notice(t(this.settings.token ? 'sync.unreachable' : 'need.login'));
+    return me;
+  }
+
   /** For commands: if the result is false, a notice tells what is missing. */
   requireVault(): boolean {
     if (!this.settings.token) {
