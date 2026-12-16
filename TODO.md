@@ -137,9 +137,9 @@ The owner does the deployment from the deployment repo, which contains only the 
 ## Features
 
 - [ ] `S` **Test web pages on more devices and browsers**, with the owner. Make a page of a
-      folder on the phone and on the iPad, with a theme that has its own fonts, with a community
-      plugin that renders (for example Dataview), and of a large folder for the time and the size.
-      Open it in Safari, also its footnote links, and in Firefox
+      folder in Obsidian on the phone and on the iPad, with a community theme that loads fonts
+      from the internet, and with Dataview. Open it in Safari, also its footnote links, and in
+      Firefox
       ([Web pages, Tests](docs/design/web-pages.md#tests)). Also decide if a public page can
       contain the CSS rules of Obsidian that the notes use. Most themes need them. The
       alternative is our own base CSS with the same CSS variables, which looks less similar.

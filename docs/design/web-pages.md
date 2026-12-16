@@ -85,8 +85,10 @@ DOM. Thus the tests can run it in jsdom.
 - `MarkdownRenderer.render` renders each note into an element that is not visible. This is the
   same renderer as the reading view. Thus callouts, math, embeds of other notes and the output of
   community plugins are in the page.
-- Some parts finish after the promise of `render`, for example Mermaid. The device waits until the
-  element did not change for a short time, with a maximum time.
+- Some parts finish after the promise of `render`, for example Mermaid and the output of Dataview.
+  The device renders all the notes first. Then it waits one time, until no note changed for
+  1.5 seconds, with a maximum time that increases with the number of notes. A wait for each note
+  used most of the time of a large folder.
 - **Blocks.** The reading view puts each block into a `div` with the class `el-<tag>`, for example
   `div.el-p > p`. The renderer does not do this, but themes use these `div`s. Minimal uses them for
   the line width. Thus the device adds them.
@@ -219,8 +221,15 @@ the admin page.
   was blocked. A link with `target="_blank"` opened in a new tab. An anchor link scrolled in the
   frame and did not load the viewer again.
 - **In Obsidian**, the steps W1 to W4 in [the end-to-end test](../obsidian-test.md#web-pages).
-- **Not yet tested:** the phone and the iPad, a theme with its own fonts, a community plugin that
-  renders (for example Dataview), a large folder for the time and the size, Safari, and Firefox.
+- **A large folder, a font and the output of a plugin**, in Obsidian on the Mac and in Chrome. A
+  folder of 200 notes with properties, callouts, tables, math and code took approximately 24
+  seconds to render, encrypt and upload. The document had 2.5 MiB, and the encrypted file 0.5 MiB.
+  The page opened in less than 3 seconds, and the list of notes operated for the last note. A CSS
+  snippet with its own font as a `data:` URL, as themes have it, gave the same font in the page. A
+  test plugin that fills a code block 0.7 seconds after the renderer, as Dataview does, had its
+  output in the page. With the width of a phone, the list of notes is above the note.
+- **Not yet tested:** Obsidian on the phone and the iPad, a theme from the community with fonts
+  from the internet, Dataview itself, Safari, and Firefox.
 
 ## Decided against
 

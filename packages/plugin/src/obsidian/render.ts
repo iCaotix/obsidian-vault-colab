@@ -28,9 +28,16 @@ import {
 // CSS rules of the document that the notes use, with the theme and the
 // snippets of this vault. Pictures and fonts go into the page as data: URLs.
 
-/** The renderer is done when the notes did not change for this time. Mermaid finishes after the promise of render. */
-const QUIET_MS = 400;
+/**
+ * The renderer is done when the notes did not change for this time. Mermaid
+ * and plugins such as Dataview finish after the promise of render. The device
+ * renders all the notes first and then waits one time, because a wait for each
+ * note uses most of the time of a large folder.
+ */
+const QUIET_MS = 1500;
 const MAX_SETTLE_MS = 10_000;
+/** More time for each note of a folder. */
+const SETTLE_MS_PER_NOTE = 100;
 /** Pseudo-classes and pseudo-elements that querySelector cannot match in a document that is not shown. */
 const DYNAMIC_PSEUDO =
   /::?(?:before|after|marker|placeholder|selection|first-line|first-letter|backdrop|file-selector-button|cue|-webkit-[\w-]+|-moz-[\w-]+)(?:\([^)]*\))?|:(?:hover|focus|focus-visible|focus-within|active|visited|target|link|any-link|checked|disabled|enabled|placeholder-shown|indeterminate)\b/g;
@@ -60,7 +67,7 @@ export function notesIn(target: TAbstractFile): TFile[] {
   return files.sort((a, b) => a.path.localeCompare(b.path));
 }
 
-function settle(el: HTMLElement): Promise<void> {
+function settle(el: HTMLElement, maxMs: number): Promise<void> {
   const start = performance.now();
   return new Promise((resolve) => {
     let last = performance.now();
@@ -70,7 +77,7 @@ function settle(el: HTMLElement): Promise<void> {
     observer.observe(el, { subtree: true, childList: true, attributes: true, characterData: true });
     const check = () => {
       const now = performance.now();
-      if (now - last >= QUIET_MS || now - start >= MAX_SETTLE_MS) {
+      if (now - last >= QUIET_MS || now - start >= maxMs) {
         observer.disconnect();
         resolve();
       } else window.setTimeout(check, 100);
@@ -105,6 +112,7 @@ export class PageRenderer {
     const notes: PageNote[] = [];
     const fonts = new Set<string>();
     try {
+      const views: HTMLElement[] = [];
       for (const [i, file] of files.entries()) {
         progress(i, files.length);
         const view = host.createDiv({
@@ -116,7 +124,12 @@ export class PageRenderer {
         component.load();
         components.push(component);
         await MarkdownRenderer.render(this.app, await this.app.vault.cachedRead(file), sizer, file.path, component);
-        await settle(sizer);
+        views.push(view);
+      }
+      await settle(host, MAX_SETTLE_MS + files.length * SETTLE_MS_PER_NOTE);
+      for (const [i, file] of files.entries()) {
+        const view = views[i]!;
+        const sizer = view.querySelector<HTMLElement>('.markdown-preview-sizer')!;
         wrapBlocks(sizer);
         this.addProperties(sizer, file);
         this.usedFonts(view, fonts);
