@@ -17,8 +17,8 @@ architecture. Each part has its own document:
 | [deployment.md](design/deployment.md) | The container, backups and monitoring |
 | [development.md](design/development.md) | The packages, the commands, the tests, the code layout and upgrades |
 
-These plans are not built: [git-lfs-plan.md](git-lfs-plan.md) and
-[encryption-plan.md](encryption-plan.md).
+These plans are not built: [git-lfs-plan.md](git-lfs-plan.md),
+[encryption-plan.md](encryption-plan.md) and [web-page-plan.md](web-page-plan.md).
 
 ## Summary
 

@@ -4,5 +4,5 @@
     "lib": ["es2023", "dom"],
     "types": ["node"]
   },
-  "include": ["test", "scripts/spike-large/run.ts"]
+  "include": ["test", "scripts/spike-large/run.ts", "scripts/spike-render/run.ts"]
 }
