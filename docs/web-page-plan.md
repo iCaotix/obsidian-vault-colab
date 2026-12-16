@@ -1,8 +1,8 @@
 # Share as a web page: implementation plan
 
 This document contains the steps to share a note or a folder through a link, with persons who
-have no account. Only the render test on the Mac is done
-([Results](#results-of-the-render-test)). The test plugin is in
+have no account. The render test on the Mac ([Results](#results-of-the-render-test)) and the
+format (step 1) are done. The test plugin is in
 `packages/plugin/scripts/spike-render/` (`npm run spike:render -- <vault>`). Before you use the
 names below, compare them with the code.
 
@@ -227,9 +227,11 @@ before the next step.
 
 **1. The format** (`M`)
 
-- `packages/shared/src/snapshot.ts`: build, compress, encrypt and decrypt a bundle, in Node, in
-  Obsidian and in the browser.
-- **Check:** a changed byte and an incorrect key give an error.
+- Done. `packages/shared/src/snapshot.ts` has `newSnapshotKey`, `snapshotLink`, `sealSnapshot`
+  and `openSnapshot`. The file is the header `VCSN` with the version byte, a 12-byte IV, and the
+  AES-256-GCM of the gzip of the document. The header is the additional data of GCM.
+- **Check:** `packages/shared/test/snapshot.test.ts`. Each changed byte, an incorrect key, and
+  encrypted content that is not gzip give a `SnapshotError`.
 
 **2. The service** (`! M`)
 
