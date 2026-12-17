@@ -45,6 +45,8 @@ export class VaultColabSettingTab extends PluginSettingTab {
   private readonly parts: SettingsTabParts;
   /** The value of summary() when Obsidian last asked for the definitions. */
   private shown = '';
+  /** True from the first definitions on the screen until hide(). */
+  private open = false;
 
   constructor(plugin: Plugin, core: Core, parts: SettingsTabParts) {
     super(core.app, plugin);
@@ -109,8 +111,19 @@ export class VaultColabSettingTab extends PluginSettingTab {
     await this.core.saveSettings();
   }
 
+  override hide(): void {
+    this.open = false;
+    super.hide();
+  }
+
   override getSettingDefinitions(): SettingDefinitionItem<ControlKey>[] {
     const s = this.core.settings;
+    // The tab opens. Other devices possibly changed the web pages, the shares or
+    // the repos. The new /me answer draws the tab again if its data changed.
+    if (this.containerEl.isConnected && !this.open) {
+      this.open = true;
+      if (s.token) void this.core.refreshMe();
+    }
     this.shown = this.summary();
     const loggedIn = () => s.token !== null;
     return [
