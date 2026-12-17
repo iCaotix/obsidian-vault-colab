@@ -13,6 +13,7 @@ import { toBase64 } from '../api.ts';
 import {
   expandCallouts,
   isAppSheet,
+  isInternetUrl,
   mimeOf,
   type PageNote,
   pageBody,
@@ -277,10 +278,10 @@ export class PageRenderer {
     }
   }
 
-  /** A file of the vault (app:// or a resource path), or a picture from the internet. */
+  /** A file of the vault (a resource path), or a picture from the internet. */
   private async readUrl(url: string): Promise<{ bytes: ArrayBuffer; type: string } | undefined> {
     try {
-      if (/^https?:/i.test(url)) {
+      if (isInternetUrl(url, location.origin)) {
         const answer = await requestUrl({ url, throw: false });
         if (answer.status >= 400) return undefined;
         return { bytes: answer.arrayBuffer, type: answer.headers['content-type']?.split(';')[0] ?? mimeOf(url) };

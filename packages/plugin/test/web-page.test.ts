@@ -5,6 +5,7 @@ import {
   escapeHtml,
   expandCallouts,
   isAppSheet,
+  isInternetUrl,
   type PageNote,
   pageBody,
   pageDocument,
@@ -168,6 +169,15 @@ describe('the CSS of a page', () => {
     expect(isAppSheet('http://localhost/lib/x.css', 'http://localhost')).toBe(true);
     expect(isAppSheet(null, 'app://obsidian.md')).toBe(false);
     expect(isAppSheet('https://fonts.example/css', 'app://obsidian.md')).toBe(false);
+  });
+
+  it('reads the files of the vault through the WebView, also on Android, where they are at http://localhost', () => {
+    const android = 'http://localhost/_capacitor_file_/storage/emulated/0/Vault/a.png?1700000000';
+    expect(isInternetUrl(android, 'http://localhost')).toBe(false);
+    expect(isInternetUrl('capacitor://localhost/_capacitor_file_/a.png', 'capacitor://localhost')).toBe(false);
+    expect(isInternetUrl('app://abc/Users/me/Vault/a.png?1', 'app://obsidian.md')).toBe(false);
+    expect(isInternetUrl('https://example.com/a.png', 'http://localhost')).toBe(true);
+    expect(isInternetUrl('http://localhost:8080/a.png', 'http://localhost')).toBe(true);
   });
 
   it('writes the values of the CSS variables, without values that could end the rule', () => {

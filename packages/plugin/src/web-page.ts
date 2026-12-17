@@ -123,6 +123,13 @@ export function sanitize(root: HTMLElement): void {
 /** A sheet of Obsidian itself: a page never contains its rules. Themes, snippets and plugins have their CSS in `<style>` elements. */
 export const isAppSheet = (href: string | null, origin: string): boolean => href?.startsWith(`${origin}/`) === true;
 
+/**
+ * A URL that is not on the host of the app, thus `requestUrl` reads it. On Android the files of the
+ * vault are at http://localhost, and only the WebView can read them, thus `fetch` reads them.
+ */
+export const isInternetUrl = (url: string, origin: string): boolean =>
+  /^https?:/i.test(url) && !url.startsWith(`${origin}/`);
+
 /** One rule with CSS variables. A value that could end the rule or the style element stays out. */
 export function variablesRule(selector: string, variables: Iterable<[string, string]>): string {
   const lines = [...variables]
