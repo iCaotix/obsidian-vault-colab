@@ -242,7 +242,43 @@ export interface RepoInfo {
   /** Repo paths, in the syntax of a device's ignore list. */
   ignore: string;
   owners: string[];
+  /** Null when the repo does not use Git LFS (docs/git-lfs-plan.md). A service of an older version does not give it. */
+  lfs?: RepoLfsInfo | null;
 }
+
+export interface RepoLfsInfo {
+  /** The file extensions that go to LFS, in the lines of .gitattributes that the service writes. */
+  types: string[];
+  /** Other LFS lines of .gitattributes, for example a folder. The service applies them, but does not change them. */
+  other: string[];
+  /** The files in LFS in the working copy, and their total size. */
+  files: number;
+  bytes: number;
+}
+
+/** The file types for LFS when an owner sets it to on. */
+export const DEFAULT_LFS_TYPES = [
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+  'heic',
+  'pdf',
+  'mp3',
+  'm4a',
+  'wav',
+  'ogg',
+  'flac',
+  'mp4',
+  'mov',
+  'webm',
+  'mkv',
+  'zip',
+] as const;
+
+/** The service merges these files and edits notes live. Thus they never go to LFS. */
+export const NOT_LFS_TYPES = ['md', 'canvas', 'base'] as const;
 
 export type AutosaveMode = 'night' | 'idle' | 'off';
 

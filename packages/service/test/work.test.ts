@@ -389,7 +389,7 @@ describe('an automatic save', () => {
     expect((await patch(idle.repoId, { autosave: 'idle', autosave_idle_minutes: 30 })).status).toBe(200);
     expect((await patch(off.repoId, { autosave: 'off' })).status).toBe(200);
     expect((await patch(off.repoId, { autosave_idle_minutes: 5 })).status).toBe(400);
-    expect(s.parts.repos.info(s.parts.repos.row(idle.repoId)!)).toMatchObject({
+    expect(await s.parts.repos.info(s.parts.repos.row(idle.repoId)!)).toMatchObject({
       autosave: 'idle',
       autosave_idle_minutes: 30,
     });
@@ -436,7 +436,9 @@ describe('the ignore list of a repo', () => {
       });
     expect((await patch({ ignore: '!keep.md' })).status).toBe(400);
     expect((await patch({ ignore: '.trash/\n*.tmp\nTrip/drafts/\nElsewhere/x.md\n' })).status).toBe(200);
-    expect(s.parts.repos.info(s.parts.repos.row(repoId)!).ignore).toBe('.trash/\n*.tmp\nTrip/drafts/\nElsewhere/x.md');
+    expect((await s.parts.repos.info(s.parts.repos.row(repoId)!)).ignore).toBe(
+      '.trash/\n*.tmp\nTrip/drafts/\nElsewhere/x.md',
+    );
 
     const { head: before } = await s.ok<TreeResponse>('marcel', 'GET', `/mounts/${mount}/tree`);
     const dropped = await s.ok<{ head: string }>('marcel', 'POST', `/mounts/${mount}/changes`, {

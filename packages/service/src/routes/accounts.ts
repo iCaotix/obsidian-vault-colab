@@ -87,7 +87,7 @@ export function accountRoutes(deps: Deps) {
     return c.json(ownSetupLink(deps, c.get('user'), b), 201);
   });
 
-  r.get('/me', (c) => {
+  r.get('/me', async (c) => {
     const user = c.get('user');
     const vaults: VaultInfo[] = vaultsOf(db, user.id).map((v) => ({
       id: v.id,
@@ -122,7 +122,7 @@ export function accountRoutes(deps: Deps) {
       },
       user: userInfo(user),
       vaults,
-      repos: repoRows.map((r) => repos.info(r)),
+      repos: await Promise.all(repoRows.map((r) => repos.info(r))),
       shares_owned: owned,
       shares_offered: offered,
       remote_offers: remoteOffersOf(db, user.id),

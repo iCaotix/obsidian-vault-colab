@@ -16,7 +16,7 @@ The plugin uses a JSON API. All the endpoints must have a session. The exception
 | `POST /vaults`, `PATCH /vaults/{id}`, `DELETE /vaults/{id}` | user of the vault | Make, rename or delete a vault. The deletion removes its mounts, never a repo. | none |
 | `POST /repos` | all users | Connect `{url, branch, auth_kind}`. The caller becomes the owner. For SSH, it returns the public key. | none |
 | `POST /repos/{id}/verify` | repo owner | Clone, record the host key, push a probe | `git clone --bare`, `git push` and deletion of `refs/vault-colab/probe` |
-| `PATCH /repos/{id}`, `DELETE /repos/{id}` | repo owner | Change the URL, the branch, the credential or the size alert step. Disconnect, which is rejected with `409 repo_shared` while one of its folders is shared | verify again after a change |
+| `PATCH /repos/{id}`, `DELETE /repos/{id}` | repo owner | Change the URL, the branch, the credential or the size alert step. `lfs_types` sets the file types for Git LFS, or LFS to off with `null` ([Git LFS per repo](../git-lfs-plan.md)): `502 lfs_unsupported`, `409 lfs_config`, `409 lfs_in_use`, `409 lfs_too_large`. Disconnect, which is rejected with `409 repo_shared` while one of its folders is shared | verify again after a change |
 | `POST /repos/{id}/owners`, `DELETE /repos/{id}/owners/{user}` | repo owner | Add or remove a co-owner. It is not possible to remove the last owner. | none |
 | `PUT /vaults/{id}/root` | user of the vault, repo owner | Set or clear the root repo of the vault | none |
 | `POST /shares` | repo owner | Offer `{repo_id, path, recipient, mode}` | `git ls-tree` to make sure that `path` exists |

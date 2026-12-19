@@ -66,6 +66,9 @@ export class PushRejectedError extends Error {
   }
 }
 
+/** The file that tells which paths go to Git LFS. */
+const ATTRIBUTES = '.gitattributes';
+
 /** The service does not sync symlinks (120000) and submodules (160000). */
 const FILE_MODES = new Set(['100644', '100755']);
 
@@ -262,6 +265,12 @@ export class BareRepo {
       .map((e) => this.shownEntry(e));
   }
 
+  /** Each file of the commit with the sha and the size of its content, and if it is an LFS pointer that the service knows. */
+  async lfsFiles(commit: string): Promise<(TreeEntry & { pointer: boolean })[]> {
+    const { stdout } = await git(['ls-tree', '-r', '-l', '-z', '--full-tree', commit], { cwd: this.dir });
+    return parseLsTree(stdout).map((e) => ({ ...this.shownEntry(e), pointer: this.lfs?.contentOf(e.sha) != null }));
+  }
+
   /** The sha of the content of a known LFS pointer, or the sha itself. */
   private shown(sha: string): string {
     return this.lfs?.contentOf(sha)?.sha ?? sha;
@@ -270,11 +279,6 @@ export class BareRepo {
   private shownEntry(e: TreeEntry): TreeEntry {
     const content = this.lfs?.contentOf(e.sha);
     return content ? { ...e, sha: content.sha, size: content.size } : e;
-  }
-
-  /** The blob in the tree for a sha that a caller has: the LFS pointer of content, or the sha itself. */
-  private stored(sha: string): string {
-    return this.lfs?.pointerOf(sha) ?? sha;
   }
 
   /** Missing paths are not in the map. */
@@ -372,8 +376,47 @@ export class BareRepo {
     return stdout.toString('utf8').trim();
   }
 
-  private blobOf(content: Content): Promise<string> {
-    return content instanceof Uint8Array ? this.writeBlob(content) : Promise.resolve(content.sha);
+  /** A usual blob. LFS content has none until it leaves LFS. Then the blob comes from the object file. */
+  private async plainBlob(content: Content): Promise<string> {
+    if (content instanceof Uint8Array) return this.writeBlob(content);
+    const file = this.lfs?.fileOf(content.sha);
+    if (file && !(await this.hasBlob(content.sha))) return this.writeBlobFrom(file.path);
+    return content.sha;
+  }
+
+  private async hasBlob(sha: string): Promise<boolean> {
+    try {
+      await git(['cat-file', '-e', `${sha}^{blob}`], { cwd: this.dir });
+      return true;
+    } catch (e) {
+      if (e instanceof GitError) return false;
+      throw e;
+    }
+  }
+
+  /**
+   * The paths that go to LFS in the new tree, by its .gitattributes. If the
+   * changes contain .gitattributes, its new version applies to the other paths.
+   */
+  private async lfsTargets(
+    changes: readonly IndexChange[],
+    from: string | null,
+    env: Record<string, string>,
+  ): Promise<Set<string>> {
+    if (!this.lfs) return new Set();
+    const targets = changes.flatMap((c) => (c.op === 'delete' || c.path === ATTRIBUTES ? [] : [c.path]));
+    if (targets.length === 0) return new Set();
+    const attributes = changes.filter((c) => c.path === ATTRIBUTES || (c.op === 'rename' && c.fromPath === ATTRIBUTES));
+    if (attributes.length === 0) return this.lfs.lfsPaths(from, targets);
+    let info = '';
+    for (const c of attributes) {
+      if (c.op === 'delete' || c.op === 'rename') info += `0 ${ZERO_SHA}\t${ATTRIBUTES}\0`;
+      if (c.op === 'upsert') info += `100644 ${await this.plainBlob(c.content)}\t${ATTRIBUTES}\0`;
+      if (c.op === 'set') info += `${c.mode} ${c.sha}\t${ATTRIBUTES}\0`;
+    }
+    await git(['update-index', '-z', '--index-info'], { cwd: this.dir, env, input: info });
+    const tree = (await git(['write-tree'], { cwd: this.dir, env })).stdout.toString('utf8').trim();
+    return this.lfs.lfsPaths(tree, targets);
   }
 
   /** Makes a commit on `parent` without a working tree (docs/design/api.md, How the service commits, step 3). */
@@ -386,12 +429,16 @@ export class BareRepo {
 
       const touched = opts.changes.flatMap((c) => (c.op === 'rename' ? [c.fromPath, c.path] : [c.path]));
       const existing = from ? await this.entriesAt(from, touched) : new Map<string, TreeEntry>();
-      const written = opts.changes.flatMap((c) =>
-        c.op === 'upsert' || (c.op === 'rename' && c.content) ? [c.path] : [],
-      );
-      const lfs = (await this.lfs?.lfsPaths(from, written)) ?? new Set<string>();
+      const lfs = await this.lfsTargets(opts.changes, from, env);
+      const lfsView = this.lfs;
+      // A sha from a tree, a diff or a device is the sha of the content. The
+      // path tells the form in the new tree: an LFS pointer, or a usual blob.
       const blob = (path: string, content: Content) =>
-        lfs.has(path) && this.lfs ? this.lfs.store(content) : this.blobOf(content);
+        lfs.has(path) && lfsView ? lfsView.store(content) : this.plainBlob(content);
+      const existingBlob = async (path: string, sha: string) =>
+        lfs.has(path) && lfsView
+          ? (lfsView.pointerOf(sha) ?? (await lfsView.store({ sha, size: 0 })))
+          : this.plainBlob({ sha, size: 0 });
 
       let info = '';
       for (const change of opts.changes) {
@@ -400,13 +447,15 @@ export class BareRepo {
           const mode = existing.get(change.path)?.mode ?? '100644';
           info += `${mode} ${sha}\t${change.path}\0`;
         } else if (change.op === 'set') {
-          info += `${change.mode} ${this.stored(change.sha)}\t${change.path}\0`;
+          info += `${change.mode} ${await existingBlob(change.path, change.sha)}\t${change.path}\0`;
         } else if (change.op === 'delete') {
           info += `0 ${ZERO_SHA}\t${change.path}\0`;
         } else {
           const from = existing.get(change.fromPath);
           if (!from) throw new Error(`the source of the rename is missing: ${change.fromPath}`);
-          const sha = change.content ? await blob(change.path, change.content) : this.stored(from.sha);
+          const sha = change.content
+            ? await blob(change.path, change.content)
+            : await existingBlob(change.path, from.sha);
           info += `0 ${ZERO_SHA}\t${change.fromPath}\0`;
           info += `${from.mode} ${sha}\t${change.path}\0`;
         }

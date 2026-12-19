@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { cp, mkdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { RepoInfo, RepoState, UnsavedChanger } from '@vault-colab/shared';
+import type { RepoInfo, RepoLfsInfo, RepoState, UnsavedChanger } from '@vault-colab/shared';
 import type { Config } from './config.ts';
 import { type Db, now } from './db.ts';
 import { errorText, HttpError } from './errors.ts';
@@ -21,7 +21,7 @@ import {
 } from './git/repo.ts';
 import { parseSshTarget, scanHostKeys } from './git/ssh.ts';
 import { currentWork, followBranch, revert, save, stage, unsavedChanges, type WorkCopy } from './git/work.ts';
-import { RepoLfs } from './lfs.ts';
+import { lfsAttributes, RepoLfs, withLfsTypes } from './lfs.ts';
 import { decryptSecret } from './security.ts';
 import { resetLfsUploads } from './store/lfs.ts';
 import { ownerNames } from './store/owners.ts';
@@ -31,7 +31,10 @@ import { userById } from './store/users.ts';
 import { changeBytes, changedMost, changersOf, forgetChanges, recordChange } from './store/work-changes.ts';
 import { WorkBackups } from './work-backups.ts';
 
-export const PROBE_REF = 'refs/vault-colab/probe';
+export /** The file that tells which paths go to Git LFS. */
+const ATTRIBUTES_FILE = '.gitattributes';
+
+const PROBE_REF = 'refs/vault-colab/probe';
 
 /** `live` is for a live note. */
 export interface WorkMove {
@@ -59,7 +62,7 @@ export class RepoManager {
     return repoById(this.db, id);
   }
 
-  info(row: RepoRow): RepoInfo {
+  async info(row: RepoRow): Promise<RepoInfo> {
     const owners = ownerNames(this.db, row.id);
     return {
       id: row.id,
@@ -75,6 +78,7 @@ export class RepoManager {
       autosave_idle_minutes: row.autosave_idle_minutes,
       ignore: row.ignore,
       owners,
+      lfs: await this.lfsInfo(row),
     };
   }
 
@@ -364,20 +368,113 @@ export class RepoManager {
   ): Promise<string> {
     return this.mutex.run(String(row.id), async () => {
       const repo = await this.openOrFail(row);
-      const work = await stage(repo, await this.work(row, repo, await repo.head()), changes, this.ident);
-      const at = now();
-      this.db.tx(() => {
-        for (const c of changes) {
-          const sent = 'content' in c && c.content ? contentSize(c.content) : 1;
-          const people = typeof by === 'number' ? new Map([[by, sent]]) : by;
-          const paths = c.op === 'rename' ? [c.fromPath, c.path] : [c.path];
-          for (const path of paths)
-            for (const [userId, bytes] of people) recordChange(this.db, row.id, path, userId, Math.max(bytes, 1), at);
+      return this.stageLocked(row, repo, changes, by, opts);
+    });
+  }
+
+  /** The caller has the lock of the repo. */
+  private async stageLocked(
+    row: RepoRow,
+    repo: BareRepo,
+    changes: readonly CheckedChange[],
+    by: number | ReadonlyMap<number, number>,
+    opts: { live?: boolean } = {},
+  ): Promise<string> {
+    const work = await stage(repo, await this.work(row, repo, await repo.head()), changes, this.ident);
+    const at = now();
+    this.db.tx(() => {
+      for (const c of changes) {
+        const sent = 'content' in c && c.content ? contentSize(c.content) : 1;
+        const people = typeof by === 'number' ? new Map([[by, sent]]) : by;
+        const paths = c.op === 'rename' ? [c.fromPath, c.path] : [c.path];
+        for (const path of paths)
+          for (const [userId, bytes] of people) recordChange(this.db, row.id, path, userId, Math.max(bytes, 1), at);
+      }
+    });
+    this.noteWork(row.id, work.commit, opts.live);
+    this.backups.schedule(row.id);
+    return work.commit!;
+  }
+
+  /** Git LFS of the working copy (docs/git-lfs-plan.md), without the lock. Null when the repo does not use it. */
+  async lfsInfo(row: RepoRow): Promise<RepoLfsInfo | null> {
+    const repo = this.readOnly(row);
+    if (!repo) return null;
+    try {
+      const commit = this.lastWorkOf(row.id) ?? (await repo.resolve(WORK_REF)) ?? (await repo.head());
+      return commit ? await this.lfsOf(row).summary(repo, commit) : null;
+    } catch (e) {
+      // A clone that is not complete, for example during its first verify, must not stop GET /me.
+      if (e instanceof GitError) return null;
+      throw e;
+    }
+  }
+
+  /**
+   * Sets the file types for LFS, or LFS to off with null (docs/git-lfs-plan.md).
+   * The new .gitattributes and the files that move into LFS or out of it are one
+   * unsaved change by `userId`.
+   */
+  async setLfsTypes(row: RepoRow, types: readonly string[] | null, userId: number): Promise<void> {
+    await this.mutex.run(String(row.id), async () => {
+      const repo = await this.openOrFail(row);
+      const work = await this.work(row, repo, await repo.head());
+      if (!work.commit) throw new HttpError(409, 'repo_empty', 'the repo has no files yet');
+      const before = await repo.entriesAt(work.commit, [ATTRIBUTES_FILE, '.lfsconfig']);
+      const attributes = before.get(ATTRIBUTES_FILE);
+      const text = attributes ? (await repo.readBlob(attributes.sha)).toString('utf8') : '';
+      const files = await repo.lfsFiles(work.commit);
+      const current = lfsAttributes(text);
+      if (types !== null && current.types.length === 0 && current.other.length === 0) {
+        if (before.has('.lfsconfig')) {
+          throw new HttpError(409, 'lfs_config', 'the repo has a .lfsconfig, which can name a different LFS server');
         }
+        try {
+          await (await this.lfsOf(row).client('download')).probe();
+        } catch (e) {
+          throw new HttpError(502, 'lfs_unsupported', `the host does not accept Git LFS: ${errorText(e)}`);
+        }
+      }
+      if (types === null) {
+        const inLfs = files.filter((f) => f.pointer).length;
+        if (current.other.length === 0 && inLfs > 0) {
+          throw new HttpError(409, 'lfs_in_use', `${inLfs} files are in LFS. First remove their types, or delete them`);
+        }
+      }
+      const next = withLfsTypes(text, types ?? []);
+      if (next === text) return;
+      const changes: CheckedChange[] = [];
+      const content = new TextEncoder().encode(next);
+      if (attributes && next === '') changes.push({ op: 'delete', path: ATTRIBUTES_FILE, sha: attributes.sha });
+      else if (attributes) changes.push({ op: 'update', path: ATTRIBUTES_FILE, sha: attributes.sha, content });
+      else changes.push({ op: 'create', path: ATTRIBUTES_FILE, content });
+      // The paths in LFS with the new .gitattributes, from a commit that is not kept.
+      const trial = await repo.buildCommit({
+        parent: work.base,
+        from: work.commit,
+        changes: [
+          next === '' ? { op: 'delete', path: ATTRIBUTES_FILE } : { op: 'upsert', path: ATTRIBUTES_FILE, content },
+        ],
+        author: this.ident,
+        committer: this.ident,
+        message: 'LFS',
       });
-      this.noteWork(row.id, work.commit, opts.live);
-      this.backups.schedule(row.id);
-      return work.commit!;
+      const lfs = await this.lfsOf(row).lfsPaths(
+        trial,
+        files.map((f) => f.path),
+      );
+      for (const f of files) {
+        if (lfs.has(f.path) === f.pointer) continue;
+        if (!lfs.has(f.path) && f.size > this.config.maxFileBytes) {
+          throw new HttpError(
+            409,
+            'lfs_too_large',
+            `${f.path} is larger than the maximum file size and must stay in LFS`,
+          );
+        }
+        changes.push({ op: 'update', path: f.path, sha: f.sha, content: { sha: f.sha, size: f.size } });
+      }
+      await this.stageLocked(row, repo, changes, userId);
     });
   }
 

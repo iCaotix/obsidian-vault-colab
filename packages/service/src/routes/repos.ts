@@ -1,4 +1,4 @@
-import { ignoreProblems } from '@vault-colab/shared';
+import { ignoreProblems, NOT_LFS_TYPES } from '@vault-colab/shared';
 import { Hono } from 'hono';
 import { ownedRepo } from '../domain/ownership.ts';
 import { checkHost, credential, origin } from '../domain/repo-credentials.ts';
@@ -34,7 +34,7 @@ export function repoRoutes(deps: Deps) {
       return newId;
     });
     audit.record(user.username, 'repo.connected', b.url, `branch ${b.branch}, ${b.auth_kind}`);
-    return c.json(repos.info(repos.row(repoId)!), 201);
+    return c.json(await repos.info(repos.row(repoId)!), 201);
   });
 
   r.post('/repos/:id/verify', async (c) => {
@@ -47,7 +47,7 @@ export function repoRoutes(deps: Deps) {
       row.url,
       [verified.state, b.accept_history ? 'accepted a different history' : null].filter(Boolean).join(', '),
     );
-    return c.json(repos.info(verified));
+    return c.json(await repos.info(verified));
   });
 
   r.patch('/repos/:id', async (c) => {
@@ -55,6 +55,12 @@ export function repoRoutes(deps: Deps) {
     const b = await body(c, S.PatchRepoBody);
     const problems = b.ignore === undefined ? [] : ignoreProblems(b.ignore);
     if (problems.length > 0) throw badRequest(problems.join('; '));
+    const notLfs = (b.lfs_types ?? []).filter((t) => (NOT_LFS_TYPES as readonly string[]).includes(t));
+    if (notLfs.length > 0)
+      throw badRequest(`these types cannot go to LFS, because the service merges them: ${notLfs.join(', ')}`);
+    if (b.lfs_types !== undefined && (b.url !== undefined || b.branch !== undefined)) {
+      throw badRequest('change the LFS types and the location of the repo in two requests');
+    }
     setRepoSettings(db, row.id, {
       sizeAlertStep: b.size_alert_step,
       autosave: b.autosave,
@@ -97,8 +103,12 @@ export function repoRoutes(deps: Deps) {
       b.autosave || b.autosave_idle_minutes ? 'automatic save' : null,
       b.ignore !== undefined ? 'ignore list' : null,
     ].filter(Boolean);
+    if (b.lfs_types !== undefined) {
+      await repos.setLfsTypes(repos.row(row.id)!, b.lfs_types, c.get('user').id);
+      changed.push(b.lfs_types === null ? 'Git LFS off' : `Git LFS types ${b.lfs_types.join(' ') || 'none'}`);
+    }
     if (changed.length > 0) audit.record(c.get('user').username, 'repo.changed', url, changed.join(', '));
-    return c.json(repos.info(repos.row(row.id)!));
+    return c.json(await repos.info(repos.row(row.id)!));
   });
 
   r.delete('/repos/:id', async (c) => {
@@ -126,10 +136,10 @@ export function repoRoutes(deps: Deps) {
     if (!other) throw notFound('user_not_found');
     addOwner(db, row.id, other.id, user.id);
     audit.record(user.username, 'repo.owner_added', row.url, other.username);
-    return c.json(repos.info(row));
+    return c.json(await repos.info(row));
   });
 
-  r.delete('/repos/:id/owners/:username', (c) => {
+  r.delete('/repos/:id/owners/:username', async (c) => {
     const row = ownedRepo(db, repos, param(c, 'id'), c.get('user').id);
     const other = userByName(db, c.req.param('username'));
     if (!other || !isRepoOwner(db, row.id, other.id)) throw notFound();
@@ -139,7 +149,7 @@ export function repoRoutes(deps: Deps) {
       deleteRootMountsOf(db, row.id, other.id);
     });
     audit.record(c.get('user').username, 'repo.owner_removed', row.url, other.username);
-    return c.json(repos.info(row));
+    return c.json(await repos.info(row));
   });
 
   return r;

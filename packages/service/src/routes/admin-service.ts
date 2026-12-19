@@ -77,12 +77,14 @@ export function adminServiceRoutes(deps: Deps) {
     return c.json(audit.list(parsed ? parsed.data : null, 100));
   });
 
-  r.get('/admin/overview', (c) => {
+  r.get('/admin/overview', async (c) => {
     const vaults = vaultOverview(db);
-    const repoRows = allRepos(db).map((r) => {
-      const { public_key: _, ...info } = repos.info(r);
-      return info;
-    });
+    const repoRows = await Promise.all(
+      allRepos(db).map(async (r) => {
+        const { public_key: _, ...info } = await repos.info(r);
+        return info;
+      }),
+    );
     return c.json({ vaults, repos: repoRows, shares: shareList(db) } satisfies AdminOverview);
   });
 

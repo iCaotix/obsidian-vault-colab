@@ -1,6 +1,6 @@
 # Git LFS per repo: plan
 
-**Built:** the service for a repo whose `.gitattributes` has LFS lines. Trees, diffs and blob reads show the content of a pointer. A change to an LFS path becomes an object and its pointer. A push uploads the objects first, and a fetch gets them (`src/lfs.ts`, `src/git/lfs.ts`, table `lfs_blobs`). If the service cannot get an object, the devices get the pointer file, and the state detail of the repo gives its name. **Not built:** the switch and the file types, with the moves into LFS and back, `lfs` in `RepoInfo`, the admin page, the refusal of a `.lfsconfig`, and the test against Gitea.
+**Built:** the service. Trees, diffs and blob reads show the content of a pointer. A change to an LFS path becomes an object and its pointer. A push uploads the objects first, and a fetch gets them (`src/lfs.ts`, `src/git/lfs.ts`, table `lfs_blobs`). If the service cannot get an object, the devices get the pointer file, and the state detail of the repo gives its name. `PATCH /repos/{id}` with `lfs_types` sets the types and moves the files, and `RepoInfo.lfs` shows the state. **Not built:** the switch in **Manage this vault's repo**, the admin page, a label "moved to LFS" in **Show unsaved changes**, and the test against Gitea.
 
 If a vault contains large pictures, PDFs, audio or video, its repo can keep them in Git LFS. Thus the repo stays small, and the file limits of its host do not apply. Other repos keep usual Git.
 

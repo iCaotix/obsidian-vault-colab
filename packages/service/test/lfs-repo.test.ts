@@ -200,3 +200,92 @@ describe('a repo with Git LFS', () => {
     expect(await blob(f.sha)).toEqual(other);
   });
 });
+
+describe('the switch for Git LFS', () => {
+  let plain = '';
+  let plainRepo = 0;
+  let plainMount = 0;
+  const photo = Buffer.alloc(2500, 8);
+  const patch = (body: unknown) => s.call<{ error: string }>('marcel', 'PATCH', `/repos/${plainRepo}`, body);
+  const info = async () =>
+    (await s.ok<{ repos: RepoInfo[] }>('marcel', 'GET', '/me')).repos.find((r) => r.id === plainRepo)!;
+
+  beforeAll(async () => {
+    plain = join(root, 'plain.git');
+    await git(['init', '--quiet', '--bare', '--initial-branch=main', plain]);
+    await git(['config', 'http.receivepack', 'true'], { cwd: plain });
+    const repo = await s.ok<RepoInfo>('marcel', 'POST', '/repos', { url: `${host.url}/plain.git`, auth_kind: 'none' });
+    plainRepo = repo.id;
+    await s.ok('marcel', 'POST', `/repos/${repo.id}/verify`);
+    const vault = await s.ok<VaultInfo>('marcel', 'POST', '/vaults', { name: 'Plain' });
+    plainMount = (await s.ok<VaultInfo>('marcel', 'PUT', `/vaults/${vault.id}/root`, { repo_id: repo.id })).mounts[0]!
+      .id;
+    await s.ok('marcel', 'POST', `/mounts/${plainMount}/changes`, {
+      changes: [
+        { op: 'create', path: 'photo.png', content: photo.toString('base64') },
+        { op: 'create', path: 'Note.md', content: b64('# Note\n') },
+      ],
+    });
+    await s.save('marcel', plainMount);
+  });
+
+  const hostFile = async (path: string) =>
+    (await git(['show', `main:${path}`], { cwd: plain }).catch(() => null))?.stdout ?? null;
+
+  it('is off for a repo without LFS lines, and refuses the types that the service merges', async () => {
+    expect((await info()).lfs).toBeNull();
+    expect((await patch({ lfs_types: ['md'] })).status).toBe(400);
+    expect((await patch({ lfs_types: ['p n g'] })).status).toBe(400);
+  });
+
+  it('moves the files of the types into LFS as an unsaved change, without a change for the devices', async () => {
+    const before = (await s.ok<TreeResponse>('marcel', 'GET', `/mounts/${plainMount}/tree`)).files;
+    expect((await patch({ lfs_types: ['PNG', 'pdf'] })).status).toBe(200);
+    const after = await s.ok<TreeResponse>('marcel', 'GET', `/mounts/${plainMount}/tree`);
+    expect(after.files.filter((f) => f.path !== '.gitattributes')).toEqual(before);
+    expect(after.unsaved.sort()).toEqual(['.gitattributes', 'photo.png']);
+    expect((await info()).lfs).toEqual({ types: ['pdf', 'png'], other: [], files: 1, bytes: photo.length });
+    await s.save('marcel', plainMount);
+    expect((await hostFile('.gitattributes'))!.toString()).toBe(
+      '*.pdf filter=lfs diff=lfs merge=lfs -text\n*.png filter=lfs diff=lfs merge=lfs -text\n',
+    );
+    expect(parsePointer((await hostFile('photo.png'))!)).toEqual({ oid: oidOf(photo), size: photo.length });
+    expect(host.objects.get(oidOf(photo))).toEqual(photo);
+  });
+
+  it('can be set to off only when no file is in LFS, and moves the files back when a type is removed', async () => {
+    const inUse = await patch({ lfs_types: null });
+    expect([inUse.status, inUse.json.error]).toEqual([409, 'lfs_in_use']);
+    expect((await patch({ lfs_types: ['pdf'] })).status).toBe(200);
+    await s.save('marcel', plainMount);
+    expect(await hostFile('photo.png')).toEqual(photo);
+    expect((await info()).lfs).toEqual({ types: ['pdf'], other: [], files: 0, bytes: 0 });
+    expect((await patch({ lfs_types: null })).status).toBe(200);
+    await s.save('marcel', plainMount);
+    expect(await hostFile('.gitattributes')).toBeNull();
+    expect((await info()).lfs).toBeNull();
+  });
+
+  it('stays off when the host has no LFS, or when the repo has a .lfsconfig', async () => {
+    await s.ok('marcel', 'POST', `/mounts/${plainMount}/changes`, {
+      changes: [{ op: 'create', path: '.lfsconfig', content: b64('[lfs]\n\turl = https://elsewhere.example/lfs\n') }],
+    });
+    const config = await patch({ lfs_types: ['png'] });
+    expect([config.status, config.json.error]).toEqual([409, 'lfs_config']);
+    const sha = (await s.ok<TreeResponse>('marcel', 'GET', `/mounts/${plainMount}/tree`)).files.find(
+      (f) => f.path === '.lfsconfig',
+    )!.sha;
+    await s.ok('marcel', 'POST', `/mounts/${plainMount}/changes`, {
+      changes: [{ op: 'delete', path: '.lfsconfig', sha }],
+    });
+
+    const local = await s.vaultWithRepo('marcel', 'Local');
+    await s.ok('marcel', 'POST', `/mounts/${local.mount}/changes`, {
+      changes: [{ op: 'create', path: 'a.md', content: b64('a\n') }],
+    });
+    const refused = await s.call<{ error: string }>('marcel', 'PATCH', `/repos/${local.repo.id}`, {
+      lfs_types: ['png'],
+    });
+    expect([refused.status, refused.json.error]).toEqual([502, 'lfs_unsupported']);
+  });
+});

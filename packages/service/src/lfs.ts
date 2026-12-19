@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
+import type { RepoLfsInfo } from '@vault-colab/shared';
 import type { Db } from './db.ts';
 import { GitError, git, gitStream } from './git/exec.ts';
 import {
@@ -14,6 +15,7 @@ import {
   parsePointer,
   storeObject,
 } from './git/lfs.ts';
+import type { BareRepo } from './git/repo.ts';
 import { addLfsBlob, type LfsBlobRow, lfsBlobs, markLfsUploaded } from './store/lfs.ts';
 
 // Git LFS for one repo (docs/git-lfs-plan.md). BareRepo uses it through
@@ -54,12 +56,36 @@ export class RepoLfs implements LfsView {
   private byContent = new Map<string, LfsBlobRow>();
   /** For each commit: if its root .gitattributes has an LFS line. Commits never change. */
   private readonly lfsOn = new Map<string, boolean>();
+  private summaryAt: { commit: string; info: RepoLfsInfo | null } | null = null;
 
   constructor(db: Db, repoId: number, gitDir: string, parts: RepoLfsParts) {
     this.db = db;
     this.repoId = repoId;
     this.dir = gitDir;
     this.parts = parts;
+  }
+
+  client(operation: 'download' | 'upload'): Promise<LfsClient> {
+    return this.parts.client(operation);
+  }
+
+  /** For RepoInfo. Null when the commit has no LFS lines and no pointers. */
+  async summary(repo: BareRepo, commit: string): Promise<RepoLfsInfo | null> {
+    if (this.summaryAt?.commit === commit) return this.summaryAt.info;
+    let text = '';
+    try {
+      text = (await git(['cat-file', 'blob', `${commit}:.gitattributes`], { cwd: this.dir })).stdout.toString('utf8');
+    } catch (e) {
+      if (!(e instanceof GitError)) throw e;
+    }
+    const { types, other } = lfsAttributes(text);
+    const inLfs = (await repo.lfsFiles(commit)).filter((f) => f.pointer);
+    const info =
+      types.length === 0 && other.length === 0 && inLfs.length === 0
+        ? null
+        : { types, other, files: inLfs.length, bytes: inLfs.reduce((n, f) => n + f.size, 0) };
+    this.summaryAt = { commit, info };
+    return info;
   }
 
   private known(): Map<string, LfsBlobRow> {
@@ -200,4 +226,32 @@ export class RepoLfs implements LfsView {
       this.add({ pointer_sha: sha, content_sha: contentSha, oid: p.oid, size: p.size, uploaded: 1 });
     }
   }
+}
+
+/** The line that the service writes for a file type. Other LFS lines stay as they are. */
+const typeLine = (ext: string) => `*.${ext} filter=lfs diff=lfs merge=lfs -text`;
+const TYPE_LINE = /^\*\.([A-Za-z0-9]+) filter=lfs diff=lfs merge=lfs -text$/;
+
+/** The types in the lines of the service, and the other LFS lines. */
+export function lfsAttributes(text: string): { types: string[]; other: string[] } {
+  const types: string[] = [];
+  const other: string[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    const type = TYPE_LINE.exec(line)?.[1];
+    if (type) types.push(type.toLowerCase());
+    else if (!line.startsWith('#') && /\bfilter=lfs\b/.test(line)) other.push(line);
+  }
+  return { types: [...new Set(types)].sort(), other };
+}
+
+/** Replaces the lines of the service with lines for `types`. Returns the new text. */
+export function withLfsTypes(text: string, types: readonly string[]): string {
+  const kept = text
+    .split(/\r?\n/)
+    .filter((line) => !TYPE_LINE.test(line.trim()))
+    .join('\n')
+    .replace(/\n+$/, '');
+  const lines = [...new Set(types)].sort().map(typeLine);
+  return [kept, ...lines].filter((part) => part !== '').join('\n') + (kept || lines.length ? '\n' : '');
 }

@@ -101,6 +101,17 @@ export const PatchRepoBody = z.object({
     .max(7 * 24 * 60)
     .optional(),
   ignore: z.string().max(20_000).optional(),
+  /** docs/git-lfs-plan.md. Null sets LFS to off. */
+  lfs_types: z
+    .array(
+      z
+        .string()
+        .regex(/^[A-Za-z0-9]{1,16}$/)
+        .transform((t) => t.toLowerCase()),
+    )
+    .max(100)
+    .nullable()
+    .optional(),
   username: z.string().optional(),
   token: z.string().optional(),
 });
