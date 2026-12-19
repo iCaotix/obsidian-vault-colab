@@ -66,13 +66,15 @@ export class Snapshots {
           `your web pages can have a maximum of ${mib(limits.quotaBytes)} together. Delete some of them first`,
         );
       }
+      // One time for the two values. Thus the end is exactly the number of days after the start.
+      const at = this.now();
       const row: SnapshotRow = {
         id: randomBytes(16).toString('base64url'),
         user_id: userId,
         size_bytes: size,
         received_bytes: 0,
-        created_at: this.iso(),
-        expires_at: expiresDays === null ? null : this.iso(expiresDays * 86_400_000),
+        created_at: new Date(at).toISOString(),
+        expires_at: expiresDays === null ? null : new Date(at + expiresDays * 86_400_000).toISOString(),
       };
       insertSnapshot(this.db, row);
       return info(row);
