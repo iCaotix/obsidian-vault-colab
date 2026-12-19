@@ -420,6 +420,23 @@ CREATE TABLE snapshots (
 );
 CREATE INDEX snapshots_user ON snapshots (user_id);`;
 
+/**
+ * Git LFS (docs/git-lfs-plan.md). A pointer blob in a tree, and the content of
+ * its object: the sha of that content as a usual blob, which the devices see.
+ * `uploaded` is 1 when the LFS server of the repo has the object.
+ */
+const SCHEMA_V17 = `
+CREATE TABLE lfs_blobs (
+  repo_id INTEGER NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
+  pointer_sha TEXT NOT NULL,
+  content_sha TEXT NOT NULL,
+  oid TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  uploaded INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (repo_id, pointer_sha)
+);
+CREATE UNIQUE INDEX lfs_blobs_content ON lfs_blobs (repo_id, content_sha);`;
+
 interface Migration {
   sql: string;
   /** Makes new tables for tables that other tables reference. Run it with foreign keys off, and then examine them. */
@@ -447,6 +464,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { sql: SCHEMA_V14 },
   { sql: SCHEMA_V15 },
   { sql: SCHEMA_V16 },
+  { sql: SCHEMA_V17 },
 ];
 
 export type Row = Record<string, SQLInputValue>;

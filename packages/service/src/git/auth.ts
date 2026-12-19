@@ -1,6 +1,8 @@
+import { execFile } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 
 /**
  * A credential belongs to the repo, never to the user who started the operation
@@ -82,6 +84,18 @@ export async function withAuth<T>(auth: RepoAuth, fn: (env: Record<string, strin
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+}
+
+/** Runs ssh with the deploy key of the repo, for example for git-lfs-authenticate. Returns the output. */
+export async function runSsh(auth: RepoAuth, args: readonly string[]): Promise<string> {
+  if (auth.kind !== 'ssh') throw new Error('the repo does not use SSH');
+  return withAuth(auth, async (env) => {
+    const { stdout } = await promisify(execFile)('sh', ['-c', `${env.GIT_SSH_COMMAND} "$@"`, 'ssh', ...args], {
+      env: { PATH: process.env.PATH ?? '/usr/bin:/bin' },
+      timeout: 60_000,
+    });
+    return stdout;
+  });
 }
 
 function shellQuote(value: string): string {

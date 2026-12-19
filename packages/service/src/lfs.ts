@@ -1,0 +1,203 @@
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { Readable } from 'node:stream';
+import type { Db } from './db.ts';
+import { GitError, git, gitStream } from './git/exec.ts';
+import {
+  formatPointer,
+  hasObject,
+  type LfsClient,
+  type LfsObject,
+  type LfsView,
+  objectPath,
+  POINTER_MAX_BYTES,
+  parsePointer,
+  storeObject,
+} from './git/lfs.ts';
+import { addLfsBlob, type LfsBlobRow, lfsBlobs, markLfsUploaded } from './store/lfs.ts';
+
+// Git LFS for one repo (docs/git-lfs-plan.md). BareRepo uses it through
+// LfsView. The pointers stay on the service: the devices see the content, with
+// the sha that this content has as a usual blob.
+
+export interface RepoLfsParts {
+  client(operation: 'download' | 'upload'): Promise<LfsClient>;
+  /** A pointer whose object the LFS server does not give. Devices get the pointer file. */
+  missing(paths: readonly string[], detail: string): void;
+}
+
+/** "<mode> <type> <sha> <size>\t<path>\0" for each blob. */
+function rawTree(out: Buffer): { path: string; sha: string; size: number }[] {
+  const entries: { path: string; sha: string; size: number }[] = [];
+  for (const record of out.toString('utf8').split('\0')) {
+    if (record === '') continue;
+    const tab = record.indexOf('\t');
+    const [, type, sha, size] = record.slice(0, tab).split(/ +/);
+    if (type === 'blob' && sha) entries.push({ path: record.slice(tab + 1), sha, size: Number(size) });
+  }
+  return entries;
+}
+
+/** The sha of the content as a usual Git blob. */
+async function blobShaOf(data: Readable, size: number): Promise<string> {
+  const hash = createHash('sha1').update(`blob ${size}\0`);
+  for await (const chunk of data) hash.update(chunk as Buffer);
+  return hash.digest('hex');
+}
+
+export class RepoLfs implements LfsView {
+  private readonly db: Db;
+  private readonly repoId: number;
+  private readonly dir: string;
+  private readonly parts: RepoLfsParts;
+  private rows: Map<string, LfsBlobRow> | null = null;
+  private byContent = new Map<string, LfsBlobRow>();
+  /** For each commit: if its root .gitattributes has an LFS line. Commits never change. */
+  private readonly lfsOn = new Map<string, boolean>();
+
+  constructor(db: Db, repoId: number, gitDir: string, parts: RepoLfsParts) {
+    this.db = db;
+    this.repoId = repoId;
+    this.dir = gitDir;
+    this.parts = parts;
+  }
+
+  private known(): Map<string, LfsBlobRow> {
+    if (!this.rows) {
+      this.rows = new Map(lfsBlobs(this.db, this.repoId).map((r) => [r.pointer_sha, r]));
+      this.byContent = new Map([...this.rows.values()].map((r) => [r.content_sha, r]));
+    }
+    return this.rows;
+  }
+
+  private add(row: LfsBlobRow): void {
+    addLfsBlob(this.db, this.repoId, row, row.uploaded === 1);
+    const before = this.known().get(row.pointer_sha);
+    const next = { ...row, uploaded: Math.max(row.uploaded, before?.uploaded ?? 0) };
+    this.known().set(row.pointer_sha, next);
+    this.byContent.set(row.content_sha, next);
+  }
+
+  contentOf(pointerSha: string): { sha: string; size: number } | null {
+    const r = this.known().get(pointerSha);
+    return r ? { sha: r.content_sha, size: r.size } : null;
+  }
+
+  pointerOf(contentSha: string): string | null {
+    this.known();
+    return this.byContent.get(contentSha)?.pointer_sha ?? null;
+  }
+
+  fileOf(contentSha: string): { path: string; size: number } | null {
+    this.known();
+    const r = this.byContent.get(contentSha);
+    return r ? { path: objectPath(this.dir, r.oid), size: r.size } : null;
+  }
+
+  async lfsPaths(commit: string | null, paths: readonly string[]): Promise<Set<string>> {
+    if (!commit || paths.length === 0 || !(await this.isOn(commit))) return new Set();
+    const { stdout } = await git(['check-attr', `--source=${commit}`, '-z', '--stdin', 'filter'], {
+      cwd: this.dir,
+      input: `${paths.join('\0')}\0`,
+    });
+    const parts = stdout.toString('utf8').split('\0');
+    const lfs = new Set<string>();
+    for (let i = 0; i + 2 < parts.length; i += 3) if (parts[i + 2] === 'lfs') lfs.add(parts[i]!);
+    return lfs;
+  }
+
+  /** The root .gitattributes of the commit has a line with filter=lfs. */
+  private async isOn(commit: string): Promise<boolean> {
+    let on = this.lfsOn.get(commit);
+    if (on === undefined) {
+      try {
+        const { stdout } = await git(['cat-file', 'blob', `${commit}:.gitattributes`], { cwd: this.dir });
+        on = /\bfilter=lfs\b/.test(stdout.toString('utf8'));
+      } catch (e) {
+        if (!(e instanceof GitError)) throw e;
+        on = false;
+      }
+      this.lfsOn.set(commit, on);
+    }
+    return on;
+  }
+
+  async store(content: Uint8Array | { sha: string; size: number }): Promise<string> {
+    const bytes = content instanceof Uint8Array;
+    const stream = bytes
+      ? Readable.from([Buffer.from(content)])
+      : gitStream(['cat-file', 'blob', content.sha], { cwd: this.dir });
+    const object = await storeObject(this.dir, stream);
+    const contentSha = bytes
+      ? await blobShaOf(Readable.from([Buffer.from(content)]), object.size)
+      : (content as { sha: string }).sha;
+    const pointer = (
+      await git(['hash-object', '-w', '--stdin'], { cwd: this.dir, input: formatPointer(object) })
+    ).stdout
+      .toString('utf8')
+      .trim();
+    if (!this.known().has(pointer)) {
+      this.add({ pointer_sha: pointer, content_sha: contentSha, oid: object.oid, size: object.size, uploaded: 0 });
+    }
+    return pointer;
+  }
+
+  async beforePush(commit: string): Promise<void> {
+    const pending = [...this.known().values()].filter((r) => r.uploaded === 0);
+    if (pending.length === 0) return;
+    const { stdout } = await git(['ls-tree', '-r', '-l', '-z', '--full-tree', commit], { cwd: this.dir });
+    const inTree = new Set(rawTree(stdout).map((e) => e.sha));
+    const wanted = pending.filter((r) => inTree.has(r.pointer_sha));
+    if (wanted.length === 0) return;
+    try {
+      const client = await this.parts.client('upload');
+      await client.upload(
+        this.dir,
+        wanted.map((r) => ({ oid: r.oid, size: r.size })),
+      );
+    } catch (e) {
+      // The same handling as a push that is not successful: the state no_push and the message of the host.
+      const message = `the upload to Git LFS was not successful: ${e instanceof Error ? e.message : String(e)}`;
+      throw new GitError(message, null, '', message, ['lfs', 'upload']);
+    }
+    for (const r of wanted) {
+      markLfsUploaded(this.db, this.repoId, r.pointer_sha);
+      this.add({ ...r, uploaded: 1 });
+    }
+  }
+
+  async afterFetch(commits: readonly (string | null)[]): Promise<void> {
+    const found = new Map<string, { path: string; sha: string }>();
+    for (const commit of new Set(commits)) {
+      if (!commit || !(await this.isOn(commit))) continue;
+      const { stdout } = await git(['ls-tree', '-r', '-l', '-z', '--full-tree', commit], { cwd: this.dir });
+      const small = rawTree(stdout).filter((e) => e.size < POINTER_MAX_BYTES && !this.known().has(e.sha));
+      const lfs = await this.lfsPaths(
+        commit,
+        small.map((e) => e.path),
+      );
+      for (const e of small) if (lfs.has(e.path)) found.set(e.sha, e);
+    }
+    if (found.size === 0) return;
+    const pointers = new Map<string, LfsObject>();
+    for (const sha of found.keys()) {
+      const p = parsePointer((await git(['cat-file', 'blob', sha], { cwd: this.dir })).stdout);
+      if (p) pointers.set(sha, p);
+    }
+    const wanted: LfsObject[] = [];
+    for (const p of pointers.values()) if (!(await hasObject(this.dir, p))) wanted.push(p);
+    if (wanted.length > 0) {
+      try {
+        await (await this.parts.client('download')).download(this.dir, wanted);
+      } catch (e) {
+        const paths = [...pointers.keys()].map((sha) => found.get(sha)!.path);
+        this.parts.missing(paths, e instanceof Error ? e.message : String(e));
+      }
+    }
+    for (const [sha, p] of pointers) {
+      if (!(await hasObject(this.dir, p))) continue;
+      const contentSha = await blobShaOf(createReadStream(objectPath(this.dir, p.oid)), p.size);
+      this.add({ pointer_sha: sha, content_sha: contentSha, oid: p.oid, size: p.size, uploaded: 1 });
+    }
+  }
+}

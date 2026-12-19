@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { rm } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { readdir, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { isValidRelPath, ZERO_SHA } from '@vault-colab/shared';
 import { type RepoAuth, withAuth } from './auth.ts';
 import { BIG_FILE_BYTES, GitError, git, gitStream } from './exec.ts';
+import type { LfsView } from './lfs.ts';
 
 export interface TreeEntry {
   path: string;
@@ -84,6 +86,11 @@ export class BareRepo {
   readonly dir: string;
   readonly branch: string;
   private auth: RepoAuth;
+  /**
+   * Git LFS (docs/git-lfs-plan.md). With it, all the tree, diff and blob
+   * results show the content of a pointer, and not the pointer.
+   */
+  lfs: LfsView | null = null;
 
   constructor(dir: string, branch: string, auth: RepoAuth) {
     this.dir = dir;
@@ -121,7 +128,9 @@ export class BareRepo {
         { cwd: this.dir, env },
       ),
     );
-    return this.head();
+    const head = await this.head();
+    await this.lfs?.afterFetch([head, await this.resolve(HOST_WORK_REF)]);
+    return head;
   }
 
   async resolve(ref: string): Promise<string | null> {
@@ -165,8 +174,8 @@ export class BareRepo {
       if (!isValidRelPath(path) || (!regular(oldMode) && !regular(newMode))) continue;
       changes.push({
         path,
-        oldSha: regular(oldMode) ? oldSha! : null,
-        newSha: regular(newMode) ? newSha! : null,
+        oldSha: regular(oldMode) ? this.shown(oldSha!) : null,
+        newSha: regular(newMode) ? this.shown(newSha!) : null,
         newMode: regular(newMode) ? newMode! : null,
       });
     }
@@ -224,6 +233,7 @@ export class BareRepo {
    * service never pushes a branch with force.
    */
   async pushWork(commit: string): Promise<void> {
+    await this.lfs?.beforePush(commit);
     await withAuth(this.auth, (env) =>
       git(['push', '--porcelain', '--quiet', '--force', 'origin', `${commit}:${WORK_REF}`], { cwd: this.dir, env }),
     );
@@ -247,7 +257,24 @@ export class BareRepo {
     const args = ['ls-tree', '-r', '-l', '-z', '--full-tree', commit];
     if (prefix !== '') args.push('--', prefix);
     const { stdout } = await git(args, { cwd: this.dir });
-    return parseLsTree(stdout).filter((e) => e.path.startsWith(prefix));
+    return parseLsTree(stdout)
+      .filter((e) => e.path.startsWith(prefix))
+      .map((e) => this.shownEntry(e));
+  }
+
+  /** The sha of the content of a known LFS pointer, or the sha itself. */
+  private shown(sha: string): string {
+    return this.lfs?.contentOf(sha)?.sha ?? sha;
+  }
+
+  private shownEntry(e: TreeEntry): TreeEntry {
+    const content = this.lfs?.contentOf(e.sha);
+    return content ? { ...e, sha: content.sha, size: content.size } : e;
+  }
+
+  /** The blob in the tree for a sha that a caller has: the LFS pointer of content, or the sha itself. */
+  private stored(sha: string): string {
+    return this.lfs?.pointerOf(sha) ?? sha;
   }
 
   /** Missing paths are not in the map. */
@@ -259,12 +286,14 @@ export class BareRepo {
       cwd: this.dir,
     });
     for (const entry of parseLsTree(stdout)) {
-      if (wanted.has(entry.path)) result.set(entry.path, entry);
+      if (wanted.has(entry.path)) result.set(entry.path, this.shownEntry(entry));
     }
     return result;
   }
 
   async readBlob(sha: string): Promise<Buffer> {
+    const file = this.lfs?.fileOf(sha);
+    if (file) return readFile(file.path);
     const { stdout } = await git(['cat-file', 'blob', sha], { cwd: this.dir });
     return stdout;
   }
@@ -272,8 +301,14 @@ export class BareRepo {
   /** One git process gets all of them. A sha that the repo does not have is not in the result. */
   async readBlobs(shas: readonly string[]): Promise<Map<string, Buffer>> {
     const blobs = new Map<string, Buffer>();
-    if (shas.length === 0) return blobs;
-    const input = `${[...new Set(shas)].join('\n')}\n`;
+    const inGit: string[] = [];
+    for (const sha of new Set(shas)) {
+      const file = this.lfs?.fileOf(sha);
+      if (file) blobs.set(sha, await readFile(file.path));
+      else inGit.push(sha);
+    }
+    if (inGit.length === 0) return blobs;
+    const input = `${inGit.join('\n')}\n`;
     const { stdout } = await git(['cat-file', '--batch'], { cwd: this.dir, input });
     // Each object: "<sha> <type> <size>\n<content>\n", or "<sha> missing\n".
     let at = 0;
@@ -291,11 +326,21 @@ export class BareRepo {
 
   /** One git process gets all of them. */
   async blobSizes(shas: readonly string[]): Promise<Map<string, number>> {
-    if (shas.length === 0) return new Map();
-    const input = `${[...new Set(shas)].join('\n')}\n`;
+    const sizes = new Map<string, number>();
+    const inGit: string[] = [];
+    for (const sha of new Set(shas)) {
+      const file = this.lfs?.fileOf(sha);
+      if (file) sizes.set(sha, file.size);
+      else inGit.push(sha);
+    }
+    if (inGit.length === 0) return sizes;
+    const input = `${inGit.join('\n')}\n`;
     const { stdout } = await git(['cat-file', '--batch-check=%(objectname) %(objectsize)'], { cwd: this.dir, input });
-    const lines = stdout.toString('utf8').trim().split('\n');
-    return new Map(lines.map((l) => l.split(' ')).map(([sha, size]) => [sha!, Number(size)]));
+    for (const line of stdout.toString('utf8').trim().split('\n')) {
+      const [sha, size] = line.split(' ');
+      if (sha && size !== 'missing') sizes.set(sha, Number(size));
+    }
+    return sizes;
   }
 
   /** With `part`, the stream contains only that part, or less at the end of the blob. */
@@ -303,6 +348,13 @@ export class BareRepo {
     sha: string,
     part = { offset: 0, length: Number.POSITIVE_INFINITY },
   ): Promise<{ size: number; stream: Readable }> {
+    const file = this.lfs?.fileOf(sha);
+    if (file) {
+      // An object file can seek, which a blob in Git cannot.
+      const end = Math.min(file.size, part.offset + part.length) - 1;
+      const stream = end < part.offset ? Readable.from([]) : createReadStream(file.path, { start: part.offset, end });
+      return { size: file.size, stream };
+    }
     const { stdout } = await git(['cat-file', '-s', sha], { cwd: this.dir });
     const size = Number(stdout.toString('utf8').trim());
     const open = () => gitStream(['cat-file', 'blob', sha], { cwd: this.dir });
@@ -334,21 +386,27 @@ export class BareRepo {
 
       const touched = opts.changes.flatMap((c) => (c.op === 'rename' ? [c.fromPath, c.path] : [c.path]));
       const existing = from ? await this.entriesAt(from, touched) : new Map<string, TreeEntry>();
+      const written = opts.changes.flatMap((c) =>
+        c.op === 'upsert' || (c.op === 'rename' && c.content) ? [c.path] : [],
+      );
+      const lfs = (await this.lfs?.lfsPaths(from, written)) ?? new Set<string>();
+      const blob = (path: string, content: Content) =>
+        lfs.has(path) && this.lfs ? this.lfs.store(content) : this.blobOf(content);
 
       let info = '';
       for (const change of opts.changes) {
         if (change.op === 'upsert') {
-          const sha = await this.blobOf(change.content);
+          const sha = await blob(change.path, change.content);
           const mode = existing.get(change.path)?.mode ?? '100644';
           info += `${mode} ${sha}\t${change.path}\0`;
         } else if (change.op === 'set') {
-          info += `${change.mode} ${change.sha}\t${change.path}\0`;
+          info += `${change.mode} ${this.stored(change.sha)}\t${change.path}\0`;
         } else if (change.op === 'delete') {
           info += `0 ${ZERO_SHA}\t${change.path}\0`;
         } else {
           const from = existing.get(change.fromPath);
           if (!from) throw new Error(`the source of the rename is missing: ${change.fromPath}`);
-          const sha = change.content ? await this.blobOf(change.content) : from.sha;
+          const sha = change.content ? await blob(change.path, change.content) : this.stored(from.sha);
           info += `0 ${ZERO_SHA}\t${change.fromPath}\0`;
           info += `${from.mode} ${sha}\t${change.path}\0`;
         }
@@ -364,6 +422,7 @@ export class BareRepo {
 
   /** Without force, the host accepts only a fast-forward. This is the compare-and-swap of the commit procedure. */
   async push(commit: string): Promise<void> {
+    await this.lfs?.beforePush(commit);
     try {
       await withAuth(this.auth, (env) =>
         git(['push', '--porcelain', '--quiet', 'origin', `${commit}:refs/heads/${this.branch}`], {
@@ -425,7 +484,7 @@ export class BareRepo {
     }
   }
 
-  /** The packed and loose objects, in bytes. */
+  /** The packed and loose objects, and the LFS objects, in bytes. */
   async packedSize(): Promise<number> {
     const { stdout } = await git(['count-objects', '-v'], { cwd: this.dir });
     let kib = 0;
@@ -433,8 +492,16 @@ export class BareRepo {
       const [key, value] = line.split(': ');
       if (key === 'size' || key === 'size-pack') kib += Number(value);
     }
-    return kib * 1024;
+    return kib * 1024 + (await folderSize(join(this.dir, 'lfs', 'objects')));
   }
+}
+
+/** 0 if the folder does not exist. */
+async function folderSize(dir: string): Promise<number> {
+  const entries = await readdir(dir, { withFileTypes: true, recursive: true }).catch(() => []);
+  let total = 0;
+  for (const e of entries) if (e.isFile()) total += (await stat(join(e.parentPath, e.name))).size;
+  return total;
 }
 
 function isRejection(e: GitError): boolean {

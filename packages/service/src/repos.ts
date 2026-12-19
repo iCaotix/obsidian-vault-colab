@@ -1,14 +1,15 @@
 import { existsSync } from 'node:fs';
-import { mkdir, rename, rm } from 'node:fs/promises';
+import { cp, mkdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { RepoInfo, RepoState, UnsavedChanger } from '@vault-colab/shared';
 import type { Config } from './config.ts';
 import { type Db, now } from './db.ts';
 import { errorText, HttpError } from './errors.ts';
-import type { RepoAuth } from './git/auth.ts';
+import { type RepoAuth, runSsh } from './git/auth.ts';
 import { type CheckedChange, KeyedMutex, PushRetriesExhaustedError } from './git/commit.ts';
 import { GitError, git } from './git/exec.ts';
 import { allowedHosts, privateHostProblem, repoHost, repoUrlProblem } from './git/hosts.ts';
+import { LfsClient, lfsEndpoint } from './git/lfs.ts';
 import {
   BareRepo,
   contentSize,
@@ -20,7 +21,9 @@ import {
 } from './git/repo.ts';
 import { parseSshTarget, scanHostKeys } from './git/ssh.ts';
 import { currentWork, followBranch, revert, save, stage, unsavedChanges, type WorkCopy } from './git/work.ts';
+import { RepoLfs } from './lfs.ts';
 import { decryptSecret } from './security.ts';
+import { resetLfsUploads } from './store/lfs.ts';
 import { ownerNames } from './store/owners.ts';
 import { repoById, setHostKey, setKnownHead, setRepoDetail, setRepoState } from './store/repos.ts';
 import type { RepoRow } from './store/rows.ts';
@@ -88,11 +91,44 @@ export class RepoManager {
     return { kind: 'https', username, token };
   }
 
+  private readonly lfsViews = new Map<number, RepoLfs>();
+
+  /** Git LFS of the repo (docs/git-lfs-plan.md). One for each repo, because it keeps the pointers in memory. */
+  private lfsOf(row: RepoRow): RepoLfs {
+    let lfs = this.lfsViews.get(row.id);
+    if (!lfs) {
+      lfs = new RepoLfs(this.db, row.id, this.dir(row.id), {
+        client: async (operation) => {
+          const current = this.row(row.id) ?? row;
+          const auth = this.auth(current);
+          const endpoint = await lfsEndpoint(current.url, auth, operation, (args) => runSsh(auth, args));
+          const allowed = allowedHosts(this.config.privateGitHosts);
+          // A repo without a credential is a local test remote, which has no check of its host either.
+          const hostProblem =
+            current.auth_kind === 'none' ? async () => null : (host: string) => privateHostProblem(host, allowed);
+          return new LfsClient(endpoint, { hostProblem });
+        },
+        missing: (paths, detail) => {
+          const names = paths.slice(0, 5).join(', ') + (paths.length > 5 ? ` and ${paths.length - 5} more` : '');
+          setRepoDetail(this.db, row.id, `Git LFS does not give the content of ${names}: ${detail}`);
+        },
+      });
+      this.lfsViews.set(row.id, lfs);
+    }
+    return lfs;
+  }
+
   private async open(row: RepoRow): Promise<BareRepo> {
     const dir = this.dir(row.id);
-    if (existsSync(dir)) return new BareRepo(dir, row.branch, this.auth(row));
+    if (existsSync(dir)) {
+      const repo = new BareRepo(dir, row.branch, this.auth(row));
+      repo.lfs = this.lfsOf(row);
+      return repo;
+    }
     await mkdir(this.config.clonesDir, { recursive: true });
     const repo = await BareRepo.clone(row.url, dir, row.branch, this.auth(row));
+    repo.lfs = this.lfsOf(row);
+    await repo.lfs.afterFetch([await repo.head(), await repo.resolve(HOST_WORK_REF)]);
     // The clone was lost. The working copy comes back from its backup on the host.
     const backup = await repo.resolve(HOST_WORK_REF);
     if (backup && !(await repo.resolve(WORK_REF))) {
@@ -205,6 +241,9 @@ export class RepoManager {
           throw new HttpError(502, 'unreachable', errorText(e));
         }
       }
+      // The host can be a different one, which does not have the LFS objects yet.
+      resetLfsUploads(this.db, row.id);
+      this.lfsViews.delete(row.id);
       // The old clone contains the working copy, which goes into the new clone.
       // Later, the working copy follows the head of the new branch.
       const dir = this.dir(row.id);
@@ -219,6 +258,9 @@ export class RepoManager {
           if (await old.resolve(WORK_REF)) {
             await git(['fetch', '--quiet', '--no-tags', previous, `+${WORK_REF}:${WORK_REF}`], { cwd: dir });
           }
+          // The LFS objects of unsaved files are only in the clone.
+          const objects = join(previous, 'lfs', 'objects');
+          if (existsSync(objects)) await cp(objects, join(dir, 'lfs', 'objects'), { recursive: true, force: false });
         }
       } catch (e) {
         await rm(dir, { recursive: true, force: true });
@@ -516,7 +558,10 @@ export class RepoManager {
    */
   readOnly(row: RepoRow): BareRepo | null {
     const dir = this.dir(row.id);
-    return row.state !== 'unverified' && existsSync(dir) ? new BareRepo(dir, row.branch, { kind: 'none' }) : null;
+    if (row.state === 'unverified' || !existsSync(dir)) return null;
+    const repo = new BareRepo(dir, row.branch, { kind: 'none' });
+    repo.lfs = this.lfsOf(row);
+    return repo;
   }
 
   /** The last fetch or push after the start of the service. Null if there was none. */

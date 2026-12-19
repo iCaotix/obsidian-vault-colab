@@ -257,3 +257,25 @@ export class LfsClient {
 async function text(res: Response): Promise<string> {
   return (await res.text().catch(() => '')).slice(0, 300);
 }
+
+/**
+ * The view of BareRepo on the LFS files of its repo. With it, trees, diffs and
+ * blob reads show the content of a pointer, and commits store the content of an
+ * LFS path as an object with its pointer.
+ */
+export interface LfsView {
+  /** The sha and the size of the content of a known pointer blob. */
+  contentOf(pointerSha: string): { sha: string; size: number } | null;
+  /** The pointer blob of LFS content. */
+  pointerOf(contentSha: string): string | null;
+  /** The file in the object store that has this content. */
+  fileOf(contentSha: string): { path: string; size: number } | null;
+  /** The paths that go to LFS by the .gitattributes of the commit. */
+  lfsPaths(commit: string | null, paths: readonly string[]): Promise<Set<string>>;
+  /** Stores content as an object, and returns the sha of its pointer blob. */
+  store(content: Uint8Array | { sha: string; size: number }): Promise<string>;
+  /** Uploads the objects of the pointers in the commit. If this is not successful, the push must not occur. */
+  beforePush(commit: string): Promise<void>;
+  /** Gets the objects of the pointers in the commits. */
+  afterFetch(commits: readonly (string | null)[]): Promise<void>;
+}

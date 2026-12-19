@@ -1,6 +1,8 @@
 # Git LFS per repo: plan
 
-This is not built. If a vault contains large pictures, PDFs, audio or video, its repo can keep them in Git LFS. Thus the repo stays small, and the file limits of its host do not apply. Other repos keep usual Git.
+**Built:** the service for a repo whose `.gitattributes` has LFS lines. Trees, diffs and blob reads show the content of a pointer. A change to an LFS path becomes an object and its pointer. A push uploads the objects first, and a fetch gets them (`src/lfs.ts`, `src/git/lfs.ts`, table `lfs_blobs`). If the service cannot get an object, the devices get the pointer file, and the state detail of the repo gives its name. **Not built:** the switch and the file types, with the moves into LFS and back, `lfs` in `RepoInfo`, the admin page, the refusal of a `.lfsconfig`, and the test against Gitea.
+
+If a vault contains large pictures, PDFs, audio or video, its repo can keep them in Git LFS. Thus the repo stays small, and the file limits of its host do not apply. Other repos keep usual Git.
 
 **One setting.** An owner sets **Use Git LFS** to on for a repo in **Manage this vault's repo**, and selects the file types for LFS. The service does all the other work: `.gitattributes`, the pointers, and the upload and download of objects. Devices see no difference. They send and get the content of a file, with the sha that this content has as a usual blob. Thus the sync protocol of the plugin does not change. Shares, federation and live editing also do not change.
 

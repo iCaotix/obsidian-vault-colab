@@ -101,7 +101,8 @@ The owner does the deployment from the deployment repo, which contains only the 
       The `!` is there because of two possible mistakes. All the devices can get a pointer as a
       replacement for a picture, or the host can have a pointer without its object. The
       mechanism, the API and the tests are in
-      [Git LFS per repo](docs/git-lfs-plan.md).
+      [Git LFS per repo](docs/git-lfs-plan.md). The service part for a repo with LFS lines is
+      built. The switch, the file types and the moves into LFS and back remain.
 
       **Check:** test against Gitea and a test LFS server in `npm test`. Then do these steps on
       GitHub, with a deploy key and with a token:
