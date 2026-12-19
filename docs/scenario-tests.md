@@ -111,7 +111,7 @@ goes through the share.
 
 ## Results of the last run
 
-Plugin 0.13.4, on 2026-12-19, on a Mac. The column *Remotely Save* shows the result of the same
+The plugin after 0.13.4, with the deletion guard and the downloads in groups, on 2026-12-19, on a Mac. The column *Remotely Save* shows the result of the same
 scenario with Remotely Save 0.5.25 and S3.
 
 | Test | Device | Share | Remotely Save | |

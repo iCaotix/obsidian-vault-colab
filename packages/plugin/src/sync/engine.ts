@@ -164,7 +164,9 @@ export class SyncEngine {
         else refused.add(f.path);
       }
       const pushes: PlannedPush[] = [];
-      const remoteShas = new Set([...remote.values()].map((f) => f.sha));
+      // Content that comes to this device at a path where it was not before. A
+      // local file with this content that the sync deletes only moved.
+      const arriving = new Set([...remote.values()].filter((f) => st.files[f.path]?.sha !== f.sha).map((f) => f.sha));
 
       const open = renames.filter(([a, b]) => !blocked.has(a) && !blocked.has(b));
       const handled = this.planRenames(m, st, local, remote, open, pushes);
@@ -222,7 +224,7 @@ export class SyncEngine {
         const replacing = firstSync && action === 'merge' && !base && m.vaultWinsOnFirstSync(path);
         if (replacing) action = 'pull';
         try {
-          await this.apply(m, st, result, pushes, path, action, base, loc, rem, remoteShas);
+          await this.apply(m, st, result, pushes, path, action, base, loc, rem, arriving);
           if (action === 'delete-local') await this.removeEmptied(m, result, path, remote);
           if (replacing && result.changedLocally.includes(m.folder + path)) result.replaced.push(m.folder + path);
         } catch (e) {
@@ -339,7 +341,7 @@ export class SyncEngine {
     base: BaseEntry | null,
     loc: ScannedFile | null,
     rem: TreeFile | null,
-    remoteShas: ReadonlySet<string>,
+    arriving: ReadonlySet<string>,
   ): Promise<void> {
     const vaultPath = m.folder + path;
     switch (action) {
@@ -362,7 +364,7 @@ export class SyncEngine {
       case 'delete-local': {
         await this.mustBeUnchanged(vaultPath, loc);
         // A file that only moved comes again at its new path.
-        if (remoteShas.has(loc!.sha)) await this.fs.remove(vaultPath);
+        if (arriving.has(loc!.sha)) await this.fs.remove(vaultPath);
         else await this.fs.trash(vaultPath);
         delete st.files[path];
         result.deletedLocally++;

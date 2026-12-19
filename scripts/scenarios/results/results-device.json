@@ -192,8 +192,8 @@
     "id": "R10",
     "title": "B deletes a local folder to download it again",
     "expect": "The folder comes back (A and the remote keep it), or a revert restores it",
-    "verdict": "loss",
-    "observed": "after the deletion: notes on A=0/3, on B=0/3, in working copy=0/3, in the trash of A=0/3; stable=true; after Revert of the 3 paths (reverted=0): A=0/3, B=0/3"
+    "verdict": "surprise",
+    "observed": "after the deletion: notes on A=0/3, on B=0/3, in working copy=0/3, in the trash of A=3/3; stable=true; after Revert of the 3 paths (reverted=0): A=0/3, B=0/3"
   },
   {
     "id": "R11",

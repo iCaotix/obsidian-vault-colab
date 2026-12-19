@@ -1122,6 +1122,8 @@ describe('deletions', () => {
   it('holds the deletions above the limit, syncs the other files, and sends them when the user approves', async () => {
     const paths = notes('Held', 5);
     await add(marcel, paths);
+    marcel.files.set('Copy of n0.md', `${paths[0]}\n`);
+    await marcel.sync();
     await phone.sync();
     marcel.maxDeletions = 3;
     try {
@@ -1141,7 +1143,7 @@ describe('deletions', () => {
       marcel.maxDeletions = undefined;
       marcel.approved.clear();
     }
-    // The other device keeps the deleted files in the trash.
+    // The other device keeps the deleted files in the trash, also when a different file has the same content.
     await phone.sync();
     expect(phone.files.trashed).toEqual(expect.arrayContaining(paths));
     expect(phone.files.text(paths[0]!)).toBeUndefined();
