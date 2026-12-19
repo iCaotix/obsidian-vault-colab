@@ -116,7 +116,7 @@
     "title": "Same-size edits on both devices, synced at the same moment (3 tries)",
     "expect": "After more syncs, both devices have the same files and no text is lost",
     "verdict": "ok",
-    "observed": "diverged or lost in 0 of 3 tries: [{\"try\":1,\"A\":\"Value: BBBB\",\"B\":\"Value: BBBB\",\"copies\":1,\"bothKept\":true},{\"try\":2,\"A\":\"Value: BBBB\",\"B\":\"Value: BBBB\",\"copies\":1,\"bothKept\":true},{\"try\":3,\"A\":\"Value: AAAA\",\"B\":\"Value: AAAA\",\"copies\":1,\"bothKept\":true}]"
+    "observed": "diverged or lost in 0 of 3 tries: [{\"try\":1,\"A\":\"Value: AAAA\",\"B\":\"Value: AAAA\",\"copies\":1,\"bothKept\":true},{\"try\":2,\"A\":\"Value: AAAA\",\"B\":\"Value: AAAA\",\"copies\":1,\"bothKept\":true},{\"try\":3,\"A\":\"Value: BBBB\",\"B\":\"Value: BBBB\",\"copies\":1,\"bothKept\":true}]"
   },
   {
     "id": "C7b",
@@ -158,7 +158,7 @@
     "title": "More than half of all notes change on A in one sync",
     "expect": "All changes arrive on B; nothing is lost (Vault Colab has no change protection)",
     "verdict": "ok",
-    "observed": "changed 40 of 89 files; A ok=true (742 ms); B ok=true, B has 40/40; notices=[]; stable=true"
+    "observed": "changed 40 of 89 files; A ok=true (799 ms); B ok=true, B has 40/40; notices=[]; stable=true"
   },
   {
     "id": "R6",
@@ -186,7 +186,7 @@
     "title": "Modification time of a note downloaded to B",
     "expect": "B keeps the time of the last edit on A",
     "verdict": "surprise",
-    "observed": "A mtime=2020-01-01T00:00:00.000Z, B mtime=2026-12-19T03:23:43.010Z (Git does not store times)"
+    "observed": "A mtime=2020-01-01T00:00:00.000Z, B mtime=2026-12-19T14:19:44.749Z (Git does not store times)"
   },
   {
     "id": "R10",
@@ -207,6 +207,6 @@
     "title": "Every file is deleted in the repo by another Git client (after a save)",
     "expect": "The devices upload their notes again, delete nothing locally, and keep syncing",
     "verdict": "surprise",
-    "observed": "files on A before=125, after=0, on B after=0; A ok=false notices=[\"Geteilte Ordner fehlen in deinem Repo, daher sind ihre Empfänger pausiert:\\nProjects/Trip/ (mit bob)\\nStelle den Ordner wieder her, oder beende die Freigabe in de\",\"Geteilte Ordner fehlen in deinem Repo, daher sind ihre Empfänger pausiert:\\nProjects/Trip/ (mit bob)\\nStelle den Ordner wieder her, oder beende die Freigabe in de\"]; B ok=false notices=[\"Geteilte Ordner fehlen in deinem Repo, daher sind ihre Empfänger pausiert:\\nProjects/Trip/ (mit bob)\\nStelle den Ordner wieder her, oder beende die Freigabe in de\",\"Geteilte Ordner fehlen in deinem Repo, daher sind ihre Empfänger pausiert:\\nProjects/Trip/ (mit bob)\\nStelle den Ordner wieder her, oder beende die Freigabe in de\"]; stable=true; after git revert of that commit: A has 125, B has 125, stable=true"
+    "observed": "files on A before=125, after=0, on B after=0; A ok=false notices=[\"Geteilte Ordner fehlen in deinem Repo, daher sind ihre Empfänger pausiert:\\nProjects/Trip/ (mit bob)\\nStelle den Ordner wieder her, oder beende die Freigabe in de\",\"Geteilte Ordner fehlen in deinem Repo, daher sind ihre Empfänger pausiert:\\nProjects/Trip/ (mit bob)\\nStelle den Ordner wieder her, oder beende die Freigabe in de\"]; B ok=false notices=[\"Geteilte Ordner fehlen in deinem Repo, daher sind ihre Empfänger pausiert:\\nProjects/Trip/ (mit bob)\\nStelle den Ordner wieder her, oder beende die Freigabe in de\"]; stable=true; after git revert of that commit: A has 125, B has 125, stable=true"
   }
 ]

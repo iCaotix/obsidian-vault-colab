@@ -111,7 +111,7 @@ goes through the share.
 
 ## Results of the last run
 
-The plugin after 0.13.4, with the deletion guard and the downloads in groups, on 2026-12-19, on a Mac. The column *Remotely Save* shows the result of the same
+The plugin after 0.13.4, with the deletion guard, the downloads in groups and Git LFS, on 2026-12-19, on a Mac. The column *Remotely Save* shows the result of the same
 scenario with Remotely Save 0.5.25 and S3.
 
 | Test | Device | Share | Remotely Save | |
@@ -143,7 +143,7 @@ scenario with Remotely Save 0.5.25 and S3.
 | X3 | ok | 24 MiB: complete on B. 30 MiB: skipped with a notice. The small note of the same sync arrives |
 | X4 | ok | The upload continues from `uploads/` after the reload. The file is not in the working copy before it is complete. B never gets a part of it |
 | M2 | ok | B skips the 2 MiB file with a notice and gets the small note. After the limit is removed, B gets the file |
-| X7 | ok | The first download takes 1.3 s: [Speed of the first download](#speed-of-the-first-download) |
+| X7 | ok | The first download takes 1.6 s: [Speed of the first download](#speed-of-the-first-download) |
 | X8 | ok | Read only: the 2 changes of Bob stay on his device, with a notice. After "can edit", they go to Alice |
 | X10 | ok | The copies `note (conflict 2026-12-19 alice).md` and `… alice 2).md`. The three texts stay |
 | X12 | **surprise** | Bob is the author and Alice the co-author: [V5](#author-and-co-authors-of-a-save) |
@@ -178,7 +178,7 @@ the fetch interval 0. The file is `probe-download-interval-0.txt` in
 
 | Measurement | Time |
 | --- | --- |
-| First download in the plugin (X7) | 1.3 s |
+| First download in the plugin (X7) | 1.6 s |
 | 1,000 files in groups of 100 (`GET /mounts/{id}/blobs`) | 0.2 s, 10 requests |
 | 1,000 blob requests, one at a time | 41.1 s, 13.1 ms each, with waits after a 429 |
 | Upload of 1,000 notes in 20 requests | 10.5 s |

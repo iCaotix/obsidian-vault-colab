@@ -158,7 +158,7 @@
     "title": "More than half of all notes change on A in one sync",
     "expect": "All changes arrive on B; nothing is lost (Vault Colab has no change protection)",
     "verdict": "ok",
-    "observed": "changed 40 of 83 files; A ok=true (738 ms); B ok=true, B has 40/40; notices=[]; stable=true"
+    "observed": "changed 40 of 83 files; A ok=true (828 ms); B ok=true, B has 40/40; notices=[]; stable=true"
   },
   {
     "id": "R6",
@@ -186,7 +186,7 @@
     "title": "Modification time of a note downloaded to B",
     "expect": "B keeps the time of the last edit on A",
     "verdict": "surprise",
-    "observed": "A mtime=2020-01-01T00:00:00.000Z, B mtime=2026-12-19T03:27:43.127Z (Git does not store times)"
+    "observed": "A mtime=2020-01-01T00:00:00.000Z, B mtime=2026-12-19T14:23:52.443Z (Git does not store times)"
   },
   {
     "id": "R10",
