@@ -63,25 +63,6 @@ deployment repo.
       Open: how long `requestUrl` waits for the answer to the last piece while the service
       stores the file. If this is too short for a very large file, the last piece can answer
       `received`, and the plugin asks again until the file is stored.
-- [ ] `M` **Download many files in one request.** The first download of 1,000 notes takes 41
-      seconds with the default settings, on one computer. The plugin gets one file in each
-      request, one after the other. For each request, the service runs `RepoManager.fresh()`
-      under the lock of the repo: 6 `git` processes, also when the file is in the cached tree.
-      Parallel requests wait for the lock. It also waits while the service stores a file of a
-      different device, pushes or fetches. After approximately 1,000 files, the limit of 600
-      reads in one minute decreases the speed to 10 files each second. Thus 10,000 notes take
-      approximately 16 minutes. The solution has two parts:
-      - **Read a blob without the lock of the repo.** While the cached tree is that of the last
-        known working copy, do the access check against it, without the lock and without a new
-        diff of the working copy. Also keep the sizes of the files there. Then there is only one
-        git process for each file or piece.
-      - **A request for many files.** It sends the contents of a list of shas, up to a total
-        size, as the change request does for uploads. Then one read of the rate limit gets many
-        files. The response is binary: a short JSON header with the shas and the sizes, then the
-        bytes of the files, one after the other. There is no base64.
-
-      **Check:** X7 and `probe-download.mjs` of the
-      [scenario tests](docs/scenario-tests.md#speed-of-the-first-download) (finding V4).
 
 ## P3 — Deployment
 

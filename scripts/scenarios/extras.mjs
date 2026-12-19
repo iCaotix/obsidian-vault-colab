@@ -51,11 +51,19 @@ async function converge(vs = [A, B]) {
   const last = await sync(vs[vs.length - 1], 'check');
   return { quiet: [...out, last].every((r) => r.ok) && last.written.length === 0 };
 }
+/** The deletions of the clean-up must not wait for a question (docs/design/sync.md, Deletions). */
 async function clean(vs = [A, B]) {
-  if (await A.exists('X')) await A.remove('X');
-  await converge(vs);
-  for (const v of vs) if (await v.exists('X')) await v.remove('X');
-  await converge(vs);
+  const devices = [...new Set([A, ...vs])];
+  const limits = await Promise.all(devices.map(async (v) => (await v.settings()).maxDeletions));
+  for (const v of devices) await v.setSettings({ maxDeletions: Number.MAX_SAFE_INTEGER });
+  try {
+    if (await A.exists('X')) await A.remove('X');
+    await converge(vs);
+    for (const v of vs) if (await v.exists('X')) await v.remove('X');
+    await converge(vs);
+  } finally {
+    for (const [i, v] of devices.entries()) await v.setSettings({ maxDeletions: limits[i] });
+  }
 }
 function writeRandom(file, size) {
   mkdirSync(path.dirname(file), { recursive: true });

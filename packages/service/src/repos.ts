@@ -510,6 +510,15 @@ export class RepoManager {
     }
   }
 
+  /**
+   * The clone without the lock and without Git, only to read blobs. Git can
+   * read objects while a different process writes. Null if there is no clone.
+   */
+  readOnly(row: RepoRow): BareRepo | null {
+    const dir = this.dir(row.id);
+    return row.state !== 'unverified' && existsSync(dir) ? new BareRepo(dir, row.branch, { kind: 'none' }) : null;
+  }
+
   /** The last fetch or push after the start of the service. Null if there was none. */
   lastFetchAt(id: number): string | null {
     const at = this.lastFetch.get(id);

@@ -269,6 +269,26 @@ export class BareRepo {
     return stdout;
   }
 
+  /** One git process gets all of them. A sha that the repo does not have is not in the result. */
+  async readBlobs(shas: readonly string[]): Promise<Map<string, Buffer>> {
+    const blobs = new Map<string, Buffer>();
+    if (shas.length === 0) return blobs;
+    const input = `${[...new Set(shas)].join('\n')}\n`;
+    const { stdout } = await git(['cat-file', '--batch'], { cwd: this.dir, input });
+    // Each object: "<sha> <type> <size>\n<content>\n", or "<sha> missing\n".
+    let at = 0;
+    while (at < stdout.length) {
+      const end = stdout.indexOf(10, at);
+      const [sha, type, size] = stdout.subarray(at, end).toString('utf8').split(' ');
+      at = end + 1;
+      if (type === 'missing' || size === undefined) continue;
+      const n = Number(size);
+      if (type === 'blob') blobs.set(sha!, stdout.subarray(at, at + n));
+      at += n + 1;
+    }
+    return blobs;
+  }
+
   /** One git process gets all of them. */
   async blobSizes(shas: readonly string[]): Promise<Map<string, number>> {
     if (shas.length === 0) return new Map();

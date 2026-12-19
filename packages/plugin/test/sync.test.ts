@@ -36,6 +36,9 @@ class Device {
   /** Gives an error for requests with changes, as if the device goes offline during a sync. */
   offlineForCommits = false;
   changeRequests = 0;
+  /** Requests for one file, and for a group of files. */
+  blobRequests = 0;
+  groupRequests = 0;
   /** The files that this device uploaded as raw bytes. */
   uploads = 0;
   /** The number of bytes of each piece that this device sent. */
@@ -53,7 +56,7 @@ class Device {
   /** It replaces the value of the service. Thus small files can test uploads. */
   maxInlineBytes: number | null = null;
   maxCommitBytes: number | null = null;
-  /** Runs one time before the next blob read of this device, to let a change of a different device come in between. */
+  /** Runs one time before the next blob read of this device, alone or in a group, to let a change of a different device come in between. */
   beforeBlob: (() => Promise<void>) | null = null;
   /** The vault paths of notes that are live on this device now. */
   readonly live = new Set<string>();
@@ -81,7 +84,9 @@ class Device {
             return Promise.reject(new Error('offline'));
           this.parts.push(Number(part[1]));
         }
-        if (req.url.includes('/blob/') && this.beforeBlob) {
+        if (req.url.includes('/blob/')) this.blobRequests++;
+        if (req.url.includes('/blobs?')) this.groupRequests++;
+        if ((req.url.includes('/blob/') || req.url.includes('/blobs?')) && this.beforeBlob) {
           const hook = this.beforeBlob;
           this.beforeBlob = null;
           await hook();
@@ -1085,6 +1090,25 @@ describe('cases that are not in the walkthrough', () => {
   });
 });
 
+describe('downloads', () => {
+  it('gets small files in groups of up to 100 files', async () => {
+    await phone.sync();
+    for (let i = 0; i < 120; i++) marcel.files.set(`Group/n${i}.md`, `note ${i}\n`);
+    await marcel.sync();
+    const [blobs, groups] = [phone.blobRequests, phone.groupRequests];
+    const [r] = await phone.sync();
+    expect(r!.pulled).toBe(120);
+    expect(phone.groupRequests - groups).toBe(2);
+    expect(phone.blobRequests - blobs).toBe(0);
+    expect(phone.files.text('Group/n119.md')).toBe('note 119\n');
+    for (let i = 0; i < 120; i++) await marcel.files.remove(`Group/n${i}.md`);
+    marcel.maxDeletions = 1000;
+    await marcel.sync();
+    marcel.maxDeletions = undefined;
+    await phone.sync();
+  });
+});
+
 describe('deletions', () => {
   const notes = (folder: string, n: number) => Array.from({ length: n }, (_, i) => `${folder}/n${i}.md`);
   const add = async (d: Device, paths: string[]) => {
@@ -1596,6 +1620,7 @@ describe('paths from the service', () => {
     const api: SyncApi = {
       tree: async () => ({ head: 'a'.repeat(40), files, unsaved: [], ignore: '' }),
       blob: async (_mount, sha) => blobs.get(sha)!,
+      blobs: async (_mount, shas) => new Map(shas.map((sha) => [sha, blobs.get(sha)!] as const)),
       blobPart: async (_mount, sha, offset, length) => blobs.get(sha)!.slice(offset, offset + length),
       upload: async () => {
         throw new Error('nothing to send');

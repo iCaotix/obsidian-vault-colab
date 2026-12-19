@@ -44,7 +44,7 @@ The scripts:
 | `setup.mjs` | Builds the plugin, makes the accounts, repos, vaults and the profile, starts the service and Obsidian, accepts the trust prompt, logs the devices in, and shares `Projects/Trip` with bob |
 | `scenarios.mjs` | The 30 scenarios with two devices, in the mode `device` or `share` |
 | `extras.mjs` | The extra tests |
-| `probe-download.mjs`, `probe-blob-cost.mjs`, `probe-authorship.mjs` | Measurements through the API for [finding V4](#speed-of-the-first-download) and [finding V5](#author-and-co-authors-of-a-save) |
+| `probe-download.mjs`, `probe-authorship.mjs` | Measurements through the API for [the speed of the first download](#speed-of-the-first-download) and [finding V5](#author-and-co-authors-of-a-save) |
 | `lib.mjs` | The vaults over CDP, the service over HTTP, the repos with `git` |
 | `service.sh`, `obsidian.sh`, `run.sh` | Start the service, start Obsidian, run the tests |
 
@@ -72,12 +72,12 @@ npm run scenarios:plugin                        # after a change to the plugin: 
 scripts/scenarios/run.sh extras                 # only one part: device, share or extras
 MODE=share node scripts/scenarios/scenarios.mjs C1 R11   # only some scenarios. The other results stay
 node scripts/scenarios/extras.mjs X12
-node scripts/scenarios/probe-download.mjs       # the speed probes write scripts/scenarios/results/probe-*.txt
+node scripts/scenarios/probe-download.mjs       # the speed probe writes scripts/scenarios/results/probe-download-interval-<ms>.txt
 kill $(lsof -t -iTCP:8790 -sTCP:LISTEN)         # stop the service
 rm -rf dev/scenarios                            # start again from nothing (stop the service and the test Obsidian first)
 ```
 
-For the speed probes with the default fetch interval of the service, stop the service and start
+For the speed probe with the default fetch interval of the service, stop the service and start
 it with `FETCH_INTERVAL_MS=60000 scripts/scenarios/service.sh`. The other tests need the
 interval 0.
 
@@ -143,7 +143,7 @@ scenario with Remotely Save 0.5.25 and S3.
 | X3 | ok | 24 MiB: complete on B. 30 MiB: skipped with a notice. The small note of the same sync arrives |
 | X4 | ok | The upload continues from `uploads/` after the reload. The file is not in the working copy before it is complete. B never gets a part of it |
 | M2 | ok | B skips the 2 MiB file with a notice and gets the small note. After the limit is removed, B gets the file |
-| X7 | ok | Correct, but slow: [V4](#speed-of-the-first-download) |
+| X7 | ok | The first download takes 1.3 s: [Speed of the first download](#speed-of-the-first-download) |
 | X8 | ok | Read only: the 2 changes of Bob stay on his device, with a notice. After "can edit", they go to Alice |
 | X10 | ok | The copies `note (conflict 2026-12-19 alice).md` and `… alice 2).md`. The three texts stay |
 | X12 | **surprise** | Bob is the author and Alice the co-author: [V5](#author-and-co-authors-of-a-save) |
@@ -165,49 +165,28 @@ The worst first. The column *TODO* links to the item that corrects the finding.
 | # | What happens | Test | TODO |
 | --- | --- | --- | --- |
 | V3 | **A device without sync state brings back a deleted note.** B lost `state/`, and A deleted a note. B uploaded its copy as a new file, so the note came back on A. The edited note got a conflict copy, so no text was lost. Remotely Save does the same | R1 | [Parked](../TODO.md#parked) |
-| V4 | **The first download is slow.** 1,000 notes take 40 to 80 seconds, on one computer. Remotely Save needs 2 to 3 seconds with a local server | X7 | [Download many files in one request](../TODO.md#p1--wrong-today) |
 | V5 | **The author of a save can be the wrong person.** The service counts the full size of each upload, not the size of the change | X12 | [Parked](../TODO.md#parked) |
 | V7 | **A deletion by a different Git client goes to all devices.** This is the design. `git revert` of the commit restores the files. In the mode `share`, the share pauses, and Bob keeps his copy | R3, R12 | — |
 | V9 | **Empty folders do not sync, and a pulled file gets the time of the pull.** Git stores neither | P8, R9 | [Keep the dates of a file](../TODO.md#parked) |
 
 ## Speed of the first download
 
-X7 measures the plugin. The probes measure the API, with the same 1,000 notes of approximately
-520 bytes. All numbers are from one Mac, with the service on the same computer.
+X7 measures the plugin. `probe-download.mjs` measures the API with the same 1,000 notes of
+approximately 520 bytes. The numbers are from one Mac, with the service on the same computer and
+the fetch interval 0. The file is `probe-download-interval-0.txt` in
+[results](../scripts/scenarios/results).
 
-| Measurement | Interval 0 (the tests) | Interval 60,000 ms (the default) |
-| --- | --- | --- |
-| First download in the plugin (X7) | 82.3 s | not measured |
-| 1,000 blob requests, one at a time | 78.5 s (78.5 ms each) | 40.6 s (39.2 ms each) |
-| The same 1,000 again, 8 at a time | 66.8 s | 99.7 s, with 680 waits after a 429 |
-| `git` processes for each blob request | 9 | 6 |
-| Upload of 1,000 notes in 20 requests | 10.5 s | 9.0 s |
+| Measurement | Time |
+| --- | --- |
+| First download in the plugin (X7) | 1.3 s |
+| 1,000 files in groups of 100 (`GET /mounts/{id}/blobs`) | 0.2 s, 10 requests |
+| 1,000 blob requests, one at a time | 41.1 s, 13.1 ms each, with waits after a 429 |
+| Upload of 1,000 notes in 20 requests | 10.5 s |
 
-The files are `probe-download-interval-<ms>.txt` and `probe-blob-cost.txt` in
-[results](../scripts/scenarios/results). The number of `git` processes comes from a `git`
-script on the `PATH` of the service that wrote each command to a file.
-
-A blob request costs the same with 170 and with 2,170 files in the working copy. A `HEAD` request
-costs the same as a `GET`. Thus the time goes before the transfer. One `git` process costs
-approximately 6 ms on this Mac. With the default interval, the second pass is slower than the
-first: the first pass used the 600 reads, so the second pass goes at 10 files each second.
-
-Where the time goes:
-
-1. The plugin downloads one file in each request, and one file after the other.
-   `SyncEngine.syncMount` waits for each `apply`, and each pull calls `api.blob`
-   (`GET /mounts/{id}/blob/{sha}`). Uploads go in requests of 50 files.
-2. For each blob request, the service calls `mounts.shas()`, and thus `RepoManager.fresh()`.
-   This holds the lock of the repo and runs `rev-parse` two times, `rev-list` and `diff-tree`. Then
-   `streamBlob` runs `cat-file -s` and `cat-file blob`. With the interval 0, each request also
-   runs `git fetch` and `count-objects`.
-3. The lock of the repo puts parallel requests in a line. With the interval 0, 8 parallel
-   requests are only 15 % faster.
-4. The service accepts 600 reads in one minute for each user (`DEFAULT_RATE_LIMITS`): 600 at the
-   start, then 10 each second. Each file is one read. At 25 requests each second, the 600 are
-   used after approximately 1,000 files. Then the download continues at 10 files each second.
-   The plugin waits after a 429 and tries again. Thus the sync completes, but slowly: 5,000
-   notes take approximately 7 minutes, and 10,000 notes approximately 16 minutes.
+The plugin gets small files in groups ([Downloads](design/sync.md#sync-algorithm)). Each group
+is one read of the rate limit of 600 reads in one minute. A read of a blob in the cached tree of
+the last working copy uses no lock and no fetch. Thus a download does not wait for the changes of
+other devices. Large files still go one by one, in pieces.
 
 ## Author and co-authors of a save
 

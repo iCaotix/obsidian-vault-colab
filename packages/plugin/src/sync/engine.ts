@@ -9,6 +9,7 @@ import {
   type TreeFile,
 } from '@vault-colab/shared';
 import { ApiError, toBase64 } from '../api.ts';
+import { BlobGroups } from './batch.ts';
 import { Incoming } from './incoming.ts';
 import { isTextPath, mergeText, type ParseYaml } from './merge.ts';
 import type {
@@ -109,6 +110,8 @@ export class SyncEngine {
    * not in a base. Without this map, each sync reads and hashes it again.
    */
   private readonly hashed = new Map<string, BaseEntry>();
+  /** The small files to pull, for each attempt of a mount sync. */
+  private readonly groups = new WeakMap<MountContext, BlobGroups>();
 
   constructor(
     fs: FileStore,
@@ -170,6 +173,13 @@ export class SyncEngine {
       result.refusedPaths = [...refused].map((p) => m.folder + p);
       /** A blob or a local file changed during this attempt. The next attempt reads the two sides again. */
       let stale = false;
+      const wanted = [...paths].flatMap((path) => {
+        const rem = remote.get(path);
+        if (!rem || isLarge(m, rem.size) || refused.has(path) || handled.has(path)) return [];
+        if (rem.sha === st.files[path]?.sha || rem.sha === local.get(path)?.sha) return [];
+        return m.exclude(m.folder + path) ? [] : [rem];
+      });
+      this.groups.set(m, new BlobGroups(this.api, m.id, wanted));
       for (const path of paths) {
         if (refused.has(path)) continue;
         if (handled.has(path) || blocked.has(path) || result.skipped.includes(m.folder + path)) continue;
@@ -476,7 +486,7 @@ export class SyncEngine {
   /** Null for a large file, which waits in the download folder of the mount. */
   private async fetch(m: MountContext, path: string, rem: TreeFile): Promise<Uint8Array | null> {
     const { sha, size } = rem;
-    if (!isLarge(m, size)) return this.api.blob(m.id, sha);
+    if (!isLarge(m, size)) return (this.groups.get(m) ?? new BlobGroups(this.api, m.id, [])).blob(sha);
     await this.incoming(m).download(sha, size, (offset) => {
       m.progress?.({ direction: 'receive', vaultPath: m.folder + path, done: offset, size });
       return this.api.blobPart(m.id, sha, offset, Math.min(m.limits.pieceBytes, size - offset));

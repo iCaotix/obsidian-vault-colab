@@ -214,6 +214,20 @@ export class Mounts {
     return { repo, head, files, unsaved };
   }
 
+  /**
+   * For a read of blobs. While the cached tree of the mount is that of the last
+   * known working copy, this uses no lock, no fetch and no Git. Thus a read does
+   * not wait for the changes and the pushes of other devices. If a blob is not
+   * in the cached tree, `shas` reads the working copy again.
+   */
+  async readable(r: ResolvedMount, wanted: readonly string[]): Promise<{ repo: BareRepo; shas: Set<string> }> {
+    const head = this.repos.lastWorkOf(r.repo.id);
+    const cached = head ? this.subtrees.get(this.subtreeKey(r)) : undefined;
+    const repo = cached?.head === head ? this.repos.readOnly(r.repo) : null;
+    if (repo && cached && wanted.every((sha) => cached.shas.has(sha))) return { repo, shas: cached.shas };
+    return this.shas(r);
+  }
+
   async shas(r: ResolvedMount): Promise<{ repo: BareRepo; shas: Set<string> }> {
     const { repo, head } = await this.repos.fresh(r.repo);
     const key = this.subtreeKey(r);

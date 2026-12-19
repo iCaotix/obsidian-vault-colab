@@ -25,6 +25,7 @@ The plugin uses a JSON API. All the endpoints must have a session. The exception
 | `PATCH /mounts/{id}`, `DELETE /mounts/{id}` | user of the vault | Rename a share mount, or remove it from this vault | none |
 | `GET /mounts/{id}/tree` | user of the vault | `{head, files:[{path, sha, size}]}`, with paths relative to the mount | `git fetch`, `git ls-tree -r -l <head> -- <path>` |
 | `GET /mounts/{id}/blob/{sha}` | user of the vault | The raw content as a stream, only if `sha` is in the current subtree of the mount. With `?offset=&length=`, only that part, with a maximum of 4 MiB | `git cat-file blob <sha>` |
+| `GET /mounts/{id}/blobs?shas=` | user of the vault | Many small files in one request ([Many files in one request](#many-files-in-one-request)) | `git cat-file --batch-check`, `git cat-file --batch` |
 | `POST /mounts/{id}/blobs/{sha}?size=&offset=` | user of the vault, `rw` for shares | A piece of a file that is too large for an inline change, as raw bytes: `{received}`, or `{sha, size}` after the last piece ([Large files](large-files.md)) | `git hash-object -w <file>` |
 | `GET /mounts/{id}/tree` also answers `unsaved` | | The paths of the mount that are different from the branch ([Working copy and Save](working-copy.md)) | |
 | `POST /mounts/{id}/changes` | user of the vault, `rw` for shares | Apply changes to the working copy. Returns its new `head` | see below, without the push |
@@ -55,6 +56,25 @@ Root mounts and share mounts have ids from the same table. Thus all sync calls h
   ]
 }
 ```
+
+## Many files in one request
+
+`shas` contains up to 100 blob shas, separated by commas. The answer contains the files of the
+mount up to the inline limit (1 MiB), in the sequence of the request, up to 8 MiB in total. It
+does not contain the other files, and the device gets them one by one. The answer is binary:
+
+1. 4 bytes, big-endian: the length of the header.
+2. The header, JSON: `{"files": [{"sha": "…", "size": 520}]}`.
+3. The bytes of each file of the header, one after the other.
+
+There is no base64. The format is in `packages/shared/src/batch.ts`. A service of an older
+version answers `404`, and an older peer answers `403`. The device then gets each file alone.
+
+While the cached tree of the mount is that of the last known working copy, a read of blobs
+(this route and `GET /mounts/{id}/blob/{sha}`) uses no lock of the repo and no fetch. Git can
+read objects while a different process writes. Thus a download does not wait while the service
+stores a file of a different device, pushes or fetches. A sha that the cached tree does not
+contain goes through the full check.
 
 ## How the service commits
 

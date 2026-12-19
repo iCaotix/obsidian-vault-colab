@@ -1,3 +1,4 @@
+export * from './batch.ts';
 export * from './canvas.ts';
 export * from './classify.ts';
 export * from './hash.ts';

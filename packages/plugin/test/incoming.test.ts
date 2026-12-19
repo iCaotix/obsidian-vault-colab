@@ -16,12 +16,12 @@ const STATE = '.obsidian/plugins/vault-colab/state/';
 
 class Service implements SyncApi {
   readonly files = new Map<string, Uint8Array>();
-  readonly blobs = new Map<string, Uint8Array>();
+  readonly stored = new Map<string, Uint8Array>();
   readonly sent: string[] = [];
 
   async put(path: string, data: Uint8Array) {
     this.files.set(path, data);
-    this.blobs.set(await gitBlobSha(data), data);
+    this.stored.set(await gitBlobSha(data), data);
   }
 
   async tree() {
@@ -32,22 +32,26 @@ class Service implements SyncApi {
   }
 
   async blob(_mount: number, sha: string) {
-    return this.blobs.get(sha)!;
+    return this.stored.get(sha)!;
+  }
+
+  async blobs(_mount: number, shas: readonly string[]) {
+    return new Map(shas.map((sha) => [sha, this.stored.get(sha)!] as const));
   }
 
   async blobPart(_mount: number, sha: string, offset: number, length: number) {
-    return this.blobs.get(sha)!.slice(offset, offset + length);
+    return this.stored.get(sha)!.slice(offset, offset + length);
   }
 
   async upload(_mount: number, sha: string, content: Uint8Array) {
-    this.blobs.set(sha, content);
+    this.stored.set(sha, content);
   }
 
   async changes(_mount: number, { changes }: Parameters<SyncApi['changes']>[1]) {
     for (const c of changes) {
       this.sent.push(`${c.op} ${c.path}`);
       if (c.op === 'delete') this.files.delete(c.path);
-      else if ('blob' in c && c.blob) this.files.set(c.path, this.blobs.get(c.blob)!);
+      else if ('blob' in c && c.blob) this.files.set(c.path, this.stored.get(c.blob)!);
       else if ('content' in c && c.content) await this.put(c.path, Buffer.from(c.content, 'base64'));
     }
     return { head: 'b'.repeat(40) };

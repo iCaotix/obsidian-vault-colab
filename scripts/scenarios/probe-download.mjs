@@ -1,8 +1,9 @@
-// Finding V4 (X7): where does the time of the first download go? Creates 1,000 notes in the working
-// copy over the API, reads their blobs one at a time and 8 at a time, then deletes them. Run it with
+// The speed of the first download (X7). Creates 1,000 notes in the working copy over the API, reads
+// their blobs one at a time, 8 at a time and in groups of 100, then deletes them. Run it with
 // the same FETCH_INTERVAL_MS as the service.
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { decodeBlobBatch } from '../../packages/shared/src/batch.ts';
 import { api, login, RESULTS_DIR, SERVICE } from './lib.mjs';
 
 const out = [];
@@ -42,6 +43,23 @@ const get = async (f) => {
   }
 };
 try {
+  // As the plugin: groups of up to 100 files (GET /mounts/{id}/blobs).
+  t0 = performance.now();
+  let got = 0;
+  for (let i = 0; i < mine.length; i += 100) {
+    const shas = mine.slice(i, i + 100).map((f) => f.sha);
+    const r = await fetch(`${SERVICE}/mounts/${M}/blobs?shas=${shas.join(',')}`, {
+      headers: { authorization: `Bearer ${t}` },
+    });
+    if (r.status === 429) {
+      await new Promise((ok) => setTimeout(ok, 1000));
+      i -= 100;
+      continue;
+    }
+    if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+    got += decodeBlobBatch(new Uint8Array(await r.arrayBuffer())).size;
+  }
+  say(`groups of 100: ${((performance.now() - t0) / 1000).toFixed(1)} s for ${got} files in 10 requests`);
   const times = [];
   t0 = performance.now();
   for (const f of mine) {

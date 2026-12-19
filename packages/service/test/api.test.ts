@@ -1,7 +1,16 @@
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { stripVTControlCharacters } from 'node:util';
-import type { MeResponse, OwnedShareInfo, RepoInfo, SessionInfo, TreeResponse, VaultInfo } from '@vault-colab/shared';
+import {
+  decodeBlobBatch,
+  LIMITS,
+  type MeResponse,
+  type OwnedShareInfo,
+  type RepoInfo,
+  type SessionInfo,
+  type TreeResponse,
+  type VaultInfo,
+} from '@vault-colab/shared';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp, MAX_COMMIT_BODY_BYTES } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
@@ -9,7 +18,7 @@ import { Db, MIGRATIONS } from '../src/db.ts';
 import { git } from '../src/git/exec.ts';
 import { BareRepo } from '../src/git/repo.ts';
 import { decryptSecret } from '../src/security.ts';
-import { b64, passwordOf, type Service, useService } from './service.ts';
+import { b64, gitSha, passwordOf, type Service, useService } from './service.ts';
 
 async function branchFile(remote: string, path: string): Promise<string | null> {
   try {
@@ -300,6 +309,39 @@ describe('shares', () => {
 
     const inbox = await s.sha('marcel', marcelRoot, 'Inbox.md');
     expect((await s.call('anna', 'GET', `/mounts/${annaTrip}/blob/${inbox}`)).status).toBe(404);
+  });
+
+  it('gives many files in one request, only those of the mount and up to the inline limit', async () => {
+    const packing = await s.sha('anna', annaTrip, 'Packing.md');
+    const inbox = await s.sha('marcel', marcelRoot, 'Inbox.md');
+    const big = Buffer.alloc(LIMITS.maxInlineBytes + 1, 7);
+    const pieceSha = gitSha(big);
+    const upload = await s.app.request(`/mounts/${marcelRoot}/blobs/${pieceSha}?size=${big.length}&offset=0`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${s.tokens.marcel}`, 'content-type': 'application/octet-stream' },
+      body: big,
+    });
+    expect(upload.status).toBe(201);
+    await s.ok('marcel', 'POST', `/mounts/${marcelRoot}/changes`, {
+      changes: [{ op: 'create', path: 'Projects/Trip/big.bin', blob: pieceSha }],
+    });
+    const get = (who: string, mount: number, shas: string[]) =>
+      s.app.request(`/mounts/${mount}/blobs?shas=${shas.join(',')}`, {
+        headers: { authorization: `Bearer ${s.tokens[who]}` },
+      });
+    const res = await get('anna', annaTrip, [packing, inbox, pieceSha, packing]);
+    expect(res.status).toBe(200);
+    const files = decodeBlobBatch(new Uint8Array(await res.arrayBuffer()));
+    expect([...files.keys()]).toEqual([packing]);
+    expect(new TextDecoder().decode(files.get(packing))).toBe('- tent\n');
+
+    const tooMany = Array.from({ length: LIMITS.maxBatchFiles + 1 }, () => packing);
+    expect((await get('anna', annaTrip, tooMany)).status).toBe(400);
+    expect((await get('anna', annaTrip, ['not-a-sha'])).status).toBe(400);
+    const big2 = await s.sha('marcel', marcelRoot, 'Projects/Trip/big.bin');
+    await s.ok('marcel', 'POST', `/mounts/${marcelRoot}/changes`, {
+      changes: [{ op: 'delete', path: 'Projects/Trip/big.bin', sha: big2 }],
+    });
   });
 
   it('saves the edit of the recipient to the repo of the owner, with the recipient as the author', async () => {

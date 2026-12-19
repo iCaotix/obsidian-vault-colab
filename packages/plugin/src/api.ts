@@ -3,6 +3,7 @@ import {
   CLIENT_VERSION_HEADER,
   type CommitRequest,
   type CommitResponse,
+  decodeBlobBatch,
   type ErrorResponse,
   type FederationAbout,
   type FederationSession,
@@ -323,6 +324,15 @@ export class ApiClient implements SyncApi {
 
   async blob(mountId: number, sha: string): Promise<Uint8Array> {
     return (await this.request('GET', `/mounts/${mountId}/blob/${sha}`)).bytes;
+  }
+
+  /**
+   * Many small files in one request (docs/design/api.md, Many files in one
+   * request). The answer does not contain all the files. A service that does not
+   * have the route gives 404.
+   */
+  async blobs(mountId: number, shas: readonly string[]): Promise<Map<string, Uint8Array>> {
+    return decodeBlobBatch((await this.request('GET', `/mounts/${mountId}/blobs?shas=${shas.join(',')}`)).bytes);
   }
 
   async blobPart(mountId: number, sha: string, offset: number, length: number): Promise<Uint8Array> {

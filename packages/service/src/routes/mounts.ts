@@ -1,5 +1,7 @@
 import {
+  encodeBlobBatch,
   type HeadsResponse,
+  LIMITS,
   mountIgnore,
   type PieceResponse,
   type RevertResponse,
@@ -157,7 +159,7 @@ export function mountRoutes(deps: Deps) {
     const r = mounts.resolve(param(c, 'id'), user.id);
     const sha = c.req.param('sha');
     if (!S.BLOB_SHA.test(sha)) throw notFound();
-    const { repo, shas } = await mounts.shas(r);
+    const { repo, shas } = await mounts.readable(r, [sha]);
     // Also permits the version on the branch of an unsaved file, for its diff.
     if (!shas.has(sha) && !(await mounts.unsaved(r)).some((ch) => ch.oldSha === sha)) {
       throw notFound('blob_not_in_mount');
@@ -171,6 +173,37 @@ export function mountRoutes(deps: Deps) {
     if (c.req.method === 'HEAD') return c.body(null, 200, headers);
     stream.once('close', slot(downloads, `user:${user.id}`));
     return c.body(sendStream(stream, config.stallMs ?? STALL_MS), 200, headers);
+  });
+
+  // docs/design/api.md, Many files in one request. Only files up to the inline
+  // limit, in the sequence of the request, up to maxBatchBytes. The answer does
+  // not contain the other files. The device gets them one by one.
+  r.get('/mounts/:id/blobs', async (c) => {
+    const user = c.get('user');
+    const r = mounts.resolve(param(c, 'id'), user.id);
+    const wanted = [...new Set(query(c, S.BlobBatch).shas)];
+    const { repo, shas } = await mounts.readable(r, wanted);
+    const done = slot(downloads, `user:${user.id}`);
+    try {
+      const sizes = await repo.blobSizes(wanted.filter((sha) => shas.has(sha)));
+      const picked: string[] = [];
+      let total = 0;
+      for (const sha of wanted) {
+        const size = sizes.get(sha);
+        if (size === undefined || size > LIMITS.maxInlineBytes) continue;
+        if (total + size > LIMITS.maxBatchBytes) break;
+        picked.push(sha);
+        total += size;
+      }
+      const blobs = await repo.readBlobs(picked);
+      const files = picked.flatMap((sha) => {
+        const bytes = blobs.get(sha);
+        return bytes ? [{ sha, bytes }] : [];
+      });
+      return c.body(encodeBlobBatch(files), 200, { 'content-type': 'application/octet-stream' });
+    } finally {
+      done();
+    }
   });
 
   // docs/design/large-files.md.

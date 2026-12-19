@@ -152,6 +152,11 @@ export class Services implements SyncApi {
     return client.blob(id, sha);
   }
 
+  blobs(mountId: number, shas: readonly string[]): Promise<Map<string, Uint8Array>> {
+    const { client, id } = this.route(mountId);
+    return client.blobs(id, shas);
+  }
+
   blobPart(mountId: number, sha: string, offset: number, length: number): Promise<Uint8Array> {
     const { client, id } = this.route(mountId);
     return client.blobPart(id, sha, offset, length);

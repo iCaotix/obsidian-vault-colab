@@ -63,6 +63,8 @@ export interface PieceOptions {
 export interface SyncApi {
   tree(mountId: number): Promise<TreeResponse>;
   blob(mountId: number, sha: string): Promise<Uint8Array>;
+  /** Many small files in one request. The result can be without some of them. */
+  blobs(mountId: number, shas: readonly string[]): Promise<Map<string, Uint8Array>>;
   blobPart(mountId: number, sha: string, offset: number, length: number): Promise<Uint8Array>;
   /** For a file larger than the inline limit, before the change that identifies the file by its sha. */
   upload(mountId: number, sha: string, content: Uint8Array, options: PieceOptions): Promise<void>;

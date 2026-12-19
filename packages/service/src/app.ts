@@ -62,6 +62,7 @@ const REMOTE_USER_ROUTES: [string, RegExp][] = [
   ['GET', /^\/vaults\/\d+\/heads$/],
   ['GET', /^\/mounts\/\d+\/(tree|unsaved)$/],
   ['GET', /^\/mounts\/\d+\/blob\/[0-9a-f]{40}$/],
+  ['GET', /^\/mounts\/\d+\/blobs$/],
   ['POST', /^\/mounts\/\d+\/(changes|save|revert|live)$/],
   ['POST', /^\/mounts\/\d+\/blobs\/[0-9a-f]{40}$/],
 ];

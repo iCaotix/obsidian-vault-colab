@@ -19,6 +19,10 @@ export const LIMITS = {
    * contains a large file.
    */
   pieceBytes: 4 * 1024 * 1024,
+  /** One request for many files (GET /mounts/{id}/blobs) gets a maximum of this number of files. */
+  maxBatchFiles: 100,
+  /** One request for many files gets a maximum of this number of bytes. Each file is at most maxInlineBytes. */
+  maxBatchBytes: 8 * 1024 * 1024,
 } as const;
 
 export interface ServiceLimits {

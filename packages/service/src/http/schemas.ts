@@ -149,6 +149,13 @@ const whole = z
   .transform(Number);
 /** The part of a blob to send (docs/design/large-files.md). */
 export const BlobPart = z.object({ offset: whole, length: whole.pipe(z.number().min(1).max(LIMITS.pieceBytes)) });
+/** docs/design/api.md, Many files in one request. The shas are separated by commas. */
+export const BlobBatch = z.object({
+  shas: z
+    .string()
+    .transform((v) => v.split(','))
+    .pipe(z.array(z.string().regex(BLOB_SHA)).min(1).max(LIMITS.maxBatchFiles)),
+});
 /** `offset` is the position of the piece in its file. `size` is the length of that file. */
 export const UploadPiece = z.object({ offset: whole, size: whole.pipe(z.number().min(1)) });
 
