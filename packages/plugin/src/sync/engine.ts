@@ -525,7 +525,8 @@ export class SyncEngine {
     const large = pushes.filter((p) => weight(p) > m.limits.maxInlineBytes);
     const small = pushes.filter((p) => !large.includes(p));
     for (const p of [...small, ...large]) {
-      const size = weight(p);
+      // An upload is not in the request. Thus only inline content counts.
+      const size = large.includes(p) ? 0 : weight(p);
       const full = chunk.length >= m.limits.maxChangesPerCommit;
       // Deletions wait for the next changes. If the sync sends only deletions,
       // they can make a shared folder empty, and the service rejects this.

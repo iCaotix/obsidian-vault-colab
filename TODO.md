@@ -96,13 +96,6 @@ deployment repo.
       Solution: do the same for a local file without a remote file, when its sha is the live
       base. **Check:** a test in `sync.test.ts`, adjacent to the test "immediately after they
       typed in it live". Then test it in the two dev vaults.
-- [ ] `S` **Send uploaded files together in one change request.** `SyncEngine.push` counts an
-      uploaded file in the 8 MiB of a request. The [API](docs/design/api.md#commit-request)
-      does not count it in one of the two limits. Thus 100 photos of 5 MiB make 100 requests and not 2. Each request
-      makes a new state of the working copy and an event to each device. The limit is 60
-      requests in one minute. Solution: count only inline content. There is no separate limit
-      for uploaded files. The limit of 50 changes in each request stays.
-
 - [ ] `! S` **Stop all deletions that empty a share, not only the last request.** The plugin
       sends a maximum of 50 changes in each request (`maxChangesPerCommit`). The service
       examines each request alone for `would_empty_share`. Bob deleted the 119 files of his

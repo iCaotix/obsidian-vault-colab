@@ -51,6 +51,7 @@ class Device {
   beforeUpload: (() => void) | null = null;
   /** It replaces the value of the service. Thus small files can test uploads. */
   maxInlineBytes: number | null = null;
+  maxCommitBytes: number | null = null;
   /** Runs one time before the next blob read of this device, to let a change of a different device come in between. */
   beforeBlob: (() => Promise<void>) | null = null;
   /** The vault paths of notes that are live on this device now. */
@@ -122,6 +123,7 @@ class Device {
     const synced = this.renames.length;
     const limits = syncLimits(me.limits);
     if (this.maxInlineBytes !== null) limits.maxInlineBytes = this.maxInlineBytes;
+    if (this.maxCommitBytes !== null) limits.maxCommitBytes = this.maxCommitBytes;
     if (this.pieceBytes !== null) limits.pieceBytes = this.pieceBytes;
     const contexts = mountContexts(vault, {
       limits,
@@ -1082,6 +1084,20 @@ describe('large files that are uploaded as raw bytes', () => {
     // There is nothing more to upload, because the file is in the base.
     await marcel.sync();
     expect(marcel.uploads - uploads).toBe(1);
+  });
+
+  it('sends uploaded files together, because only inline content counts in the size of a request', async () => {
+    marcel.maxCommitBytes = 100_000;
+    try {
+      for (let i = 0; i < 4; i++) marcel.files.write(`Large/batch-${i}.jpg`, binary(50_000, 19 + i));
+      const [uploads, requests] = [marcel.uploads, marcel.changeRequests];
+      await marcel.sync();
+      expect(marcel.uploads - uploads).toBe(4);
+      expect(marcel.changeRequests - requests).toBe(1);
+      expect((await remoteBytes('Large/batch-3.jpg')).byteLength).toBe(50_000);
+    } finally {
+      marcel.maxCommitBytes = null;
+    }
   });
 
   it('uploads the new content of a renamed file, and a conflict copy of a large file', async () => {
