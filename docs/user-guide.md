@@ -122,6 +122,20 @@ that other users made. You cannot undo it.
 In a folder that is shared with you, you see and change only that folder. In a read-only
 share, you can only look at the changes.
 
+**Deleted files.** If you delete more files than the setting **Ask before more deletions
+than** (20 by default) in one sync of a folder, the plugin does not send the deletions. It
+lists the files and asks: **Delete all** sends the deletions to all devices, and **Restore
+all** brings the files back. Until you answer, automatic sync stops, and the status bar shows
+the number of deletions that wait. If you close the dialog, use **Review held deletions** to
+open it again. A file that you only moved is not a deletion.
+
+The plugin also asks if your deletions make a shared folder empty, because a shared folder
+cannot be empty. Restore the files, or click **Stop sharing** (your folder) or **Leave the
+share** (a folder shared with you).
+
+When a different device deletes a file, your device moves it to the trash of your computer
+or phone, or to the `.trash` folder of the vault. The trash does not sync.
+
 **Revert all unsaved changes…** changes the full vault back to the last save. This includes
 all the unsaved files in all the folders that you can change. One confirmation first shows
 the names of the files. Use this command after an error that went to all the devices. For

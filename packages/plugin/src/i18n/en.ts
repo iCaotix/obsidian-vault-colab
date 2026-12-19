@@ -12,6 +12,7 @@ export const en = {
   'command.pauseHour': 'Pause automatic sync for an hour',
   'command.pause': 'Pause automatic sync until you resume it',
   'command.resume': 'Resume automatic sync',
+  'command.reviewDeletions': 'Review held deletions',
   'command.logIn': 'Log in',
   'command.logOut': 'Log out',
   'command.acceptShares': 'Add a folder shared with you',
@@ -37,6 +38,8 @@ export const en = {
   'status.pausedUntil': ' · paused until {time}',
   'status.loggedOut': 'Vault Colab: logged out',
   'status.unsaved': ' · {n} unsaved',
+  'status.held.one': ' · {n} deletion waits',
+  'status.held.other': ' · {n} deletions wait',
   'status.synced': 'Vault Colab: synced {time}{unsaved}{paused}',
   'status.notSynced': 'Vault Colab: not synced yet{paused}',
   'pause.untilResumed':
@@ -260,6 +263,22 @@ export const en = {
     'In MiB. Larger files stay in their location, and the plugin lists them after a sync. If the field is empty, the limit of the service applies. Use this, for example, to skip videos and large PDFs on a phone. The settings and plugins of Obsidian always sync, at all sizes.',
   'settings.maxFilePlaceholder': "the service's",
   'settings.maxFileInvalid': 'Enter a size above 0 MiB, or nothing for the maximum of the service.',
+  'settings.maxDeletions': 'Ask before more deletions than',
+  'settings.maxDeletionsDesc':
+    'If one sync of a folder has more deletions on this device than this number, the plugin does not send them to the other devices. It asks you first, and automatic sync stops until you answer. A file that moved is not a deletion.',
+  'deletions.title': 'Delete these files on all devices?',
+  'deletions.intro.one':
+    'This device deleted {n} file. Vault Colab did not send the deletion to the other devices. Automatic sync stops until you answer.',
+  'deletions.intro.other':
+    'This device deleted {n} files. Vault Colab did not send the deletions to the other devices. Automatic sync stops until you answer.',
+  'deletions.emptyTitle': 'The shared folder would become empty',
+  'deletions.emptyIntro':
+    'This device deleted all the files in the shared folder {folder}. Vault Colab did not send these deletions, because a shared folder cannot be empty. Restore the files, or end the share. Automatic sync stops until you answer.',
+  'deletions.more': '… and {n} more',
+  'deletions.deleteAll': 'Delete all',
+  'deletions.restoreAll': 'Restore all',
+  'deletions.leave': 'Leave the share',
+  'deletions.stop': 'Stop sharing',
   'settings.askMessage': 'Ask for a message on Save',
   'settings.askMessageDesc':
     'Save asks for a commit message first. If this is off, the message gives the name of the user and the number of files. Show unsaved changes always has the message field.',

@@ -66,6 +66,11 @@ export class AdapterFiles implements FileStore {
     if (await this.adapter.exists(path)) await this.adapter.remove(path);
   }
 
+  async trash(path: string): Promise<void> {
+    if (!(await this.adapter.exists(path))) return;
+    if (!(await this.adapter.trashSystem(path))) await this.adapter.trashLocal(path);
+  }
+
   async append(path: string, data: Uint8Array): Promise<void> {
     if (await this.adapter.exists(path)) await this.adapter.appendBinary(path, toArrayBuffer(data));
     else await this.write(path, data);

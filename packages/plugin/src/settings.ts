@@ -34,6 +34,10 @@ export interface Settings {
   sendDelaySeconds: number;
   /** The largest file that this device syncs. Null for the maximum of the service. */
   maxFileMib: number | null;
+  /** Above this number of deletions in one sync of a folder, the device asks before it sends them. */
+  maxDeletions: number;
+  /** The deletions that wait for the answer of the user. While they wait, automatic sync stops. */
+  heldDeletions: HeldDeletions | null;
   /**
    * For each vault path: the blob sha of the last text that a note had in common
    * with its live document. It is the base for edits after the end of the live
@@ -47,6 +51,12 @@ export interface Settings {
   remoteSessions: Record<string, RemoteSession>;
   /** The web pages that this device made, by their id (docs/design/web-pages.md). Only here is their key. */
   webPages: Record<string, WebPageEntry>;
+}
+
+/** Vault paths and folders, as the sync found them (MountResult). */
+export interface HeldDeletions {
+  paths: string[];
+  emptiedShares: { folder: string; paths: string[] }[];
 }
 
 /** Each call makes a new object. Thus two callers do not share data. */
@@ -68,6 +78,8 @@ export function defaultSettings(isMobile: boolean): Settings {
     askSaveMessage: false,
     sendDelaySeconds: 2,
     maxFileMib: null,
+    maxDeletions: 20,
+    heldDeletions: null,
     liveBases: {},
     ignore: null,
     remoteSessions: {},

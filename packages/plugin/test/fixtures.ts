@@ -51,6 +51,8 @@ export const result = (r: Partial<MountResult> = {}): MountResult => ({
   readOnlyChanges: 0,
   noPush: 0,
   changedLocally: [],
+  heldDeletions: [],
+  emptiedShares: [],
   gone: false,
   paused: null,
   ...r,

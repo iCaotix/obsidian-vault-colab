@@ -477,3 +477,10 @@ body:not(.is-phone)
     border-top: 1px solid var(--background-modifier-border);
   }
 }
+
+/* The held deletions can be many. The buttons must stay visible. */
+.vault-colab .vault-colab-held-list {
+  max-height: 40vh;
+  overflow-y: auto;
+  user-select: text;
+}

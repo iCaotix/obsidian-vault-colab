@@ -17,17 +17,22 @@ describe('statusText', () => {
   const synced = new Date(2026, 11, 11, 9, 30, 0);
 
   it('shows that the device is logged out, not synced, or the time of the sync, with the unsaved files and the pause', () => {
-    expect(statusText({ loggedIn: false, lastSync: synced, unsaved: 3, pause: null })).toBe('Vault Colab: logged out');
-    expect(statusText({ loggedIn: true, lastSync: null, unsaved: 0, pause: { until: null } })).toBe(
+    expect(statusText({ loggedIn: false, lastSync: synced, unsaved: 3, pause: null, held: 0 })).toBe(
+      'Vault Colab: logged out',
+    );
+    expect(statusText({ loggedIn: true, lastSync: null, unsaved: 0, pause: { until: null }, held: 0 })).toBe(
       'Vault Colab: not synced yet · paused',
     );
-    expect(statusText({ loggedIn: true, lastSync: synced, unsaved: 0, pause: null })).toBe(
+    expect(statusText({ loggedIn: true, lastSync: synced, unsaved: 0, pause: null, held: 0 })).toBe(
       `Vault Colab: synced ${synced.toLocaleTimeString()}`,
     );
     const until = new Date(2026, 11, 11, 10, 30).getTime();
     const time = new Date(until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    expect(statusText({ loggedIn: true, lastSync: synced, unsaved: 2, pause: { until } })).toBe(
+    expect(statusText({ loggedIn: true, lastSync: synced, unsaved: 2, pause: { until }, held: 0 })).toBe(
       `Vault Colab: synced ${synced.toLocaleTimeString()} · 2 unsaved · paused until ${time}`,
+    );
+    expect(statusText({ loggedIn: true, lastSync: synced, unsaved: 0, pause: null, held: 25 })).toBe(
+      `Vault Colab: synced ${synced.toLocaleTimeString()} · 25 deletions wait`,
     );
   });
 });

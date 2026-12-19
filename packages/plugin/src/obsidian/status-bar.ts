@@ -5,6 +5,7 @@ import type { Core } from './core.ts';
 
 export interface StatusActions {
   showUnsaved(): void;
+  reviewDeletions(): void;
   syncNow(): void;
   saveNow(): void;
   syncSoon(): void;
@@ -42,6 +43,7 @@ export class StatusBar {
         lastSync: this.lastSync,
         unsaved: this.unsaved,
         pause: this.paused(),
+        held: this.held(),
       }),
     );
   }
@@ -53,6 +55,11 @@ export class StatusBar {
   heads(mounts: readonly { unsaved: number }[]): void {
     this.unsaved = unsavedTotal(mounts);
     this.render();
+  }
+
+  private held(): number {
+    const held = this.core.settings.heldDeletions;
+    return held ? held.paths.length + held.emptiedShares.reduce((n, s) => n + s.paths.length, 0) : 0;
   }
 
   paused(): Pause | null {
@@ -101,6 +108,10 @@ export class StatusBar {
 
   menu(e: MouseEvent): void {
     const menu = new Menu();
+    if (this.held() > 0) {
+      menu.addItem((i) => i.setTitle(t('command.reviewDeletions')).onClick(() => this.actions.reviewDeletions()));
+      menu.addSeparator();
+    }
     menu.addItem((i) => i.setTitle(t('command.showUnsaved')).onClick(() => this.actions.showUnsaved()));
     menu.addItem((i) => i.setTitle(t('command.syncNow')).onClick(() => this.actions.syncNow()));
     menu.addItem((i) => i.setTitle(t('command.save')).onClick(() => this.actions.saveNow()));

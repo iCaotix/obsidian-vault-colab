@@ -9,6 +9,8 @@ let clock = 1_000;
 
 export class MemoryFiles implements FileStore {
   readonly files = new Map<string, { data: Uint8Array; mtime: number }>();
+  /** The paths that went to the trash, in their sequence. */
+  readonly trashed: string[] = [];
 
   set(path: string, text: string): void {
     this.files.set(path, { data: new TextEncoder().encode(text), mtime: clock++ });
@@ -48,6 +50,11 @@ export class MemoryFiles implements FileStore {
 
   async remove(path: string): Promise<void> {
     this.files.delete(path);
+  }
+
+  async trash(path: string): Promise<void> {
+    if (!this.files.delete(path)) return;
+    this.trashed.push(path);
   }
 
   async append(path: string, data: Uint8Array): Promise<void> {

@@ -134,14 +134,31 @@ export class ShareCommands {
 
   /** This removes the folder from all the vaults of the recipient. */
   async leave(share: IncomingShare): Promise<void> {
+    // The next sync removes the folder.
+    if ((await this.leaveOnly(share)) && share.folder !== null) await this.syncNow();
+  }
+
+  /** Returns false if the user cancels it, or after an error. */
+  private async leaveOnly(share: IncomingShare): Promise<boolean> {
     const text = t('share.leaveConfirm', { folder: share.folder ?? share.folder_name, owner: share.shared_by });
-    if (!(await confirm(this.core.app, text, t('shares.leave'), { destructive: true }))) return;
-    const left = await this.change(async () => {
+    if (!(await confirm(this.core.app, text, t('shares.leave'), { destructive: true }))) return false;
+    return this.change(async () => {
       if (share.remote) await this.core.api.leaveOffer(share.id);
       else await this.core.api.deleteShare(share.id);
     }, t('share.left'));
-    // The next sync removes the folder.
-    if (left && share.folder !== null) await this.syncNow();
+  }
+
+  /**
+   * For the deletions that would make a shared folder empty: the owner stops
+   * the share, and the recipient leaves it. Each asks first.
+   */
+  endShare(folder: string): { label: string; run: () => Promise<boolean> } | null {
+    const sharing = folderSharing(this.core.currentVault(), this.core.me?.shares_owned ?? [], folder);
+    if (sharing.kind === 'byYou') return { label: t('deletions.stop'), run: () => this.stop(sharing.shares) };
+    if (sharing.kind !== 'withYou') return null;
+    const { mount } = sharing;
+    const share = this.incoming().find((s) => (s.remote ? mount.offer_id : mount.share_id) === s.id);
+    return share ? { label: t('deletions.leave'), run: () => this.leaveOnly(share) } : null;
   }
 
   /** Always ask /me again after the action, because some shares can be changed before an error occurs. */

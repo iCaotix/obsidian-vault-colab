@@ -50,6 +50,17 @@ function view(v, base) {
 let A = view(await Vault.open(CFG.a), CFG.baseA);
 const B = view(await Vault.open(CFG.b), CFG.baseB);
 for (const x of [A, B]) await x.v.closeEditors();
+// The plugin moves a deleted file to the trash of the system, if it can. Here it uses the trash
+// folder of the vault. Thus the tests can see the files, and the trash of the computer stays empty.
+for (const x of [A, B]) await x.v.eval('app.vault.adapter.trashSystem = async () => false; return true;');
+const emptyTrash = (x) =>
+  x.v.eval(`if (await app.vault.adapter.exists('.trash')) await app.vault.adapter.rmdir('.trash', true); return true;`);
+const trashed = (x, names) =>
+  x.v.eval(
+    `const l = (await app.vault.adapter.exists('.trash')) ? await app.vault.adapter.list('.trash') : { files: [] };
+		 return args.names.filter((n) => l.files.includes('.trash/' + n)).length;`,
+    { names },
+  );
 
 const remote = {
   list: (prefix = '') => working.list('alice', CFG.remote + prefix).map((x) => x.slice(CFG.remote.length)),
@@ -721,6 +732,7 @@ await scenario(
   async () => {
     for (const n of ['a', 'b', 'c']) await A.write(`T/R10/Folder/${n}.md`, `${n}\n`);
     await converge();
+    await emptyTrash(A);
     await B.remove('T/R10/Folder');
     const c = await converge();
     const onA = (await A.files('T/R10/')).length;
@@ -730,9 +742,11 @@ await scenario(
     await converge();
     const afterA = (await A.files('T/R10/')).length;
     const afterB = (await B.files('T/R10/')).length;
+    const inTrash = await trashed(A, ['a.md', 'b.md', 'c.md']);
+    const restored = afterA === 3 && afterB === 3;
     return {
-      verdict: onA === 3 && onB === 3 ? 'ok' : afterA === 3 && afterB === 3 ? 'surprise' : 'loss',
-      observed: `after the deletion: notes on A=${onA}/3, on B=${onB}/3, in working copy=${remote.list('T/R10').length}/3; stable=${c.quiet}; after Revert of the 3 paths (reverted=${rev.reverted}): A=${afterA}/3, B=${afterB}/3`,
+      verdict: onA === 3 && onB === 3 ? 'ok' : restored || inTrash === 3 ? 'surprise' : 'loss',
+      observed: `after the deletion: notes on A=${onA}/3, on B=${onB}/3, in working copy=${remote.list('T/R10').length}/3, in the trash of A=${inTrash}/3; stable=${c.quiet}; after Revert of the 3 paths (reverted=${rev.reverted}): A=${afterA}/3, B=${afterB}/3`,
     };
   },
 );
@@ -751,6 +765,8 @@ await scenario(
     await sleep(500);
     const r1 = await sync(B);
     const wcAfterB = remote.list('').length;
+    // The plugin holds the deletions and asks. The user restores the files.
+    const held = await B.v.answerHeldDeletions('restore');
     const c = await converge();
     const countA = (await A.files('')).length;
     const countB = (await B.files('')).length;
@@ -765,7 +781,7 @@ await scenario(
     }
     return {
       verdict: r1.ok && countB === synced && countA === synced ? 'ok' : 'loss',
-      observed: `B's first sync ok=${r1.ok}, notices=${JSON.stringify(r1.notices.map((n) => n.slice(0, 160)))}; in working copy right after B's sync=${wcAfterB}, after the next syncs=${wcAfter}; files on A after=${countA}/${synced} (${JSON.stringify(leftA)}), on B=${countB}/${synced}; recovery with Revert of the unsaved deletions=${JSON.stringify(rec)}; stable=${c.quiet}`,
+      observed: `B's first sync ok=${r1.ok}, notices=${JSON.stringify(r1.notices.map((n) => n.slice(0, 160)))}; held deletions=${held}, answered with Restore all; in working copy right after B's sync=${wcAfterB}, after the next syncs=${wcAfter}; files on A after=${countA}/${synced} (${JSON.stringify(leftA)}), on B=${countB}/${synced}; recovery with Revert of the unsaved deletions=${JSON.stringify(rec)}; stable=${c.quiet}`,
     };
   },
 );

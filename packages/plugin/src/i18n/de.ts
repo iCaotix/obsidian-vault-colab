@@ -15,6 +15,7 @@ export const de: Texts = {
   'command.pauseHour': 'Automatische Synchronisierung für eine Stunde pausieren',
   'command.pause': 'Automatische Synchronisierung pausieren, bis sie wieder eingeschaltet wird',
   'command.resume': 'Automatische Synchronisierung fortsetzen',
+  'command.reviewDeletions': 'Zurückgehaltene Löschungen prüfen',
   'command.logIn': 'Anmelden',
   'command.logOut': 'Abmelden',
   'command.acceptShares': 'Einen mit dir geteilten Ordner hinzufügen',
@@ -40,6 +41,8 @@ export const de: Texts = {
   'status.pausedUntil': ' · pausiert bis {time}',
   'status.loggedOut': 'Vault Colab: abgemeldet',
   'status.unsaved': ' · {n} ungespeichert',
+  'status.held.one': ' · {n} Löschung wartet',
+  'status.held.other': ' · {n} Löschungen warten',
   'status.synced': 'Vault Colab: synchronisiert {time}{unsaved}{paused}',
   'status.notSynced': 'Vault Colab: noch nicht synchronisiert{paused}',
   'pause.untilResumed':
@@ -271,6 +274,22 @@ export const de: Texts = {
     'In MiB; größere Dateien bleiben, wo sie sind, und werden nach einer Synchronisierung genannt. Leer: das Limit des Dienstes. Für ein Telefon, das Videos und große PDFs auslässt. Einstellungen und Erweiterungen von Obsidian werden unabhängig von ihrer Größe synchronisiert.',
   'settings.maxFilePlaceholder': 'wie der Dienst',
   'settings.maxFileInvalid': 'Eine Größe über 0 MiB, oder leer für das Maximum des Dienstes.',
+  'settings.maxDeletions': 'Fragen ab mehr Löschungen als',
+  'settings.maxDeletionsDesc':
+    'Löscht eine Synchronisierung eines Ordners auf diesem Gerät mehr Dateien als diese Zahl, sendet die Erweiterung die Löschungen nicht an die anderen Geräte. Sie fragt zuerst, und die automatische Synchronisierung hält bis zur Antwort an. Eine verschobene Datei ist keine Löschung.',
+  'deletions.title': 'Diese Dateien auf allen Geräten löschen?',
+  'deletions.intro.one':
+    'Dieses Gerät hat {n} Datei gelöscht. Vault Colab hat die Löschung nicht an die anderen Geräte gesendet. Die automatische Synchronisierung hält bis zu deiner Antwort an.',
+  'deletions.intro.other':
+    'Dieses Gerät hat {n} Dateien gelöscht. Vault Colab hat die Löschungen nicht an die anderen Geräte gesendet. Die automatische Synchronisierung hält bis zu deiner Antwort an.',
+  'deletions.emptyTitle': 'Der geteilte Ordner wäre leer',
+  'deletions.emptyIntro':
+    'Dieses Gerät hat alle Dateien im geteilten Ordner {folder} gelöscht. Vault Colab hat diese Löschungen nicht gesendet, denn ein geteilter Ordner kann nicht leer sein. Stelle die Dateien wieder her oder beende die Freigabe. Die automatische Synchronisierung hält bis zu deiner Antwort an.',
+  'deletions.more': '… und {n} weitere',
+  'deletions.deleteAll': 'Alle löschen',
+  'deletions.restoreAll': 'Alle wiederherstellen',
+  'deletions.leave': 'Freigabe verlassen',
+  'deletions.stop': 'Freigabe beenden',
   'settings.askMessage': 'Beim Speichern nach einer Nachricht fragen',
   'settings.askMessageDesc':
     '„Speichern“ fragt zuerst nach einer Commit-Nachricht. Aus: Die Nachricht nennt, wer wie viele Dateien gespeichert hat. „Ungespeicherte Änderungen anzeigen“ hat das Feld immer.',

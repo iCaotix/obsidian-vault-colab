@@ -9,6 +9,7 @@ import type { Config } from '../../service/src/config.ts';
 import { Db } from '../../service/src/db.ts';
 import { git } from '../../service/src/git/exec.ts';
 import { ApiClient, ApiError, type Transport } from '../src/api.ts';
+import { sharedFolders } from '../src/shares.ts';
 import { mountContexts, recordRename, renamesToKeep } from '../src/sync/contexts.ts';
 import { SyncEngine } from '../src/sync/engine.ts';
 import { ignoreMatcher } from '../src/sync/ignore.ts';
@@ -62,6 +63,11 @@ class Device {
   ignore = '';
   /** The liveBases of the plugin. */
   readonly liveBases = new Map<string, string>();
+  /** The setting "Ask before more deletions than". */
+  maxDeletions: number | undefined = undefined;
+  /** The answers of the user to held deletions, as vault paths. */
+  readonly approved = new Set<string>();
+  readonly restore = new Set<string>();
 
   constructor(username: string) {
     this.username = username;
@@ -136,6 +142,10 @@ class Device {
       ignored: ignoreMatcher(this.ignore),
       liveBase: (p) => this.liveBases.get(p) ?? null,
       progress: (t) => this.progress?.(t),
+      maxDeletions: this.maxDeletions,
+      approvedDeletion: (p) => this.approved.has(p),
+      restoreDeletion: (p) => this.restore.has(p),
+      ownShares: sharedFolders(vault, me.shares_owned).byYou,
     });
     const results: MountResult[] = [];
     const unfinished = new Set<number>();
@@ -492,8 +502,16 @@ describe('sync engine against the service', () => {
     const annaBefore = anna.files.paths().filter((p) => p.startsWith('Trip/'));
     expect(annaBefore.length).toBeGreaterThan(0);
 
-    // The owner deletes the shared folder, for example outside Obsidian.
-    for (const p of tripPaths) await marcel.files.remove(p);
+    // A different Git client deletes the shared folder. In Obsidian, the plugin
+    // of the owner does not send deletions that make a shared folder empty.
+    const rootMount = (await marcel.api.me()).vaults
+      .find((v) => v.id === marcel.vaultId)!
+      .mounts.find((m) => m.kind === 'root')!.id;
+    const { files } = await marcel.api.tree(rootMount);
+    const deletions = files.filter((f) => f.path.startsWith('Projects/Trip/'));
+    await marcel.api.changes(rootMount, {
+      changes: deletions.map((f) => ({ op: 'delete' as const, path: f.path, sha: f.sha })),
+    });
     await marcel.sync();
     const [, share] = await anna.sync();
     expect(share!.paused).toBe('share_broken');
@@ -1064,6 +1082,121 @@ describe('cases that are not in the walkthrough', () => {
     await marcel.files.remove('Bulk/1.MD');
     const [clean] = await marcel.sync();
     expect(clean!.caseCollisions).toEqual([]);
+  });
+});
+
+describe('deletions', () => {
+  const notes = (folder: string, n: number) => Array.from({ length: n }, (_, i) => `${folder}/n${i}.md`);
+  const add = async (d: Device, paths: string[]) => {
+    for (const p of paths) d.files.set(p, `${p}\n`);
+    await d.sync();
+  };
+  const removeAll = async (d: Device, paths: string[]) => {
+    for (const p of paths) await d.files.remove(p);
+  };
+
+  it('holds the deletions above the limit, syncs the other files, and sends them when the user approves', async () => {
+    const paths = notes('Held', 5);
+    await add(marcel, paths);
+    await phone.sync();
+    marcel.maxDeletions = 3;
+    try {
+      await removeAll(marcel, paths);
+      marcel.files.set('Held/new.md', 'new\n');
+      const [r] = await marcel.sync();
+      expect(r!.heldDeletions.sort()).toEqual(paths);
+      expect(await remoteFile('marcel', 'Held/new.md')).toBe('new\n');
+      expect(await remoteFile('marcel', paths[0]!)).toBe(`${paths[0]}\n`);
+      // Each sync holds them again until the user answers.
+      expect((await marcel.sync())[0]!.heldDeletions).toHaveLength(5);
+      for (const p of paths) marcel.approved.add(p);
+      const [sent] = await marcel.sync();
+      expect(sent!.heldDeletions).toEqual([]);
+      expect(await remoteFile('marcel', paths[0]!)).toBeNull();
+    } finally {
+      marcel.maxDeletions = undefined;
+      marcel.approved.clear();
+    }
+    // The other device keeps the deleted files in the trash.
+    await phone.sync();
+    expect(phone.files.trashed).toEqual(expect.arrayContaining(paths));
+    expect(phone.files.text(paths[0]!)).toBeUndefined();
+  });
+
+  it('pulls the held files again when the user restores them', async () => {
+    const paths = notes('Restored', 4);
+    await add(marcel, paths);
+    marcel.maxDeletions = 3;
+    try {
+      await removeAll(marcel, paths);
+      expect((await marcel.sync())[0]!.heldDeletions).toHaveLength(4);
+      for (const p of paths) marcel.restore.add(p);
+      const [r] = await marcel.sync();
+      expect(r!.pulled).toBe(4);
+      expect(marcel.files.text(paths[3]!)).toBe(`${paths[3]}\n`);
+    } finally {
+      marcel.maxDeletions = undefined;
+      marcel.restore.clear();
+    }
+    expect((await marcel.sync())[0]!.heldDeletions).toEqual([]);
+  });
+
+  it('counts only deletions: a move without a rename event is not a deletion', async () => {
+    const paths = notes('Moved', 3);
+    await add(marcel, paths);
+    await phone.sync();
+    marcel.maxDeletions = 0;
+    try {
+      for (const p of paths) await marcel.files.rename(p, p.replace('Moved/', 'Elsewhere/'));
+      const [r] = await marcel.sync();
+      expect(r!.heldDeletions).toEqual([]);
+      expect(await remoteFile('marcel', 'Elsewhere/n0.md')).toBe('Moved/n0.md\n');
+    } finally {
+      marcel.maxDeletions = undefined;
+    }
+    // The file comes again at its new path. Thus the old file does not go to the trash.
+    const trashed = phone.files.trashed.length;
+    await phone.sync();
+    expect(phone.files.trashed.length).toBe(trashed);
+    expect(phone.files.text('Elsewhere/n0.md')).toBe('Moved/n0.md\n');
+  });
+
+  it('sends no deletion that makes a share empty, also in more than one request', async () => {
+    const paths = notes('Projects/Emptied', 60);
+    await add(marcel, paths);
+    const repoId = (await marcel.api.me()).repos[0]!.id;
+    const share = await marcel.api.createShare(repoId, 'Projects/Emptied', 'anna', 'rw');
+    const mount = (await anna.api.mountShare(share.id, anna.vaultId, 'Emptied')).id;
+    await anna.sync();
+    const local = paths.map((p) => p.replace('Projects/', ''));
+    await removeAll(anna, local);
+    const results = await anna.sync();
+    const r = results.find((x) => x.emptiedShares.length > 0)!;
+    expect(r.emptiedShares).toEqual([{ folder: 'Emptied', paths: expect.arrayContaining(local) }]);
+    expect(r.emptiedShares[0]!.paths).toHaveLength(60);
+    expect(r.heldDeletions).toEqual([]);
+    for (const p of paths) expect(await remoteFile('marcel', p)).not.toBeNull();
+
+    // The owner: a deletion of all the files in the shared folder of the root mount.
+    await removeAll(marcel, paths);
+    const [own] = await marcel.sync();
+    expect(own!.emptiedShares).toEqual([{ folder: 'Projects/Emptied', paths: expect.arrayContaining(paths) }]);
+    expect(await remoteFile('marcel', paths[0]!)).not.toBeNull();
+
+    for (const p of local) anna.restore.add(`${p}`);
+    for (const p of paths) marcel.restore.add(p);
+    try {
+      await anna.sync();
+      await marcel.sync();
+    } finally {
+      anna.restore.clear();
+      marcel.restore.clear();
+    }
+    expect(anna.files.text(local[0]!)).toBe(`${paths[0]}\n`);
+    expect(marcel.files.text(paths[0]!)).toBe(`${paths[0]}\n`);
+    await marcel.api.deleteShare(share.id);
+    await anna.sync();
+    expect(mount).toBeGreaterThan(0);
   });
 });
 

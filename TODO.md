@@ -49,27 +49,6 @@ deployment repo.
 
 ## P1 — Wrong today
 
-- [ ] `! M` **Ask before many files are deleted, and keep them in the trash.** A user deleted
-      100 notes in a folder on one device. At its next sync, the other device deleted them and
-      did not ask. **Revert all unsaved changes** helps only until the next save, also the
-      automatic save at night. It never helps for a note that was not saved. The solution has
-      two parts:
-      - **The device that deletes asks.** If one sync has more than a set number of deletions,
-        the device does not send them. It syncs the other files, lists the deleted files, and
-        asks. The answer sends the deletions or restores the files. Count only deletions, not
-        edits, and only above a minimum number. Remotely Save stops when 50% of all files
-        changed. Thus an edit of the only note in a new vault stops it. A move is not a
-        deletion. The number is a plugin setting, 20 by default. The dialog lists the files
-        and has two buttons: **Delete all** and **Restore all**. Until there is an answer,
-        automatic sync stops for all files.
-      - **The device that receives a deletion uses the trash.** `AdapterFiles.remove` deletes
-        a file permanently. Solution: use `trashSystem`, and use `trashLocal` if that is not
-        successful. `.trash/` syncs now. First, remove it from the sync. If not, the trash of
-        each device goes to all the other devices. A file that only moved does not go to the
-        trash.
-
-      **Check:** R10 and R11 of the [scenario tests](docs/scenario-tests.md#findings) (finding
-      V1). Now they lose files: in R11, 36 of 125 files did not come back after **Revert**.
 - [ ] `S` **Test large files in pieces on the devices.** Files go in the two directions in
       pieces, and an interrupted transfer continues ([Large files](docs/design/large-files.md)).
       These tests remain for the owner:
@@ -84,18 +63,6 @@ deployment repo.
       Open: how long `requestUrl` waits for the answer to the last piece while the service
       stores the file. If this is too short for a very large file, the last piece can answer
       `received`, and the plugin asks again until the file is stored.
-- [ ] `! S` **Stop all deletions that empty a share, not only the last request.** The plugin
-      sends a maximum of 50 changes in each request (`maxChangesPerCommit`). The service
-      examines each request alone for `would_empty_share`. Bob deleted the 119 files of his
-      share. The first 100 deletions went through, and only the last 19 got the error. After a
-      **Revert** of Alice, the next sync of Bob sent the 19 deletions again, and they went
-      through. Solution: the plugin examines all the deletions of one sync for each share mount
-      before it sends the first request. If they delete all the files of the share, it sends
-      none of them. It shows the dialog of the deletion guard, which tells that the share would
-      become empty. The dialog has **Restore all**, and no **Delete all**. It also has **Leave
-      the share** for a recipient, and **Stop sharing** for the owner. The check of the service
-      stays. **Check:** R11 in the mode `share` of the
-      [scenario tests](docs/scenario-tests.md#findings) (finding V2).
 - [ ] `M` **Download many files in one request.** The first download of 1,000 notes takes 41
       seconds with the default settings, on one computer. The plugin gets one file in each
       request, one after the other. For each request, the service runs `RepoManager.fresh()`

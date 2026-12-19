@@ -21,6 +21,8 @@ export interface FileStore {
   /** Rejects if there is a file at `to`. Returns the stat of the copy. */
   copy(from: string, to: string): Promise<LocalFile>;
   remove(path: string): Promise<void>;
+  /** Moves the file to the trash of the system. If that is not possible, to the trash folder of the vault. */
+  trash(path: string): Promise<void>;
   /** A folder or a file. Rejects if there is one at `to`. */
   rename(from: string, to: string): Promise<void>;
   removeFolder(folder: string): Promise<void>;
@@ -116,6 +118,26 @@ export interface MountContext {
   progress?: (transfer: Transfer) => void;
   /** Runs before the sync replaces a large file with a new one. The returned function runs after that. */
   replacing?: (vaultPath: string) => () => void;
+  deletions: DeletionGuard;
+}
+
+/**
+ * The device asks before it sends many deletions, and before a deletion makes a
+ * shared folder empty (docs/design/sync.md, Deletions).
+ */
+export interface DeletionGuard {
+  /** Above this number of deletions in one sync of the mount, the sync sends none of them. */
+  limit: number;
+  /** Mount paths of deletions that the user approved. They do not count in the limit. */
+  approved: (mountPath: string) => boolean;
+  /** Mount paths of deleted files that the user restores. The sync pulls them again. */
+  restore: (mountPath: string) => boolean;
+  /**
+   * Shared folders in this mount, as mount paths with a slash at the end. "" is
+   * the full mount, for a recipient. The sync sends no deletion that makes one of
+   * them empty.
+   */
+  shares: readonly string[];
 }
 
 export interface Transfer {
@@ -152,6 +174,13 @@ export interface MountResult {
   noPush: number;
   /** Vault paths that the sync wrote or deleted on this device, with the folders that became empty. */
   changedLocally: string[];
+  /** Vault paths of local deletions that the sync did not send, because they are more than the limit. */
+  heldDeletions: string[];
+  /**
+   * Vault folders of shares that the local deletions would make empty, with the
+   * vault paths of these deletions. The sync did not send them.
+   */
+  emptiedShares: { folder: string; paths: string[] }[];
   /** The share was revoked or left, and the sync removed the mount from this device. */
   gone: boolean;
   /** If this has a value, the sync changed no local files. */

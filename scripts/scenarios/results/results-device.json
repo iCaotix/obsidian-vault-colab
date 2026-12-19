@@ -192,15 +192,15 @@
     "id": "R10",
     "title": "B deletes a local folder to download it again",
     "expect": "The folder comes back (A and the remote keep it), or a revert restores it",
-    "verdict": "loss",
-    "observed": "after the deletion: notes on A=0/3, on B=0/3, in working copy=0/3; stable=true; after Revert of the 3 paths (reverted=0): A=0/3, B=0/3"
+    "verdict": "surprise",
+    "observed": "after the deletion: notes on A=0/3, on B=0/3, in working copy=0/3, in the trash of A=3/3; stable=true; after Revert of the 3 paths (reverted=0): A=0/3, B=0/3"
   },
   {
     "id": "R11",
     "title": "B deletes all notes in its synced folder to download everything again",
     "expect": "B downloads everything again and deletes nothing elsewhere",
-    "verdict": "loss",
-    "observed": "B's first sync ok=false, notices=[\"Geteilte Ordner fehlen in deinem Repo, daher sind ihre Empfänger pausiert:\\nProjects/Trip/ (mit bob)\\nStelle den Ordner wieder her, oder beende die Freigabe in de\"]; in working copy right after B's sync=0, after the next syncs=0; files on A after=0/125 ([]), on B=0/125; recovery with Revert of the unsaved deletions={\"reverted\":89,\"A\":89,\"B\":89}; stable=false"
+    "verdict": "ok",
+    "observed": "B's first sync ok=true, notices=[]; held deletions=172, answered with Restore all; in working copy right after B's sync=172, after the next syncs=172; files on A after=172/172 ([\"Attachments/pixel.png\",\"Daily/2026-12-15.md\",\"Empty note.md\",\"Filler/Note 01.md\",\"Filler/Note 02.md\",\"Filler/Note 03.md\",\"Filler/Note 04.md\",\"Filler/Note 05.md\",\"Filler/Note 06.md\",\"Filler/Note 07.md\",\"Filler/Note 08.md\",\"Filler/Note 09.md\",\"Filler/Note 10.md\",\"Filler/Note 11.md\",\"Filler/Note 12.md\",\"Filler/Note 13.md\",\"Filler/Note 14.md\",\"Filler/Note 15.md\",\"Filler/Note 16.md\",\"Filler/Note 17.md\",\"Filler/Note 18.md\",\"Filler/Note 19.md\",\"Filler/Note 20.md\",\"Filler/Note 21.md\",\"Filler/Note 22.md\",\"Filler/Note 23.md\",\"Filler/Note 24.md\",\"Filler/Note 25.md\",\"Filler/Note 26.md\",\"Filler/Note 27.md\"]), on B=172/172; recovery with Revert of the unsaved deletions=null; stable=true"
   },
   {
     "id": "R12",

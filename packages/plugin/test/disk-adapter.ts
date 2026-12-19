@@ -55,6 +55,18 @@ export function diskAdapter(root: string): DataAdapter {
     async remove(path: string) {
       await rm(abs(path));
     },
+    /** There is no trash of the system in the tests. */
+    async trashSystem() {
+      return false;
+    },
+    /** The same as Obsidian: the file moves into .trash at the root of the vault. */
+    async trashLocal(path: string) {
+      const name = path.slice(path.lastIndexOf('/') + 1);
+      let target = `.trash/${name}`;
+      for (let i = 2; existsSync(abs(target)); i++) target = `.trash/${name.replace(/(\.[^.]*)?$/, ` ${i}$1`)}`;
+      await mkdir(abs('.trash'), { recursive: true });
+      await rename(abs(path), abs(target));
+    },
     async rmdir(path: string, recursive: boolean) {
       // The same as Obsidian on desktop: without `recursive`, this gives an error
       // for all folders, also for empty ones.

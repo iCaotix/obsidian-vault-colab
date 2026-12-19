@@ -364,6 +364,26 @@ export class Vault {
     );
   }
 
+  /**
+   * Answers the dialog of held deletions as a user does (docs/design/sync.md, Deletions):
+   * `restore` or `delete`. Returns the number of held deletions, or 0 if nothing was held.
+   */
+  answerHeldDeletions(answer) {
+    return this.eval(
+      `const held = app.plugins.plugins["${PLUGIN}"].status.core.settings.heldDeletions;
+			 if (!held) return 0;
+			 const n = held.paths.length + held.emptiedShares.reduce((k, s) => k + s.paths.length, 0);
+			 const selector = args.answer === 'restore' ? 'button.mod-cta:not(.mod-destructive)' : 'button.mod-destructive';
+			 for (let i = 0; i < 40; i++) {
+			   const b = document.querySelector('.modal-container .vault-colab ' + selector);
+			   if (b) { b.click(); return n; }
+			   await new Promise(r => setTimeout(r, 50));
+			 }
+			 throw new Error('no dialog for the held deletions');`,
+      { answer },
+    );
+  }
+
   /** Closes all editors, so that no note is live. */
   closeEditors() {
     return this.eval(`app.workspace.detachLeavesOfType('markdown'); return true;`);

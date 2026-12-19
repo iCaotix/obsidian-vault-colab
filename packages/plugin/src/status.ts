@@ -1,4 +1,4 @@
-import { t } from './i18n/index.ts';
+import { t, tn } from './i18n/index.ts';
 import type { Transfer } from './sync/types.ts';
 
 export type Pause = { until: number | null };
@@ -16,6 +16,8 @@ export function statusText(s: {
   lastSync: Date | null;
   unsaved: number;
   pause: Pause | null;
+  /** The number of deletions that wait for the answer of the user. */
+  held: number;
 }): string {
   const paused = !s.pause
     ? ''
@@ -25,7 +27,8 @@ export function statusText(s: {
   if (!s.loggedIn) return t('status.loggedOut');
   if (!s.lastSync) return t('status.notSynced', { paused });
   const unsaved = s.unsaved > 0 ? t('status.unsaved', { n: s.unsaved }) : '';
-  return t('status.synced', { time: s.lastSync.toLocaleTimeString(), unsaved, paused });
+  const held = s.held > 0 ? tn('status.held', s.held) : '';
+  return t('status.synced', { time: s.lastSync.toLocaleTimeString(), unsaved: unsaved + held, paused });
 }
 
 /** '' when the note is not live. */

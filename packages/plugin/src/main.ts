@@ -7,6 +7,7 @@ import { AccountCommands } from './obsidian/account.ts';
 import { AdapterFiles, AdapterState, obsidianTransport } from './obsidian/adapters.ts';
 import { CONFLICT_VIEW, ConflictView, showConflicts } from './obsidian/conflict-view.ts';
 import { Core } from './obsidian/core.ts';
+import { Deletions } from './obsidian/deletions.ts';
 import { EventSockets } from './obsidian/events.ts';
 import { FolderMarks } from './obsidian/folder-marks.ts';
 import { LiveNotes } from './obsidian/live.ts';
@@ -69,6 +70,7 @@ export default class VaultColabPlugin extends Plugin {
     const statusEl = this.addStatusBarItem();
     this.status = new StatusBar(core, statusEl, {
       showUnsaved: () => void saving.showUnsaved(),
+      reviewDeletions: () => void deletions.ask(),
       syncNow: () => void syncing.syncNow(),
       saveNow: () => void saving.saveNow(),
       syncSoon: () => this.auto.now(),
@@ -80,7 +82,13 @@ export default class VaultColabPlugin extends Plugin {
     this.registerEditorExtension(this.live.editorExtension());
     this.registerEvent(this.app.workspace.on('active-leaf-change', () => this.live.render()));
 
+    const deletions = new Deletions(core, {
+      syncNow: () => syncing.syncNow(),
+      endShare: (folder) => shares.endShare(folder),
+      changed: () => this.status.render(),
+    });
     const syncing = new Syncing(core, {
+      deletions,
       engine,
       state,
       status: this.status,
@@ -94,6 +102,7 @@ export default class VaultColabPlugin extends Plugin {
       enabled: () =>
         settings.autoSync &&
         !this.status.paused() &&
+        settings.heldDeletions === null &&
         settings.token !== null &&
         settings.vaultId !== null &&
         // A desktop window behind a different app has the state hidden, but it
@@ -176,6 +185,15 @@ export default class VaultColabPlugin extends Plugin {
     });
     this.addCommand({ id: 'pause-auto-sync', name: t('command.pause'), callback: () => void this.status.pause(null) });
     this.addCommand({ id: 'resume-auto-sync', name: t('command.resume'), callback: () => void this.status.resume() });
+    this.addCommand({
+      id: 'review-deletions',
+      name: t('command.reviewDeletions'),
+      checkCallback: (checking) => {
+        if (settings.heldDeletions === null) return false;
+        if (!checking) void deletions.ask();
+        return true;
+      },
+    });
     this.addCommand({ id: 'log-in', name: t('command.logIn'), callback: () => void account.logIn() });
     // obsidian://vault-colab-setup?service=…&code=…
     this.registerObsidianProtocolHandler(

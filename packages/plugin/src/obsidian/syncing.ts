@@ -2,6 +2,7 @@ import { LIMITS, type MeResponse, syncLimits } from '@vault-colab/shared';
 import { type App, Notice, Platform } from 'obsidian';
 import { historyAlerts, sizeAlerts } from '../alerts.ts';
 import { t } from '../i18n/index.ts';
+import { sharedFolders } from '../shares.ts';
 import { transferText } from '../status.ts';
 import { mountContexts, renamesToKeep } from '../sync/contexts.ts';
 import type { SyncEngine } from '../sync/engine.ts';
@@ -9,6 +10,7 @@ import { brokenSharesText, deviceLimits, noPushText, pausedText, syncReport } fr
 import type { MountResult, Transfer } from '../sync/types.ts';
 import type { AdapterState } from './adapters.ts';
 import { type Core, message } from './core.ts';
+import type { Deletions } from './deletions.ts';
 import { confirm } from './modals/confirm.ts';
 import { keepTabs } from './open-tabs.ts';
 import type { StatusBar } from './status-bar.ts';
@@ -25,6 +27,7 @@ export interface SyncingParts {
   isLive(path: string): boolean;
   /** A different device changed the working copy of a mount. */
   remoteMoved(): void;
+  deletions: Deletions;
 }
 
 export class Syncing {
@@ -93,6 +96,7 @@ export class Syncing {
       }
       // Renames that occur during this run are after these.
       const synced = settings.pendingRenames.length;
+      const answers = this.parts.deletions.take();
       const contexts = mountContexts(vault, {
         configDir: core.app.vault.configDir,
         pluginDir: core.pluginDir,
@@ -105,6 +109,10 @@ export class Syncing {
         liveBase: (p) => settings.liveBases[p] ?? null,
         progress: (transfer) => this.showTransfer(transfer),
         replacing: (path) => keepTabs(core.app, path),
+        maxDeletions: settings.maxDeletions,
+        approvedDeletion: (p) => answers.approved.has(p),
+        restoreDeletion: (p) => answers.restore.has(p),
+        ownShares: sharedFolders(vault, me.shares_owned).byYou,
       });
 
       if (contexts.length > 0) await core.rememberSynced(vault);
@@ -143,6 +151,7 @@ export class Syncing {
         if (!mount || !unfinished.has(mount.id)) delete settings.liveBases[path];
       }
       await core.saveSettings();
+      await this.parts.deletions.synced(results);
       await this.collectBases(contexts.map((c) => c.id));
       const report = syncReport(results, errors, {
         maxFileBytes: deviceLimits(me.limits, settings.maxFileMib).maxFileBytes,

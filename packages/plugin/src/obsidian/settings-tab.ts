@@ -29,7 +29,7 @@ import type { WebPageCommands } from './web-pages.ts';
 const USER_GUIDE_URL = 'https://github.com/iCaotix/obsidian-vault-colab/blob/main/docs/user-guide.md';
 
 /** The settings of the simple controls, for getControlValue and setControlValue. */
-type ControlKey = 'deviceName' | 'autoSync' | 'sendDelaySeconds' | 'askSaveMessage' | 'live';
+type ControlKey = 'deviceName' | 'autoSync' | 'sendDelaySeconds' | 'maxDeletions' | 'askSaveMessage' | 'live';
 
 export interface SettingsTabParts {
   account: AccountCommands;
@@ -102,6 +102,11 @@ export class VaultColabSettingTab extends PluginSettingTab {
         s.sendDelaySeconds = Number(value);
         this.parts.setSendDelay(s.sendDelaySeconds);
         break;
+      case 'maxDeletions': {
+        const n = Number(value);
+        if (Number.isInteger(n) && n >= 0) s.maxDeletions = n;
+        break;
+      }
       case 'autoSync':
       case 'askSaveMessage':
       case 'live':
@@ -234,6 +239,11 @@ export class VaultColabSettingTab extends PluginSettingTab {
             control: { type: 'number', key: 'sendDelaySeconds', min: 1, max: 600, step: 1, defaultValue: 2 },
           },
           { name: t('settings.maxFile'), desc: t('settings.maxFileDesc'), render: (row) => this.maxFile(row) },
+          {
+            name: t('settings.maxDeletions'),
+            desc: t('settings.maxDeletionsDesc'),
+            control: { type: 'number', key: 'maxDeletions', min: 0, max: 100_000, step: 1, defaultValue: 20 },
+          },
           {
             name: t('settings.askMessage'),
             desc: t('settings.askMessageDesc'),

@@ -192,15 +192,15 @@
     "id": "R10",
     "title": "B deletes a local folder to download it again",
     "expect": "The folder comes back (A and the remote keep it), or a revert restores it",
-    "verdict": "loss",
-    "observed": "after the deletion: notes on A=0/3, on B=0/3, in working copy=0/3; stable=true; after Revert of the 3 paths (reverted=0): A=0/3, B=0/3"
+    "verdict": "surprise",
+    "observed": "after the deletion: notes on A=0/3, on B=0/3, in working copy=0/3, in the trash of A=3/3; stable=true; after Revert of the 3 paths (reverted=0): A=0/3, B=0/3"
   },
   {
     "id": "R11",
     "title": "B deletes all notes in its synced folder to download everything again",
     "expect": "B downloads everything again and deletes nothing elsewhere",
-    "verdict": "loss",
-    "observed": "B's first sync ok=true, notices=[\"Einige Ordner wurden nicht synchronisiert:\\nTrip: you cannot delete the last file of a shared folder. Restore one file, or leave the share\"]; in working copy right after B's sync=20, after the next syncs=20; files on A after=19/119 ([\"T/R6/n24.md\",\"T/R6/n25.md\",\"T/R6/n26.md\",\"T/R6/n27.md\",\"T/R6/n28.md\",\"T/R6/n29.md\",\"T/R6/n3.md\",\"T/R6/n30.md\",\"T/R6/n4.md\",\"T/R6/n5.md\",\"T/R6/n6.md\",\"T/R6/n7.md\",\"T/R6/n8.md\",\"T/R6/n9.md\",\"T/R7/open.md\",\"T/R8/_inbox.md\",\"T/R8/_templates/daily.md\",\"T/R8/normal.md\",\"T/R9/old.md\"]), on B=0/119; recovery with Revert of the unsaved deletions={\"reverted\":83,\"A\":83,\"B\":83}; stable=true"
+    "verdict": "ok",
+    "observed": "B's first sync ok=true, notices=[]; held deletions=83, answered with Restore all; in working copy right after B's sync=83, after the next syncs=83; files on A after=83/83 ([\"Filler/Note 01.md\",\"Filler/Note 02.md\",\"Filler/Note 03.md\",\"Filler/Note 04.md\",\"Filler/Note 05.md\",\"Filler/Note 06.md\",\"Filler/Note 07.md\",\"Filler/Note 08.md\",\"Filler/Note 09.md\",\"Filler/Note 10.md\",\"Filler/Note 11.md\",\"Filler/Note 12.md\",\"Filler/Note 13.md\",\"Filler/Note 14.md\",\"Filler/Note 15.md\",\"Filler/Note 16.md\",\"Filler/Note 17.md\",\"Filler/Note 18.md\",\"Filler/Note 19.md\",\"Filler/Note 20.md\",\"Filler/Note 21.md\",\"Filler/Note 22.md\",\"Filler/Note 23.md\",\"Filler/Note 24.md\",\"Filler/Note 25.md\",\"Filler/Note 26.md\",\"Filler/Note 27.md\",\"Filler/Note 28.md\",\"Filler/Note 29.md\",\"Filler/Note 30.md\"]), on B=83/83; recovery with Revert of the unsaved deletions=null; stable=true"
   },
   {
     "id": "R12",

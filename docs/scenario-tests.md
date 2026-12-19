@@ -133,8 +133,8 @@ scenario with Remotely Save 0.5.25 and S3.
 | R7 | ok | ok | ok | A live note keeps the typed text and the remote change |
 | R8 | ok | ok | surprise | |
 | R9 | surprise | surprise | surprise | [V9](#findings) |
-| R10 | **loss** | **loss** | surprise | [V1](#findings) |
-| R11 | **loss** | **loss** | ok | [V1](#findings), [V2](#findings) |
+| R10 | surprise | surprise | surprise | A moves the 3 deleted files into its trash |
+| R11 | ok | ok | ok | B holds all the deletions and asks. After **Restore all**, B gets all the files again |
 | R12 | surprise | surprise | surprise | [V7](#findings) |
 
 | # | Verdict | Observed |
@@ -154,8 +154,9 @@ not times. Thus a lost sync state gives no conflicts (R2), and edits of the same
 moment agree (C7). A transfer that stops continues later, and no device ever gets a part of a
 file (R6, X4).
 
-**What is worse than Remotely Save:** deletions. Remotely Save moves a file that a different
-device deleted into `.trash`. Vault Colab removes it (R10, R11).
+**Deletions:** as Remotely Save, Vault Colab moves a file that a different device deleted into
+the trash (R10). Before a device sends many deletions, it asks (R11). Remotely Save stops when
+50% of all files changed.
 
 ## Findings
 
@@ -163,8 +164,6 @@ The worst first. The column *TODO* links to the item that corrects the finding.
 
 | # | What happens | Test | TODO |
 | --- | --- | --- | --- |
-| V1 | **A deletion of files that are not saved is permanent on all devices.** The other devices remove the files with `adapter.remove` (`AdapterFiles.remove`). **Revert** restores the version of the last save. Thus a file that was not saved does not come back, and the changes after the last save are lost. In R11 (device), B deleted 125 files, and A deleted them too. **Revert** restored 89 files, with the text of the last save. 36 files did not come back. In R10, no save contained the 3 files, and **Revert** restored none | R10, R11 | [Ask before many files are deleted](../TODO.md#p1--wrong-today) |
-| V2 | **The protection of a share stops only the last request.** The plugin sends a maximum of 50 changes in each request. The service examines each request alone. Bob deleted the 119 files in `Trip/`. The first two requests (100 deletions) went through. Only the third request (19) got `would_empty_share`. **Revert** of Alice restored 83 files. The other 17 were not saved. Then the next sync of Bob sent the 19 deletions again, and they went through. At the end, 83 of 119 files were there | R11 share | [Stop all deletions that empty a share](../TODO.md#p1--wrong-today) |
 | V3 | **A device without sync state brings back a deleted note.** B lost `state/`, and A deleted a note. B uploaded its copy as a new file, so the note came back on A. The edited note got a conflict copy, so no text was lost. Remotely Save does the same | R1 | [Parked](../TODO.md#parked) |
 | V4 | **The first download is slow.** 1,000 notes take 40 to 80 seconds, on one computer. Remotely Save needs 2 to 3 seconds with a local server | X7 | [Download many files in one request](../TODO.md#p1--wrong-today) |
 | V5 | **The author of a save can be the wrong person.** The service counts the full size of each upload, not the size of the change | X12 | [Parked](../TODO.md#parked) |

@@ -64,6 +64,8 @@ function emptyResult(): MountResult {
     readOnlyChanges: 0,
     noPush: 0,
     changedLocally: [],
+    heldDeletions: [],
+    emptiedShares: [],
     gone: false,
     paused: null,
   };
@@ -159,6 +161,7 @@ export class SyncEngine {
         else refused.add(f.path);
       }
       const pushes: PlannedPush[] = [];
+      const remoteShas = new Set([...remote.values()].map((f) => f.sha));
 
       const open = renames.filter(([a, b]) => !blocked.has(a) && !blocked.has(b));
       const handled = this.planRenames(m, st, local, remote, open, pushes);
@@ -201,6 +204,7 @@ export class SyncEngine {
         if (!loc && rem && rem.sha !== baseSha && liveBase === rem.sha) baseSha = rem.sha;
         if (loc && !rem && loc.sha !== baseSha && liveBase === loc.sha) baseSha = loc.sha;
         let action = classify(baseSha, loc?.sha ?? null, rem?.sha ?? null);
+        if (action === 'push-delete' && m.deletions.restore(path)) action = 'pull';
         if (m.localWins(path) && loc && rem && (action === 'merge' || action === 'pull')) action = 'push-update';
         // A device that joins the vault accepts the settings and plugins of the
         // vault (docs/design/sync.md, First sync on a device). Without this
@@ -208,7 +212,7 @@ export class SyncEngine {
         const replacing = firstSync && action === 'merge' && !base && m.vaultWinsOnFirstSync(path);
         if (replacing) action = 'pull';
         try {
-          await this.apply(m, st, result, pushes, path, action, base, loc, rem);
+          await this.apply(m, st, result, pushes, path, action, base, loc, rem, remoteShas);
           if (action === 'delete-local') await this.removeEmptied(m, result, path, remote);
           if (replacing && result.changedLocally.includes(m.folder + path)) result.replaced.push(m.folder + path);
         } catch (e) {
@@ -220,6 +224,7 @@ export class SyncEngine {
       // error. The engine does not record the head. Thus the event or the check
       // for this change of the working copy starts a new sync.
       const again = stale && attempt < MAX_ATTEMPTS;
+      this.holdDeletions(m, remote, pushes, result);
 
       if (pushes.length === 0) {
         if (!stale) st.head = tree.head;
@@ -324,6 +329,7 @@ export class SyncEngine {
     base: BaseEntry | null,
     loc: ScannedFile | null,
     rem: TreeFile | null,
+    remoteShas: ReadonlySet<string>,
   ): Promise<void> {
     const vaultPath = m.folder + path;
     switch (action) {
@@ -345,7 +351,9 @@ export class SyncEngine {
       }
       case 'delete-local': {
         await this.mustBeUnchanged(vaultPath, loc);
-        await this.fs.remove(vaultPath);
+        // A file that only moved comes again at its new path.
+        if (remoteShas.has(loc!.sha)) await this.fs.remove(vaultPath);
+        else await this.fs.trash(vaultPath);
         delete st.files[path];
         result.deletedLocally++;
         result.changedLocally.push(vaultPath);
@@ -506,6 +514,54 @@ export class SyncEngine {
       st.files[path] = { sha, size: stat.size, mtime: stat.mtime };
       await this.state.save(m.id, st);
     };
+  }
+
+  /**
+   * Removes the deletions that wait for the answer of the user from `pushes`
+   * (docs/design/sync.md, Deletions). Their bases stay. Thus each sync finds
+   * them again until the user answers.
+   */
+  private holdDeletions(
+    m: MountContext,
+    remote: ReadonlyMap<string, TreeFile>,
+    pushes: PlannedPush[],
+    result: MountResult,
+  ): void {
+    const guard = m.deletions;
+    const gone = new Set<string>();
+    const added: string[] = [];
+    const addedShas = new Set<string>();
+    for (const { op, base } of pushes) {
+      if (op.op === 'delete') gone.add(op.path);
+      else if (op.op === 'rename') {
+        gone.add(op.from_path);
+        added.push(op.path);
+      } else if (op.op === 'create') {
+        added.push(op.path);
+        const sha = base[op.path]?.sha;
+        if (sha) addedShas.add(sha);
+      }
+    }
+    const deletions = pushes.flatMap((p) => (p.op.op === 'delete' ? [p.op] : []));
+    const held = new Set<string>();
+    result.emptiedShares = [];
+    for (const share of guard.shares) {
+      const inShare = (p: string) => p.startsWith(share);
+      const files = [...remote.keys()].filter(inShare);
+      if (files.length === 0 || added.some(inShare) || files.some((f) => !gone.has(f))) continue;
+      const paths = deletions.filter((d) => inShare(d.path)).map((d) => d.path);
+      for (const p of paths) held.add(p);
+      const folder = (m.folder + share).replace(/\/$/, '');
+      result.emptiedShares.push({ folder, paths: paths.map((p) => m.folder + p) });
+    }
+    // A move is not a deletion. Without a rename event, it is a deletion and a
+    // new file with the same content.
+    const counted = deletions.filter((d) => !held.has(d.path) && !addedShas.has(d.sha) && !guard.approved(d.path));
+    result.heldDeletions = counted.length > guard.limit ? counted.map((d) => m.folder + d.path) : [];
+    if (result.heldDeletions.length > 0) for (const d of counted) held.add(d.path);
+    if (held.size === 0) return;
+    const kept = pushes.filter((p) => !(p.op.op === 'delete' && held.has(p.op.path)));
+    pushes.splice(0, pushes.length, ...kept);
   }
 
   /** Record each part that the service accepts. */

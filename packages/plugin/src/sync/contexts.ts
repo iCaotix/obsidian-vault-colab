@@ -20,6 +20,14 @@ export interface ContextOptions {
   progress?: (transfer: Transfer) => void;
   /** Runs before the sync replaces a large file with a new one. The returned function runs after that. */
   replacing?: (vaultPath: string) => () => void;
+  /** Above this number of deletions in one sync of a mount, the sync asks. There is no limit if this is not set. */
+  maxDeletions?: number;
+  /** Deletions that the user approved, as vault paths. */
+  approvedDeletion?: (vaultPath: string) => boolean;
+  /** Deleted files that the user restores, as vault paths. */
+  restoreDeletion?: (vaultPath: string) => boolean;
+  /** The folders of the vault that the user shares, without the slash at the end. */
+  ownShares?: readonly string[];
 }
 
 /**
@@ -28,6 +36,9 @@ export interface ContextOptions {
  */
 const hasGitSegment = (p: string) =>
   p.split('/').some((s) => s.toLowerCase() === '.git') || p === '.DS_Store' || p.endsWith('/.DS_Store');
+
+/** The trash folder of Obsidian. Each device keeps its own trash. */
+const TRASH = '.trash';
 
 /**
  * First the root mount, then the share mounts by name. Revoked share mounts are
@@ -49,6 +60,12 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
   // plugins and settings, the vault does not operate correctly.
   const maxFileBytes = (p: string) => (isInFolder(opts.configDir, p) ? service : own);
 
+  const deletions = (folder: string, shares: readonly string[]) => ({
+    limit: opts.maxDeletions ?? Number.POSITIVE_INFINITY,
+    approved: (p: string) => opts.approvedDeletion?.(folder + p) ?? false,
+    restore: (p: string) => opts.restoreDeletion?.(folder + p) ?? false,
+    shares,
+  });
   const common = (id: number) => ({
     id,
     username: opts.username,
@@ -67,13 +84,17 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
       ...common(root.id),
       folder: '',
       readOnly: false,
-      exclude: (p) => inShare(p) || ownState(p) || hasGitSegment(p) || ignored(p),
+      exclude: (p) => inShare(p) || ownState(p) || isInFolder(TRASH, p) || hasGitSegment(p) || ignored(p),
       localWins: (p) => workspace.has(p),
       vaultWinsOnFirstSync: (p) => isInFolder(opts.configDir, p),
       live: (p) => opts.live?.(p) ?? false,
       liveBase: (p) => opts.liveBase?.(p) ?? null,
       renames: opts.renames.filter(([a, b]) => ownsRename(a, b)),
       ownsRename,
+      deletions: deletions(
+        '',
+        (opts.ownShares ?? []).filter((f) => !inShare(f)).map((f) => `${f}/`),
+      ),
     });
   }
   for (const m of shares) {
@@ -92,6 +113,8 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
         .filter(([a, b]) => ownsRename(a, b))
         .map(([a, b]) => [a.slice(folder.length), b.slice(folder.length)] as const),
       ownsRename,
+      // The recipient must not make the full folder empty.
+      deletions: deletions(folder, ['']),
     });
   }
   return contexts;

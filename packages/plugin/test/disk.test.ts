@@ -133,7 +133,7 @@ afterAll(async () => {
 });
 
 describe('the plugin file layer on disk', () => {
-  it('uploads all the files, without its own state and the metadata files of Finder', async () => {
+  it('uploads all the files, without its own state, the trash of Obsidian and the metadata files of Finder', async () => {
     await alice.put('Welcome.md', 'hi\n');
     await alice.put('Projects/Trip/Packing.md', '- tent\n');
     await alice.put('Projects/Trip/Maps/route.txt', 'north\n');
@@ -142,6 +142,7 @@ describe('the plugin file layer on disk', () => {
     await alice.put(`${PLUGIN_DIR}/data.json`, '{"token":"secret"}');
     await alice.put('.DS_Store', 'finder');
     await alice.put('Projects/.DS_Store', 'finder');
+    await alice.put('.trash/Old.md', 'deleted\n');
     const [r] = await alice.sync();
     expect(r!.pushed).toBe(5);
     await saveAll(alice);
@@ -175,6 +176,20 @@ describe('the plugin file layer on disk', () => {
       .toString()
       .trim();
     expect(log).toBe('bob|Vault Colab');
+  });
+
+  it('moves a file that a different user deleted into the trash, which does not sync', async () => {
+    await bob.put('Trip/Stove.md', 'gas\n');
+    await bob.sync();
+    await alice.sync();
+    await rm(join(bob.dir, 'Trip/Stove.md'));
+    await bob.sync();
+    await alice.sync();
+    expect(await alice.text('Projects/Trip/Stove.md')).toBeNull();
+    expect(await alice.text('.trash/Stove.md')).toBe('gas\n');
+    await alice.sync();
+    await saveAll(alice);
+    expect(await remoteFiles(remotes.alice!)).not.toContain('.trash/Stove.md');
   });
 
   it('sends and receives a large file in pieces, replaces it, and keeps two new versions', async () => {
