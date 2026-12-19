@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ConflictError, commitChanges, KeyedMutex } from '../src/git/commit.ts';
-import { git } from '../src/git/exec.ts';
+import { GitError, git, gitStream } from '../src/git/exec.ts';
 import { BareRepo, PushRejectedError } from '../src/git/repo.ts';
 import { parseSshTarget } from '../src/git/ssh.ts';
 
@@ -215,6 +215,22 @@ describe('BareRepo and commitChanges', () => {
     await repo.probePush('refs/vault-colab/probe');
     const { stdout } = await git(['for-each-ref'], { cwd: remote });
     expect(stdout.toString()).toBe('');
+  });
+});
+
+describe('gitStream', () => {
+  const read = async (sha: string) => {
+    const parts: Buffer[] = [];
+    for await (const part of gitStream(['cat-file', 'blob', sha], { cwd: remote })) parts.push(part as Buffer);
+    return Buffer.concat(parts);
+  };
+
+  it('gives the output of git, and an error when git has an error before its first byte', async () => {
+    const sha = (await git(['hash-object', '-w', '--stdin'], { cwd: remote, input: 'content' })).stdout
+      .toString()
+      .trim();
+    expect((await read(sha)).toString()).toBe('content');
+    await expect(read('1'.repeat(40))).rejects.toBeInstanceOf(GitError);
   });
 });
 

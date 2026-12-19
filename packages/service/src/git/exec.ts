@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { devNull } from 'node:os';
-import { Readable } from 'node:stream';
+import { PassThrough, type Readable } from 'node:stream';
 
 export class GitError extends Error {
   readonly code: number | null;
@@ -96,25 +96,30 @@ export function gitStream(args: readonly string[], opts: Pick<GitRunOptions, 'cw
     env: baseEnv(),
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  // As in git(): a child that did not start can have no streams.
-  const stdout: Readable = child.stdout ?? new Readable({ read() {} });
-  child.on('error', (e) => stdout.destroy(e));
+  const out = new PassThrough();
+  child.on('error', (e) => out.destroy(e));
   // A reader gets an error from the stream. If there is no reader, an error must not end the process.
-  stdout.on('error', () => {});
-  if (!child.stdout) return stdout;
+  out.on('error', () => {});
+  // As in git(): a child that did not start can have no streams.
+  if (!child.stdout) return out;
   const err: Buffer[] = [];
   child.stderr.on('data', (d: Buffer) => err.push(d));
-  // 'close' comes after the end of stdout. Thus a reader that waits for an error still gets it.
+  child.stdout.on('error', (e) => out.destroy(e));
+  // The stream ends only after git ended without an error. The end of stdout comes before the exit code.
+  child.stdout.pipe(out, { end: false });
   child.on('close', (code) => {
-    if (code === 0) return;
+    if (code === 0) {
+      out.end();
+      return;
+    }
     const stderr = Buffer.concat(err).toString('utf8');
-    stdout.destroy(new GitError(`git ${args[0] ?? ''} error (${code}): ${stderr.trim()}`, code, '', stderr, args));
+    out.destroy(new GitError(`git ${args[0] ?? ''} error (${code}): ${stderr.trim()}`, code, '', stderr, args));
   });
   // If a reader stops before the end, for example when a device closes the connection, git also ends.
-  stdout.on('close', () => {
-    if (!stdout.readableEnded && child.exitCode === null) child.kill();
+  out.on('close', () => {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
   });
-  return stdout;
+  return out;
 }
 
 function baseEnv(): Record<string, string> {
