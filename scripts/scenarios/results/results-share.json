@@ -1,0 +1,212 @@
+[
+  {
+    "id": "P1",
+    "title": "Create a note on A",
+    "expect": "B gets the same content; extra syncs change nothing",
+    "verdict": "ok",
+    "observed": "B=\"created on A\\n\", stable=true"
+  },
+  {
+    "id": "P2",
+    "title": "Unusual file names",
+    "expect": "Every name arrives on B unchanged, no duplicates",
+    "verdict": "ok",
+    "observed": "missing=[] wrong=[] extra=[] stable=true"
+  },
+  {
+    "id": "P3",
+    "title": "Edit on A, then edit on B",
+    "expect": "Each edit arrives on the other side; no ping-pong",
+    "verdict": "ok",
+    "observed": "B after A edit=\"v2 from A\\n\"; A after B edit=\"v3 from B\\n\"; stable=true"
+  },
+  {
+    "id": "P4",
+    "title": "Delete on A",
+    "expect": "Removed on B and in the working copy; recoverable",
+    "verdict": "ok",
+    "observed": "gone on B=true, gone in working copy=true, listed as unsaved deletion (can be reverted)=no; stable=true"
+  },
+  {
+    "id": "P5",
+    "title": "Rename a note on A",
+    "expect": "B has only the new name, with the same content",
+    "verdict": "ok",
+    "observed": "B files=[\"T/P5/new name.md\"], working copy=[\"T/P5/new name.md\"], stable=true"
+  },
+  {
+    "id": "P6",
+    "title": "Rename a folder with notes on A",
+    "expect": "B has the folder under the new name, old folder gone",
+    "verdict": "ok",
+    "observed": "B tree=[\"T/P6/New Folder/\",\"T/P6/New Folder/one.md\",\"T/P6/New Folder/sub/\",\"T/P6/New Folder/sub/three.md\",\"T/P6/New Folder/two.md\"], working copy=[\"T/P6/New Folder/one.md\",\"T/P6/New Folder/sub/three.md\",\"T/P6/New Folder/two.md\"], stable=true"
+  },
+  {
+    "id": "P7",
+    "title": "Change only the case of a name on A (macOS file system ignores case)",
+    "expect": "B shows note.md renamed to Note.md, content kept",
+    "verdict": "ok",
+    "observed": "B files=[\"T/P7/Note.md\"], B content=\"case content\\n\", working copy=[\"T/P7/Note.md\"], stable=true"
+  },
+  {
+    "id": "P8",
+    "title": "Empty folders",
+    "expect": "An empty folder made on A shows on B; a folder emptied on A goes away on B",
+    "verdict": "surprise",
+    "observed": "new empty folder on B=false; emptied folder still on A=true, on B=false; stable=true"
+  },
+  {
+    "id": "P9",
+    "title": "Large binary file (12 MiB, in pieces), then change it",
+    "expect": "Identical bytes on B, both times",
+    "verdict": "ok",
+    "observed": "first copy equal=true, changed copy equal=true, stable=true"
+  },
+  {
+    "id": "P10",
+    "title": "Name in decomposed Unicode (NFD), made outside Obsidian",
+    "expect": "One file on B, no duplicate in NFC and NFD",
+    "verdict": "ok",
+    "observed": "working copy=[[\"T/P10/Café NFD.md\",\"NFC\"]], B files=[\"T/P10/Café NFD.md\"], stable=true"
+  },
+  {
+    "id": "C1",
+    "title": "Both edit the same line of a note. B edits later, but A syncs first",
+    "expect": "No text is lost: a merge or a conflict copy on both devices",
+    "verdict": "ok",
+    "observed": "B wrote [\"Trip/T/C1/note.md\",\"Trip/T/C1/note (conflict 2026-12-19 bob).md\"]; note.md now=\"edit from A (older)\\n\" (same on B=true); files on B=[\"T/C1/note (conflict 2026-12-19 bob).md\",\"T/C1/note.md\"]; A's text kept=true, B's text kept=true; notices on B=[\"Konflikte, beide Versionen behalten:\\nTrip/T/C1/note (conflict 2026-12-19 bob).md\\n„Konflikte anzeigen“ löst sie auf.\",\"Konflikte, beide Versionen behalten:\\nTrip/T/C1/note (conflict 2026-12-19 bob).md\\n„Konflikte anzeigen“ löst sie auf.\"]; stable=true"
+  },
+  {
+    "id": "C2",
+    "title": "Both edit the same line. B edits later and syncs first",
+    "expect": "No text is lost",
+    "verdict": "ok",
+    "observed": "A wrote [\"Projects/Trip/T/C2/note.md\",\"Projects/Trip/T/C2/note (conflict 2026-12-19 alice).md\"]; files on B=[\"T/C2/note (conflict 2026-12-19 alice).md\",\"T/C2/note.md\"]; A's text kept=true, B's text kept=true; stable=true"
+  },
+  {
+    "id": "C3",
+    "title": "Both edit different lines of one note (replaces the S3-only \"accurate MTime\" test)",
+    "expect": "The two edits merge, without a conflict copy",
+    "verdict": "ok",
+    "observed": "A=\"line 1 from A\\nline 2\\nline 3\\nline 4 from B\\n\" same on B=true; conflict copies=[]; stable=true"
+  },
+  {
+    "id": "C4",
+    "title": "A edits a note, B deletes it, then both sync (A first)",
+    "expect": "The edit wins: the note comes back on B with A's text",
+    "verdict": "ok",
+    "observed": "A=\"edited on A\\n\" B=\"edited on A\\n\" remote=\"edited on A\\n\"; stable=true"
+  },
+  {
+    "id": "C5",
+    "title": "A deletes a note, B edits it, then both sync (A first)",
+    "expect": "The edit wins: the note comes back on A with B's text",
+    "verdict": "ok",
+    "observed": "A=\"edited on B\\n\" B=\"edited on B\\n\" remote=\"edited on B\\n\"; stable=true"
+  },
+  {
+    "id": "C6",
+    "title": "Both create a new note with the same name and different text",
+    "expect": "Both texts kept (merge or conflict copy)",
+    "verdict": "ok",
+    "observed": "files on B=[\"T/C6/same (conflict 2026-12-19 bob).md\",\"T/C6/same.md\"]; same.md=\"created on A first\\n\"; A's text kept=true, B's text kept=true; stable=true"
+  },
+  {
+    "id": "C7",
+    "title": "Same-size edits on both devices, synced at the same moment (3 tries)",
+    "expect": "After more syncs, both devices have the same files and no text is lost",
+    "verdict": "ok",
+    "observed": "diverged or lost in 0 of 3 tries: [{\"try\":1,\"A\":\"Value: AAAA\",\"B\":\"Value: AAAA\",\"copies\":1,\"bothKept\":true},{\"try\":2,\"A\":\"Value: AAAA\",\"B\":\"Value: AAAA\",\"copies\":1,\"bothKept\":true},{\"try\":3,\"A\":\"Value: AAAA\",\"B\":\"Value: AAAA\",\"copies\":1,\"bothKept\":true}]"
+  },
+  {
+    "id": "C7b",
+    "title": "Control for C7: edits of different size, synced at the same moment",
+    "expect": "After more syncs, both devices have the same text, nothing lost",
+    "verdict": "ok",
+    "observed": "A=\"Value: AAAA from A\\n\" B=\"Value: AAAA from A\\n\"; files=[\"T/C7b/race (conflict 2026-12-19 bob).md\",\"T/C7b/race.md\"]; both kept=true"
+  },
+  {
+    "id": "R1",
+    "title": "B loses its sync state (plugin reinstalled, state/ deleted); meanwhile A deletes and edits notes",
+    "expect": "Deleted notes stay deleted; edits from A arrive on B",
+    "verdict": "loss",
+    "observed": "state files cleared=2; B wrote [\"Trip/T/R1/edited-on-A.md\",\"Trip/T/R1/edited-on-A (conflict 2026-12-19 bob).md\"]; deleted note back on A=true; edited note on B=\"new from A\\n\"; conflict copies=[\"T/R1/edited-on-A (conflict 2026-12-19 bob).md\"]; other files written=0; notices=[\"Konflikte, beide Versionen behalten:\\nTrip/T/R1/edited-on-A (conflict 2026-12-19 bob).md\\n„Konflikte anzeigen“ löst sie auf.\"]"
+  },
+  {
+    "id": "R2",
+    "title": "A loses its sync state (A uploaded most files itself)",
+    "expect": "Nothing changes: the files are the same on both sides",
+    "verdict": "ok",
+    "observed": "state files cleared=1; first sync ok=true, wrote 0 ([]); new conflict copies=0; notices=[]; stable after=true"
+  },
+  {
+    "id": "R3",
+    "title": "Two notes are deleted in the repo by another Git client (after a save)",
+    "expect": "The notes are uploaded again (the devices still have them), or at least kept",
+    "verdict": "surprise",
+    "observed": "saved=82; A wrote [\"Projects/Trip/T/R3/one.md\",\"Projects/Trip/T/R3/two.md\",\"Projects/Trip/T/R3\"]; still on A=false,false, on B=false,false; the notes are in the Git history (commit before the push); stable=true"
+  },
+  {
+    "id": "R4",
+    "title": "A note is changed in the repo by another Git client (after a save)",
+    "expect": "Both devices get the new text",
+    "verdict": "ok",
+    "observed": "A=\"changed by another client\\n\" B=\"changed by another client\\n\" stable=true"
+  },
+  {
+    "id": "R5",
+    "title": "More than half of all notes change on A in one sync",
+    "expect": "All changes arrive on B; nothing is lost (Vault Colab has no change protection)",
+    "verdict": "ok",
+    "observed": "changed 40 of 83 files; A ok=true (741 ms); B ok=true, B has 40/40; notices=[]; stable=true"
+  },
+  {
+    "id": "R6",
+    "title": "The sync is cut off: A reloads in the middle of an upload of 30 notes and 20 MiB",
+    "expect": "The next sync finishes the work; B gets all files intact",
+    "verdict": "ok",
+    "observed": "files in working copy at reload=30/31; next sync on A ok=true; B notes=30/30; B big.bin intact=true; stable=true"
+  },
+  {
+    "id": "R7",
+    "title": "B has the note open and types; A's change arrives while B types (the note is live on B)",
+    "expect": "Both the typed text and A's change survive",
+    "verdict": "ok",
+    "observed": "B wrote []; editor after sync=\"typed on B\\nline 1\\nline 2\\nadded on A\\n\"; final A=\"typed on B\\nline 1\\nline 2\\nadded on A\\n\"; final B=\"typed on B\\nline 1\\nline 2\\nadded on A\\n\"; copies=[]"
+  },
+  {
+    "id": "R8",
+    "title": "Names that start with _ or . (e.g. _templates/, _inbox.md, .hidden.md)",
+    "expect": "They sync like other notes",
+    "verdict": "ok",
+    "observed": "on B: {\"underscoreFolder\":true,\"underscoreFile\":true,\"normal\":true,\"dotFile\":true}; working copy=[\"T/R8/.hidden.md\",\"T/R8/_inbox.md\",\"T/R8/_templates/daily.md\",\"T/R8/normal.md\"]; stable=true"
+  },
+  {
+    "id": "R9",
+    "title": "Modification time of a note downloaded to B",
+    "expect": "B keeps the time of the last edit on A",
+    "verdict": "surprise",
+    "observed": "A mtime=2020-01-01T00:00:00.000Z, B mtime=2026-12-19T01:04:33.311Z (Git does not store times)"
+  },
+  {
+    "id": "R10",
+    "title": "B deletes a local folder to download it again",
+    "expect": "The folder comes back (A and the remote keep it), or a revert restores it",
+    "verdict": "loss",
+    "observed": "after the deletion: notes on A=0/3, on B=0/3, in working copy=0/3; stable=true; after Revert of the 3 paths (reverted=0): A=0/3, B=0/3"
+  },
+  {
+    "id": "R11",
+    "title": "B deletes all notes in its synced folder to download everything again",
+    "expect": "B downloads everything again and deletes nothing elsewhere",
+    "verdict": "loss",
+    "observed": "B's first sync ok=true, notices=[\"Einige Ordner wurden nicht synchronisiert:\\nTrip: you cannot delete the last file of a shared folder. Restore one file, or leave the share\"]; in working copy right after B's sync=20, after the next syncs=20; files on A after=19/119 ([\"T/R6/n24.md\",\"T/R6/n25.md\",\"T/R6/n26.md\",\"T/R6/n27.md\",\"T/R6/n28.md\",\"T/R6/n29.md\",\"T/R6/n3.md\",\"T/R6/n30.md\",\"T/R6/n4.md\",\"T/R6/n5.md\",\"T/R6/n6.md\",\"T/R6/n7.md\",\"T/R6/n8.md\",\"T/R6/n9.md\",\"T/R7/open.md\",\"T/R8/_inbox.md\",\"T/R8/_templates/daily.md\",\"T/R8/normal.md\",\"T/R9/old.md\"]), on B=0/119; recovery with Revert of the unsaved deletions={\"reverted\":83,\"A\":83,\"B\":83}; stable=true"
+  },
+  {
+    "id": "R12",
+    "title": "Every file is deleted in the repo by another Git client (after a save)",
+    "expect": "The devices upload their notes again, delete nothing locally, and keep syncing",
+    "verdict": "surprise",
+    "observed": "files on A before=83, after=0, on B after=83; A ok=false notices=[\"Geteilte Ordner fehlen in deinem Repo, daher sind ihre Empfänger pausiert:\\nProjects/Trip/ (mit bob)\\nStelle den Ordner wieder her, oder beende die Freigabe in de\",\"Geteilte Ordner fehlen in deinem Repo, daher sind ihre Empfänger pausiert:\\nProjects/Trip/ (mit bob)\\nStelle den Ordner wieder her, oder beende die Freigabe in de\"]; B ok=false notices=[\"Trip ist pausiert: Der Ordner fehlt im Vault von alice. Deine Kopie bleibt, wie sie ist, bis er wieder da ist.\"]; stable=true; after git revert of that commit: A has 83, B has 83, stable=true"
+  }
+]

@@ -23,6 +23,9 @@
     "dev:setup:federation": "node scripts/dev/setup.ts --federation",
     "dev:plugin": "node scripts/dev/setup.ts --plugin",
     "dev:reset": "rm -rf dev",
+    "scenarios:setup": "node scripts/scenarios/setup.mjs",
+    "scenarios:plugin": "node scripts/scenarios/setup.mjs plugin",
+    "scenarios": "scripts/scenarios/run.sh",
     "spike:large": "node packages/plugin/scripts/spike-large/run.ts",
     "docker:smoke": "scripts/docker/smoke.sh"
   },

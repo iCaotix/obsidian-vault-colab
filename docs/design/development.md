@@ -63,6 +63,7 @@ These are the types of tests. All of them run on one machine and without a Git h
     - The methods of Node can be missing or incomplete. Thus the run with the methods replaces them with functions on `Buffer` (`test/with-native-encoding.ts`).
 - **The container** (`npm run docker:smoke`) builds the image and runs one commit through `git` in it.
 - **Obsidian** (`npm run dev:server`, `npm run dev:setup`, and the [test procedure](../obsidian-test.md)) runs the service from source with its data in `dev/`. It prepares two vaults, Alice and Bob, with the plugin installed.
+- **Scenarios in Obsidian** (`npm run scenarios:setup`, `npm run scenarios`, [Scenario tests](../scenario-tests.md)) run 30 scenarios and some extra tests with three vaults in a second Obsidian. A script controls the vaults over CDP. The results are in `scripts/scenarios/results`.
 
 **The file adapter of Obsidian.** The file layer uses these properties of the adapter:
 

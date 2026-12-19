@@ -1,0 +1,12 @@
+note: 1988 bytes; Bob changed 1 character 3 times
+     "username": "alice",
+     "bytes": 1,
+   "path": "Projects/Trip/probe-authorship.md",
+     "username": "bob",
+     "bytes": 5964,
+     "username": "alice",
+     "bytes": 1988,
+     "username": "alice",
+     "bytes": 20,
+     "username": "alice",
+     "bytes": 20,

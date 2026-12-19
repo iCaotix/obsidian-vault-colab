@@ -1,0 +1,5 @@
+upload 20 x 50: 10.5 s
+tree (1172 files): 147 ms
+blob GET one at a time: 78.5 s, median 78.5 ms, p95 80.8 ms, max 92 ms, waits after 429: 0
+blob GET 8 at a time: 66.8 s, waits after 429: 0
+left in Z/probe/: 0

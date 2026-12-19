@@ -9,6 +9,7 @@ documents in [docs/](docs/).
 
 - [Order of work](#order-of-work)
 - [P1 — Wrong today](#p1--wrong-today)
+- [P2 — Design without code](#p2--design-without-code)
 - [P3 — Deployment](#p3--deployment)
 - [Features](#features)
 - [Federation](#federation)
@@ -79,6 +80,9 @@ deployment repo.
         successful. `.trash/` syncs now. First, remove it from the sync. If not, the trash of
         each device goes to all the other devices. A file that only moved does not go to the
         trash.
+
+      **Check:** R10 and R11 of the [scenario tests](docs/scenario-tests.md#findings) (finding
+      V1). Now they lose files: in R11, 36 of 125 files did not come back after **Revert**.
 - [ ] `! S` **Use the `.gitignore` of a repo when it is connected.** No code reads this file.
       Thus the plugin uploads the files that it ignored, and the service commits them. A vault
       from Obsidian Git frequently has a `.gitignore`. It can contain `.obsidian/plugins`,
@@ -120,6 +124,55 @@ deployment repo.
       Open: a separate, larger limit for large files. With it, the first files come before the
       last file is sent. No file then waits longer than one hour, the time for which the service
       keeps an upload.
+
+- [ ] `! S` **Stop all deletions that empty a share, not only the last request.** The plugin
+      sends a maximum of 50 changes in each request (`maxChangesPerCommit`). The service
+      examines each request alone for `would_empty_share`. Bob deleted the 119 files of his
+      share. The first 100 deletions went through, and only the last 19 got the error. After a
+      **Revert** of Alice, the next sync of Bob sent the 19 deletions again, and they went
+      through. Solution: the plugin examines all the deletions of one sync for each share mount
+      before it sends the first request. If they delete all the files of the share, it sends
+      none of them. The check of the service stays. **Check:** R11 in the mode `share` of the
+      [scenario tests](docs/scenario-tests.md#findings) (finding V2).
+- [ ] `S` **Count the changed bytes for the author of a save.** For a sync, `RepoManager.stage`
+      records the full size of each upload in `work_changes`, not the size of the change. Live
+      notes count the typed bytes. Thus three changes of one character in a note of 2 KB give
+      6 KB to that user, and the user who wrote the note becomes the co-author. Solution: for
+      `update`, count the bytes that are different from the earlier version of the working
+      copy, for example the inserted and the deleted bytes of a diff. For `create`, count the
+      size. **Check:** X12 and `probe-authorship.mjs` of the
+      [scenario tests](docs/scenario-tests.md#author-and-co-authors-of-a-save) (finding V5).
+- [ ] `M` **Download many files in one request.** The first download of 1,000 notes takes 41
+      seconds with the default settings, on one computer. The plugin gets one file in each
+      request, one after the other. For each request, the service runs `RepoManager.fresh()`
+      under the lock of the repo: 6 `git` processes, also when the file is in the cached tree.
+      Parallel requests wait for the lock. It also waits while the service stores a file of a
+      different device, pushes or fetches. After approximately 1,000 files, the limit of 600
+      reads in one minute decreases the speed to 10 files each second. Thus 10,000 notes take
+      approximately 16 minutes. The solution has two parts:
+      - **Read a blob without the lock of the repo.** While the cached tree is that of the last
+        known working copy, do the access check against it, without the lock and without a new
+        diff of the working copy. Also keep the sizes of the files there. Then there is only one
+        git process for each file or piece.
+      - **A request for many files.** It sends the contents of a list of shas, up to a total
+        size, as the change request does for uploads. Then one read of the rate limit gets many
+        files. Open: the format of the response.
+
+      **Check:** X7 and `probe-download.mjs` of the
+      [scenario tests](docs/scenario-tests.md#speed-of-the-first-download) (finding V4).
+- [ ] `S` **Show a notice for each new conflict copy.** Automatic sync shows each message text
+      one time only, until the next **Sync now** (`Syncing.notify`). **Show conflicts** moves a
+      resolved copy to the trash. A new conflict in the same note on the same day then gets the
+      same copy name, thus the same text, and the user gets no notice. Solution: a copy that is
+      new in this sync always gives a notice. **Check:** X13 of the
+      [scenario tests](docs/scenario-tests.md#findings) (finding V6).
+
+## P2 — Design without code
+
+- [ ] `S` **`GET /shares` in the API.** [The API](docs/design/api.md) lists this route, but the
+      service has no route for it. The shares are in `GET /me` (`shares_owned`,
+      `shares_offered`). Solution: remove the line from the document, because the plugin uses
+      `/me`.
 
 ## P3 — Deployment
 
@@ -199,6 +252,10 @@ This section contains possible later work.
 
 These items are not planned:
 
+- a device without sync state, for example after a new installation of the plugin, uploads its
+  copy of a note that a different device deleted. Thus the note comes back. Remotely Save does
+  the same (finding V3 of the [scenario tests](docs/scenario-tests.md#findings)). A fix needs a
+  record of deletions on the service
 - an uptime probe of `/healthz`
 - live editing of canvases and bases
 - a login through an identity provider (OIDC)
@@ -361,13 +418,6 @@ These are the ideas:
 
 **Ideas from a review of the code for large files.** These items only make the service faster:
 
-- **Read a blob without the lock of the repo**. Each downloaded piece goes through
-  `repos.fresh`, which waits for the lock. Thus it waits while the service stores a file of a
-  different device, pushes or fetches. It also runs four git processes before the two that read
-  the blob.
-
-  Solution: while the cached tree is that of the last known working copy, answer from it without the
-  lock. Also keep the sizes of the files there. Then there is only one git process for each piece.
 - **Store an upload without the lock of the repo**. `storeFile` keeps the lock until git stored
   the file. For a very large file on a small server, this can take one minute, and all the syncs
   of the repo wait. `hash-object` only adds an object. Only operations that replace or remove

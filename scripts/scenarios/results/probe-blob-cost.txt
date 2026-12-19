@@ -1,0 +1,6 @@
+now: tree 172 files, median blob GET 80.0 ms
++250 unsaved: tree 422 files, median blob GET 81.0 ms
++500 unsaved: tree 672 files, median blob GET 82.3 ms
++1000 unsaved: tree 1172 files, median blob GET 80.7 ms
++2000 unsaved: tree 2172 files, median blob GET 83.1 ms
+after delete: tree 172 files, median blob GET 81.4 ms

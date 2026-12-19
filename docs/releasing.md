@@ -13,3 +13,6 @@ can install and update the plugin with [BRAT](https://github.com/TfTHacker/obsid
 4. Publish the draft on GitHub. BRAT does not find drafts.
 
 `npm run release:plugin` builds the same files locally, in `packages/plugin/dist/`.
+
+Before a release that changes the sync, the working copy or the shares, run the
+[scenario tests](scenario-tests.md) and compare the results with the last run.

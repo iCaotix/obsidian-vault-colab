@@ -52,6 +52,7 @@ Add the beta plugin `iCaotix/obsidian-vault-colab` in
 | [Design](docs/design.md) | How the service and the plugin operate |
 | [Development](docs/design/development.md) | The packages, the commands, the dependencies and the tests |
 | [End-to-end test in Obsidian](docs/obsidian-test.md) | The manual test with two vaults, also with two services |
+| [Scenario tests in Obsidian](docs/scenario-tests.md) | The automatic tests with three devices in Obsidian, their results and findings |
 | [Releasing the plugin](docs/releasing.md) | The steps of a release |
 | [TODO](TODO.md) | The open work |
 
