@@ -935,6 +935,46 @@ describe('cases that are not in the walkthrough', () => {
     marcel.liveBases.clear();
   });
 
+  it('keeps a note deleted that this device had open live, when it did not sync after the live text', async () => {
+    marcel.files.set('Together.md', 'a\n');
+    await marcel.sync();
+    await phone.sync();
+    // The two devices typed live. The live document of the laptop wrote the text
+    // to its disk, and the service wrote it into the working copy. Here, the
+    // phone sends that write. The laptop did not sync after the text.
+    const live = 'a\nlive\n';
+    marcel.files.set('Together.md', live);
+    phone.files.set('Together.md', live);
+    await phone.sync();
+    marcel.liveBases.set('Together.md', await gitBlobSha(new TextEncoder().encode(live)));
+    // The live state ended, and the other device deleted the note.
+    await phone.files.remove('Together.md');
+    await phone.sync();
+    await marcel.sync();
+    expect(marcel.files.text('Together.md')).toBeUndefined();
+    expect(await remoteFile('marcel', 'Together.md')).toBeNull();
+    marcel.liveBases.clear();
+  });
+
+  it('sends a note again that a different device deleted, when this device edited it after its live text', async () => {
+    marcel.files.set('Later.md', 'a\n');
+    await marcel.sync();
+    await phone.sync();
+    const live = 'a\nlive\n';
+    phone.files.set('Later.md', live);
+    await phone.sync();
+    marcel.liveBases.set('Later.md', await gitBlobSha(new TextEncoder().encode(live)));
+    marcel.files.set('Later.md', `${live}offline\n`);
+    await phone.files.remove('Later.md');
+    await phone.sync();
+    await marcel.sync();
+    expect(await remoteFile('marcel', 'Later.md')).toBe(`${live}offline\n`);
+    marcel.liveBases.clear();
+    await marcel.files.remove('Later.md');
+    await marcel.sync();
+    await phone.sync();
+  });
+
   let roMount = 0;
 
   it('keeps the edit of a recipient in a read-only share as a local conflict copy, and uploads nothing', async () => {

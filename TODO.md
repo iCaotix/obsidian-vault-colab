@@ -84,18 +84,6 @@ deployment repo.
       Open: how long `requestUrl` waits for the answer to the last piece while the service
       stores the file. If this is too short for a very large file, the last piece can answer
       `received`, and the plugin asks again until the file is stored.
-- [ ] `S` **Keep a note deleted after two people had it open.** Alice and Bob have a note live,
-      the two close it, and Alice deletes it. Some seconds later, the note is there again for
-      the two of them.
-
-      The device of Bob did not sync after the text was typed. Thus its base is older than the
-      text on its disk. The device probably uses that text as an edit by Bob and sends it
-      again. `liveBase` in `SyncEngine.syncMount` prevents this mistake on the device that
-      deletes (no local file, but a remote file), but not on the other devices.
-
-      Solution: do the same for a local file without a remote file, when its sha is the live
-      base. **Check:** a test in `sync.test.ts`, adjacent to the test "immediately after they
-      typed in it live". Then test it in the two dev vaults.
 - [ ] `! S` **Stop all deletions that empty a share, not only the last request.** The plugin
       sends a maximum of 50 changes in each request (`maxChangesPerCommit`). The service
       examines each request alone for `would_empty_share`. Bob deleted the 119 files of his

@@ -190,11 +190,16 @@ export class SyncEngine {
         // same time, one gets a conflict, and the result is the same text.
         if (m.live(path) && (base || rem)) continue;
         let baseSha = base?.sha ?? null;
-        // The user renamed or deleted the note immediately after they typed in
-        // it live. The remote side contains the live text of this device, which
-        // the service wrote after the last sync. That text is not an edit by a
-        // different user. Thus it must not have priority over the deletion.
-        if (!loc && rem && rem.sha !== baseSha && m.liveBase(path) === rem.sha) baseSha = rem.sha;
+        // The live text that the service wrote after the last sync of this
+        // device is not an edit, on either side. Thus it must not have priority
+        // over a deletion:
+        // - This user renamed or deleted the note immediately after they typed
+        //   in it live. The remote side contains the live text.
+        // - A different user deleted the note after the live state ended. The
+        //   disk of this device contains the live text.
+        const liveBase = m.liveBase(path);
+        if (!loc && rem && rem.sha !== baseSha && liveBase === rem.sha) baseSha = rem.sha;
+        if (loc && !rem && loc.sha !== baseSha && liveBase === loc.sha) baseSha = loc.sha;
         let action = classify(baseSha, loc?.sha ?? null, rem?.sha ?? null);
         if (m.localWins(path) && loc && rem && (action === 'merge' || action === 'pull')) action = 'push-update';
         // A device that joins the vault accepts the settings and plugins of the
