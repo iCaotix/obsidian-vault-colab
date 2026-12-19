@@ -60,9 +60,9 @@ deployment repo.
         The phone must have the old file or the new file, and the Mac must not lose the file.
       - Put a large file into a folder from a peer. The file must come.
 
-      Open: how long `requestUrl` waits for the answer to the last piece while the service
-      stores the file. If this is too short for a very large file, the last piece can answer
-      `received`, and the plugin asks again until the file is stored.
+      On desktop, `requestUrl` waits at least 10 minutes for the answer to the last piece
+      ([Large files](docs/design/large-files.md)). Also look at the time of the last piece of
+      100 MiB on the iPad and the phone, against the deployed service.
 
 ## P3 — Deployment
 
