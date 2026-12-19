@@ -73,8 +73,9 @@ deployment repo.
         asks. The answer sends the deletions or restores the files. Count only deletions, not
         edits, and only above a minimum number. Remotely Save stops when 50% of all files
         changed. Thus an edit of the only note in a new vault stops it. A move is not a
-        deletion. Open: the number, and the operation of automatic sync until there is an
-        answer.
+        deletion. The number is a plugin setting, 20 by default. The dialog lists the files
+        and has two buttons: **Delete all** and **Restore all**. Until there is an answer,
+        automatic sync stops for all files.
       - **The device that receives a deletion uses the trash.** `AdapterFiles.remove` deletes
         a file permanently. Solution: use `trashSystem`, and use `trashLocal` if that is not
         successful. `.trash/` syncs now. First, remove it from the sync. If not, the trash of
@@ -83,12 +84,6 @@ deployment repo.
 
       **Check:** R10 and R11 of the [scenario tests](docs/scenario-tests.md#findings) (finding
       V1). Now they lose files: in R11, 36 of 125 files did not come back after **Revert**.
-- [ ] `! S` **Use the `.gitignore` of a repo when it is connected.** No code reads this file.
-      Thus the plugin uploads the files that it ignored, and the service commits them. A vault
-      from Obsidian Git frequently has a `.gitignore`. It can contain `.obsidian/plugins`,
-      where the `data.json` files can contain API keys. Solution: when a user connects a repo
-      with a `.gitignore`, offer to put its patterns on the ignore list of the repo before the
-      first upload. Also list the patterns that cannot be used, for example `!`.
 - [ ] `S` **Test large files in pieces on the devices.** Files go in the two directions in
       pieces, and an interrupted transfer continues ([Large files](docs/design/large-files.md)).
       These tests remain for the owner:
@@ -119,11 +114,8 @@ deployment repo.
       uploaded file in the 8 MiB of a request. The [API](docs/design/api.md#commit-request)
       does not count it in one of the two limits. Thus 100 photos of 5 MiB make 100 requests and not 2. Each request
       makes a new state of the working copy and an event to each device. The limit is 60
-      requests in one minute. Solution: count only inline content.
-
-      Open: a separate, larger limit for large files. With it, the first files come before the
-      last file is sent. No file then waits longer than one hour, the time for which the service
-      keeps an upload.
+      requests in one minute. Solution: count only inline content. There is no separate limit
+      for uploaded files. The limit of 50 changes in each request stays.
 
 - [ ] `! S` **Stop all deletions that empty a share, not only the last request.** The plugin
       sends a maximum of 50 changes in each request (`maxChangesPerCommit`). The service
@@ -132,16 +124,11 @@ deployment repo.
       **Revert** of Alice, the next sync of Bob sent the 19 deletions again, and they went
       through. Solution: the plugin examines all the deletions of one sync for each share mount
       before it sends the first request. If they delete all the files of the share, it sends
-      none of them. The check of the service stays. **Check:** R11 in the mode `share` of the
+      none of them. It shows the dialog of the deletion guard, which tells that the share would
+      become empty. The dialog has **Restore all**, and no **Delete all**. It also has **Leave
+      the share** for a recipient, and **Stop sharing** for the owner. The check of the service
+      stays. **Check:** R11 in the mode `share` of the
       [scenario tests](docs/scenario-tests.md#findings) (finding V2).
-- [ ] `S` **Count the changed bytes for the author of a save.** For a sync, `RepoManager.stage`
-      records the full size of each upload in `work_changes`, not the size of the change. Live
-      notes count the typed bytes. Thus three changes of one character in a note of 2 KB give
-      6 KB to that user, and the user who wrote the note becomes the co-author. Solution: for
-      `update`, count the bytes that are different from the earlier version of the working
-      copy, for example the inserted and the deleted bytes of a diff. For `create`, count the
-      size. **Check:** X12 and `probe-authorship.mjs` of the
-      [scenario tests](docs/scenario-tests.md#author-and-co-authors-of-a-save) (finding V5).
 - [ ] `M` **Download many files in one request.** The first download of 1,000 notes takes 41
       seconds with the default settings, on one computer. The plugin gets one file in each
       request, one after the other. For each request, the service runs `RepoManager.fresh()`
@@ -156,7 +143,8 @@ deployment repo.
         git process for each file or piece.
       - **A request for many files.** It sends the contents of a list of shas, up to a total
         size, as the change request does for uploads. Then one read of the rate limit gets many
-        files. Open: the format of the response.
+        files. The response is binary: a short JSON header with the shas and the sizes, then the
+        bytes of the files, one after the other. There is no base64.
 
       **Check:** X7 and `probe-download.mjs` of the
       [scenario tests](docs/scenario-tests.md#speed-of-the-first-download) (finding V4).
@@ -309,6 +297,20 @@ These items are not planned:
   An embed that contains only a name is correct when the two vaults have a file with that name
   (user guide: Pictures in a shared note). But it can be a different picture. Thus compare the
   content, and not only the name.
+- `! S` **Use the `.gitignore` of a repo when it is connected.** No code reads this file.
+  Thus the plugin uploads the files that it ignored, and the service commits them. A vault
+  from Obsidian Git frequently has a `.gitignore`. It can contain `.obsidian/plugins`,
+  where the `data.json` files can contain API keys. Solution: when a user connects a repo
+  with a `.gitignore`, offer to put its patterns on the ignore list of the repo before the
+  first upload. Also list the patterns that cannot be used, for example `!`.
+- `S` **Count the changed bytes for the author of a save.** For a sync, `RepoManager.stage`
+  records the full size of each upload in `work_changes`, not the size of the change. Live
+  notes count the typed bytes. Thus three changes of one character in a note of 2 KB give
+  6 KB to that user, and the user who wrote the note becomes the co-author. Solution: for
+  `update`, count the bytes that are different from the earlier version of the working
+  copy, for example the inserted and the deleted bytes of a diff. For `create`, count the
+  size. **Check:** X12 and `probe-authorship.mjs` of the
+  [scenario tests](docs/scenario-tests.md#author-and-co-authors-of-a-save) (finding V5).
 - **Invite a person directly to a folder**. A recipient must have an account, and only the admin
   makes invites. Thus a group cannot become larger without the admin.
 
