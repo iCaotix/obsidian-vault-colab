@@ -139,6 +139,12 @@ export function ReposPage(props: {
                       : AUTOSAVE[r.autosave],
                   ),
                   `owners: ${r.owners.join(', ')}`,
+                  r.lfs
+                    ? dots(
+                        `Git LFS: ${[...r.lfs.types, ...r.lfs.other].join(' ') || 'no types'}`,
+                        `${r.lfs.files} files in LFS (${size(r.lfs.bytes)})`,
+                      )
+                    : null,
                   r.state_detail ? <Warning>{r.state_detail}</Warning> : null,
                   health?.autosave_failed_at ? (
                     <Warning>{`automatic save error ${ago(health.autosave_failed_at)}`}</Warning>
