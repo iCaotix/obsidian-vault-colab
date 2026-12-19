@@ -20,7 +20,6 @@ The plugin uses a JSON API. All the endpoints must have a session. The exception
 | `POST /repos/{id}/owners`, `DELETE /repos/{id}/owners/{user}` | repo owner | Add or remove a co-owner. It is not possible to remove the last owner. | none |
 | `PUT /vaults/{id}/root` | user of the vault, repo owner | Set or clear the root repo of the vault | none |
 | `POST /shares` | repo owner | Offer `{repo_id, path, recipient, mode}` | `git ls-tree` to make sure that `path` exists |
-| `GET /shares` | all users | The shares of the user's repos, and the shares that are offered to the user | none |
 | `PATCH /shares/{id}`, `DELETE /shares/{id}` | repo owner or recipient | The owner changes `mode` or revokes the share. The recipient leaves it | none |
 | `POST /shares/{id}/mounts` | recipient | Mount into `{vault_id, name}` | `git ls-tree` of the root repo of the vault, to reject a name that is in use |
 | `PATCH /mounts/{id}`, `DELETE /mounts/{id}` | user of the vault | Rename a share mount, or remove it from this vault | none |

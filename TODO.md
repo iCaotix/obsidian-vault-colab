@@ -9,7 +9,6 @@ documents in [docs/](docs/).
 
 - [Order of work](#order-of-work)
 - [P1 — Wrong today](#p1--wrong-today)
-- [P2 — Design without code](#p2--design-without-code)
 - [P3 — Deployment](#p3--deployment)
 - [Features](#features)
 - [Federation](#federation)
@@ -141,13 +140,6 @@ deployment repo.
       same copy name, thus the same text, and the user gets no notice. Solution: a copy that is
       new in this sync always gives a notice. **Check:** X13 of the
       [scenario tests](docs/scenario-tests.md#findings) (finding V6).
-
-## P2 — Design without code
-
-- [ ] `S` **`GET /shares` in the API.** [The API](docs/design/api.md) lists this route, but the
-      service has no route for it. The shares are in `GET /me` (`shares_owned`,
-      `shares_offered`). Solution: remove the line from the document, because the plugin uses
-      `/me`.
 
 ## P3 — Deployment
 

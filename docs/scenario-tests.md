@@ -170,7 +170,7 @@ The worst first. The column *TODO* links to the item that corrects the finding.
 | V5 | **The author of a save can be the wrong person.** The service counts the full size of each upload, not the size of the change | X12 | [Parked](../TODO.md#parked) |
 | V6 | **A second conflict copy with the same name gives no notice.** Automatic sync shows each message text one time only, until the next **Sync now** (`Syncing.notify`). **Show conflicts** moves the resolved copy to the trash. Thus a new conflict in the same note on the same day gets the same copy name and the same message text, and the user sees no notice. **Show conflicts** lists the copy | X13 | [Show a notice for each new conflict copy](../TODO.md#p1--wrong-today) |
 | V7 | **A deletion by a different Git client goes to all devices.** This is the design. `git revert` of the commit restores the files. In the mode `share`, the share pauses, and Bob keeps his copy | R3, R12 | — |
-| V8 | **[The API](design/api.md) lists `GET /shares`, but the service has no such route.** The shares are in `GET /me` | setup | [P2](../TODO.md#p2--design-without-code) |
+| V8 | **[The API](design/api.md) lists `GET /shares`, but the service has no such route.** The shares are in `GET /me` | setup | — |
 | V9 | **Empty folders do not sync, and a pulled file gets the time of the pull.** Git stores neither | P8, R9 | [Keep the dates of a file](../TODO.md#parked) |
 
 ## Speed of the first download
