@@ -71,9 +71,10 @@ The owner does the deployment from the deployment repo, which contains only the 
 - [ ] `! S` **Put the service on the public internet.** [On the public
       internet](docs/design/security.md#on-the-public-internet) contains the protections, the accepted
       risks and the necessary steps of the deployment. These steps remain, in this order:
-      1. In the deployment repo, set up the Caddy site without `/admin` and set
-         `VAULT_COLAB_TRUST_PROXY=1`. Open the port only for Caddy. Use the container with the
-         security options of `compose.yaml`.
+      1. In the deployment repo, select the host and set `vault_colab_proxied: true`. The role
+         then publishes no port, joins `ingress_net` and sets `VAULT_COLAB_TRUST_PROXY=1`. Its
+         container has the security options of `compose.yaml`. Add the Caddy vhost without
+         `/admin` and the DNS name (`TODO.md` of the deployment repo).
       2. From outside, do a scan of the public name: TLS and HSTS, open ports, no access to
          `/admin`, and a ZAP baseline.
 
