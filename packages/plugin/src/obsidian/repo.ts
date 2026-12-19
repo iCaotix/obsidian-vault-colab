@@ -121,6 +121,12 @@ export class RepoCommands {
           new Notice(autosaveNotice(action.mode, minutes));
           break;
         }
+        case 'lfs': {
+          await this.core.api.updateRepo(repo.id, { lfs_types: action.types });
+          new Notice(t(action.types === null ? 'repo.lfsOff' : 'repo.lfsSaved'), 10_000);
+          this.syncSoon();
+          break;
+        }
         case 'ignore': {
           await this.core.api.updateRepo(repo.id, { ignore: action.text });
           new Notice(t('repo.ignoreSaved'));

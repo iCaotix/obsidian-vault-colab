@@ -314,6 +314,14 @@ back at its path. As an alternative, the owner can stop the share and share the 
 `*.tmp`, in **Manage this vault's repo**. These files stay on each device. They do not go to
 the other devices or to Git.
 
+**Pictures, PDFs, audio and video in Git LFS.** An owner can set **Use Git LFS** to on in
+**Manage this vault's repo**, and change the file types. The host must accept Git LFS, for
+example GitHub, GitLab, Gitea or Forgejo. Files of these types then go to LFS, and the repo
+gets a small pointer for each. The files move with the next save. Older versions of the files
+stay in the history of the repo. Devices see no difference. To clone such a repo on a
+computer, install `git lfs` first. A repo that already uses Git LFS, for example from Obsidian
+Git, works without a change. The maximum file size of the service also applies to LFS files.
+
 **A file larger than the service's maximum.** The admin sets the maximum. The file stays in
 Git. The devices skip it and show a notice with the limit.
 

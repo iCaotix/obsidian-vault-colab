@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setLanguage } from '../src/i18n/index.ts';
+import { lfsTypes } from '../src/obsidian/modals/manage-repo.ts';
 import { autosaveNotice, idleMinutes, managedRepo, sizeStepBytes } from '../src/repos.ts';
 import { mount, repo, vault } from './fixtures.ts';
 
@@ -29,5 +30,13 @@ describe('the automatic save settings', () => {
     expect(autosaveNotice('idle', 90)).toContain('after 1.5 hours without changes.');
     expect(autosaveNotice('night', 120)).toBe('The service saves unsaved changes each night.');
     expect(autosaveNotice('off', 120)).toBe('Unsaved changes stay unsaved until a user saves them.');
+  });
+});
+
+describe('lfsTypes', () => {
+  it('reads extensions with or without a dot, in lower case, and refuses the types that the service merges', () => {
+    expect(lfsTypes('PNG, *.jpg .pdf\npng')).toEqual({ types: ['jpg', 'pdf', 'png'], refused: [] });
+    expect(lfsTypes('md mp4 canvas a/b')).toEqual({ types: ['mp4'], refused: ['md', 'canvas', 'a/b'] });
+    expect(lfsTypes('  ')).toEqual({ types: [], refused: [] });
   });
 });

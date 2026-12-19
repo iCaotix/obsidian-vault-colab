@@ -91,6 +91,8 @@ export const en = {
   'autosave.idle.one': 'The service saves unsaved changes after {n} hour without changes.',
   'autosave.idle.other': 'The service saves unsaved changes after {n} hours without changes.',
   'autosave.off': 'Unsaved changes stay unsaved until a user saves them.',
+  'repo.lfsSaved': 'Git LFS is saved. The files of these types move into LFS, or back, with the next save.',
+  'repo.lfsOff': 'Git LFS is off. The lines for LFS leave .gitattributes with the next save.',
   'repo.ignoreSaved': 'The ignore list of the repo is saved. From their next sync, devices do not sync those paths.',
   'owner.addConfirm':
     '{user} gets all the rights that you have on this repo. They can read and change all files, share folders, and change the location and the credential of the repo. They can also remove other owners, and they can remove you. The repo also contains the plugins of this vault. Thus {user} can change the code that Obsidian runs on your devices. Add an owner only if you trust them with all of this.',
@@ -431,6 +433,12 @@ export const en = {
   'repoDialog.never': 'Never',
   'repoDialog.hours': 'Hours without changes',
   'repoDialog.needHours': 'Enter a number of hours above 0.',
+  'repoDialog.lfs': 'Use Git LFS',
+  'repoDialog.lfsDesc':
+    'Files of these types go to Git LFS, and the repo keeps a small pointer for each. The host must accept LFS. The files move with the next save. Devices see no difference. Notes, canvases and bases always stay in the repo.',
+  'repoDialog.lfsState': '{files} files are in LFS ({size}).',
+  'repoDialog.lfsOther': 'Other LFS lines of .gitattributes, which stay: {lines}.',
+  'repoDialog.lfsRefused': 'These types cannot go to LFS: {types}',
   'repoDialog.ignore': 'Ignored in the full repo',
   'repoDialog.ignoreDesc':
     'No device syncs these paths, and the service does not accept them into the repo. Enter one path on each line, as in the ignore list of a device. Files that are in Git stay there.',

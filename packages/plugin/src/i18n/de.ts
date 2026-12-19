@@ -98,6 +98,9 @@ export const de: Texts = {
   'autosave.idle.other':
     'Änderungen, die niemand gespeichert hat, werden gespeichert, sobald {n} Stunden lang niemand etwas geändert hat.',
   'autosave.off': 'Änderungen, die niemand gespeichert hat, bleiben ungespeichert, bis jemand speichert.',
+  'repo.lfsSaved':
+    'Git LFS ist gespeichert. Die Dateien dieser Typen wandern mit dem nächsten Speichern in LFS oder zurück.',
+  'repo.lfsOff': 'Git LFS ist aus. Die LFS-Zeilen verlassen die .gitattributes mit dem nächsten Speichern.',
   'repo.ignoreSaved':
     'Die Ignorierliste des Repos ist gespeichert. Geräte lassen diese Pfade ab ihrer nächsten Synchronisierung aus.',
   'owner.addConfirm':
@@ -439,6 +442,12 @@ export const de: Texts = {
   'repoDialog.never': 'Nie',
   'repoDialog.hours': 'Stunden ohne Änderungen',
   'repoDialog.needHours': 'Gib eine Stundenzahl über 0 ein.',
+  'repoDialog.lfs': 'Git LFS verwenden',
+  'repoDialog.lfsDesc':
+    'Dateien dieser Typen kommen in Git LFS, das Repo behält für jede nur einen kleinen Verweis. Der Host muss LFS annehmen. Die Dateien wandern mit dem nächsten Speichern. Geräte merken keinen Unterschied. Notizen, Canvases und Bases bleiben immer im Repo.',
+  'repoDialog.lfsState': '{files} Dateien sind in LFS ({size}).',
+  'repoDialog.lfsOther': 'Andere LFS-Zeilen der .gitattributes, die bleiben: {lines}.',
+  'repoDialog.lfsRefused': 'Diese Typen können nicht in LFS: {types}',
   'repoDialog.ignore': 'Im ganzen Repo ignoriert',
   'repoDialog.ignoreDesc':
     'Pfade, die kein Gerät von irgendwem synchronisiert und die der Dienst nie ins Repo übernimmt: einer pro Zeile, wie in der Ignorierliste eines Geräts. Dateien, die schon in Git sind, bleiben dort.',

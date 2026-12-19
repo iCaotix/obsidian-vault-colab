@@ -242,6 +242,7 @@ export class ApiClient implements SyncApi {
       autosave?: AutosaveMode;
       autosave_idle_minutes?: number;
       ignore?: string;
+      lfs_types?: string[] | null;
     },
   ): Promise<RepoInfo> {
     return this.json('PATCH', `/repos/${repoId}`, change);

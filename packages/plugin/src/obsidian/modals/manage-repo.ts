@@ -1,4 +1,10 @@
-import { type AutosaveMode, ignoreProblems, type RepoInfo } from '@vault-colab/shared';
+import {
+  type AutosaveMode,
+  DEFAULT_LFS_TYPES,
+  ignoreProblems,
+  NOT_LFS_TYPES,
+  type RepoInfo,
+} from '@vault-colab/shared';
 import { type App, Setting } from 'obsidian';
 import { sizeText, stateText, t } from '../../i18n/index.ts';
 import { copyButton, FormModal, stacked } from './form.ts';
@@ -11,9 +17,21 @@ export type RepoAction =
   | { kind: 'size-step'; gib: number }
   | { kind: 'autosave'; mode: AutosaveMode; hours: number }
   | { kind: 'ignore'; text: string }
+  /** docs/git-lfs-plan.md. Null sets LFS to off. */
+  | { kind: 'lfs'; types: string[] | null }
   | { kind: 'add-owner'; username: string }
   | { kind: 'remove-owner'; username: string }
   | { kind: 'disconnect' };
+
+/** The extensions in a field, separated by spaces or commas, without a dot. */
+export function lfsTypes(text: string): { types: string[]; refused: string[] } {
+  const words = text
+    .split(/[\s,]+/)
+    .map((w) => w.replace(/^\*?\./, '').toLowerCase())
+    .filter(Boolean);
+  const refused = words.filter((w) => !/^[a-z0-9]{1,16}$/.test(w) || (NOT_LFS_TYPES as readonly string[]).includes(w));
+  return { types: [...new Set(words.filter((w) => !refused.includes(w)))].sort(), refused };
+}
 
 export class ManageRepoModal extends FormModal<RepoAction> {
   private readonly repo: RepoInfo;
@@ -133,6 +151,7 @@ export class ManageRepoModal extends FormModal<RepoAction> {
       })
       .addButton((b) => b.setButtonText(t('command.save')).onClick(() => this.finish({ kind: 'ignore', text })));
     ignore.setErrorMessage(ignoreProblems(text).join('\n'));
+    if (r.lfs !== undefined) this.lfsSetting(r);
 
     let gib = r.size_alert_step / 1024 ** 3;
     const sizeAlert = new Setting(this.contentEl)
@@ -182,6 +201,48 @@ export class ManageRepoModal extends FormModal<RepoAction> {
           .setButtonText(t('button.disconnect'))
           .setDestructive()
           .onClick(() => this.finish({ kind: 'disconnect' })),
+      );
+  }
+
+  /** The switch and the file types of Git LFS. */
+  private lfsSetting(r: RepoInfo): void {
+    const lfs = r.lfs ?? null;
+    let on = lfs !== null && (lfs.types.length > 0 || lfs.files > 0);
+    let text = (lfs?.types.length ? lfs.types : DEFAULT_LFS_TYPES).join(' ');
+    const desc = [t('repoDialog.lfsDesc')];
+    if (lfs) desc.push(t('repoDialog.lfsState', { files: lfs.files, size: sizeText(lfs.bytes) }));
+    if (lfs?.other.length) desc.push(t('repoDialog.lfsOther', { lines: lfs.other.join(', ') }));
+    const row = stacked(new Setting(this.contentEl)).setName(t('repoDialog.lfs')).setDesc(desc.join(' '));
+    let field: { inputEl: HTMLTextAreaElement } | null = null;
+    row
+      .addToggle((toggle) =>
+        toggle.setValue(on).onChange((v) => {
+          on = v;
+          field?.inputEl.toggle(on);
+          row.setErrorMessage(null);
+        }),
+      )
+      .addTextArea((area) => {
+        field = area;
+        area.inputEl.rows = 2;
+        area.inputEl.toggle(on);
+        area.setPlaceholder('png jpg pdf mp4');
+        area.setValue(text).onChange((v) => {
+          text = v;
+          const { refused } = lfsTypes(v);
+          row.setErrorMessage(refused.length ? t('repoDialog.lfsRefused', { types: refused.join(' ') }) : null);
+        });
+      })
+      .addButton((b) =>
+        b.setButtonText(t('command.save')).onClick(() => {
+          if (!on) {
+            this.finish({ kind: 'lfs', types: null });
+            return;
+          }
+          const { types, refused } = lfsTypes(text);
+          if (refused.length > 0) return;
+          this.finish({ kind: 'lfs', types });
+        }),
       );
   }
 }

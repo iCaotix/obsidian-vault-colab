@@ -244,6 +244,7 @@ export class LfsClient {
 
   /** No redirects: a redirect can go to a private host without a check. */
   private async request(url: string, init: RequestInit): Promise<Response> {
+    if (!URL.canParse(url)) throw new LfsError(`${url} is not an HTTP address for Git LFS`);
     const u = new URL(url);
     if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new LfsError(`${u.protocol} is not HTTP`);
     const problem = await this.opts.hostProblem(u.hostname.replace(/^\[|\]$/g, ''));
