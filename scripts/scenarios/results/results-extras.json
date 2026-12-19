@@ -59,7 +59,7 @@
     "id": "X13",
     "title": "A conflict, B removes the copy (as Show conflicts does), then a second conflict in the same note on the same day",
     "expect": "B gets a notice for each of the two conflict copies",
-    "verdict": "surprise",
-    "observed": "round 1: copies=[\"X/X13/note (conflict 2026-12-19 alice).md\"], notices on B=1; round 2: copies=[\"X/X13/note (conflict 2026-12-19 alice).md\"] (same name=true), notices on B=0"
+    "verdict": "ok",
+    "observed": "round 1: copies=[\"X/X13/note (conflict 2026-12-19 alice).md\"], notices on B=2; round 2: copies=[\"X/X13/note (conflict 2026-12-19 alice).md\"] (same name=true), notices on B=1"
   }
 ]

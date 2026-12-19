@@ -8,6 +8,8 @@ import type { MountResult, PauseReason } from './types.ts';
 export interface Note {
   text: string;
   duration?: number;
+  /** Automatic sync shows it also when it showed the same text before. Each conflict copy of a note is new in its sync. */
+  always?: true;
 }
 
 export function deviceLimits(limits: MeResponse['limits'], maxFileMib: number | null) {
@@ -32,7 +34,9 @@ export function syncReport(
   if (sum('deletedLocally')) parts.push(t('report.deleted', { n: sum('deletedLocally') }));
   if (!o.quiet) notes.push({ text: t('report.summary', { parts: parts.join(', ') }) });
   const conflicts = all('conflicts');
-  if (conflicts.length) notes.push({ text: t('report.conflicts', { paths: conflicts.join('\n') }), duration: 15_000 });
+  if (conflicts.length) {
+    notes.push({ text: t('report.conflicts', { paths: conflicts.join('\n') }), duration: 15_000, always: true });
+  }
   const replaced = all('replaced');
   if (replaced.length) notes.push({ text: t('report.replaced', { paths: replaced.join('\n') }), duration: 15_000 });
   const skipped = all('skipped');

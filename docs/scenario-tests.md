@@ -147,7 +147,7 @@ scenario with Remotely Save 0.5.25 and S3.
 | X8 | ok | Read only: the 2 changes of Bob stay on his device, with a notice. After "can edit", they go to Alice |
 | X10 | ok | The copies `note (conflict 2026-12-19 alice).md` and `… alice 2).md`. The three texts stay |
 | X12 | **surprise** | Bob is the author and Alice the co-author: [V5](#author-and-co-authors-of-a-save) |
-| X13 | **surprise** | The second copy has the name of the first copy, and B gets no notice: [V6](#findings) |
+| X13 | ok | The second copy has the name of the first copy. B gets a notice for each copy |
 
 **What is better than Remotely Save:** conflicts never lose text. The plugin compares contents,
 not times. Thus a lost sync state gives no conflicts (R2), and edits of the same size at the same
@@ -168,9 +168,7 @@ The worst first. The column *TODO* links to the item that corrects the finding.
 | V3 | **A device without sync state brings back a deleted note.** B lost `state/`, and A deleted a note. B uploaded its copy as a new file, so the note came back on A. The edited note got a conflict copy, so no text was lost. Remotely Save does the same | R1 | [Parked](../TODO.md#parked) |
 | V4 | **The first download is slow.** 1,000 notes take 40 to 80 seconds, on one computer. Remotely Save needs 2 to 3 seconds with a local server | X7 | [Download many files in one request](../TODO.md#p1--wrong-today) |
 | V5 | **The author of a save can be the wrong person.** The service counts the full size of each upload, not the size of the change | X12 | [Parked](../TODO.md#parked) |
-| V6 | **A second conflict copy with the same name gives no notice.** Automatic sync shows each message text one time only, until the next **Sync now** (`Syncing.notify`). **Show conflicts** moves the resolved copy to the trash. Thus a new conflict in the same note on the same day gets the same copy name and the same message text, and the user sees no notice. **Show conflicts** lists the copy | X13 | [Show a notice for each new conflict copy](../TODO.md#p1--wrong-today) |
 | V7 | **A deletion by a different Git client goes to all devices.** This is the design. `git revert` of the commit restores the files. In the mode `share`, the share pauses, and Bob keeps his copy | R3, R12 | — |
-| V8 | **[The API](design/api.md) lists `GET /shares`, but the service has no such route.** The shares are in `GET /me` | setup | — |
 | V9 | **Empty folders do not sync, and a pulled file gets the time of the pull.** Git stores neither | P8, R9 | [Keep the dates of a file](../TODO.md#parked) |
 
 ## Speed of the first download

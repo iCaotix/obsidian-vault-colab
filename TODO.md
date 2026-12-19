@@ -134,12 +134,6 @@ deployment repo.
 
       **Check:** X7 and `probe-download.mjs` of the
       [scenario tests](docs/scenario-tests.md#speed-of-the-first-download) (finding V4).
-- [ ] `S` **Show a notice for each new conflict copy.** Automatic sync shows each message text
-      one time only, until the next **Sync now** (`Syncing.notify`). **Show conflicts** moves a
-      resolved copy to the trash. A new conflict in the same note on the same day then gets the
-      same copy name, thus the same text, and the user gets no notice. Solution: a copy that is
-      new in this sync always gives a notice. **Check:** X13 of the
-      [scenario tests](docs/scenario-tests.md#findings) (finding V6).
 
 ## P3 — Deployment
 

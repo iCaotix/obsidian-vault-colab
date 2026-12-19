@@ -63,8 +63,8 @@ export class Syncing {
     }
   }
 
-  private notify(quiet: boolean, text: string, duration?: number): void {
-    if (quiet) {
+  private notify(quiet: boolean, text: string, duration?: number, always = false): void {
+    if (quiet && !always) {
       if (this.shownQuietly.has(text)) return;
       this.shownQuietly.add(text);
     } else {
@@ -149,7 +149,7 @@ export class Syncing {
         serviceMaxFileBytes: syncLimits(me.limits).maxFileBytes,
         quiet,
       });
-      for (const note of report) this.notify(quiet, note.text, note.duration);
+      for (const note of report) this.notify(quiet, note.text, note.duration, note.always);
       await this.repoAlerts(me);
       const broken = brokenSharesText((await core.refreshMe())?.shares_owned ?? []);
       if (broken) this.notify(quiet, broken, 20_000);

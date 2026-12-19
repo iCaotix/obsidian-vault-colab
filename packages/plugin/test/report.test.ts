@@ -37,6 +37,8 @@ describe('syncReport', () => {
       { ...limits, quiet: true },
     );
     expect(notes.map((n) => n.duration)).toEqual([15_000, 20_000, 20_000, undefined, 15_000]);
+    // A new conflict in the same note on the same day gets the same copy name. Its notice must show again.
+    expect(notes.map((n) => n.always)).toEqual([true, undefined, undefined, undefined, undefined]);
     expect(notes[0]!.text).toBe(
       'Conflicts. Vault Colab kept the two versions:\na (conflict 2026-12-11 bob).md\nUse Show conflicts to resolve them.',
     );
