@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { isValidRelPath, ZERO_SHA } from '@vault-colab/shared';
 import { type RepoAuth, withAuth } from './auth.ts';
-import { GitError, git, gitStream } from './exec.ts';
+import { BIG_FILE_BYTES, GitError, git, gitStream } from './exec.ts';
 
 export interface TreeEntry {
   path: string;
@@ -173,11 +173,23 @@ export class BareRepo {
     return changes;
   }
 
-  /** The renames that Git finds by content, from the new path to the old path, only for regular files. */
+  /**
+   * The renames that Git finds by content, from the new path to the old path, only for regular files.
+   *
+   * To compare a deleted file with an added file, git loads the two blobs into
+   * memory, also above core.bigFileThreshold. Two large files of a similar size
+   * can use more memory than the container has. Thus, if an added or a deleted
+   * file is large, only files with the same content are renames.
+   */
   async renames(from: string | null, to: string): Promise<Map<string, string>> {
-    const { stdout } = await git(['diff-tree', '-r', '-z', '-M', '--diff-filter=R', '--raw', from ?? EMPTY_TREE, to], {
-      cwd: this.dir,
-    });
+    const changes = await this.diff(from, to);
+    const added = changes.filter((c) => c.oldSha === null).map((c) => c.newSha!);
+    const deleted = changes.filter((c) => c.newSha === null).map((c) => c.oldSha!);
+    if (added.length === 0 || deleted.length === 0) return new Map();
+    const sizes = await this.blobSizes([...added, ...deleted]);
+    const large = [...sizes.values()].some((size) => size > BIG_FILE_BYTES);
+    const args = ['diff-tree', '-r', '-z', large ? '-M100%' : '-M', '--diff-filter=R', '--raw', from ?? EMPTY_TREE, to];
+    const { stdout } = await git(args, { cwd: this.dir });
     const parts = stdout.toString('utf8').split('\0');
     const renames = new Map<string, string>();
     // Each rename: ":<modes> <shas> R<score>", the old path, the new path.

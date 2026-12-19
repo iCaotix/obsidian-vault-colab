@@ -50,19 +50,6 @@ deployment repo.
 
 ## P1 — Wrong today
 
-- [ ] `S` **Find renames and do not load large files.** `BareRepo.renames` runs `diff-tree -M`
-      for **Show unsaved changes**, for a revert, and for a save of selected files. If one
-      large file was deleted and a file of a similar size was added, git loads the two files to
-      compare them. An example is a video that a new video with a different name replaces.
-      `core.bigFileThreshold` does not prevent this.
-
-      With 100 MiB and 90 MiB of random data, git used 286 MiB on a Mac. The container has 256
-      MiB. Thus this can stop the service for all the users. Git also found an incorrect
-      rename, `R080`. `-M100%` compares only the shas, and used 6 MiB.
-
-      Solution: use `-M100%` when an added or deleted file is larger than 1 MiB. Git then still
-      finds a large file that only moved. **Check:** the same two files, in the image with 256
-      MiB.
 - [ ] `! M` **Ask before many files are deleted, and keep them in the trash.** A user deleted
       100 notes in a folder on one device. At its next sync, the other device deleted them and
       did not ask. **Revert all unsaved changes** helps only until the next save, also the

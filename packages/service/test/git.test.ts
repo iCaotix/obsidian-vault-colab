@@ -181,6 +181,35 @@ describe('BareRepo and commitChanges', () => {
     expect(await repo.packedSize()).toBeGreaterThan(0);
   });
 
+  it('finds a similar file as a rename only when no added or deleted file is large', async () => {
+    const repo = await cloneAs('svc');
+    const commit = (changes: Parameters<typeof commitChanges>[1]['changes']) =>
+      commitChanges(repo, { changes, author: marcel, committer: service, message: 'm' });
+    const text = (n: number, tail: string) => enc.encode(`${'line of the note\n'.repeat(n)}${tail}\n`);
+    const shaOf = async (head: string, path: string) => (await repo.entriesAt(head, [path])).get(path)!.sha;
+    const replace = async (head: string, from: string, to: string, content: Uint8Array) =>
+      commit([
+        { op: 'delete', path: from, sha: await shaOf(head, from) },
+        { op: 'create', path: to, content },
+      ]);
+
+    const h1 = await commit([{ op: 'create', path: 'a.md', content: text(100, 'one') }]);
+    const h2 = await replace(h1, 'a.md', 'b.md', text(100, 'two'));
+    expect(await repo.renames(h1, h2)).toEqual(new Map([['b.md', 'a.md']]));
+
+    const big = 70_000;
+    const h3 = await commit([{ op: 'create', path: 'big.md', content: text(big, 'one') }]);
+    const h4 = await replace(h3, 'big.md', 'big2.md', text(big, 'two'));
+    expect(await repo.renames(h3, h4)).toEqual(new Map());
+
+    const h5 = await commit([
+      { op: 'rename', fromPath: 'big2.md', path: 'moved.md', sha: await shaOf(h4, 'big2.md') },
+      { op: 'delete', path: 'b.md', sha: await shaOf(h4, 'b.md') },
+      { op: 'create', path: 'c.md', content: text(100, 'three') },
+    ]);
+    expect(await repo.renames(h4, h5)).toEqual(new Map([['moved.md', 'big2.md']]));
+  });
+
   it('makes sure that there is write access, with a probe ref that it removes', async () => {
     const repo = await cloneAs('svc');
     await repo.probePush('refs/vault-colab/probe');

@@ -39,7 +39,8 @@ export interface GitResult {
  * The value is the same as the inline limit of the plugin. Thus a larger file is
  * never fully in memory, in Node or in git.
  */
-const CONFIG = ['-c', 'core.bigFileThreshold=1m'];
+export const BIG_FILE_BYTES = 1024 * 1024;
+const CONFIG = ['-c', `core.bigFileThreshold=${BIG_FILE_BYTES}`];
 
 /** The environment is clean, because the ~/.gitconfig of the host must not change the operation of the service. */
 export function git(args: readonly string[], opts: GitRunOptions = {}): Promise<GitResult> {
