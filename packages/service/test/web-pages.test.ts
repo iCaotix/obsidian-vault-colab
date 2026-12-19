@@ -406,8 +406,10 @@ describe('web pages with hostile clients and odd timing', () => {
       c.socket.pause();
       return c;
     });
-    expect(await until(async () => (await fetch(`${s.url}/s/${id}/data`)).status === 429)).toBe(true);
-    expect(await until(async () => (await download(id))[0] === 200)).toBe(true);
+    // A request from the same address. A fetch comes from a different address.
+    const sameAddress = async () => status(await connect(get(`/s/${id}/data`)).closed);
+    expect(await until(async () => (await sameAddress()) === 429)).toBe(true);
+    expect(await until(async () => (await sameAddress()) === 200)).toBe(true);
     for (const c of stalled) c.socket.destroy();
 
     const all = await Promise.all(Array.from({ length: 6 }, () => download(id)));
