@@ -111,7 +111,8 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
         .sort()
         .at(-1);
       const when = last ? new Date(last).toLocaleString() : '';
-      const change = [t(`change.${file.change}`), by && t('unsaved.by', { names: by })].filter(Boolean).join(' ');
+      const kind = file.same_content ? t('change.sameContent') : t(`change.${file.change}`);
+      const change = [kind, by && t('unsaved.by', { names: by })].filter(Boolean).join(' ');
       info.createDiv({ text: [change, when].filter(Boolean).join(', '), cls: 'setting-item-description' });
       const details = row.createDiv({ cls: 'vault-colab-file-details' });
       details.hide();

@@ -119,6 +119,7 @@ export function mountRoutes(deps: Deps) {
         new_sha: ch.newSha,
         old_size: sizeOf(ch.oldSha),
         new_size: sizeOf(ch.newSha),
+        ...(ch.oldSha !== null && ch.oldSha === ch.newSha ? { same_content: true as const } : {}),
         changed_by: changers.get(ch.path) ?? [],
       }),
     );

@@ -481,6 +481,7 @@ export const de: Texts = {
   'change.changed': 'geändert',
   'change.deleted': 'gelöscht',
   'change.renamed': 'umbenannt',
+  'change.sameContent': 'in Git LFS verschoben oder zurück, mit gleichem Inhalt',
   'unsaved.by': 'von {names}',
   'unsaved.loading': 'Wird geladen…',
   'unsaved.loadFailed': 'Konnte nicht geladen werden: {error}',

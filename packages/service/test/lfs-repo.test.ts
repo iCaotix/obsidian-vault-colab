@@ -244,6 +244,13 @@ describe('the switch for Git LFS', () => {
     const after = await s.ok<TreeResponse>('marcel', 'GET', `/mounts/${plainMount}/tree`);
     expect(after.files.filter((f) => f.path !== '.gitattributes')).toEqual(before);
     expect(after.unsaved.sort()).toEqual(['.gitattributes', 'photo.png']);
+    const unsaved = await s.ok<{ files: { path: string; same_content?: true }[] }>(
+      'marcel',
+      'GET',
+      `/mounts/${plainMount}/unsaved`,
+    );
+    expect(unsaved.files.find((f) => f.path === 'photo.png')?.same_content).toBe(true);
+    expect(unsaved.files.find((f) => f.path === '.gitattributes')?.same_content).toBeUndefined();
     expect((await info()).lfs).toEqual({ types: ['pdf', 'png'], other: [], files: 1, bytes: photo.length });
     await s.save('marcel', plainMount);
     expect((await hostFile('.gitattributes'))!.toString()).toBe(

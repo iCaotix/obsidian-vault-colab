@@ -416,6 +416,11 @@ export interface UnsavedFile {
   /** With the sizes, a device reads only the content that it can show. */
   old_size: number | null;
   new_size: number | null;
+  /**
+   * The content is the same, and only its form in Git changed: it moved into
+   * Git LFS or out of it, or its file mode changed. There is no diff.
+   */
+  same_content?: true;
   changed_by: UnsavedChanger[];
 }
 

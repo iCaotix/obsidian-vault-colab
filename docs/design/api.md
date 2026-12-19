@@ -30,7 +30,7 @@ The plugin uses a JSON API. All the endpoints must have a session. The exception
 | `GET /mounts/{id}/tree` also answers `unsaved` | | The paths of the mount that are different from the branch ([Working copy and Save](working-copy.md)) | |
 | `POST /mounts/{id}/changes` | user of the vault, `rw` for shares | Apply changes to the working copy. Returns its new `head` | see below, without the push |
 | `POST /mounts/{id}/save` | user of the vault, `rw` for shares | Commit the unsaved changes of the mount to the branch: `{head, saved, commit}`. With `{paths}`, only those | fetch, build, `git push` |
-| `GET /mounts/{id}/unsaved` | user of the vault | The unsaved files of the mount, each with `{path, change, old_sha, new_sha, old_size, new_size, changed_by}` (Reviewing before a save) | `git diff-tree` |
+| `GET /mounts/{id}/unsaved` | user of the vault | The unsaved files of the mount, each with `{path, change, old_sha, new_sha, old_size, new_size, changed_by}` (Reviewing before a save). `same_content` marks a file that only moved into Git LFS or out of it | `git diff-tree` |
 | `POST /mounts/{id}/revert` | user of the vault, `rw` for shares | `{paths}`: change these unsaved files back to the version on the branch, for all devices: `{head, reverted}` | build the working copy |
 | `GET /vaults/{id}/heads` | user of the vault | The working copy `head` and the `unsaved` count of each mount, for automatic sync | fetch a maximum of one time in 60 s |
 | `POST /mounts/{id}/live` | user of the vault | `{path}` of a Markdown note in the mount: `{id, mode}`, the id of its live document, and `ro` for a read-only share ([Live co-editing](live-editing.md)) | none |

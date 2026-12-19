@@ -473,6 +473,7 @@ export const en = {
   'change.changed': 'changed',
   'change.deleted': 'deleted',
   'change.renamed': 'renamed',
+  'change.sameContent': 'moved into Git LFS or out of it, with the same content',
   'unsaved.by': 'by {names}',
   'unsaved.loading': 'Loading…',
   'unsaved.loadFailed': 'Cannot load the changes: {error}',
