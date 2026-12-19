@@ -97,7 +97,7 @@ export class RepoManager {
 
   private readonly lfsViews = new Map<number, RepoLfs>();
 
-  /** Git LFS of the repo (docs/git-lfs-plan.md). One for each repo, because it keeps the pointers in memory. */
+  /** Git LFS of the repo (docs/design/git-lfs.md). One for each repo, because it keeps the pointers in memory. */
   private lfsOf(row: RepoRow): RepoLfs {
     let lfs = this.lfsViews.get(row.id);
     if (!lfs) {
@@ -396,7 +396,7 @@ export class RepoManager {
     return work.commit!;
   }
 
-  /** Git LFS of the working copy (docs/git-lfs-plan.md), without the lock. Null when the repo does not use it. */
+  /** Git LFS of the working copy (docs/design/git-lfs.md), without the lock. Null when the repo does not use it. */
   async lfsInfo(row: RepoRow): Promise<RepoLfsInfo | null> {
     const repo = this.readOnly(row);
     if (!repo) return null;
@@ -411,7 +411,7 @@ export class RepoManager {
   }
 
   /**
-   * Sets the file types for LFS, or LFS to off with null (docs/git-lfs-plan.md).
+   * Sets the file types for LFS, or LFS to off with null (docs/design/git-lfs.md).
    * The new .gitattributes and the files that move into LFS or out of it are one
    * unsaved change by `userId`.
    */

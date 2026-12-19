@@ -1,6 +1,6 @@
 import type { Db } from '../db.ts';
 
-// Git LFS (docs/git-lfs-plan.md): the pointer blobs and the content of their objects.
+// Git LFS (docs/design/git-lfs.md): the pointer blobs and the content of their objects.
 
 export interface LfsBlobRow {
   pointer_sha: string;

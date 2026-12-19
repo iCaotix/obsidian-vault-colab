@@ -43,7 +43,7 @@ deployment repo.
 2. [Put the service on the public internet](#p3--deployment): the deployment, then a scan from
    outside.
 3. [Federation between machines](#federation).
-4. [Git LFS per repo](#features), with one switch for each repo.
+4. [Git LFS per repo](#features) on real hosts.
 
 ---
 
@@ -85,30 +85,15 @@ The owner does the deployment from the deployment repo, which contains only the 
       and in Firefox ([Web pages, Tests](docs/design/web-pages.md#tests)). If possible, also open
       it in Safari before 16.4. The viewer must tell that the browser is too old, and not that the
       link is not correct.
-- [ ] `! L` **Git LFS per repo, one switch**. Owners get **Use Git LFS** in **Manage this
-      vault's repo**. There is also a list of file types, which contains pictures, PDF, audio,
-      video and `zip` by default. The service does all the other work:
-      - It writes the `.gitattributes` of the repo, which contains the types.
-      - It writes the pointers in the trees.
-      - It uploads and downloads the objects.
-
-      An owner can always set the switch to on. They can set it to off only while the working
-      copy contains no LFS pointers. Devices see the content with its usual blob sha. Thus the
-      sync protocol of the plugin does not change. The service uses the LFS batch API directly,
-      and not through `git-lfs`. Thus the token never goes to a storage host. The maximum file
-      size does not change.
-
-      The `!` is there because of two possible mistakes. All the devices can get a pointer as a
-      replacement for a picture, or the host can have a pointer without its object. The
-      mechanism, the API and the tests are in
-      [Git LFS per repo](docs/git-lfs-plan.md). The service part for a repo with LFS lines is
-      built. The switch, the file types and the moves into LFS and back remain.
-
-      **Check:** test against Gitea and a test LFS server in `npm test`. Then do these steps on
-      GitHub, with a deploy key and with a token:
-      1. Set the switch to on in a vault with pictures, and save.
+- [ ] `S` **Test Git LFS on real hosts**, with the owner. The service and the plugin are
+      built ([Git LFS per repo](docs/design/git-lfs.md)), and the tests use git-http-backend
+      with a small LFS server. These steps remain, on GitHub with a deploy key and with a
+      fine-grained token, and on Gitea:
+      1. Set **Use Git LFS** to on in a vault with pictures, and save.
       2. Clone the repo with `git lfs` on this Mac. Make sure that you see the pictures.
       3. Make sure that a phone also gets the pictures.
+      4. Set it to off after the types are removed, and save. The pictures must be usual files
+         again.
 
 - [ ] `! L` **Sealed repos: hide the notes from the operator of the service.** The service keeps
       only encrypted files. A device of an owner commits and pushes to the Git host, where the

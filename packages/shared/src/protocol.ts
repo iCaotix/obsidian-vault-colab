@@ -242,7 +242,7 @@ export interface RepoInfo {
   /** Repo paths, in the syntax of a device's ignore list. */
   ignore: string;
   owners: string[];
-  /** Null when the repo does not use Git LFS (docs/git-lfs-plan.md). A service of an older version does not give it. */
+  /** Null when the repo does not use Git LFS (docs/design/git-lfs.md). A service of an older version does not give it. */
   lfs?: RepoLfsInfo | null;
 }
 

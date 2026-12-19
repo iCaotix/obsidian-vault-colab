@@ -14,12 +14,12 @@ architecture. Each part has its own document:
 | [live-editing.md](design/live-editing.md) | More than one person in one note |
 | [federation.md](design/federation.md) | Shares between services |
 | [web-pages.md](design/web-pages.md) | A note or a folder as an encrypted web page for persons without an account |
+| [git-lfs.md](design/git-lfs.md) | Git LFS for each repo: pointers on the service, objects on the host |
 | [security.md](design/security.md) | Access rules, credentials, limits, and the public internet |
 | [deployment.md](design/deployment.md) | The container, backups and monitoring |
 | [development.md](design/development.md) | The packages, the commands, the tests, the code layout and upgrades |
 
-These plans are not built: [git-lfs-plan.md](git-lfs-plan.md) and
-[encryption-plan.md](encryption-plan.md).
+This plan is not built: [encryption-plan.md](encryption-plan.md).
 
 ## Summary
 
@@ -54,7 +54,7 @@ The ID of the plugin is `vault-colab`. The rules for Obsidian community plugins 
 - A sync while Obsidian is closed.
 - A login through an external identity provider, for example OIDC.
 - Signed commits.
-- Functions for one host: no host APIs, webhooks or pull requests. Git LFS is the only exception. Owners can select it for each repo ([Git LFS per repo](git-lfs-plan.md), not built).
+- Functions for one host: no host APIs, webhooks or pull requests. Git LFS is the only exception. Owners can select it for each repo ([Git LFS per repo](design/git-lfs.md)).
 - End-to-end encryption. The person who runs the service can read all the connected vaults. [encryption-plan.md](encryption-plan.md) contains a plan for repos that hide the notes from this person.
 
 ## Concepts

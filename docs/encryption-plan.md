@@ -114,7 +114,7 @@ selected, they can see if the same file was already there. Obsidian Sync has the
 | Merge of two edits | Device and service | Only the device, with the same rules |
 | Renames in **Show unsaved changes** | Files with similar content | Only files with the same content |
 | A copy of the unsaved changes on the Git host | Yes | No. The devices have these files |
-| Git LFS ([plan](git-lfs-plan.md)) | Planned | Not available |
+| Git LFS ([Git LFS per repo](design/git-lfs.md)) | Yes | Not available |
 
 ## The design
 

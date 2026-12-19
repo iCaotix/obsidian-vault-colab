@@ -18,7 +18,7 @@ import {
 import type { BareRepo } from './git/repo.ts';
 import { addLfsBlob, type LfsBlobRow, lfsBlobs, markLfsUploaded } from './store/lfs.ts';
 
-// Git LFS for one repo (docs/git-lfs-plan.md). BareRepo uses it through
+// Git LFS for one repo (docs/design/git-lfs.md). BareRepo uses it through
 // LfsView. The pointers stay on the service: the devices see the content, with
 // the sha that this content has as a usual blob.
 

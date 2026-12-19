@@ -91,7 +91,7 @@ The service never uses an id again. All the tables with ids that the API gives o
 
 ## lfs_blobs
 
-Git LFS ([Git LFS per repo](../git-lfs-plan.md)). A pointer blob in a tree of the repo, and the content of its object. Trees, diffs and blob reads show the content in place of the pointer.
+Git LFS ([Git LFS per repo](git-lfs.md)). A pointer blob in a tree of the repo, and the content of its object. Trees, diffs and blob reads show the content in place of the pointer.
 
 | Column | Type | Notes |
 | --- | --- | --- |

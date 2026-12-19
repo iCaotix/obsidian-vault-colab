@@ -9,7 +9,7 @@ import { formatPointer, parsePointer } from '../src/git/lfs.ts';
 import { startLfsServer, type TestLfsServer } from './lfs-server.ts';
 import { b64, gitSha, removeRoot, useService } from './service.ts';
 
-// A repo that uses Git LFS (docs/git-lfs-plan.md). The host is git-http-backend
+// A repo that uses Git LFS (docs/design/git-lfs.md). The host is git-http-backend
 // with a small LFS server on the same origin. Devices see and send the content
 // of an LFS file, and the host gets pointers and objects.
 

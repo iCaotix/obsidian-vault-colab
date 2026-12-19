@@ -17,7 +17,7 @@ export type RepoAction =
   | { kind: 'size-step'; gib: number }
   | { kind: 'autosave'; mode: AutosaveMode; hours: number }
   | { kind: 'ignore'; text: string }
-  /** docs/git-lfs-plan.md. Null sets LFS to off. */
+  /** docs/design/git-lfs.md. Null sets LFS to off. */
   | { kind: 'lfs'; types: string[] | null }
   | { kind: 'add-owner'; username: string }
   | { kind: 'remove-owner'; username: string }

@@ -421,7 +421,7 @@ CREATE TABLE snapshots (
 CREATE INDEX snapshots_user ON snapshots (user_id);`;
 
 /**
- * Git LFS (docs/git-lfs-plan.md). A pointer blob in a tree, and the content of
+ * Git LFS (docs/design/git-lfs.md). A pointer blob in a tree, and the content of
  * its object: the sha of that content as a usual blob, which the devices see.
  * `uploaded` is 1 when the LFS server of the repo has the object.
  */

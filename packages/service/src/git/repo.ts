@@ -90,7 +90,7 @@ export class BareRepo {
   readonly branch: string;
   private auth: RepoAuth;
   /**
-   * Git LFS (docs/git-lfs-plan.md). With it, all the tree, diff and blob
+   * Git LFS (docs/design/git-lfs.md). With it, all the tree, diff and blob
    * results show the content of a pointer, and not the pointer.
    */
   lfs: LfsView | null = null;

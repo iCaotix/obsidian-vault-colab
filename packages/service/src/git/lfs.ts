@@ -7,7 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import type { RepoAuth } from './auth.ts';
 
-// Git LFS (docs/git-lfs-plan.md): the pointer files, the objects in the clone,
+// Git LFS (docs/design/git-lfs.md): the pointer files, the objects in the clone,
 // and the batch API with the basic transfer. The service uses the API directly
 // and not the git-lfs binary. Thus the token goes only to the host of the repo,
 // each URL of a batch answer goes through the check of private addresses, and

@@ -101,7 +101,7 @@ export const PatchRepoBody = z.object({
     .max(7 * 24 * 60)
     .optional(),
   ignore: z.string().max(20_000).optional(),
-  /** docs/git-lfs-plan.md. Null sets LFS to off. */
+  /** docs/design/git-lfs.md. Null sets LFS to off. */
   lfs_types: z
     .array(
       z
