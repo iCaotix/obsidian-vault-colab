@@ -52,17 +52,6 @@ deployment repo.
 
 **Text or files are lost.**
 
-- [ ] `! S` **Keep the last live edit when the connection stops.** A user pastes text into a live
-      note, and the connection stops before the service confirms the edit. After the new
-      connection, the text is not in the editor and not in the file. The cause is `track` in
-      `live/manager.ts`: Yjs sends `afterTransaction` before `update`, and the provider counts an
-      edit only at `update`. Thus `note.synced` contains an edit that the service does not have.
-      The merge at the new connection then sees the edit as deleted by a different user.
-
-      Solution: call `track` at `update` and not at `afterTransaction`, with a listener that
-      comes after the listener of the provider. **Check:** a test that stops the service without
-      a shutdown immediately after one edit, and a test in which the user closes the note at that
-      moment (`rememberBase` stores the same text).
 - [ ] `! S` **Never write over an unsaved conflict copy when the branch moves.** A different Git
       client pushes two times on one day, and each push changes the same lines as an unsaved
       edit. The two conflict copies get the same name, and the second one replaces the first one.

@@ -1,5 +1,5 @@
 import { mkdtemp } from 'node:fs/promises';
-import type { AddressInfo } from 'node:net';
+import type { AddressInfo, Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type ServerType, serve } from '@hono/node-server';
@@ -23,6 +23,8 @@ let app: ReturnType<typeof createApp>;
 let server: ServerType;
 let live: LiveServer;
 let base = '';
+/** The TCP connections of the service, to end them without a shutdown. */
+const connections = new Set<Socket>();
 
 const transport: Transport = async (req) => {
   const res = await fetch(req.url, { method: req.method, headers: req.headers, body: req.body ?? null });
@@ -62,6 +64,10 @@ async function startService(): Promise<void> {
   server = await new Promise<ServerType>((resolve) => {
     const s = serve({ fetch: app.app.fetch, port: 0, hostname: '127.0.0.1' }, () => resolve(s));
   });
+  server.on('connection', (socket: Socket) => {
+    connections.add(socket);
+    socket.once('close', () => connections.delete(socket));
+  });
   live = new LiveServer(db, app.live, { debounceMs: 200, maxDebounceMs: 2000 });
   live.attach(server);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -76,6 +82,11 @@ async function stopService(): Promise<void> {
     if ('closeAllConnections' in server) server.closeAllConnections();
   });
 }
+
+/** As a crash or a lost network: the service gets nothing that is still on the way. */
+const cutConnections = () => {
+  for (const socket of connections) socket.destroy();
+};
 
 const until = async (check: () => boolean, ms = 3000) => {
   for (let i = 0; i < ms / 20 && !check(); i++) await new Promise((r) => setTimeout(r, 20));
@@ -207,6 +218,9 @@ describe('live notes on the device', () => {
 describe('offline edits', () => {
   const phone = new Device('alice');
 
+  /** The service confirmed all that the device sent. */
+  const settled = (note: LiveNote) => until(() => note.provider.unsyncedChanges === 0);
+
   it('go into the live note as edits of the device, together with the live edits', async () => {
     await phone.login();
     await alice.api.changes(mounts.alice, {
@@ -239,5 +253,34 @@ describe('offline edits', () => {
     note.text.insert(note.text.length, 'four\n');
     expect(await until(() => note.synced === note.text.toString() && note.synced.endsWith('four\n'))).toBe(true);
     phone.manager.release(note);
+  });
+
+  it('keep an edit that the service did not confirm before the connection stopped', async () => {
+    const note = await phone.manager.open(mounts.alice, 'List.md', 'List.md');
+    expect(await settled(note)).toBe(true);
+    const before = note.text.toString();
+    note.text.insert(note.text.length, 'pasted\n');
+    cutConnections();
+    expect(await until(() => note.ended === 'offline')).toBe(true);
+    expect(note.synced).toBe(before);
+
+    // As the editor does it at the new connection.
+    const again = await phone.manager.open(mounts.alice, 'List.md', 'List.md');
+    expect(again.text.toString()).toBe(before);
+    expect(bringIn(again.text, note.synced, `${before}pasted\n`)).toBe(`${before}pasted\n`);
+    expect(await until(() => again.synced === `${before}pasted\n`)).toBe(true);
+    phone.manager.release(again);
+  });
+
+  it('keep an edit that was not confirmed when the user closed the note', async () => {
+    const note = await phone.manager.open(mounts.alice, 'List.md', 'List.md');
+    expect(await settled(note)).toBe(true);
+    const before = note.text.toString();
+    note.text.insert(note.text.length, 'last words\n');
+    phone.manager.release(note);
+    cutConnections();
+    expect(note.ended).toBe('closed');
+    // The editor stores this text as the base of the note.
+    expect(note.synced).toBe(before);
   });
 });

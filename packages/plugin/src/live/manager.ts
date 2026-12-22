@@ -213,6 +213,8 @@ export class LiveManager {
               if (settled) return;
               settled = true;
               clearTimeout(timer);
+              // The document contains only the text of the service. The provider confirms this later.
+              n.synced = n.text.toString();
               this.ready.set(id, n);
               resolve(n);
             },
@@ -226,7 +228,10 @@ export class LiveManager {
       const track = () => {
         if (!note.ended && note.provider.unsyncedChanges === 0) note.synced = note.text.toString();
       };
-      note.ydoc.on('afterTransaction', track);
+      // The provider counts an edit in its own listener for `update`, which is
+      // before this one. `afterTransaction` comes before `update`. There, an edit
+      // that the service does not have counts as confirmed.
+      note.ydoc.on('update', track);
       note.provider.on('unsyncedChanges', track);
       note.awareness.setLocalStateField('user', this.opts.user());
       note.onChange((n) => this.opts.changed?.(n));
