@@ -1,11 +1,14 @@
 import { type Db, now } from './db.ts';
 import { errorText } from './errors.ts';
 import { type BareRepo, HOST_WORK_REF, WORK_REF } from './git/repo.ts';
-import { allRepos, setRepoDetail } from './store/repos.ts';
+import { allRepos, clearRepoDetail, setRepoDetail } from './store/repos.ts';
 import type { RepoRow } from './store/rows.ts';
 
 // The backup of the working copy on the host (docs/design/working-copy.md, Off
 // the service's disk).
+
+/** The start of the note after an error. The next successful backup removes the note. */
+const BACKUP_NOTE = 'the backup of unsaved changes to the host was not successful';
 
 /** A backup gets access to a clone with the lock of the repo, and only if there is a clone. */
 export interface Clones {
@@ -44,11 +47,12 @@ export class WorkBackups {
     if (!row || row.state === 'unverified') return;
     await this.clones.withClone(row, async (repo) => {
       const work = await repo.resolve(WORK_REF);
-      if (!work || work === (await repo.resolve(HOST_WORK_REF))) return;
+      if (!work) return;
       try {
-        await repo.pushWork(work);
+        if (work !== (await repo.resolve(HOST_WORK_REF))) await repo.pushWork(work);
+        clearRepoDetail(this.db, id, BACKUP_NOTE);
       } catch (e) {
-        const detail = `the backup of unsaved changes to the host was not successful at ${now()}: ${errorText(e)}`;
+        const detail = `${BACKUP_NOTE} at ${now()}: ${errorText(e)}`;
         console.warn(`repo ${id}: ${detail}`);
         setRepoDetail(this.db, id, detail);
         this.schedule(id);

@@ -55,28 +55,28 @@ export async function followBranch(
   const unsaved = await unsavedChanges(repo, work);
   const atHead = await repo.entriesAt(
     head,
-    unsaved.map((c) => c.path),
+    unsaved.map((c) => c.gitPath),
   );
   const changes: IndexChange[] = [];
   // Null until there is a conflict copy. The copies of an earlier move of the
   // branch are only in the working copy.
   let taken: Set<string> | null = null;
   for (const c of unsaved) {
-    const branchSha = atHead.get(c.path)?.sha ?? null;
+    const onBranch = atHead.get(c.gitPath);
+    const branchSha = onBranch?.sha ?? null;
+    const path = onBranch?.gitPath ?? c.gitPath;
     if (branchSha === c.oldSha) {
       // The branch did not change it: it is still unsaved.
-      changes.push(
-        c.newSha ? { op: 'set', path: c.path, mode: c.newMode!, sha: c.newSha } : { op: 'delete', path: c.path },
-      );
+      changes.push(c.newSha ? { op: 'set', path, mode: c.newMode!, sha: c.newSha } : { op: 'delete', path });
     } else if (branchSha === c.newSha || c.newSha === null) {
       // The two sides are the same, or it was deleted here while the branch edited it: use the version of the branch.
     } else if (branchSha === null) {
       // Deleted on the branch and edited here: the edit has priority.
-      changes.push({ op: 'set', path: c.path, mode: c.newMode!, sha: c.newSha });
+      changes.push({ op: 'set', path, mode: c.newMode!, sha: c.newSha });
     } else {
       const merged = await mergeBlobs(repo, c.path, c.oldSha, c.newSha, branchSha);
       if (merged !== null) {
-        changes.push({ op: 'upsert', path: c.path, content: merged });
+        changes.push({ op: 'upsert', path, content: merged });
         continue;
       }
       // The two sides changed the same lines, or the file cannot be merged: keep the two versions.
@@ -88,7 +88,8 @@ export async function followBranch(
       do copy = conflictPath(c.path, opts.label(c.path), opts.now, attempt++);
       while (taken.has(nameKey(copy)));
       taken.add(nameKey(copy));
-      changes.push({ op: 'set', path: copy, mode: c.newMode!, sha: c.newSha });
+      const copyPath = (await repo.gitPaths(head, [copy])).get(copy)!;
+      changes.push({ op: 'set', path: copyPath, mode: c.newMode!, sha: c.newSha });
     }
   }
   const commit = await repo.buildCommit({
@@ -103,7 +104,7 @@ export async function followBranch(
 }
 
 /** Two paths with the same key are one file on macOS and Windows. */
-const nameKey = (path: string) => path.normalize('NFC').toLowerCase();
+const nameKey = (path: string) => path.toLowerCase();
 
 async function mergeBlobs(
   repo: BareRepo,
@@ -135,10 +136,18 @@ export async function stage(
   ident: Identity,
 ): Promise<WorkCopy> {
   await verifyExpectations(repo, work.commit, changes);
+  const gitPaths = await repo.gitPaths(
+    work.commit,
+    changes.flatMap((c) => (c.op === 'rename' ? [c.fromPath, c.path] : [c.path])),
+  );
+  const inGit = (c: CheckedChange): CheckedChange =>
+    c.op === 'rename'
+      ? { ...c, fromPath: gitPaths.get(c.fromPath)!, path: gitPaths.get(c.path)! }
+      : { ...c, path: gitPaths.get(c.path)! };
   const commit = await repo.buildCommit({
     parent: work.base,
     from: work.commit,
-    changes: changes.map(toIndexChange),
+    changes: changes.map((c) => toIndexChange(inGit(c))),
     author: ident,
     committer: ident,
     message: WORK_MESSAGE,
@@ -157,15 +166,17 @@ export async function revert(
   const old = work.base
     ? await repo.entriesAt(
         work.base,
-        changes.map((c) => c.path),
+        changes.map((c) => c.gitPath),
       )
     : new Map<string, TreeEntry>();
   const commit = await repo.buildCommit({
     parent: work.base,
     from: work.commit,
     changes: changes.map((c): IndexChange => {
-      const entry = old.get(c.path);
-      return entry ? { op: 'set', path: c.path, mode: entry.mode, sha: entry.sha } : { op: 'delete', path: c.path };
+      const entry = old.get(c.gitPath);
+      return entry?.gitPath === c.gitPath
+        ? { op: 'set', path: c.gitPath, mode: entry.mode, sha: entry.sha }
+        : { op: 'delete', path: c.gitPath };
     }),
     author: ident,
     committer: ident,
@@ -198,7 +209,7 @@ export async function save(
     parent: work.base,
     changes: opts.changes.map(
       (c): IndexChange =>
-        c.newSha ? { op: 'set', path: c.path, mode: c.newMode!, sha: c.newSha } : { op: 'delete', path: c.path },
+        c.newSha ? { op: 'set', path: c.gitPath, mode: c.newMode!, sha: c.newSha } : { op: 'delete', path: c.gitPath },
     ),
     author: opts.author,
     committer: opts.committer,

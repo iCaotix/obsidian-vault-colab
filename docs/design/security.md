@@ -15,7 +15,7 @@ The service applies all the access rules and is the only part that has the crede
 
     The same check applies to all the paths that the service reads from a tree. All persons with push access to a repo can write tree entries with the name `..` or `.git`, and many hosts accept them. Without the check, such an entry goes to a recipient as `../file`, outside the shared folder. The service does not include these entries in trees and blob reads. The plugin examines each path again before it writes to the disk. After the sync, it lists the paths that it rejected.
 5. For a blob read, the `sha` must be in the subtree of the mount at the current head.
-6. In one mount, reject a change to a path if only its letter case is different from a second path. macOS and Windows cannot store the two files. The answer is `409 case_collision` with the two paths. The plugin does not include those paths in that sync, syncs all the other files, and lists the paths in a notice.
+6. In one mount, reject a change to a path if only its letter case is different from a second path. macOS and Windows cannot store the two files. The answer is `409 case_collision` with the two paths. The plugin does not include those paths in that sync, syncs all the other files, and lists the paths in a notice. The same applies to a path that Git has in two forms of Unicode.
 
 ## What a recipient can and can't see
 
@@ -61,7 +61,7 @@ The service applies all the access rules and is the only part that has the crede
 - **Maximum file size:** `VAULT_COLAB_MAX_FILE_MB` sets it. The service never has a file larger than 1 MiB fully in memory ([Large files](large-files.md)). All its git processes have `core.bigFileThreshold` at 1 MiB. Thus git stores, packs and pushes such a file as a stream. Without this, git has the file in memory more than one time to look for deltas.
 
   The devices control the maximum. The plugin has a file fully in memory while it hashes and sends it.
-- **Request bodies:** the limit is 64 KB. A commit has a limit of 8 MiB as base64 and 1 MiB for the JSON around it. An upload has the maximum file size as its limit. These two larger limits apply only after the session check. Thus, for a client without a session, the service never buffers more than 64 KB. The service rejects a larger body with `413 body_too_large` when it passes the limit, or immediately if its `Content-Length` shows this (`bodyLimit` of Hono). For an upload, the service counts the bytes while it streams them to the disk (`413 file_too_large`). `bodyLimit` of Hono keeps a body without a `Content-Length` in memory to count it.
+- **Request bodies:** the limit is 64 KB. A commit has a limit of 8 MiB as base64 and 1 MiB for the JSON around it. A save and a revert have the same limit, because their list can contain 10,000 paths. An upload has the maximum file size as its limit. These larger limits apply only after the session check. Thus, for a client without a session, the service never buffers more than 64 KB. The service rejects a larger body with `413 body_too_large` when it passes the limit, or immediately if its `Content-Length` shows this (`bodyLimit` of Hono). For an upload, the service counts the bytes while it streams them to the disk (`413 file_too_large`). `bodyLimit` of Hono keeps a body without a `Content-Length` in memory to count it.
 
 ## On the public internet
 

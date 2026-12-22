@@ -112,7 +112,7 @@ Each rule is the simpler alternative. Thus there are fewer states that must be c
 | Condition | Rule |
 | --- | --- |
 | What can be shared | Only folders, never single files, and never the root of a repo. |
-| Nested shares | In one repo, the path of an active share cannot contain the path of a different one. The same folder can have more than one recipient. |
+| Nested shares | In one repo, the path of a share cannot contain the path of a different one. A share whose folder is missing also counts, because it is active again when the folder is back. The same folder can have more than one recipient. |
 | Re-sharing | Not possible. The plugin offers **Share folder…** only in a root mount with a repo that the user owns. The menu of a folder inside a shared folder has no such item. |
 | A mount name that is in use | The name must not be the name of a top-level folder in the root repo of the vault. It also must not be the name of a different mount in that vault. The plugin and the service both make sure of this. |
 | A mount name that starts with a dot | Rejected. With the name `.obsidian`, the shared notes go into the config folder, and the root mount no longer syncs that folder. |

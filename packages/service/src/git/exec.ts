@@ -40,7 +40,8 @@ export interface GitResult {
  * never fully in memory, in Node or in git.
  */
 export const BIG_FILE_BYTES = 1024 * 1024;
-const CONFIG = ['-c', `core.bigFileThreshold=${BIG_FILE_BYTES}`];
+/** On macOS, git changes the paths in its arguments to NFC. The service must find a name in the form that Git has. */
+const CONFIG = ['-c', `core.bigFileThreshold=${BIG_FILE_BYTES}`, '-c', 'core.precomposeUnicode=false'];
 
 /** The environment is clean, because the ~/.gitconfig of the host must not change the operation of the service. */
 export function git(args: readonly string[], opts: GitRunOptions = {}): Promise<GitResult> {

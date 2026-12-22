@@ -81,7 +81,16 @@ export async function applyChanges(
   // case is the only difference to a different path. If a different Git client
   // pushed such names, the changes to other files are still possible.
   const { files } = await mounts.tree(r);
-  const result = new Set(files.map((f) => toRepoPath(r.prefix, f.path)));
+  const result = new Set<string>();
+  // Git can have two forms of one name in Unicode, for example NFC and NFD. The
+  // tree then contains the path two times.
+  const twice = new Set<string>();
+  for (const f of files) {
+    const path = toRepoPath(r.prefix, f.path);
+    if (result.has(path)) twice.add(path);
+    result.add(path);
+  }
+  const ambiguous = touched.filter((p) => twice.has(p));
   for (const ch of changes) {
     if (ch.op === 'delete') result.delete(ch.path);
     else if (ch.op === 'rename') {
@@ -90,10 +99,10 @@ export async function applyChanges(
     } else result.add(ch.path);
   }
   const written = new Set(changes.flatMap((ch) => (ch.op === 'delete' ? [] : [ch.path])));
-  const collisions = caseCollisions(result).filter((group) => group.some((p) => written.has(p)));
+  const collisions = [ambiguous, ...caseCollisions(result).filter((group) => group.some((p) => written.has(p)))].flat();
   if (collisions.length > 0) {
     throw conflict('case_collision', 'only the letter case of these paths is different', {
-      paths: collisions.flat().map((p) => toMountPath(r.prefix, p)),
+      paths: collisions.map((p) => toMountPath(r.prefix, p)),
     });
   }
   // Git has no empty folders. If a recipient deletes the last file, the shared

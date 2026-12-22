@@ -41,7 +41,7 @@ export function slot<K>(slots: Slots<K>, key: K): () => void {
 
 export function mountRoutes(deps: Deps) {
   const r = new Hono<Env>();
-  // Only a commit gets the larger limit, and only after the session check (app.ts).
+  // Only these routes get the larger limit, and only after the session check (app.ts).
   const commitBody = commitBodyLimit();
   const { db, config, repos, mounts, uploads, downloads } = deps;
   const uploadSlots = new Slots<number>(...UPLOADS);
@@ -92,7 +92,7 @@ export function mountRoutes(deps: Deps) {
     return c.json({ mounts: heads } satisfies HeadsResponse);
   });
 
-  r.post('/mounts/:id/save', async (c) => {
+  r.post('/mounts/:id/save', commitBody, async (c) => {
     const user = c.get('user');
     const r = mounts.resolve(param(c, 'id'), user.id);
     mounts.requireWritable(r);
@@ -145,7 +145,7 @@ export function mountRoutes(deps: Deps) {
   });
 
   // All the users who can save the files can also revert them.
-  r.post('/mounts/:id/revert', async (c) => {
+  r.post('/mounts/:id/revert', commitBody, async (c) => {
     const r = mounts.resolve(param(c, 'id'), c.get('user').id);
     mounts.requireWritable(r);
     mounts.requireActiveShare(r);

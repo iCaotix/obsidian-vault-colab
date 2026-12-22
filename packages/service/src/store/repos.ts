@@ -75,6 +75,15 @@ export const setRepoState = (db: Db, id: number, state: RepoState, detail: strin
 export const setRepoDetail = (db: Db, id: number, detail: string): void =>
   void db.run('UPDATE repos SET state_detail = ? WHERE id = ?', detail, id);
 
+/** Removes the note only if it starts with `start`. Other notes stay for the owners. */
+export const clearRepoDetail = (db: Db, id: number, start: string): void =>
+  void db.run(
+    'UPDATE repos SET state_detail = NULL WHERE id = ? AND substr(state_detail, 1, length(?)) = ?',
+    id,
+    start,
+    start,
+  );
+
 export const setHostKey = (db: Db, id: number, hostKey: string): void =>
   void db.run('UPDATE repos SET host_key = ? WHERE id = ?', hostKey, id);
 

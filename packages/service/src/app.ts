@@ -21,7 +21,7 @@ import {
   type Env,
   isBlobUpload,
   isCommit,
-  isUpload,
+  isLargeBody,
   limitBody,
   MAX_BODY_BYTES,
 } from './http/context.ts';
@@ -68,7 +68,7 @@ const REMOTE_USER_ROUTES: [string, RegExp][] = [
 ];
 
 /** Errors with a message that contains data about the host of a repo (repos.ts). */
-const HOST_ERRORS = new Set(['unreachable', 'no_push', 'branch_missing', 'repo_unverified']);
+const HOST_ERRORS = new Set(['unreachable', 'no_push', 'push_rejected', 'branch_missing', 'repo_unverified']);
 const HOST_ERROR_FOR_RECIPIENTS = "the owner's repo is not available now. The owner can see the reason";
 
 /** Without uploads. This is much more than one household uses. */
@@ -171,7 +171,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   // A client that sends most of a body and then waits uses memory for minutes.
   const bodies = new Slots<string>(BODIES_PER_ADDRESS);
   app.use('*', async (c, next) => {
-    if (isUpload(c) || c.req.method === 'GET' || c.req.method === 'HEAD') return next();
+    if (isLargeBody(c) || c.req.method === 'GET' || c.req.method === 'HEAD') return next();
     const done = bodies.take(clientAddress(c));
     if (!done) throw new HttpError(429, 'rate_limited', 'too many concurrent requests', { retry_after: 10 });
     try {

@@ -12,7 +12,6 @@ documents in [docs/](docs/).
 - [P3 — Deployment](#p3--deployment)
 - [Features](#features)
 - [Federation](#federation)
-- [Housekeeping](#housekeeping)
 - [Parked](#parked)
 
 **Priorities.** These are the categories:
@@ -36,11 +35,10 @@ about the effect of a mistake, not about the difficulty of the work.
 
 ## Order of work
 
-The work after P1 is only possible with the owner, because it uses accounts, devices or the
+This work is only possible with the owner, because it uses accounts, devices or the
 deployment repo.
 
-1. [Functions that are incorrect now](#p1--wrong-today): first the problems that lose text or
-   files, then the problems that stop the sync or a save, then the others.
+1. [Large files on the devices](#p1--wrong-today).
 2. [Put the service on the public internet](#p3--deployment): the deployment, then a scan from
    outside.
 3. [Federation between machines](#federation).
@@ -49,61 +47,6 @@ deployment repo.
 ---
 
 ## P1 — Wrong today
-
-**Text or files are lost.**
-
-
-**The sync or a save stops.**
-
-- [ ] `! M` **Sync names in decomposed Unicode (NFD) that come from Git.** The device changes its
-      paths to NFC, but the tree of the service contains the path as Git has it. The next sync
-      then sends a deletion and a new file for one path, and the service rejects all the changes
-      of the mount with "a path is in the commit two times".
-
-      Solution: the service gives NFC paths in the tree, and finds the path of Git for each change
-      and each live note. An update keeps the form of the name in Git. If Git has the two forms of
-      one name, use the rule for a different letter case. **Check:** pull, edit, rename and delete
-      such a file, also in a shared folder.
-- [ ] `S` **Save and follow the branch with a very large number of changed files.** `entriesAt` in
-      `git/repo.ts` gives all the paths to `git ls-tree` as arguments. Above the limit of the
-      system for arguments, `spawn` gives an error, and a save answers `500 internal`. An example
-      is the first import of a large vault into a repo that has a README. When the branch then
-      moves, the tree reads also answer 500, and no device syncs.
-
-      Solution: above a total length of the paths, read the full tree one time and select the
-      paths from it. **Check:** a save, a revert and a push from a different client, with more
-      paths than the limit of Linux and macOS.
-- [ ] `S` **Permit long lists of paths in a save and a revert.** The body limit of 64 KiB
-      (`MAX_BODY_BYTES` in `http/context.ts`) applies to `save` and `revert`, but their schema
-      permits many more paths. Thus **Revert all unsaved changes…** and **Save selected** answer
-      413 after an error with many files, which is their most important use.
-
-      Solution: give the two routes a larger limit after the session check, as for `changes`, that
-      agrees with the maximum of the schema. Do not divide a save in the plugin, because each part
-      becomes a commit. **Check:** a revert with the maximum number of paths.
-
-**Other incorrect functions.**
-
-- [ ] `S` **Tell why the host rejected a push.** For a protected branch or a file above the limit
-      of the host, `save` in `repos.ts` tries again and then throws `PushRetriesExhaustedError`.
-      No code changes this error into an answer. Thus the user sees "internal error".
-
-      Solution: try again only if the branch head changed after the rejection. If not, answer with
-      an `HttpError` that contains the text of the host, and write it into `state_detail`. A
-      recipient does not see this text (`HOST_ERRORS` in `app.ts`).
-- [ ] `S` **Do not share a folder two times with one person.** `offerShare` in `domain/shares.ts`
-      does not examine shares with the state `broken`. After the folder is back, the two shares
-      can be active. The check for nested shares has the same problem.
-
-      Solution: include `broken` in the two checks. The owner stops the broken share first.
-- [ ] `S` **Remove the note about a backup after a backup is successful.** `WorkBackups.run`
-      writes an error into `state_detail`, and a later successful backup does not remove it. Thus
-      the owner continues to see a warning.
-
-      Solution: remove the note after a successful backup, but only if it is the note about the
-      backup. A note about a rewritten history must stay.
-
-**Tests on devices.**
 
 - [ ] `S` **Test large files in pieces on the devices.** Files go in the two directions in
       pieces, and an interrupted transfer continues ([Large files](docs/design/large-files.md)).
@@ -178,9 +121,6 @@ stay at the service that owns the repo. The mechanism is in
       lost device then keeps the folders from that peer, because a session in use is extended.
       Solution: record the messages that a peer did not get, and send them again until the peer
       answers.
-
-## Housekeeping
-
 
 ## Parked
 

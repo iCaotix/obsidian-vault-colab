@@ -6,7 +6,7 @@ import type { Config } from './config.ts';
 import { type Db, now } from './db.ts';
 import { errorText, HttpError } from './errors.ts';
 import { type RepoAuth, runSsh } from './git/auth.ts';
-import { type CheckedChange, KeyedMutex, PushRetriesExhaustedError } from './git/commit.ts';
+import { type CheckedChange, KeyedMutex } from './git/commit.ts';
 import { GitError, git } from './git/exec.ts';
 import { allowedHosts, privateHostProblem, repoHost, repoUrlProblem } from './git/hosts.ts';
 import { LfsClient, lfsEndpoint } from './git/lfs.ts';
@@ -25,7 +25,7 @@ import { lfsAttributes, RepoLfs, withLfsTypes } from './lfs.ts';
 import { decryptSecret } from './security.ts';
 import { resetLfsUploads } from './store/lfs.ts';
 import { ownerNames } from './store/owners.ts';
-import { repoById, setHostKey, setKnownHead, setRepoDetail, setRepoState } from './store/repos.ts';
+import { clearRepoDetail, repoById, setHostKey, setKnownHead, setRepoDetail, setRepoState } from './store/repos.ts';
 import type { RepoRow } from './store/rows.ts';
 import { userById } from './store/users.ts';
 import { changeBytes, changedMost, changersOf, forgetChanges, recordChange } from './store/work-changes.ts';
@@ -33,6 +33,9 @@ import { WorkBackups } from './work-backups.ts';
 
 export /** The file that tells which paths go to Git LFS. */
 const ATTRIBUTES_FILE = '.gitattributes';
+
+/** The start of the note after a rejected push. The next successful save removes the note. */
+const SAVE_NOTE = 'the last save was not successful';
 
 const PROBE_REF = 'refs/vault-colab/probe';
 
@@ -477,11 +480,11 @@ export class RepoManager {
       });
       const lfs = await this.lfsOf(row).lfsPaths(
         trial,
-        files.map((f) => f.path),
+        files.map((f) => f.gitPath),
       );
       for (const f of files) {
-        if (lfs.has(f.path) === f.pointer) continue;
-        if (!lfs.has(f.path) && f.size > this.config.maxFileBytes) {
+        if (lfs.has(f.gitPath) === f.pointer) continue;
+        if (!lfs.has(f.gitPath) && f.size > this.config.maxFileBytes) {
           throw new HttpError(
             409,
             'lfs_too_large',
@@ -507,8 +510,11 @@ export class RepoManager {
   ): Promise<{ head: string | null; saved: number; commit: string | null }> {
     return this.mutex.run(String(row.id), async () => {
       const repo = await this.openOrFail(row);
+      let rejected = null as { head: string | null; text: string } | null;
       for (let attempt = 1; attempt <= 4; attempt++) {
         const head = await this.fetch(row, repo);
+        // The branch did not move. Thus the host has a different reason, and a new attempt has the same result.
+        if (rejected?.head === head) break;
         if (this.row(row.id)?.state === 'unreachable') {
           throw new HttpError(502, 'unreachable', 'there is no connection to the Git host. The changes stay unsaved');
         }
@@ -544,7 +550,10 @@ export class RepoManager {
             ident: this.ident,
           });
         } catch (e) {
-          if (e instanceof PushRejectedError) continue;
+          if (e instanceof PushRejectedError) {
+            rejected = { head, text: errorText(e) };
+            continue;
+          }
           if (e instanceof GitError) {
             this.setState(row.id, 'no_push', errorText(e));
             throw new HttpError(502, 'no_push', errorText(e));
@@ -557,12 +566,15 @@ export class RepoManager {
           changes.map((c) => c.path),
         );
         if (this.row(row.id)?.state === 'no_push') this.setState(row.id, 'ok', null);
+        clearRepoDetail(this.db, row.id, SAVE_NOTE);
         await this.recordHead(row.id, repo, saved.commit);
         this.noteWork(row.id, saved.work.commit);
         this.backups.schedule(row.id);
         return { head: saved.work.commit, saved: n, commit: saved.commit };
       }
-      throw new PushRetriesExhaustedError();
+      const text = rejected?.text ?? 'the host rejected the push at each attempt';
+      setRepoDetail(this.db, row.id, `${SAVE_NOTE} at ${now()}: ${text}`);
+      throw new HttpError(502, 'push_rejected', `${text}. The changes stay unsaved`);
     });
   }
 

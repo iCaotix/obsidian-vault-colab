@@ -21,7 +21,7 @@ In the clone of the service, it is one commit at the ref `refs/vault-colab/work`
 2. Find the unsaved paths in the mount. For a root mount, this is the full repo. For a share mount, it is only the shared folder. The save of a recipient includes the unsaved changes of the owner in that folder, and nothing outside it. A read-only share cannot save (`403`).
 3. Build the commit: the tree of the branch head, with those paths as they are in the working copy, and the head as the parent. Git finds renames by content, as for all commits.
 4. Set the author to the user who changed the most bytes of those paths after their last save. Put each other user who changed one of them in a `Co-authored-by:` trailer, as for live notes. The committer is Vault Colab. The message contains the name of the person who saved: `Anna: saved 4 files via Vault Colab`.
-5. Push, never with force. If the host rejects the push, go back to step 1, a maximum of three times. Then set the new head as the parent of the working copy (its tree does not change), and clear `work_changes` for the saved paths.
+5. Push, never with force. If the host rejects the push, go back to step 1, a maximum of three times. If the branch did not move, the answer is `502 push_rejected` with the reason of the host. Then set the new head as the parent of the working copy (its tree does not change), and clear `work_changes` for the saved paths.
 
 If there are no unsaved changes in the mount, a save answers `{"saved": 0}` and makes no commit.
 
@@ -69,7 +69,7 @@ In [Live co-editing](live-editing.md), the branch means the working copy. The ba
 - This is the only ref that the service pushes with force, because each working copy replaces the last one. It never pushes the branch with force.
 - If a clone is lost, the service fetches it again together with this ref and uses the ref as the working copy. Thus, after a disk is lost, a maximum of 5 minutes of unsaved changes is lost.
 - A new verify makes a new clone and moves the working copy of the old clone into it. After a new URL or a new branch, the clone stays and the repo is not verified. The unsaved changes stay in the clone until that verify. If the verify is not successful, the old clone also comes back. If the service stops during a verify, it puts the old clone back when it starts, before it accepts requests.
-- The probe push already uses a ref outside `refs/heads/`. The web pages of Git hosts do not list such refs. If a host rejects the ref, there is no copy of the working copy on the host, and `state_detail` tells this to the owners.
+- The probe push already uses a ref outside `refs/heads/`. The web pages of Git hosts do not list such refs. If a host rejects the ref, there is no copy of the working copy on the host, and `state_detail` tells this to the owners until a backup is successful.
 
 **Saved automatically.** The service saves changes that no user saved. The author and the co-authors are as above, and the message is `Anna: 4 files saved automatically via Vault Colab`. The owners set the time for each repo in **Manage this vault's repo** (`autosave` in `PATCH /repos/{id}`):
 

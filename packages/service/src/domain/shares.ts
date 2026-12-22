@@ -68,7 +68,8 @@ export async function offerShare(
   if (recipient.id === user.id) throw badRequest('you cannot share a folder with yourself');
   const { repo, head } = await p.repos.fresh(row);
   if (!head || (await repo.listTree(head, path)).length === 0) throw notFound('folder_not_found');
-  const open = sharesOfRepo(p.db, row.id, ['offered', 'active']);
+  // A broken share is active again when its folder is back.
+  const open = sharesOfRepo(p.db, row.id, ['offered', 'active', 'broken']);
   const nested = open.find((s) => s.path !== path && (s.path.startsWith(path) || path.startsWith(s.path)));
   if (nested) throw conflict('nested_share', `this folder overlaps the shared folder ${nested.path}`);
   if (open.some((s) => s.path === path && s.recipient_id === recipient.id)) throw conflict('already_shared');

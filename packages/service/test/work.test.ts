@@ -1,7 +1,13 @@
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { conflictPath, type HeadsResponse, type TreeResponse, type UnsavedResponse } from '@vault-colab/shared';
+import {
+  conflictPath,
+  type HeadsResponse,
+  type MeResponse,
+  type TreeResponse,
+  type UnsavedResponse,
+} from '@vault-colab/shared';
 import { describe, expect, it } from 'vitest';
 import { git } from '../src/git/exec.ts';
 import { b64, type Service, useService } from './service.ts';
@@ -578,5 +584,100 @@ describe('a rename among the unsaved files', () => {
     });
     expect(saved.saved).toBe(2);
     expect((await git(['ls-tree', '--name-only', 'main'], { cwd: remote })).stdout.toString()).toBe('New.md\n');
+  });
+});
+
+describe('a push that the host rejects', () => {
+  const s = useService({ people: ['marcel', 'anna'] });
+
+  it('gives the reason of the host to the owner, not to a recipient, until a save is successful', async () => {
+    const { remote, repoId, mount } = await vault(s, 'Protected');
+    await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
+      changes: [{ op: 'create', path: 'Trip/a.md', content: b64('a\n') }],
+    });
+    const share = await s.ok<{ id: number }>('marcel', 'POST', '/shares', {
+      repo_id: repoId,
+      path: 'Trip',
+      recipient: 'anna',
+      mode: 'rw',
+    });
+    const annas = await s.ok<{ id: number }>('anna', 'POST', '/vaults', { name: 'Anna saves' });
+    const { id } = await s.ok<{ id: number }>('anna', 'POST', `/shares/${share.id}/mounts`, {
+      vault_id: annas.id,
+      name: 'Trip',
+    });
+    const hook = join(remote, 'hooks', 'pre-receive');
+    await mkdir(join(remote, 'hooks'), { recursive: true });
+    await writeFile(
+      hook,
+      '#!/bin/sh\necho x >> "$GIT_DIR/attempts"\necho "GH006: the branch is protected" >&2\nexit 1\n',
+      {
+        mode: 0o755,
+      },
+    );
+
+    const detail = async () => (await s.ok<MeResponse>('marcel', 'GET', '/me')).repos[0]!.state_detail;
+    const refused = await s.call<{ error: string; message: string }>('marcel', 'POST', `/mounts/${mount}/save`);
+    expect([refused.status, refused.json.error]).toEqual([502, 'push_rejected']);
+    expect(refused.json.message).toContain('GH006: the branch is protected');
+    expect(await detail()).toMatch(/^the last save was not successful at .*GH006/s);
+    // The branch did not move. Thus there is only one attempt.
+    expect(await readFile(join(remote, 'attempts'), 'utf8')).toBe('x\n');
+    const recipient = await s.call<{ error: string; message: string }>('anna', 'POST', `/mounts/${id}/save`);
+    expect(recipient.json.error).toBe('push_rejected');
+    expect(recipient.json.message).not.toContain('GH006');
+
+    await rm(hook);
+    expect(await s.save('marcel', mount)).toMatchObject({ saved: 1 });
+    expect(await detail()).toBeNull();
+  });
+
+  it('removes the note about a backup after a successful backup, and no other note', async () => {
+    const { remote, repoId, mount } = await vault(s, 'Backup note');
+    const row = () => s.parts.repos.row(repoId)!;
+    await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
+      changes: [{ op: 'create', path: 'a.md', content: b64('a\n') }],
+    });
+    const hook = join(remote, 'hooks', 'pre-receive');
+    await mkdir(join(remote, 'hooks'), { recursive: true });
+    await writeFile(hook, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    await s.parts.repos.backups.run(repoId);
+    expect(row().state_detail).toMatch(/^the backup of unsaved changes/);
+    await rm(hook);
+    await s.parts.repos.backups.run(repoId);
+    expect(row().state_detail).toBeNull();
+
+    const note = 'history rewritten at 2026-12-01';
+    s.db.run('UPDATE repos SET state_detail = ? WHERE id = ?', note, repoId);
+    await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
+      changes: [{ op: 'create', path: 'b.md', content: b64('b\n') }],
+    });
+    await s.parts.repos.backups.run(repoId);
+    await s.save('marcel', mount);
+    expect(row().state_detail).toBe(note);
+  });
+});
+
+describe('a share whose folder is missing', () => {
+  const s = useService({ people: ['marcel', 'anna'] });
+
+  it('is still a share: the folder and the folders in it cannot be shared a second time', async () => {
+    const { repoId, mount } = await vault(s, 'Broken');
+    const create = (path: string) =>
+      s.ok('marcel', 'POST', `/mounts/${mount}/changes`, { changes: [{ op: 'create', path, content: b64('a\n') }] });
+    const offer = (path: string) =>
+      s.call<{ id: number; error: string }>('marcel', 'POST', '/shares', {
+        repo_id: repoId,
+        path,
+        recipient: 'anna',
+        mode: 'rw',
+      });
+    await create('Trip/In/a.md');
+    const { id } = (await offer('Trip')).json;
+    s.db.run("UPDATE shares SET state = 'broken' WHERE id = ?", id);
+    expect((await offer('Trip')).json.error).toBe('already_shared');
+    expect((await offer('Trip/In')).json.error).toBe('nested_share');
+    await s.ok('marcel', 'DELETE', `/shares/${id}`);
+    expect((await offer('Trip')).status).toBeLessThan(300);
   });
 });

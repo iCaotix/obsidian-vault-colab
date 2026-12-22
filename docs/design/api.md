@@ -87,8 +87,12 @@ The changes of a device go into the working copy of the repo. The service uses t
    2. Read a temporary index (`GIT_INDEX_FILE`) from the head, and change it with `git update-index`.
    3. Run `git write-tree` and `git commit-tree`.
 4. Set the author to the name and email of the user who edited. Set the committer to `Vault Colab <noreply@<service host>>`. An example of the message is `Anna: 4 files via Vault Colab`.
-5. Push with the credential of the repo, never with force. If the host rejects the push because of a different push, go back to step 2, a maximum of three times.
+5. Push with the credential of the repo, never with force. If the host rejects the push because of a different push, go back to step 2, a maximum of three times. If the branch did not move after a rejection, the host has a different reason, for example a protected branch or a file above its limit. The answer is then `502 push_rejected` with the text of the host. `state_detail` of the repo keeps this text until the next successful save. A recipient does not see it.
 6. Store the new head in `known_head`, update `size_bytes`, and return the head.
+
+**Names in Unicode.** One name can have more than one form in Unicode. The devices use only NFC, but a different Git client can push a name in NFD, for example from an old Mac. `BareRepo` gives each path in NFC (`path`), together with the form that Git has (`gitPath`). A change to an existing file keeps its form in Git, and a new file goes into the existing folder, in the form that this folder has. If Git has two forms of one name, the tree contains the path two times. The rule for names with a different letter case then applies ([Rules for edge cases](sync.md#rules-for-edge-cases)).
+
+**Many paths.** A system has a limit for the arguments of a process. Thus the service gives a long list of paths never to `git ls-tree`. It reads the full tree and selects the paths from it.
 
 The plugin sends a maximum of 50 changes or 8 MiB of inline content in one request. It divides larger change sets into more than one request. A file larger than 1 MiB goes as an upload, which does not count in these two limits. The service gives these limits in `GET /me` as `limits` (`max_commit_bytes`, `max_inline_bytes`, `max_piece_bytes`, `max_changes_per_commit`, `max_file_bytes`), and the plugin uses them.
 

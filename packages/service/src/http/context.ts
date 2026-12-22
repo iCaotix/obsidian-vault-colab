@@ -98,14 +98,15 @@ export const adminOnly: MiddlewareHandler<Env> = async (c, next) => {
   await next();
 };
 
-/** The limit for all request bodies, without those of a commit. */
+/** The limit for all request bodies, without those of isLargeBody. */
 export const MAX_BODY_BYTES = 64 * 1024;
 /** Space for the JSON of a commit around its base64: the changes with their paths, shas and keys. */
 const COMMIT_JSON_ROOM = 1024 * 1024;
 
 /**
  * This does not increase with the maximum file size, because a device uploads a
- * larger file first as raw bytes.
+ * larger file first as raw bytes. It is also sufficient for the longest list of
+ * paths of a save or a revert (mountPaths in schemas.ts), with 1 KiB for each path.
  */
 export const MAX_COMMIT_BODY_BYTES = Math.ceil(LIMITS.maxCommitBytes / 3) * 4 + COMMIT_JSON_ROOM;
 
@@ -130,8 +131,8 @@ export function commitBodyLimit(): MiddlewareHandler {
   const limit = limitBody(MAX_COMMIT_BODY_BYTES);
   let underWay = 0;
   return async (c, next) => {
-    const declared = Number(c.req.header('content-length') ?? Number.NaN);
-    // Without a length, the body can have the maximum size.
+    // Without a length, the body can have the maximum size. A save can have no body.
+    const declared = Number(c.req.header('content-length') ?? (c.req.raw.body ? Number.NaN : 0));
     const bytes = Number.isNaN(declared) ? MAX_COMMIT_BODY_BYTES : Math.min(declared, MAX_COMMIT_BODY_BYTES);
     if (underWay + bytes > MAX_COMMIT_BYTES_AT_ONCE) {
       throw new HttpError(429, 'rate_limited', 'too many concurrent large changes', { retry_after: 3 });
@@ -152,12 +153,11 @@ export const isBlobUpload = (c: Context) =>
   c.req.method === 'POST' &&
   (/^\/mounts\/[^/]+\/blobs\/[^/]+$/.test(c.req.path) || /^\/snapshots\/[^/]+\/data$/.test(c.req.path));
 /**
- * Requests with file content in the body. A commit has its own limit. The
- * service counts the bytes of an upload while it streams them to the disk
- * (uploads.ts, snapshots.ts).
+ * Requests with file content or a long list of paths in the body. A commit has
+ * its own limit. The service counts the bytes of an upload while it streams them
+ * to the disk (uploads.ts, snapshots.ts).
  */
-export const isUpload = (c: Context) =>
-  isBlobUpload(c) || (c.req.method === 'POST' && /^\/mounts\/[^/]+\/changes$/.test(c.req.path));
+export const isLargeBody = (c: Context) => isBlobUpload(c) || isCommit(c);
 
 /** For a message: 12.5 MiB. */
 export const mib = (bytes: number) => `${Math.round((bytes / 1024 ** 2) * 10) / 10} MiB`;

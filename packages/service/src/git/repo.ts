@@ -9,7 +9,10 @@ import { BIG_FILE_BYTES, GitError, git, gitStream } from './exec.ts';
 import type { LfsView } from './lfs.ts';
 
 export interface TreeEntry {
+  /** In NFC, as all the paths outside this folder. */
   path: string;
+  /** The path as Git has it, for example in NFD from an old Mac. */
+  gitPath: string;
   mode: string;
   sha: string;
   size: number;
@@ -31,7 +34,7 @@ export type Content = Uint8Array | StoredBlob;
 
 export const contentSize = (c: Content): number => (c instanceof Uint8Array ? c.byteLength : c.size);
 
-/** In repo paths. `set` uses a blob that is already in the clone. */
+/** In paths as Git has them (`gitPath`). `set` uses a blob that is already in the clone. */
 export type IndexChange =
   | { op: 'upsert'; path: string; content: Content }
   | { op: 'set'; path: string; mode: string; sha: string }
@@ -40,7 +43,9 @@ export type IndexChange =
 
 /** A path that is different between two commits. A null sha is a missing file. */
 export interface TreeChange {
+  /** In NFC. */
   path: string;
+  gitPath: string;
   oldSha: string | null;
   newSha: string | null;
   newMode: string | null;
@@ -68,6 +73,17 @@ export class PushRejectedError extends Error {
 
 /** The file that tells which paths go to Git LFS. */
 const ATTRIBUTES = '.gitattributes';
+
+/**
+ * The limit of Linux for all the arguments of a process is 2 MiB, together with
+ * its environment, and that of macOS is 1 MiB.
+ */
+const MAX_ARGUMENTS_BYTES = 512 * 1024;
+/** The end of an argument, and its pointer. */
+const ARGUMENT_BYTES = 9;
+
+/** True if the name can have more than one form in Unicode. */
+const hasForms = (path: string) => /\P{ASCII}/u.test(path);
 
 /** The service does not sync symlinks (120000) and submodules (160000). */
 const FILE_MODES = new Set(['100644', '100755']);
@@ -176,7 +192,8 @@ export class BareRepo {
       const regular = (mode: string | undefined) => mode !== undefined && FILE_MODES.has(mode);
       if (!isValidRelPath(path) || (!regular(oldMode) && !regular(newMode))) continue;
       changes.push({
-        path,
+        path: path.normalize('NFC'),
+        gitPath: path,
         oldSha: regular(oldMode) ? this.shown(oldSha!) : null,
         newSha: regular(newMode) ? this.shown(newSha!) : null,
         newMode: regular(newMode) ? newMode! : null,
@@ -186,7 +203,7 @@ export class BareRepo {
   }
 
   /**
-   * The renames that Git finds by content, from the new path to the old path, only for regular files.
+   * The renames that Git finds by content, from the new path to the old path, in NFC, only for regular files.
    *
    * To compare a deleted file with an added file, git loads the two blobs into
    * memory, also above core.bigFileThreshold. Two large files of a similar size
@@ -209,7 +226,9 @@ export class BareRepo {
       const [oldMode, newMode] = parts[i]!.slice(1).split(' ');
       const [oldPath, newPath] = [parts[i + 1]!, parts[i + 2]!];
       if (!FILE_MODES.has(oldMode ?? '') || !FILE_MODES.has(newMode ?? '')) continue;
-      if (isValidRelPath(oldPath) && isValidRelPath(newPath)) renames.set(newPath, oldPath);
+      if (isValidRelPath(oldPath) && isValidRelPath(newPath)) {
+        renames.set(newPath.normalize('NFC'), oldPath.normalize('NFC'));
+      }
     }
     return renames;
   }
@@ -255,10 +274,11 @@ export class BareRepo {
     }
   }
 
-  /** Only regular files. `prefix` can limit them to a folder ("a/b/"). */
+  /** Only regular files. `prefix` can limit them to a folder ("a/b/"), in NFC. */
   async listTree(commit: string, prefix = ''): Promise<TreeEntry[]> {
     const args = ['ls-tree', '-r', '-l', '-z', '--full-tree', commit];
-    if (prefix !== '') args.push('--', prefix);
+    // Git can have the folder in a different form of Unicode, or in two forms.
+    if (prefix !== '' && !hasForms(prefix)) args.push('--', prefix);
     const { stdout } = await git(args, { cwd: this.dir });
     return parseLsTree(stdout)
       .filter((e) => e.path.startsWith(prefix))
@@ -281,16 +301,62 @@ export class BareRepo {
     return content ? { ...e, sha: content.sha, size: content.size } : e;
   }
 
-  /** Missing paths are not in the map. */
+  /**
+   * By the given paths. Missing paths are not in the map. A path that Git does
+   * not have in this form gives the file with the same name in a different form
+   * of Unicode. Its `gitPath` is then different from the key.
+   */
   async entriesAt(commit: string, paths: readonly string[]): Promise<Map<string, TreeEntry>> {
     const result = new Map<string, TreeEntry>();
     if (paths.length === 0) return result;
     const wanted = new Set(paths);
-    const { stdout } = await git(['ls-tree', '-r', '-l', '-z', '--full-tree', commit, '--', ...wanted], {
-      cwd: this.dir,
-    });
-    for (const entry of parseLsTree(stdout)) {
-      if (wanted.has(entry.path)) result.set(entry.path, this.shownEntry(entry));
+    const args = ['ls-tree', '-r', '-l', '-z', '--full-tree', commit];
+    // With too many arguments, git does not start.
+    let length = 0;
+    for (const path of wanted) length += Buffer.byteLength(path) + ARGUMENT_BYTES;
+    const full = length > MAX_ARGUMENTS_BYTES;
+    const found = parseLsTree((await git(full ? args : [...args, '--', ...wanted], { cwd: this.dir })).stdout);
+    for (const entry of found) if (wanted.has(entry.gitPath)) result.set(entry.gitPath, this.shownEntry(entry));
+    const others = [...wanted].filter((path) => !result.has(path) && hasForms(path));
+    if (others.length === 0) return result;
+    const byName = new Map<string, TreeEntry>();
+    for (const entry of full ? found : parseLsTree((await git(args, { cwd: this.dir })).stdout)) {
+      byName.set(entry.path, entry);
+    }
+    for (const path of others) {
+      const entry = byName.get(path.normalize('NFC'));
+      if (entry) result.set(path, this.shownEntry(entry));
+    }
+    return result;
+  }
+
+  /**
+   * For each path in NFC, the path to use in Git. A file keeps the form of its
+   * name. A new file goes into the existing folder, whose name can have a
+   * different form.
+   */
+  async gitPaths(commit: string | null, paths: readonly string[]): Promise<Map<string, string>> {
+    const result = new Map(paths.map((path) => [path, path]));
+    const wanted = paths.filter(hasForms);
+    if (!commit || wanted.length === 0) return result;
+    const files = new Map<string, string>();
+    const folders = new Map<string, string>();
+    /** If Git has the two forms, NFC has priority. */
+    const add = (map: Map<string, string>, gitPath: string) => {
+      const path = gitPath.normalize('NFC');
+      if (path === gitPath || !map.has(path)) map.set(path, gitPath);
+    };
+    for (const { gitPath } of await this.listTree(commit)) {
+      add(files, gitPath);
+      for (let i = gitPath.indexOf('/'); i > 0; i = gitPath.indexOf('/', i + 1)) add(folders, gitPath.slice(0, i));
+    }
+    for (const path of wanted) {
+      let gitPath = files.get(path);
+      for (let i = path.lastIndexOf('/'); i > 0 && gitPath === undefined; i = path.lastIndexOf('/', i - 1)) {
+        const folder = folders.get(path.slice(0, i));
+        if (folder !== undefined) gitPath = folder + path.slice(i);
+      }
+      result.set(path, gitPath ?? path);
     }
     return result;
   }
@@ -576,7 +642,7 @@ function parseLsTree(out: Buffer): TreeEntry[] {
     const path = record.slice(tab + 1);
     if (type !== 'blob' || !mode || !sha || !FILE_MODES.has(mode)) continue;
     if (!isValidRelPath(path)) continue;
-    entries.push({ path, mode, sha, size: Number(size) });
+    entries.push({ path: path.normalize('NFC'), gitPath: path, mode, sha, size: Number(size) });
   }
   return entries;
 }

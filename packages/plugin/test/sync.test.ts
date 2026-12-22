@@ -1154,6 +1154,31 @@ describe('two names in the repo that are different only in letter case', () => {
   });
 });
 
+describe('a name in decomposed Unicode (NFD) that a different Git client pushed', () => {
+  it('syncs as all other names: pull, edit, rename and delete', async () => {
+    const folder = 'Ho\u0308hen';
+    await pushFromOutside('marcel', { [`${folder}/U\u0308bung.md`]: 'one\n', [`${folder}/Mu\u0308ll.md`]: 'x\n' });
+    await phone.sync();
+    expect(phone.files.paths().filter((p) => p.startsWith('H'))).toEqual([
+      'H\u00f6hen/M\u00fcll.md',
+      'H\u00f6hen/\u00dcbung.md',
+    ]);
+    expect((await phone.sync())[0]).toMatchObject({ pushed: 0, pulled: 0, caseCollisions: [] });
+
+    phone.files.set('H\u00f6hen/\u00dcbung.md', 'two\n');
+    await phone.files.remove('H\u00f6hen/M\u00fcll.md');
+    expect((await phone.sync())[0]).toMatchObject({ pushed: 2 });
+    expect(await remoteFile('marcel', `${folder}/U\u0308bung.md`)).toBe('two\n');
+    expect(await remoteFile('marcel', `${folder}/Mu\u0308ll.md`)).toBeNull();
+
+    await phone.rename('H\u00f6hen/\u00dcbung.md', 'H\u00f6hen/T\u00fcr.md');
+    await phone.sync();
+    await marcel.sync();
+    expect(marcel.files.text('H\u00f6hen/T\u00fcr.md')).toBe('two\n');
+    expect(marcel.files.paths().filter((p) => p.startsWith('H'))).toEqual(['H\u00f6hen/T\u00fcr.md']);
+  });
+});
+
 describe('a file that the device cannot read or write', () => {
   /** Fails for these paths, as the file system does. */
   const broken = (device: Device, name: 'read' | 'write', ...paths: string[]) => {

@@ -94,7 +94,7 @@ describe('caseCollisions', () => {
 
 describe('conflictPath', () => {
   const day = new Date(2026, 10, 21, 0, 30);
-  const bytes = (path: string) => Buffer.byteLength(path.slice(path.lastIndexOf('/') + 1));
+  const bytes = (path: string) => new TextEncoder().encode(path.slice(path.lastIndexOf('/') + 1)).length;
 
   it('uses the local date, also immediately after midnight', () => {
     expect(conflictPath('Notes/Plan.md', 'anna', day)).toBe('Notes/Plan (conflict 2026-11-21 anna).md');
