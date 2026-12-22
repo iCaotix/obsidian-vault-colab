@@ -12,6 +12,7 @@ documents in [docs/](docs/).
 - [P3 — Deployment](#p3--deployment)
 - [Features](#features)
 - [Federation](#federation)
+- [Housekeeping](#housekeeping)
 - [Parked](#parked)
 
 **Priorities.** These are the categories:
@@ -38,8 +39,8 @@ about the effect of a mistake, not about the difficulty of the work.
 The work after P1 is only possible with the owner, because it uses accounts, devices or the
 deployment repo.
 
-1. [Functions that are incorrect now](#p1--wrong-today): first the problems that can stop the
-   service, then deletions.
+1. [Functions that are incorrect now](#p1--wrong-today): first the problems that lose text or
+   files, then the problems that stop the sync or a save, then the others.
 2. [Put the service on the public internet](#p3--deployment): the deployment, then a scan from
    outside.
 3. [Federation between machines](#federation).
@@ -48,6 +49,142 @@ deployment repo.
 ---
 
 ## P1 — Wrong today
+
+**Text or files are lost.**
+
+- [ ] `! S` **Keep the last live edit when the connection stops.** A user pastes text into a live
+      note, and the connection stops before the service confirms the edit. After the new
+      connection, the text is not in the editor and not in the file. The cause is `track` in
+      `live/manager.ts`: Yjs sends `afterTransaction` before `update`, and the provider counts an
+      edit only at `update`. Thus `note.synced` contains an edit that the service does not have.
+      The merge at the new connection then sees the edit as deleted by a different user.
+
+      Solution: call `track` at `update` and not at `afterTransaction`, with a listener that
+      comes after the listener of the provider. **Check:** a test that stops the service without
+      a shutdown immediately after one edit, and a test in which the user closes the note at that
+      moment (`rememberBase` stores the same text).
+- [ ] `! S` **Never write over an unsaved conflict copy when the branch moves.** A different Git
+      client pushes two times on one day, and each push changes the same lines as an unsaved
+      edit. The two conflict copies get the same name, and the second one replaces the first one.
+      The cause is `followBranch` in `git/work.ts`: it compares the name only with the new branch
+      head and with the copies of this run.
+
+      Solution: also reject the names of all the paths in the working copy. **Check:** a test
+      with two pushes and no save between them keeps the text of the two copies.
+- [ ] `! S` **Keep files that never synced when a share ends.** `cleanUpGone` in `sync/engine.ts`
+      examines only the files of the scan. The scan does not contain files above the size limit
+      and files on the ignore list. If the other files have no changes, the sync deletes the full
+      folder, also these files, and they do not go to the trash.
+
+      Solution: list all the files of the folder without the filters. If a file is not in the
+      base with the same content, rename the folder to `<name> (unshared)`, as for local changes.
+      A `.DS_Store` file has no effect. **Check:** tests with a file above the limit and with an
+      ignored file.
+- [ ] `! S` **Keep the working copy when the service stops during a verify.** `verify` in
+      `repos.ts` moves the clone to `<id>.git.previous` and makes a new clone. If the process ends
+      at that time, the next start makes a clone from the host, and the next verify deletes
+      `.previous`. The changes after the last backup on the host are then lost.
+
+      Solution: when the service starts, before it accepts requests, move each `.previous` folder
+      back to its clone. The incomplete new clone is not necessary. **Check:** a test that starts
+      with only `.previous`, and a test with the two folders.
+
+**The sync or a save stops.**
+
+- [ ] `! M` **Sync the other files when one file has an error.** If the device cannot read or
+      write one file, `syncMount` stops, and no other file of the mount syncs. Examples are a file
+      without read permission, a name that the system does not accept (`What is this?.md` from
+      macOS on Windows or Android), and a conflict copy whose name is too long.
+
+      Solution: catch an error of the file system for each file in the scan and in `apply`, add
+      the path to a list in `MountResult`, and tell the user the names. Errors of the service
+      still stop the mount. A file that the device cannot read is not a deleted file: do not
+      classify it. A file that the device could not write gets no base. Also make the name in
+      `conflictPath` shorter if it is longer than 255 bytes. **Check:** the other files go in the
+      two directions, and the file with the error is never deleted on the service.
+- [ ] `S` **Accept changes in a repo that has names with a different letter case.** If a different
+      Git client pushed `README.md` and `Readme.md`, the service rejects each change of all
+      devices with `case_collision`, also changes to other files. The cause is `applyChanges` in
+      `domain/changes.ts`: it examines all the paths of the mount. A Mac also gets only one of the
+      two files, and no notice tells this.
+
+      Solution: reject a change only if one of its own paths is in the group. On the device, list
+      such a group from the tree in `caseCollisions`, and do not sync its paths. **Check:** a
+      device that has only one of the files must not delete the other file on the service.
+- [ ] `! M` **Sync names in decomposed Unicode (NFD) that come from Git.** The device changes its
+      paths to NFC, but the tree of the service contains the path as Git has it. The next sync
+      then sends a deletion and a new file for one path, and the service rejects all the changes
+      of the mount with "a path is in the commit two times".
+
+      Solution: the service gives NFC paths in the tree, and finds the path of Git for each change
+      and each live note. An update keeps the form of the name in Git. If Git has the two forms of
+      one name, use the rule for a different letter case. **Check:** pull, edit, rename and delete
+      such a file, also in a shared folder.
+- [ ] `S` **Save and follow the branch with a very large number of changed files.** `entriesAt` in
+      `git/repo.ts` gives all the paths to `git ls-tree` as arguments. Above the limit of the
+      system for arguments, `spawn` gives an error, and a save answers `500 internal`. An example
+      is the first import of a large vault into a repo that has a README. When the branch then
+      moves, the tree reads also answer 500, and no device syncs.
+
+      Solution: above a total length of the paths, read the full tree one time and select the
+      paths from it. **Check:** a save, a revert and a push from a different client, with more
+      paths than the limit of Linux and macOS.
+- [ ] `S` **Permit long lists of paths in a save and a revert.** The body limit of 64 KiB
+      (`MAX_BODY_BYTES` in `http/context.ts`) applies to `save` and `revert`, but their schema
+      permits many more paths. Thus **Revert all unsaved changes…** and **Save selected** answer
+      413 after an error with many files, which is their most important use.
+
+      Solution: give the two routes a larger limit after the session check, as for `changes`, that
+      agrees with the maximum of the schema. Do not divide a save in the plugin, because each part
+      becomes a commit. **Check:** a revert with the maximum number of paths.
+- [ ] `! S` **Continue after a damaged state file.** `AdapterState.load` in `obsidian/adapters.ts`
+      gives an error if `mount-<id>.json` is not valid JSON, for example when Obsidian stopped
+      during its write. The mount then never syncs again on this device.
+
+      Solution: keep the previous file as a second file, and write the new one after that. If the
+      new file is not valid, use the previous one. An older base is safe, because equal content
+      becomes the base. If the two files are not valid, start without a state and tell the user,
+      because a deleted note can then come back (finding V3 of the
+      [scenario tests](docs/scenario-tests.md#findings)).
+
+**Other incorrect functions.**
+
+- [ ] `S` **Tell why the host rejected a push.** For a protected branch or a file above the limit
+      of the host, `save` in `repos.ts` tries again and then throws `PushRetriesExhaustedError`.
+      No code changes this error into an answer. Thus the user sees "internal error".
+
+      Solution: try again only if the branch head changed after the rejection. If not, answer with
+      an `HttpError` that contains the text of the host, and write it into `state_detail`. A
+      recipient does not see this text (`HOST_ERRORS` in `app.ts`).
+- [ ] `S` **Send waiting changes when the service is back.** An edit during a restart of the
+      service stays on the device until the next change or the next timer for the full sync. When
+      the events connect again, `AutoSync.check` only asks if the service has changes.
+
+      Solution: remember in `AutoSync` that the last sync was not successful. `check` then starts
+      a sync, also if `moved` answers false.
+- [ ] `S` **Merge after a rename together with an edit.** If a user renames and edits a note
+      between two syncs, `planRenames` in `sync/engine.ts` stores no base content for the new
+      text. The next edits on two devices then make a conflict copy, also when they change
+      different lines.
+
+      Solution: call `keepBase` for the target of the rename when its content changed.
+- [ ] `S` **Do not share a folder two times with one person.** `offerShare` in `domain/shares.ts`
+      does not examine shares with the state `broken`. After the folder is back, the two shares
+      can be active. The check for nested shares has the same problem.
+
+      Solution: include `broken` in the two checks. The owner stops the broken share first.
+- [ ] `S` **Remove the note about a backup after a backup is successful.** `WorkBackups.run`
+      writes an error into `state_detail`, and a later successful backup does not remove it. Thus
+      the owner continues to see a warning.
+
+      Solution: remove the note after a successful backup, but only if it is the note about the
+      backup. A note about a rewritten history must stay.
+- [ ] `S` **Use the local date in the name of a conflict copy.** `conflictPath` in the shared
+      package uses UTC. Near midnight, the name contains the day before or after.
+
+      Solution: use the local parts of the date. The service then uses its own time zone (`TZ`).
+
+**Tests on devices.**
 
 - [ ] `S` **Test large files in pieces on the devices.** Files go in the two directions in
       pieces, and an interrupted transfer continues ([Large files](docs/design/large-files.md)).
@@ -122,6 +259,20 @@ stay at the service that owns the repo. The mechanism is in
       lost device then keeps the folders from that peer, because a session in use is extended.
       Solution: record the messages that a peer did not get, and send them again until the peer
       answers.
+
+## Housekeeping
+
+- [ ] `S` **Make the text about lost push access agree with the code.** The row "Push access lost"
+      in [Rules for edge cases](docs/design/sync.md#rules-for-edge-cases) tells that syncs only
+      pull. [Working copy](docs/design/working-copy.md) tells that the sync continues, and the code
+      does this. Solution: correct the row in `sync.md`. Then remove the part for `no_push` from
+      the sync engine, its result and its notice, because the service never gives this answer to
+      `changes`.
+- [ ] `S` **Find deleted files in the trash of the system in scenario R10.** `trashed` in
+      `scripts/scenarios/scenarios.mjs` looks only in `.trash/`. If Obsidian moves the files to
+      the trash of the system, the result is `loss`, although nothing is lost. The tests also put
+      their files into the trash of the user. Solution: in the test vaults, replace `trashSystem`
+      of the adapter with a function that answers false. Obsidian then uses `.trash/`.
 
 ## Parked
 
