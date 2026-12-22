@@ -58,7 +58,9 @@ export async function followBranch(
     unsaved.map((c) => c.path),
   );
   const changes: IndexChange[] = [];
-  const taken = new Set<string>();
+  // Null until there is a conflict copy. The copies of an earlier move of the
+  // branch are only in the working copy.
+  let taken: Set<string> | null = null;
   for (const c of unsaved) {
     const branchSha = atHead.get(c.path)?.sha ?? null;
     if (branchSha === c.oldSha) {
@@ -78,13 +80,15 @@ export async function followBranch(
         continue;
       }
       // The two sides changed the same lines, or the file cannot be merged: keep the two versions.
-      for (let attempt = 0; ; attempt++) {
-        const copy = conflictPath(c.path, opts.label(c.path), opts.now, attempt);
-        if (taken.has(copy) || (await repo.entriesAt(head, [copy])).has(copy)) continue;
-        taken.add(copy);
-        changes.push({ op: 'set', path: copy, mode: c.newMode!, sha: c.newSha });
-        break;
-      }
+      taken ??= new Set(
+        [...(await repo.listTree(head)), ...(await repo.listTree(work.commit!))].map((e) => nameKey(e.path)),
+      );
+      let attempt = 0;
+      let copy: string;
+      do copy = conflictPath(c.path, opts.label(c.path), opts.now, attempt++);
+      while (taken.has(nameKey(copy)));
+      taken.add(nameKey(copy));
+      changes.push({ op: 'set', path: copy, mode: c.newMode!, sha: c.newSha });
     }
   }
   const commit = await repo.buildCommit({
@@ -97,6 +101,9 @@ export async function followBranch(
   await repo.setRef(WORK_REF, commit);
   return { commit, base: head };
 }
+
+/** Two paths with the same key are one file on macOS and Windows. */
+const nameKey = (path: string) => path.normalize('NFC').toLowerCase();
 
 async function mergeBlobs(
   repo: BareRepo,

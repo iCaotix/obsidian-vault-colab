@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { cp, mkdir, rename, rm } from 'node:fs/promises';
+import { cp, mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { RepoInfo, RepoLfsInfo, RepoState, UnsavedChanger } from '@vault-colab/shared';
 import type { Config } from './config.ts';
@@ -142,6 +142,22 @@ export class RepoManager {
     return repo;
   }
 
+  /**
+   * A stop during a verify leaves the clone with the working copy at a different
+   * name. Use this when the service starts, before it accepts requests.
+   */
+  async recoverClones(): Promise<void> {
+    if (!existsSync(this.config.clonesDir)) return;
+    const dirs = new Set(
+      (await readdir(this.config.clonesDir)).map((name) => /^(\d+\.git)\.(previous|discarded)$/.exec(name)?.[1]),
+    );
+    for (const name of dirs) {
+      if (name && (await restorePrevious(join(this.config.clonesDir, name)))) {
+        console.warn(`${name}: the service stopped during a verify. The clone from before the verify is back`);
+      }
+    }
+  }
+
   private setState(id: number, state: RepoState, detail: string | null): void {
     setRepoState(this.db, id, state, detail);
   }
@@ -251,8 +267,8 @@ export class RepoManager {
       // The old clone contains the working copy, which goes into the new clone.
       // Later, the working copy follows the head of the new branch.
       const dir = this.dir(row.id);
-      const previous = `${dir}.previous`;
-      await rm(previous, { recursive: true, force: true });
+      const previous = previousOf(dir);
+      await restorePrevious(dir);
       if (existsSync(dir)) await rename(dir, previous);
       let repo: BareRepo;
       try {
@@ -272,7 +288,7 @@ export class RepoManager {
         this.setState(row.id, 'unreachable', errorText(e));
         throw new HttpError(502, 'unreachable', errorText(e));
       }
-      await rm(previous, { recursive: true, force: true });
+      await discardPrevious(dir);
       try {
         await repo.probePush(PROBE_REF);
       } catch (e) {
@@ -676,6 +692,27 @@ export class RepoManager {
     await this.mutex.run(String(id), () => rm(this.dir(id), { recursive: true, force: true }));
     this.lastFetch.delete(id);
   }
+}
+
+/** The clone from before a verify, until the new clone has its working copy. */
+const previousOf = (dir: string) => `${dir}.previous`;
+/** A clone that is not necessary any more. Its deletion can stop before it is complete. */
+const discardedOf = (dir: string) => `${dir}.discarded`;
+
+/** While there is a previous clone, the new clone is possibly not complete. Returns true if there was one. */
+async function restorePrevious(dir: string): Promise<boolean> {
+  await rm(discardedOf(dir), { recursive: true, force: true });
+  if (!existsSync(previousOf(dir))) return false;
+  await rm(dir, { recursive: true, force: true });
+  await rename(previousOf(dir), dir);
+  return true;
+}
+
+/** The new name comes first. Thus an incomplete deletion never looks like a previous clone. */
+async function discardPrevious(dir: string): Promise<void> {
+  if (!existsSync(previousOf(dir))) return;
+  await rename(previousOf(dir), discardedOf(dir));
+  await rm(discardedOf(dir), { recursive: true, force: true });
 }
 
 function droppedText(paths: string[], old: string): string {

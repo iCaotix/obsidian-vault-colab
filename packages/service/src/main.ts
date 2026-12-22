@@ -30,8 +30,9 @@ const {
 } = createApp(db, config, {
   connections: () => (servers ? { live: servers.live.stats(), events: servers.events.stats() } : null),
 });
-// Uploads that a stop interrupted.
+// Uploads and verifies that a stop interrupted.
 await uploads.clear();
+await repos.recoverClones();
 
 // docs/design/deployment.md, Database backup.
 const takeSnapshot = () =>

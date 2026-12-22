@@ -1,4 +1,5 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { conflictPath, type HeadsResponse, type TreeResponse, type UnsavedResponse } from '@vault-colab/shared';
 import { describe, expect, it } from 'vitest';
@@ -88,6 +89,29 @@ describe('the working copy, when a different Git client changes the branch', () 
     expect(await blob(s, 'marcel', mount, 'Edited.md')).toBe('edited more\n');
     expect(tree.unsaved!.sort()).toEqual([copy, 'Edited.md', 'Merge.md', 'New.md'].sort());
   });
+
+  it('keeps an unsaved conflict copy when a second push on the same day makes one more', async () => {
+    const { remote, mount } = await vault(s, 'Two pushes');
+    const edit = async (text: string) =>
+      s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
+        changes: [{ op: 'update', path: 'Plan.md', sha: await s.sha('marcel', mount, 'Plan.md'), content: b64(text) }],
+      });
+    await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
+      changes: [{ op: 'create', path: 'Plan.md', content: b64('start\n') }],
+    });
+    await s.ok('marcel', 'POST', `/mounts/${mount}/save`);
+
+    await edit('first edit\n');
+    await pushFromOutside(s, remote, { 'Plan.md': 'first push\n' });
+    const [first, second] = [0, 1].map((n) => conflictPath('Plan.md', 'marcel', new Date(), n)) as [string, string];
+    expect(await blob(s, 'marcel', mount, first)).toBe('first edit\n');
+
+    await edit('second edit\n');
+    await pushFromOutside(s, remote, { 'Plan.md': 'second push\n' });
+    expect(await blob(s, 'marcel', mount, 'Plan.md')).toBe('second push\n');
+    expect(await blob(s, 'marcel', mount, first)).toBe('first edit\n');
+    expect(await blob(s, 'marcel', mount, second)).toBe('second edit\n');
+  });
 });
 
 describe('a canvas, when a different Git client changes the branch', () => {
@@ -145,6 +169,44 @@ describe('the copy on the host', () => {
     });
     await s.ok('marcel', 'POST', `/repos/${repoId}/verify`);
     expect(await blob(s, 'marcel', mount, 'Kept.md')).toBe('kept\n');
+  });
+
+  it('keeps unsaved changes when the service stopped during a verify', async () => {
+    const { repoId, mount } = await vault(s, 'Stopped');
+    const dir = join(s.root, 'clones', `${repoId}.git`);
+    const add = (path: string) =>
+      s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
+        changes: [{ op: 'create', path, content: b64(`${path}\n`) }],
+      });
+
+    // The stop came before the new clone.
+    await add('One.md');
+    await rename(dir, `${dir}.previous`);
+    await s.parts.repos.recoverClones();
+    expect(existsSync(`${dir}.previous`)).toBe(false);
+    expect(await blob(s, 'marcel', mount, 'One.md')).toBe('One.md\n');
+
+    // The stop came during the new clone.
+    await add('Two.md');
+    await rename(dir, `${dir}.previous`);
+    await mkdir(join(dir, 'objects'), { recursive: true });
+    await s.parts.repos.recoverClones();
+    expect(existsSync(`${dir}.previous`)).toBe(false);
+    expect(await blob(s, 'marcel', mount, 'Two.md')).toBe('Two.md\n');
+
+    // The stop came during the deletion of the old clone. The new clone is complete.
+    await add('Three.md');
+    await mkdir(join(`${dir}.discarded`, 'objects'), { recursive: true });
+    await s.parts.repos.recoverClones();
+    expect(existsSync(`${dir}.discarded`)).toBe(false);
+    expect(await blob(s, 'marcel', mount, 'Three.md')).toBe('Three.md\n');
+
+    await s.ok('marcel', 'POST', `/repos/${repoId}/verify`);
+    expect((await s.ok<TreeResponse>('marcel', 'GET', `/mounts/${mount}/tree`)).unsaved).toEqual([
+      'One.md',
+      'Three.md',
+      'Two.md',
+    ]);
   });
 
   it('keeps unsaved changes when the repo gets a new URL, on a host without the backup', async () => {

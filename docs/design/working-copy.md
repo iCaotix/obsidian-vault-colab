@@ -31,7 +31,7 @@ If there are no unsaved changes in the mount, a save answers `{"saved": 0}` and 
 - An unsaved path that the new head did not change keeps its unsaved version.
 - An unsaved path that the new head changed to the same content is no longer unsaved.
 - If the two sides changed a `.md` or `.txt` file, it merges line by line. The version of the branch is the remote side, and the unsaved version is the local side. The result of a merge without conflicts stays unsaved.
-- If the merge has a conflict, or the file is of a different type, the version of the branch stays at the path. The unsaved version becomes a conflict copy in the same folder, with the name of the user who changed it the most. The copy is also unsaved.
+- If the merge has a conflict, or the file is of a different type, the version of the branch stays at the path. The unsaved version becomes a conflict copy in the same folder, with the name of the user who changed it the most. The copy is also unsaved. Its name is different from all the names in the working copy and on the branch. Thus a second push on the same day does not replace the first copy.
 - An edit has priority over a deletion, in the two directions.
 
 A force push, or a move of the repo to a different host, uses the same steps with the new head. The other [Rules for edge cases](sync.md#rules-for-edge-cases) also apply.
@@ -67,7 +67,7 @@ In [Live co-editing](live-editing.md), the branch means the working copy. The ba
 - Each fetch also gets the copy on the host as `refs/vault-colab-host/work`. This shows if a backup is due.
 - This is the only ref that the service pushes with force, because each working copy replaces the last one. It never pushes the branch with force.
 - If a clone is lost, the service fetches it again together with this ref and uses the ref as the working copy. Thus, after a disk is lost, a maximum of 5 minutes of unsaved changes is lost.
-- A new verify makes a new clone and moves the working copy of the old clone into it. After a new URL or a new branch, the clone stays and the repo is not verified. The unsaved changes stay in the clone until that verify. If the verify is not successful, the old clone also comes back.
+- A new verify makes a new clone and moves the working copy of the old clone into it. After a new URL or a new branch, the clone stays and the repo is not verified. The unsaved changes stay in the clone until that verify. If the verify is not successful, the old clone also comes back. If the service stops during a verify, it puts the old clone back when it starts, before it accepts requests.
 - The probe push already uses a ref outside `refs/heads/`. The web pages of Git hosts do not list such refs. If a host rejects the ref, there is no copy of the working copy on the host, and `state_detail` tells this to the owners.
 
 **Saved automatically.** The service saves changes that no user saved. The author and the co-authors are as above, and the message is `Anna: 4 files saved automatically via Vault Colab`. The owners set the time for each repo in **Manage this vault's repo** (`autosave` in `PATCH /repos/{id}`):

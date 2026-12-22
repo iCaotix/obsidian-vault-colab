@@ -52,14 +52,6 @@ deployment repo.
 
 **Text or files are lost.**
 
-- [ ] `! S` **Never write over an unsaved conflict copy when the branch moves.** A different Git
-      client pushes two times on one day, and each push changes the same lines as an unsaved
-      edit. The two conflict copies get the same name, and the second one replaces the first one.
-      The cause is `followBranch` in `git/work.ts`: it compares the name only with the new branch
-      head and with the copies of this run.
-
-      Solution: also reject the names of all the paths in the working copy. **Check:** a test
-      with two pushes and no save between them keeps the text of the two copies.
 - [ ] `! S` **Keep files that never synced when a share ends.** `cleanUpGone` in `sync/engine.ts`
       examines only the files of the scan. The scan does not contain files above the size limit
       and files on the ignore list. If the other files have no changes, the sync deletes the full
@@ -69,14 +61,6 @@ deployment repo.
       base with the same content, rename the folder to `<name> (unshared)`, as for local changes.
       A `.DS_Store` file has no effect. **Check:** tests with a file above the limit and with an
       ignored file.
-- [ ] `! S` **Keep the working copy when the service stops during a verify.** `verify` in
-      `repos.ts` moves the clone to `<id>.git.previous` and makes a new clone. If the process ends
-      at that time, the next start makes a clone from the host, and the next verify deletes
-      `.previous`. The changes after the last backup on the host are then lost.
-
-      Solution: when the service starts, before it accepts requests, move each `.previous` folder
-      back to its clone. The incomplete new clone is not necessary. **Check:** a test that starts
-      with only `.previous`, and a test with the two folders.
 
 **The sync or a save stops.**
 
