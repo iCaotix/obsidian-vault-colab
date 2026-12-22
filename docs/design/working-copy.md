@@ -42,6 +42,7 @@ A force push, or a move of the repo to a different host, uses the same steps wit
     - 2 seconds after the last change that the events of the vault report for a file outside live notes. The setting **Delay before the plugin sends changes** of the device can change this time (1 to 600 seconds).
     - One second after an event tells that the working copy changed ([Events](#events)). While the event socket is not connected, the plugin examines the heads at intervals of 30 seconds with `GET /vaults/{id}/heads`. The answer contains the head of the working copy and the number of unsaved files for each mount. A mount that this device never synced counts as changed. A desktop window behind a different app continues to sync, although macOS reports it as hidden. On a phone, the app syncs only in the foreground.
     - At intervals of 5 minutes in all conditions, for `.obsidian/`. The events of the vault do not report its changes.
+    - When there is a connection to the service again after a sync that had an error. Thus an edit that was made while the service was off does not wait for the next change.
     - When the plugin starts, when a vault is selected or a repo is connected, and when the app or the network comes back.
 
     Only one sync runs at a time. A change during a sync starts a new sync after it, if the sync did not write that file. An automatic sync shows a notice only for a new message, for example a new conflict copy. The status bar shows the time of the last sync.

@@ -17,6 +17,7 @@ function host(overrides: Partial<AutoSyncHost> = {}) {
         finish = resolve;
       });
     },
+    failed: () => false,
     moved: async () => {
       calls.moved++;
       return false;
@@ -150,6 +151,43 @@ describe('automatic sync', () => {
     await vi.advanceTimersByTimeAsync(30_000);
     expect(h.calls.moved).toBe(2);
     auto.stop();
+  });
+
+  it('sends the changes of a sync that had an error when the events start again', async () => {
+    let failed = true;
+    const h = host({ failed: () => failed });
+    const auto = new AutoSync(h, times);
+    auto.start();
+    auto.eventsConnected(false);
+    auto.changed('a.md');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.calls.sync).toBe(1);
+    auto.eventsConnected(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.calls.sync).toBe(2);
+    failed = false;
+    auto.eventsConnected(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.calls.sync).toBe(2);
+    auto.stop();
+  });
+
+  it('syncs again when the events started during a sync that had an error', async () => {
+    let failed = false;
+    const h = host({ failed: () => failed });
+    h.slow = true;
+    const auto = new AutoSync(h, times);
+    auto.now();
+    await vi.advanceTimersByTimeAsync(1);
+    auto.eventsConnected(true);
+    failed = true;
+    h.finish();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(h.calls.sync).toBe(2);
+    // There was no check during this one. Thus an error does not make an endless sequence.
+    h.finish();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.calls.sync).toBe(2);
   });
 
   it('syncs again after the current sync for an event that occurred during it', async () => {

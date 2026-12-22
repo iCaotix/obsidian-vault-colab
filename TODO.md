@@ -52,38 +52,9 @@ deployment repo.
 
 **Text or files are lost.**
 
-- [ ] `! S` **Keep files that never synced when a share ends.** `cleanUpGone` in `sync/engine.ts`
-      examines only the files of the scan. The scan does not contain files above the size limit
-      and files on the ignore list. If the other files have no changes, the sync deletes the full
-      folder, also these files, and they do not go to the trash.
-
-      Solution: list all the files of the folder without the filters. If a file is not in the
-      base with the same content, rename the folder to `<name> (unshared)`, as for local changes.
-      A `.DS_Store` file has no effect. **Check:** tests with a file above the limit and with an
-      ignored file.
 
 **The sync or a save stops.**
 
-- [ ] `! M` **Sync the other files when one file has an error.** If the device cannot read or
-      write one file, `syncMount` stops, and no other file of the mount syncs. Examples are a file
-      without read permission, a name that the system does not accept (`What is this?.md` from
-      macOS on Windows or Android), and a conflict copy whose name is too long.
-
-      Solution: catch an error of the file system for each file in the scan and in `apply`, add
-      the path to a list in `MountResult`, and tell the user the names. Errors of the service
-      still stop the mount. A file that the device cannot read is not a deleted file: do not
-      classify it. A file that the device could not write gets no base. Also make the name in
-      `conflictPath` shorter if it is longer than 255 bytes. **Check:** the other files go in the
-      two directions, and the file with the error is never deleted on the service.
-- [ ] `S` **Accept changes in a repo that has names with a different letter case.** If a different
-      Git client pushed `README.md` and `Readme.md`, the service rejects each change of all
-      devices with `case_collision`, also changes to other files. The cause is `applyChanges` in
-      `domain/changes.ts`: it examines all the paths of the mount. A Mac also gets only one of the
-      two files, and no notice tells this.
-
-      Solution: reject a change only if one of its own paths is in the group. On the device, list
-      such a group from the tree in `caseCollisions`, and do not sync its paths. **Check:** a
-      device that has only one of the files must not delete the other file on the service.
 - [ ] `! M` **Sync names in decomposed Unicode (NFD) that come from Git.** The device changes its
       paths to NFC, but the tree of the service contains the path as Git has it. The next sync
       then sends a deletion and a new file for one path, and the service rejects all the changes
@@ -110,15 +81,6 @@ deployment repo.
       Solution: give the two routes a larger limit after the session check, as for `changes`, that
       agrees with the maximum of the schema. Do not divide a save in the plugin, because each part
       becomes a commit. **Check:** a revert with the maximum number of paths.
-- [ ] `! S` **Continue after a damaged state file.** `AdapterState.load` in `obsidian/adapters.ts`
-      gives an error if `mount-<id>.json` is not valid JSON, for example when Obsidian stopped
-      during its write. The mount then never syncs again on this device.
-
-      Solution: keep the previous file as a second file, and write the new one after that. If the
-      new file is not valid, use the previous one. An older base is safe, because equal content
-      becomes the base. If the two files are not valid, start without a state and tell the user,
-      because a deleted note can then come back (finding V3 of the
-      [scenario tests](docs/scenario-tests.md#findings)).
 
 **Other incorrect functions.**
 
@@ -129,18 +91,6 @@ deployment repo.
       Solution: try again only if the branch head changed after the rejection. If not, answer with
       an `HttpError` that contains the text of the host, and write it into `state_detail`. A
       recipient does not see this text (`HOST_ERRORS` in `app.ts`).
-- [ ] `S` **Send waiting changes when the service is back.** An edit during a restart of the
-      service stays on the device until the next change or the next timer for the full sync. When
-      the events connect again, `AutoSync.check` only asks if the service has changes.
-
-      Solution: remember in `AutoSync` that the last sync was not successful. `check` then starts
-      a sync, also if `moved` answers false.
-- [ ] `S` **Merge after a rename together with an edit.** If a user renames and edits a note
-      between two syncs, `planRenames` in `sync/engine.ts` stores no base content for the new
-      text. The next edits on two devices then make a conflict copy, also when they change
-      different lines.
-
-      Solution: call `keepBase` for the target of the rename when its content changed.
 - [ ] `S` **Do not share a folder two times with one person.** `offerShare` in `domain/shares.ts`
       does not examine shares with the state `broken`. After the folder is back, the two shares
       can be active. The check for nested shares has the same problem.
@@ -152,10 +102,6 @@ deployment repo.
 
       Solution: remove the note after a successful backup, but only if it is the note about the
       backup. A note about a rewritten history must stay.
-- [ ] `S` **Use the local date in the name of a conflict copy.** `conflictPath` in the shared
-      package uses UTC. Near midnight, the name contains the day before or after.
-
-      Solution: use the local parts of the date. The service then uses its own time zone (`TZ`).
 
 **Tests on devices.**
 
@@ -235,17 +181,6 @@ stay at the service that owns the repo. The mechanism is in
 
 ## Housekeeping
 
-- [ ] `S` **Make the text about lost push access agree with the code.** The row "Push access lost"
-      in [Rules for edge cases](docs/design/sync.md#rules-for-edge-cases) tells that syncs only
-      pull. [Working copy](docs/design/working-copy.md) tells that the sync continues, and the code
-      does this. Solution: correct the row in `sync.md`. Then remove the part for `no_push` from
-      the sync engine, its result and its notice, because the service never gives this answer to
-      `changes`.
-- [ ] `S` **Find deleted files in the trash of the system in scenario R10.** `trashed` in
-      `scripts/scenarios/scenarios.mjs` looks only in `.trash/`. If Obsidian moves the files to
-      the trash of the system, the result is `loss`, although nothing is lost. The tests also put
-      their files into the trash of the user. Solution: in the test vaults, replace `trashSystem`
-      of the adapter with a function that answers false. Obsidian then uses `.trash/`.
 
 ## Parked
 

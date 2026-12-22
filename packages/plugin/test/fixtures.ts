@@ -49,7 +49,7 @@ export const result = (r: Partial<MountResult> = {}): MountResult => ({
   replaced: [],
   caseCollisions: [],
   readOnlyChanges: 0,
-  noPush: 0,
+  failed: [],
   changedLocally: [],
   heldDeletions: [],
   emptiedShares: [],

@@ -115,20 +115,48 @@ export function extension(path: string): string {
 /** Only a Markdown note can be live (docs/design/live-editing.md). */
 export const isMarkdown = (path: string): boolean => extension(path) === 'md';
 
+/** The longest name of a file on the usual file systems of Linux, Android and macOS, in UTF-8. */
+const MAX_NAME_BYTES = 255;
+const MAX_EXTENSION_BYTES = 32;
+const bytesOf = (text: string) => new TextEncoder().encode(text).length;
+
+/** Removes characters at the end, and never a part of a character. */
+function cutToBytes(text: string, max: number): string {
+  if (bytesOf(text) <= max) return text;
+  let cut = '';
+  let size = 0;
+  for (const char of text) {
+    size += bytesOf(char);
+    if (size > max) break;
+    cut += char;
+  }
+  return cut.trimEnd();
+}
+
+/** In the time zone of the device or of the service. */
+function localDay(date: Date): string {
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+}
+
 /**
  * The path for the version that does not stay in the file after a conflict
  * (docs/design/sync.md, Conflict handling): "Notes/Plan.md" ->
- * "Notes/Plan (conflict 2026-11-21 anna).md".
+ * "Notes/Plan (conflict 2026-11-21 anna).md". If the name of the copy is too
+ * long for a file system, it contains only the start of the first name.
  */
 export function conflictPath(path: string, username: string, date: Date, attempt = 0): string {
   const slash = path.lastIndexOf('/');
   const dir = path.slice(0, slash + 1);
   const name = path.slice(slash + 1);
   const dot = name.lastIndexOf('.');
-  const [stem, ext] = dot <= 0 ? [name, ''] : [name.slice(0, dot), name.slice(dot)];
-  const day = date.toISOString().slice(0, 10);
   const counter = attempt > 0 ? ` ${attempt + 1}` : '';
-  return `${dir}${stem} (conflict ${day} ${username}${counter})${ext}`;
+  const mark = ` (conflict ${localDay(date)} ${username}${counter})`;
+  // If the name must be shorter, a long text after the last dot is not an extension.
+  const tooLong = bytesOf(name + mark) > MAX_NAME_BYTES;
+  const hasExt = dot > 0 && !(tooLong && bytesOf(name.slice(dot)) > MAX_EXTENSION_BYTES);
+  const [stem, ext] = hasExt ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+  return `${dir}${cutToBytes(stem, MAX_NAME_BYTES - bytesOf(mark + ext))}${mark}${ext}`;
 }
 
 export interface ConflictName {
@@ -139,6 +167,20 @@ export interface ConflictName {
 
 /** The counter of a second copy on the same day comes after the username, which never contains a space. */
 const CONFLICT_NAME = /^(.+) \(conflict (\d{4}-\d{2}-\d{2}) ([^()/\s]+)(?: \d+)?\)(\.[^./]*)?$/s;
+
+/**
+ * True if `path` can be the original of the copy, and the name of the copy
+ * contains only the start of its name.
+ */
+export function isCutConflictName(copy: string, path: string): boolean {
+  const original = parseConflictPath(copy)?.original;
+  if (!original || path === original || extension(path) !== extension(original)) return false;
+  const ext = extension(original);
+  const start = ext ? original.slice(0, -ext.length - 1) : original;
+  const name = copy.slice(copy.lastIndexOf('/') + 1);
+  // A cut name is as long as possible. The last character that did not fit has a maximum of 4 bytes, before spaces.
+  return path.startsWith(start) && !path.slice(start.length).includes('/') && bytesOf(name) > MAX_NAME_BYTES - 16;
+}
 
 /**
  * The opposite of conflictPath. Null for a path that is not a conflict copy. A

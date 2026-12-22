@@ -10,8 +10,12 @@ export interface LocalFile {
 }
 
 export interface FileStore {
-  /** Includes hidden folders. `folder` is "" for the vault root and, for example, "Trip/" for a mount. */
-  list(folder: string): Promise<LocalFile[]>;
+  /**
+   * Includes hidden folders. `folder` is "" for the vault root and, for example,
+   * "Trip/" for a mount. `failed` gets each subfolder and file that is there, but
+   * that the device cannot examine. Rejects if this is `folder`.
+   */
+  list(folder: string, failed?: (path: string) => void): Promise<LocalFile[]>;
   stat(path: string): Promise<LocalFile | null>;
   read(path: string): Promise<Uint8Array>;
   /** Makes the parent folders if necessary. Returns the stat of the file after the write. */
@@ -165,15 +169,15 @@ export interface MountResult {
    * service does not send such paths, but the device does not trust it.
    */
   refusedPaths: string[];
-  /** Vault paths that the service rejected, because only the letter case of their names is different. */
+  /** Vault paths that did not sync, because only the letter case of their names is different. */
   caseCollisions: string[];
   /** The number of local changes that the sync did not upload because the share is read-only. */
   readOnlyChanges: number;
   /**
-   * The number of local changes that the sync did not upload because the service
-   * lost push access to the repo. The pulls continued.
+   * Vault paths of files that this device could not read or write, and of folders
+   * that it could not list. The sync did not change them, here or on the service.
    */
-  noPush: number;
+  failed: string[];
   /** Vault paths that the sync wrote or deleted on this device, with the folders that became empty. */
   changedLocally: string[];
   /** Vault paths of local deletions that the sync did not send, because they are more than the limit. */

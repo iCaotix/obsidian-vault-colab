@@ -1,5 +1,5 @@
 import { SETUP_ACTION } from '@vault-colab/shared';
-import { Platform, Plugin, parseYaml, TFile, TFolder } from 'obsidian';
+import { Notice, Platform, Plugin, parseYaml, TFile, TFolder } from 'obsidian';
 import { ApiClient } from './api.ts';
 import { isConflictCopy } from './conflicts.ts';
 import { t } from './i18n/index.ts';
@@ -41,7 +41,7 @@ export default class VaultColabPlugin extends Plugin {
     const settings = loadSettings((await this.loadData()) as Partial<Settings> | null, Platform.isMobile, secrets);
     const adapter = this.app.vault.adapter;
     const files = new AdapterFiles(adapter);
-    const state = new AdapterState(adapter, this.pluginDir);
+    const state = new AdapterState(adapter, this.pluginDir, () => new Notice(t('state.damaged'), 0));
     // The vault synced, but data.json does not contain its identity.
     if (!settings.syncedVault && settings.vaultId !== null && (await state.any())) {
       const { serviceUrl: url, username, vaultId: id } = settings;
@@ -109,6 +109,7 @@ export default class VaultColabPlugin extends Plugin {
         // must continue to sync. The app on a phone in the background must not.
         (!Platform.isMobile || document.visibilityState === 'visible'),
       sync: () => syncing.sync(true),
+      failed: () => syncing.failed,
       moved: () => syncing.moved(),
     });
     this.auto.setChangeDelay(settings.sendDelaySeconds * 1000);

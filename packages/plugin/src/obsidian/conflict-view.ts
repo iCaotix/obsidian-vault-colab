@@ -1,4 +1,4 @@
-import { gitBlobSha, LIMITS, parseConflictPath } from '@vault-colab/shared';
+import { gitBlobSha, isCutConflictName, LIMITS, parseConflictPath } from '@vault-colab/shared';
 import {
   type App,
   ButtonComponent,
@@ -173,9 +173,17 @@ export class ConflictView extends ItemView {
     this.take(next, copies);
   }
 
+  /** The name of a copy can contain only the start of a long name. Then the original is the only file that can match. */
+  private originalOf(copy: TFile): string {
+    const named = parseConflictPath(copy.path)!.original;
+    if (this.app.vault.getAbstractFileByPath(named)) return named;
+    const matches = (copy.parent?.children ?? []).filter((f) => isCutConflictName(copy.path, f.path));
+    return matches.length === 1 ? matches[0]!.path : named;
+  }
+
   private async read(copy: TFile): Promise<Conflict> {
     const { vault } = this.app;
-    const originalPath = parseConflictPath(copy.path)!.original;
+    const originalPath = this.originalOf(copy);
     const original = vault.getAbstractFileByPath(originalPath);
     const mount = this.core.mountOf(originalPath);
     const base = {

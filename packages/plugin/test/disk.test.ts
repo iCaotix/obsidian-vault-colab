@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -288,6 +288,40 @@ describe('the plugin file layer on disk', () => {
     });
   });
 
+  it('syncs the other files when it cannot read a file or list a folder, and deletes nothing', async () => {
+    for (const path of ['Locked/file.md', 'Locked/deep/in folder.md', 'Locked/open.md']) await alice.put(path, 'one\n');
+    await alice.sync();
+    await alice.put('Locked/file.md', 'two, longer\n');
+    await alice.put('Locked/open.md', 'two, longer\n');
+    const locked = [join(alice.dir, 'Locked/file.md'), join(alice.dir, 'Locked/deep')] as const;
+    for (const path of locked) await chmod(path, 0);
+    try {
+      const [r] = await alice.sync();
+      expect(r!.failed.sort()).toEqual(['Locked/deep', 'Locked/file.md']);
+      expect(r!.pushed).toBe(1);
+      const tree = (await alice.api.tree((await alice.api.me()).vaults[0]!.mounts[0]!.id)).files.map((f) => f.path);
+      expect(tree).toEqual(expect.arrayContaining(['Locked/file.md', 'Locked/deep/in folder.md', 'Locked/open.md']));
+    } finally {
+      await chmod(locked[0], 0o644);
+      await chmod(locked[1], 0o755);
+    }
+    expect((await alice.sync())[0]).toMatchObject({ failed: [], pushed: 1, deletedLocally: 0 });
+  });
+
+  it('writes a conflict copy of a file with the longest possible name', async () => {
+    const name = `${'n'.repeat(252)}.md`;
+    await alice.put(name, 'start\n');
+    await alice.sync();
+    const id = (await alice.api.me()).vaults[0]!.mounts[0]!.id;
+    const { sha } = (await alice.api.tree(id)).files.find((f) => f.path === name)!;
+    await alice.api.changes(id, { changes: [{ op: 'update', path: name, sha, content: btoa('service\n') }] });
+    await alice.put(name, 'device\n');
+    const [r] = await alice.sync();
+    expect(r!.conflicts).toHaveLength(1);
+    expect(await alice.text(name)).toBe('service\n');
+    expect(await alice.text(r!.conflicts[0]!)).toBe('device\n');
+  });
+
   it('removes the folder of a revoked mount from the disk', async () => {
     const share = (await alice.api.me()).shares_owned[0]!;
     await transport({
@@ -298,5 +332,66 @@ describe('the plugin file layer on disk', () => {
     const [, gone] = await bob.sync();
     expect(gone!.gone).toBe(true);
     expect(existsSync(join(bob.dir, 'Trip'))).toBe(false);
+  });
+});
+
+describe('a damaged state file', () => {
+  const [one, two] = ['a', 'b'].map((c) => ({ head: c, files: { 'x.md': { sha: c, size: 1, mtime: 1 } } }));
+  const file = (dir: string, name: string) => join(dir, PLUGIN_DIR, 'state', name);
+
+  async function store() {
+    const dir = await mkdtemp(join(root, 'state-'));
+    let lost = 0;
+    const state = new AdapterState(diskAdapter(dir), PLUGIN_DIR, () => void lost++);
+    // Obsidian makes this folder.
+    await mkdir(join(dir, PLUGIN_DIR), { recursive: true });
+    await state.save(7, one!);
+    await state.save(7, two!);
+    return { dir, state, lost: () => lost };
+  }
+
+  it('is replaced by the state before it', async () => {
+    const { dir, state, lost } = await store();
+    expect(await state.load(7)).toEqual(two);
+    await writeFile(file(dir, 'mount-7.json'), '{"head":"b","files":{"x.m');
+    expect(await state.load(7)).toEqual(one);
+    // The damaged file does not replace the good one at the next write.
+    await state.save(7, two!);
+    await writeFile(file(dir, 'mount-7.json'), '');
+    expect(await state.load(7)).not.toBeNull();
+    expect(lost()).toBe(0);
+  });
+
+  it('is replaced when Obsidian stopped before the new file', async () => {
+    const { dir, state, lost } = await store();
+    await rm(file(dir, 'mount-7.json'));
+    expect(await state.any()).toBe(true);
+    expect(await state.load(7)).toEqual(one);
+    expect(lost()).toBe(0);
+  });
+
+  it('gives no state and one message when the two files are damaged', async () => {
+    const { dir, state, lost } = await store();
+    for (const name of ['mount-7.json', 'mount-7.previous.json']) await writeFile(file(dir, name), 'null');
+    expect(await state.load(7)).toBeNull();
+    expect(await state.load(7)).toBeNull();
+    expect(lost()).toBe(1);
+  });
+
+  it('never reads a file that a save writes at the same time', async () => {
+    const { state, lost } = await store();
+    const big = {
+      head: 'c',
+      files: Object.fromEntries(Array.from({ length: 5000 }, (_, i) => [`${i}.md`, one!.files['x.md']!])),
+    };
+    const reads = Array.from({ length: 10 }, () => [state.save(7, big), state.load(7)]).flat();
+    expect((await Promise.all(reads)).filter((r) => r === null)).toEqual([]);
+    expect(lost()).toBe(0);
+  });
+
+  it('is deleted together with the state before it', async () => {
+    const { state } = await store();
+    await state.clear(7);
+    expect(await state.any()).toBe(false);
   });
 });

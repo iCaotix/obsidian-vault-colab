@@ -1,4 +1,4 @@
-import { type MeResponse, type MountInfo, type OwnedShareInfo, type RepoInfo, syncLimits } from '@vault-colab/shared';
+import { type MeResponse, type MountInfo, type OwnedShareInfo, syncLimits } from '@vault-colab/shared';
 import { t, tn } from '../i18n/index.ts';
 import type { MountResult, PauseReason } from './types.ts';
 
@@ -27,7 +27,7 @@ export function syncReport(
   const notes: Note[] = [];
   const sum = (k: 'pulled' | 'pushed' | 'merged' | 'deletedLocally' | 'readOnlyChanges') =>
     results.reduce((n, r) => n + r[k], 0);
-  const all = (k: 'conflicts' | 'replaced' | 'skipped' | 'caseCollisions' | 'refusedPaths') =>
+  const all = (k: 'conflicts' | 'replaced' | 'skipped' | 'caseCollisions' | 'refusedPaths' | 'failed') =>
     results.flatMap((r) => r[k]);
   const parts = [t('report.pulled', { n: sum('pulled') }), t('report.pushed', { n: sum('pushed') })];
   if (sum('merged')) parts.push(t('report.merged', { n: sum('merged') }));
@@ -52,6 +52,8 @@ export function syncReport(
   }
   const refused = all('refusedPaths');
   if (refused.length) notes.push({ text: t('report.refusedPaths', { paths: refused.join('\n') }), duration: 20_000 });
+  const failed = all('failed');
+  if (failed.length) notes.push({ text: t('report.failed', { paths: failed.join('\n') }), duration: 20_000 });
   if (sum('readOnlyChanges')) notes.push({ text: tn('report.readOnly', sum('readOnlyChanges')) });
   if (errors.length) notes.push({ text: t('report.errors', { errors: errors.join('\n') }), duration: 15_000 });
   return notes;
@@ -64,25 +66,6 @@ export function pausedText(label: string, mount: MountInfo | undefined, reason: 
   }
   if (mount?.kind === 'root') return t('paused.branchMissingRoot');
   return t('paused.branchMissingShare', { label });
-}
-
-/**
- * docs/design/sync.md, Rules for edge cases, "Push access lost". A recipient
- * sees only the owner of the folder, and never the location of the repo.
- */
-export function noPushText(
-  label: string,
-  mount: MountInfo | undefined,
-  changes: number,
-  repos: readonly RepoInfo[],
-): string {
-  const held = tn('noPush.held', changes);
-  if (mount?.kind === 'root') {
-    const repo = repos.find((r) => r.id === mount.repo_id);
-    return t('noPush.root', { repo: repo?.url ?? t('noPush.thisRepo'), held });
-  }
-  const owner = mount?.shared_by;
-  return owner ? t('noPush.share', { label, owner, held }) : t('noPush.shareNoOwner', { label, held });
 }
 
 /** For the owners. Null when there are no broken shares. */

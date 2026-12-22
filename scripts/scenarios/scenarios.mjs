@@ -50,9 +50,6 @@ function view(v, base) {
 let A = view(await Vault.open(CFG.a), CFG.baseA);
 const B = view(await Vault.open(CFG.b), CFG.baseB);
 for (const x of [A, B]) await x.v.closeEditors();
-// The plugin moves a deleted file to the trash of the system, if it can. Here it uses the trash
-// folder of the vault. Thus the tests can see the files, and the trash of the computer stays empty.
-for (const x of [A, B]) await x.v.eval('app.vault.adapter.trashSystem = async () => false; return true;');
 const emptyTrash = (x) =>
   x.v.eval(`if (await app.vault.adapter.exists('.trash')) await app.vault.adapter.rmdir('.trash', true); return true;`);
 const trashed = (x, names) =>

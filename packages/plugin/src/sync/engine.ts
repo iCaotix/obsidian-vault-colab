@@ -1,15 +1,18 @@
 import {
   type ChangeOp,
+  caseCollisions,
   classify,
   conflictPath,
   gitBlobSha,
   ignoreMatcher,
+  isInFolder,
   isValidRelPath,
   type SyncAction,
   type TreeFile,
 } from '@vault-colab/shared';
 import { ApiError, toBase64 } from '../api.ts';
 import { BlobGroups } from './batch.ts';
+import { FileError, withFileErrors } from './files.ts';
 import { Incoming } from './incoming.ts';
 import { isTextPath, mergeText, type ParseYaml } from './merge.ts';
 import type {
@@ -63,7 +66,7 @@ function emptyResult(): MountResult {
     refusedPaths: [],
     caseCollisions: [],
     readOnlyChanges: 0,
-    noPush: 0,
+    failed: [],
     changedLocally: [],
     heldDeletions: [],
     emptiedShares: [],
@@ -91,8 +94,11 @@ class LocalChangedError extends Error {}
  */
 const isRetry = (e: unknown) =>
   e instanceof ApiError && e.status === 409 && (e.code === 'conflict' || e.code === 'upload_missing');
-/** 409 if the service knows that the repo is `no_push`. 502 if the host rejected this push. */
-const isNoPush = (e: unknown) => e instanceof ApiError && e.code === 'no_push';
+/** For a file or folder, or for a file in a folder. */
+const isFailed = (result: MountResult, vaultPath: string) => result.failed.some((f) => isInFolder(f, vaultPath));
+function fail(result: MountResult, vaultPath: string): void {
+  if (!result.failed.includes(vaultPath)) result.failed.push(vaultPath);
+}
 
 /**
  * The sync of one mount (docs/design/sync.md, Sync algorithm). The engine
@@ -120,7 +126,7 @@ export class SyncEngine {
     parseYaml: ParseYaml,
     now: () => Date = () => new Date(),
   ) {
-    this.fs = fs;
+    this.fs = withFileErrors(fs);
     this.api = api;
     this.state = state;
     this.parseYaml = parseYaml;
@@ -135,8 +141,11 @@ export class SyncEngine {
     const incoming = this.incoming(m);
     await incoming.recover(this.recordPlaced(m, st));
     let renames = [...m.renames];
-    /** Mount paths that the service rejected because of case collisions. */
+    /** Mount paths with a case collision, in the repo or together with a local file. */
     const blocked = new Set<string>();
+    const collision = (path: string) => {
+      if (!result.caseCollisions.includes(m.folder + path)) result.caseCollisions.push(m.folder + path);
+    };
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       let tree: Awaited<ReturnType<SyncApi['tree']>>;
@@ -154,6 +163,7 @@ export class SyncEngine {
       }
       const repoIgnored = ignoreMatcher(tree.ignore);
       m = { ...mount, exclude: (p) => mount.exclude(p) || repoIgnored(p.slice(mount.folder.length)) };
+      result.failed = [];
       const local = await this.scan(m, st, result);
       // Also examine the paths from the service before a write to the disk: a
       // path with the name `../x` goes outside the folder of the mount.
@@ -163,13 +173,20 @@ export class SyncEngine {
         if (isValidRelPath(f.path)) remote.set(f.path, f);
         else refused.add(f.path);
       }
+      // The files of a different Git client can have such names. A file system
+      // that ignores letter case has only one file of the group. The missing file
+      // is not a deletion.
+      for (const p of caseCollisions(tree.files.map((f) => f.path)).flat()) {
+        blocked.add(p);
+        if (!m.exclude(m.folder + p)) collision(p);
+      }
       const pushes: PlannedPush[] = [];
       // Content that comes to this device at a path where it was not before. A
       // local file with this content that the sync deletes only moved.
       const arriving = new Set([...remote.values()].filter((f) => st.files[f.path]?.sha !== f.sha).map((f) => f.sha));
 
       const open = renames.filter(([a, b]) => !blocked.has(a) && !blocked.has(b));
-      const handled = this.planRenames(m, st, local, remote, open, pushes);
+      const handled = await this.planRenames(m, st, result, local, remote, open, pushes);
       const paths = new Set([...Object.keys(st.files), ...local.keys(), ...remote.keys()]);
       for (const path of paths) if (!isValidRelPath(path)) refused.add(path);
       result.refusedPaths = [...refused].map((p) => m.folder + p);
@@ -177,7 +194,8 @@ export class SyncEngine {
       let stale = false;
       const wanted = [...paths].flatMap((path) => {
         const rem = remote.get(path);
-        if (!rem || isLarge(m, rem.size) || refused.has(path) || handled.has(path)) return [];
+        if (!rem || isLarge(m, rem.size) || refused.has(path) || handled.has(path) || blocked.has(path)) return [];
+        if (isFailed(result, m.folder + path)) return [];
         if (rem.sha === st.files[path]?.sha || rem.sha === local.get(path)?.sha) return [];
         return m.exclude(m.folder + path) ? [] : [rem];
       });
@@ -187,6 +205,8 @@ export class SyncEngine {
         if (handled.has(path) || blocked.has(path) || result.skipped.includes(m.folder + path)) continue;
         // The file and its base do not change, for all remote contents.
         if (m.exclude(m.folder + path)) continue;
+        // The device cannot read the file. This is not a deletion.
+        if (isFailed(result, m.folder + path)) continue;
         const base = st.files[path] ?? null;
         const loc = local.get(path) ?? null;
         const rem = remote.get(path) ?? null;
@@ -228,6 +248,10 @@ export class SyncEngine {
           if (action === 'delete-local') await this.removeEmptied(m, result, path, remote);
           if (replacing && result.changedLocally.includes(m.folder + path)) result.replaced.push(m.folder + path);
         } catch (e) {
+          if (e instanceof FileError) {
+            fail(result, m.folder + path);
+            continue;
+          }
           if (!isStaleBlob(e) && !(e instanceof LocalChangedError)) throw e;
           stale = true;
         }
@@ -242,17 +266,17 @@ export class SyncEngine {
         if (!stale) st.head = tree.head;
         await this.state.save(m.id, st);
         if (again) continue;
-        if (!stale) await incoming.clear();
+        // A large file that the device could not write stays there for the next sync.
+        if (!stale && result.failed.length === 0) await incoming.clear();
         return result;
       }
-      const pushedBefore = result.pushed;
       try {
         await this.push(m, st, result, pushes);
         renames = [];
         if (stale) st.head = null;
         await this.state.save(m.id, st);
         if (again) continue;
-        if (!stale) await incoming.clear();
+        if (!stale && result.failed.length === 0) await incoming.clear();
         return result;
       } catch (e) {
         await this.state.save(m.id, st);
@@ -261,18 +285,12 @@ export class SyncEngine {
         if (isCaseCollision(e) && attempt < MAX_ATTEMPTS) {
           for (const p of (e as ApiError).paths) {
             blocked.add(p);
-            if (!result.caseCollisions.includes(m.folder + p)) result.caseCollisions.push(m.folder + p);
+            collision(p);
           }
           continue;
         }
         result.paused = pauseOf(e);
         if (result.paused) return result;
-        // The pulls stay. The local changes keep their old base, and the next
-        // sync offers them again.
-        if (isNoPush(e)) {
-          result.noPush = pushes.length - (result.pushed - pushedBefore);
-          return result;
-        }
         throw e;
       }
     }
@@ -282,7 +300,11 @@ export class SyncEngine {
   /** If the size and the mtime did not change, use the hash from the base. */
   private async scan(m: MountContext, st: MountState, result: MountResult): Promise<Map<string, ScannedFile>> {
     const files = new Map<string, ScannedFile>();
-    for (const f of await this.fs.list(m.folder)) {
+    const failed = (path: string) => {
+      // For a folder, a pattern of the ignore list can match only its files.
+      if (!m.exclude(path) && !m.exclude(`${path}/x`)) fail(result, path.normalize('NFC'));
+    };
+    for (const f of await this.fs.list(m.folder, failed)) {
       if (m.exclude(f.path)) continue;
       const mountPath = f.path.slice(m.folder.length).normalize('NFC');
       if (f.size > m.maxFileBytes(f.path)) {
@@ -291,7 +313,14 @@ export class SyncEngine {
       }
       const base = st.files[mountPath];
       const known = [base, this.hashed.get(f.path)].find((k) => k && k.size === f.size && k.mtime === f.mtime);
-      const sha = known?.sha ?? (await gitBlobSha(await this.fs.read(f.path)));
+      let sha = known?.sha;
+      try {
+        sha ??= await gitBlobSha(await this.fs.read(f.path));
+      } catch (e) {
+        if (!(e instanceof FileError)) throw e;
+        fail(result, f.path.normalize('NFC'));
+        continue;
+      }
       if (isLarge(m, f.size) && !known) this.hashed.set(f.path, { sha, size: f.size, mtime: f.mtime });
       if (base && sha === base.sha && base.mtime !== f.mtime)
         st.files[mountPath] = { sha, size: f.size, mtime: f.mtime };
@@ -301,18 +330,24 @@ export class SyncEngine {
   }
 
   /** A rename without other changes keeps the identity of the file in the history (docs/design/sync.md, Renames). */
-  private planRenames(
+  private async planRenames(
     m: MountContext,
     st: MountState,
+    result: MountResult,
     local: Map<string, ScannedFile>,
     remote: Map<string, TreeFile>,
     renames: ReadonlyArray<readonly [string, string]>,
     pushes: PlannedPush[],
-  ): Set<string> {
+  ): Promise<Set<string>> {
     const handled = new Set<string>();
     if (m.readOnly) return handled;
     for (const [from, to] of renames) {
       const base = st.files[from];
+      // The file still exists, but the device cannot read it. Its old path is not a deletion.
+      if (base && !local.has(from) && isFailed(result, m.folder + to)) {
+        handled.add(from);
+        continue;
+      }
       const target = local.get(to);
       const remoteFrom = remote.get(from);
       if (!base || !target || local.has(from) || st.files[to] || remote.has(to)) continue;
@@ -323,10 +358,20 @@ export class SyncEngine {
         op: { op: 'rename', from_path: from, path: to, sha: remoteFrom.sha },
         base: { [from]: null, [to]: { sha: target.sha, size: target.size, mtime: target.mtime } },
       };
-      if (target.sha !== base.sha) planned.content = { from: target.path, sha: target.sha };
-      pushes.push(planned);
       handled.add(from);
       handled.add(to);
+      if (target.sha !== base.sha) {
+        planned.content = { from: target.path, sha: target.sha };
+        // Without the base content, the next edits on two devices cannot merge.
+        try {
+          if (!isLarge(m, target.size)) await this.keepBase(m, to, target.sha, () => this.fs.read(target.path));
+        } catch (e) {
+          if (!(e instanceof FileError)) throw e;
+          fail(result, m.folder + to);
+          continue;
+        }
+      }
+      pushes.push(planned);
     }
     return handled;
   }
@@ -462,13 +507,23 @@ export class SyncEngine {
       copy = conflictPath(path, m.username, this.now(), i);
     }
     const copyPath = m.folder + copy;
-    const copyStat = localBytes ? await this.fs.write(copyPath, localBytes) : await this.fs.copy(vaultPath, copyPath);
+    const copyStat = await this.create(copyPath, () =>
+      localBytes ? this.fs.write(copyPath, localBytes) : this.fs.copy(vaultPath, copyPath),
+    );
     try {
       // This does a second check, because the copy of a large file takes some
       // time. If the copy is out of date, the sync removes it.
       await this.replace(m, st, path, loc, rem, remoteBytes);
     } catch (e) {
-      if (e instanceof LocalChangedError) await this.fs.remove(copyPath);
+      // If the write stopped before its end, the copy is the only file with the local version.
+      const only =
+        e instanceof FileError &&
+        (await this.mustBeUnchanged(vaultPath, loc).then(
+          () => false,
+          () => true,
+        ));
+      if (only) result.conflicts.push(copyPath);
+      else if (e instanceof LocalChangedError || e instanceof FileError) await this.fs.remove(copyPath);
       throw e;
     }
     result.conflicts.push(copyPath);
@@ -510,7 +565,8 @@ export class SyncEngine {
     const check = () => this.mustBeUnchanged(vaultPath, loc);
     if (content) {
       await check();
-      const stat = await this.fs.write(vaultPath, content);
+      const write = () => this.fs.write(vaultPath, content);
+      const stat = await (loc ? write() : this.create(vaultPath, write));
       st.files[path] = { sha: rem.sha, size: stat.size, mtime: stat.mtime };
       await this.keepBase(m, path, rem.sha, async () => content);
       return;
@@ -518,6 +574,16 @@ export class SyncEngine {
     const replaced = loc && m.replacing?.(vaultPath);
     await this.incoming(m).place(rem.sha, path, check, this.recordPlaced(m, st));
     replaced?.();
+  }
+
+  /** If a new file is not complete, for example on a full disk, it must not look like a file of the user. */
+  private async create(vaultPath: string, write: () => Promise<LocalFile>): Promise<LocalFile> {
+    try {
+      return await write();
+    } catch (e) {
+      await this.fs.remove(vaultPath).catch(() => {});
+      throw e;
+    }
   }
 
   /** This must be immediate. If the record comes later than the file, the file looks like an edit. */
@@ -606,7 +672,13 @@ export class SyncEngine {
       const heavy = bytes > 0 && bytes + size > m.limits.maxCommitBytes;
       const firstLarge = p === large[0] && chunk.some((c) => c.op.op !== 'delete');
       if (full || heavy || firstLarge) await flush();
-      if (!(await this.attach(m, p))) continue;
+      try {
+        if (!(await this.attach(m, p))) continue;
+      } catch (e) {
+        if (!(e instanceof FileError)) throw e;
+        fail(result, m.folder + p.op.path);
+        continue;
+      }
       chunk.push(p);
       bytes += size;
     }
@@ -641,11 +713,9 @@ export class SyncEngine {
   /** The share does not exist any more (docs/design/sync.md, Rules for edge cases, "A share is revoked or left"). */
   private async cleanUpGone(m: MountContext, st: MountState, result: MountResult): Promise<void> {
     result.gone = true;
-    const local = await this.scan(m, st, result);
-    const dirty = [...local.values()].some((f) => st.files[f.mountPath]?.sha !== f.sha);
     const folder = m.folder.replace(/\/$/, '');
     if (folder !== '' && (await this.fs.exists(folder))) {
-      if (dirty) {
+      if (await this.hasOwnFiles(m, st)) {
         let target = `${folder} (unshared)`;
         for (let i = 2; await this.fs.exists(target); i++) target = `${folder} (unshared ${i})`;
         await this.fs.rename(folder, target);
@@ -656,6 +726,32 @@ export class SyncEngine {
     }
     await this.incoming(m).clear();
     await this.state.clear(m.id);
+  }
+
+  /**
+   * True if the folder of the mount contains a file that the service does not
+   * have as this device has it. This includes the files that never sync, for
+   * example ignored files and files above the size limit.
+   */
+  private async hasOwnFiles(m: MountContext, st: MountState): Promise<boolean> {
+    let unknown = false;
+    const files = await this.fs.list(m.folder, () => {
+      unknown = true;
+    });
+    if (unknown) return true;
+    for (const f of files) {
+      if (f.path.endsWith('/.DS_Store')) continue;
+      const base = st.files[f.path.slice(m.folder.length).normalize('NFC')];
+      if (base?.size !== f.size) return true;
+      if (base.mtime === f.mtime) continue;
+      try {
+        if ((await gitBlobSha(await this.fs.read(f.path))) !== base.sha) return true;
+      } catch (e) {
+        if (e instanceof FileError) return true;
+        throw e;
+      }
+    }
+    return false;
   }
 
   /**

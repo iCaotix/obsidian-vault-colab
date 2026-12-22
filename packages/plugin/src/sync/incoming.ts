@@ -1,4 +1,5 @@
 import { gitBlobSha } from '@vault-colab/shared';
+import { FileError } from './files.ts';
 import type { FileStore, LocalFile } from './types.ts';
 
 // Downloads of large files on their way into the vault
@@ -55,7 +56,7 @@ export class Incoming {
       }
       if (have === size && (await gitBlobSha(await this.fs.read(file))) === sha) return;
       await this.fs.remove(file);
-      if (attempt === 2) throw new Error('the download was damaged two times');
+      if (attempt === 2) throw new FileError('the download was damaged two times');
     }
   }
 

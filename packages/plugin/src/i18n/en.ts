@@ -216,15 +216,6 @@ export const en = {
     'The sync of this vault is paused, because the branch of the repo is not on its host. Your files do not change. To resume the sync, push the branch to the host again.',
   'paused.branchMissingShare':
     "{label} is paused, because the owner's repo does not have its branch. Your copy does not change until the branch is there again.",
-  'noPush.held.one': '{n} local change is not uploaded. Downloads continue.',
-  'noPush.held.other': '{n} local changes are not uploaded. Downloads continue.',
-  'noPush.root':
-    'Vault Colab can no longer push to {repo}. {held} Make sure that the deploy key or the token is correct on the Git host. Then verify the repo in the Vault Colab settings.',
-  'noPush.thisRepo': "this vault's repo",
-  'noPush.share':
-    "{label}: {owner}'s repo no longer accepts changes. {held} The owner must repair the access to the repo.",
-  'noPush.shareNoOwner':
-    "{label}: the owner's repo no longer accepts changes. {held} The owner must repair the access to the repo.",
   'report.pulled': '{n} pulled',
   'report.pushed': '{n} pushed',
   'report.merged': '{n} merged',
@@ -237,9 +228,13 @@ export const en = {
   'report.skippedService':
     'Not synced, because the files are larger than the limit of the service ({mib} MiB):\n{paths}',
   'report.caseCollisions':
-    'Not synced, because only the letter case of the names is different. macOS and Windows cannot store these files together. Rename one file of each group:\n{paths}',
+    'Not synced, because only the letter case of the names is different. macOS and Windows cannot store these files together. Rename one file of each group. If the files are already in the Git repo, rename one there with a different Git client:\n{paths}',
   'report.refusedPaths':
     'Not synced, because their paths are not permitted (a ".." or ".git" folder, or a backslash):\n{paths}',
+  'state.damaged':
+    'The sync data of this device was damaged. The next sync compares all the files again. No text is lost, but a note that a different device deleted can come back.',
+  'report.failed':
+    'Not synced, because this device cannot read or write these files. Look at their names, their permissions and the free space:\n{paths}',
   'report.readOnly.one': '{n} change in read-only folders is not uploaded.',
   'report.readOnly.other': '{n} changes in read-only folders are not uploaded.',
   'report.errors': 'Some folders did not sync:\n{errors}',

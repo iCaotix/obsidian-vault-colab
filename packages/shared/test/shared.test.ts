@@ -3,10 +3,13 @@ import {
   applyEdits,
   caseCollisions,
   classify,
+  conflictPath,
   gitBlobSha,
+  isCutConflictName,
   normalizeFolderPath,
   normalizeRelPath,
   PathError,
+  parseConflictPath,
   parseSetupLink,
   rebaseText,
   setupLink,
@@ -86,6 +89,48 @@ describe('conversion of mount paths', () => {
 describe('caseCollisions', () => {
   it('puts paths in a group when only the letter case is different', () => {
     expect(caseCollisions(['A.md', 'a.md', 'b.md'])).toEqual([['A.md', 'a.md']]);
+  });
+});
+
+describe('conflictPath', () => {
+  const day = new Date(2026, 10, 21, 0, 30);
+  const bytes = (path: string) => Buffer.byteLength(path.slice(path.lastIndexOf('/') + 1));
+
+  it('uses the local date, also immediately after midnight', () => {
+    expect(conflictPath('Notes/Plan.md', 'anna', day)).toBe('Notes/Plan (conflict 2026-11-21 anna).md');
+    expect(conflictPath('Plan.md', 'anna', new Date(2026, 10, 21, 23, 30), 1)).toBe(
+      'Plan (conflict 2026-11-21 anna 2).md',
+    );
+  });
+
+  it('cuts a long name, so that a file system accepts the copy', () => {
+    const emoji = '\u{1F3D5}';
+    for (const name of [
+      `${'a'.repeat(252)}.md`,
+      `${emoji.repeat(63)}.md`,
+      `${'ü'.repeat(126)}.md`,
+      `x.${'y'.repeat(250)}`,
+    ]) {
+      const original = `Notes/${name}`;
+      const copies = [0, 1, 2].map((n) => conflictPath(original, 'jenny@jennys-server.example', day, n));
+      expect(new Set(copies).size).toBe(3);
+      for (const copy of copies) {
+        expect(bytes(copy)).toBeLessThanOrEqual(255);
+        expect(copy).not.toContain('\uFFFD');
+        expect(parseConflictPath(copy)?.username).toBe('jenny@jennys-server.example');
+        expect(isCutConflictName(copy, original) || !name.endsWith('.md'), copy).toBe(true);
+      }
+    }
+  });
+
+  it('finds the original of a cut name only in the same folder, and only for a long name', () => {
+    const long = `${'a'.repeat(252)}.md`;
+    const copy = conflictPath(`Notes/${long}`, 'anna', day);
+    expect(isCutConflictName(copy, `Notes/${long}`)).toBe(true);
+    expect(isCutConflictName(copy, `Other/${long}`)).toBe(false);
+    expect(isCutConflictName(copy, `Notes/${'a'.repeat(252)}.txt`)).toBe(false);
+    expect(isCutConflictName(copy, 'Notes/b.md')).toBe(false);
+    expect(isCutConflictName('Plan (conflict 2026-11-21 anna).md', 'Plan B.md')).toBe(false);
   });
 });
 

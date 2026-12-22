@@ -15,7 +15,7 @@ The service applies all the access rules and is the only part that has the crede
 
     The same check applies to all the paths that the service reads from a tree. All persons with push access to a repo can write tree entries with the name `..` or `.git`, and many hosts accept them. Without the check, such an entry goes to a recipient as `../file`, outside the shared folder. The service does not include these entries in trees and blob reads. The plugin examines each path again before it writes to the disk. After the sync, it lists the paths that it rejected.
 5. For a blob read, the `sha` must be in the subtree of the mount at the current head.
-6. In one mount, reject two paths if only their letter case is different. macOS and Windows cannot store the two files. The answer is `409 case_collision` with the two paths. The plugin does not include those paths in that sync, syncs all the other files, and lists the paths in a notice.
+6. In one mount, reject a change to a path if only its letter case is different from a second path. macOS and Windows cannot store the two files. The answer is `409 case_collision` with the two paths. The plugin does not include those paths in that sync, syncs all the other files, and lists the paths in a notice.
 
 ## What a recipient can and can't see
 

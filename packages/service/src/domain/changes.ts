@@ -77,7 +77,9 @@ export async function applyChanges(
   const touched = changes.flatMap((ch) => (ch.op === 'rename' ? [ch.fromPath, ch.path] : [ch.path]));
   if (new Set(touched).size !== touched.length) throw badRequest('a path is in the commit two times');
 
-  // Access rules, step 6: two paths must not be different only in letter case.
+  // Access rules, step 6: a change must not make or edit a path when the letter
+  // case is the only difference to a different path. If a different Git client
+  // pushed such names, the changes to other files are still possible.
   const { files } = await mounts.tree(r);
   const result = new Set(files.map((f) => toRepoPath(r.prefix, f.path)));
   for (const ch of changes) {
@@ -87,7 +89,8 @@ export async function applyChanges(
       result.add(ch.path);
     } else result.add(ch.path);
   }
-  const collisions = caseCollisions(result);
+  const written = new Set(changes.flatMap((ch) => (ch.op === 'delete' ? [] : [ch.path])));
+  const collisions = caseCollisions(result).filter((group) => group.some((p) => written.has(p)));
   if (collisions.length > 0) {
     throw conflict('case_collision', 'only the letter case of these paths is different', {
       paths: collisions.flat().map((p) => toMountPath(r.prefix, p)),

@@ -191,6 +191,26 @@ async function savedFile(owner: string, path: string): Promise<string | null> {
   }
 }
 
+/** A push from a different Git client. Null deletes a file. */
+async function pushFromOutside(owner: string, files: Record<string, string | null>): Promise<void> {
+  const cwd = remotes[owner]!;
+  const id = { GIT_AUTHOR_NAME: 'O', GIT_AUTHOR_EMAIL: 'o@x', GIT_COMMITTER_NAME: 'O', GIT_COMMITTER_EMAIL: 'o@x' };
+  // Without a checkout, because the disk of a Mac cannot hold all these names.
+  const env = { ...id, GIT_INDEX_FILE: join(root, 'outside-index') };
+  await git(['read-tree', 'main'], { cwd, env });
+  for (const [path, text] of Object.entries(files)) {
+    const sha =
+      text === null ? '' : (await git(['hash-object', '-w', '--stdin'], { cwd, input: text })).stdout.toString().trim();
+    const input = text === null ? `0 ${'0'.repeat(40)}\t${path}\0` : `100644 ${sha}\t${path}\0`;
+    await git(['update-index', '-z', '--index-info'], { cwd, env, input });
+  }
+  const tree = (await git(['write-tree'], { cwd, env })).stdout.toString().trim();
+  const commit = (await git(['commit-tree', tree, '-p', 'main', '-m', 'outside'], { cwd, env })).stdout
+    .toString()
+    .trim();
+  await git(['update-ref', 'refs/heads/main', commit], { cwd });
+}
+
 async function remoteLog(owner: string, format: string, n = 1): Promise<string> {
   return (await git(['log', `-${n}`, `--format=${format}`, 'main'], { cwd: remotes[owner]! })).stdout.toString().trim();
 }
@@ -667,8 +687,7 @@ describe('a repo that lost push access', () => {
     const repoId = (await marcel.api.me()).repos[0]!.id;
     db.run("UPDATE repos SET state = 'no_push' WHERE id = ?", repoId);
     marcel.files.set('From laptop.md', 'laptop\n');
-    const [sent] = await marcel.sync();
-    expect(sent!.noPush).toBe(0);
+    await marcel.sync();
     expect(await remoteFile('marcel', 'From laptop.md')).toBe('laptop\n');
     await phone.sync();
     expect(phone.files.text('From laptop.md')).toBe('laptop\n');
@@ -1088,6 +1107,180 @@ describe('cases that are not in the walkthrough', () => {
     const [clean] = await marcel.sync();
     expect(clean!.caseCollisions).toEqual([]);
   });
+
+  it('merges the next edits after a rename together with an edit', async () => {
+    marcel.files.set('Draft.md', 'one\ntwo\nthree\n');
+    await marcel.sync();
+    await phone.sync();
+    await marcel.rename('Draft.md', 'Final.md');
+    marcel.files.set('Final.md', 'one\ntwo\nthree\nfour\n');
+    await marcel.sync();
+    await phone.sync();
+    marcel.files.set('Final.md', 'ONE\ntwo\nthree\nfour\n');
+    phone.files.set('Final.md', 'one\ntwo\nthree\nFOUR\n');
+    await phone.sync();
+    const [r] = await marcel.sync();
+    expect(r).toMatchObject({ merged: 1, conflicts: [] });
+    expect(marcel.files.text('Final.md')).toBe('ONE\ntwo\nthree\nFOUR\n');
+    await phone.sync();
+  });
+});
+
+describe('two names in the repo that are different only in letter case', () => {
+  it('do not stop the other files, and a device with only one of them does not delete the other', async () => {
+    await pushFromOutside('marcel', {
+      'Case/README.md': 'loud\n',
+      'Case/Readme.md': 'quiet\n',
+      'Case/Other.md': 'other\n',
+    });
+    const [r] = await phone.sync();
+    expect(r!.caseCollisions.sort()).toEqual(['Case/README.md', 'Case/Readme.md']);
+    expect(phone.files.text('Case/Other.md')).toBe('other\n');
+    // On a Mac, the clone of a different client can put one of them into the vault.
+    phone.files.set('Case/README.md', 'loud\n');
+    phone.files.set('Case/Other.md', 'other, edited\n');
+    await phone.sync();
+    expect(await remoteFile('marcel', 'Case/Other.md')).toBe('other, edited\n');
+    await phone.files.remove('Case/README.md');
+    await phone.sync();
+    expect(await remoteFile('marcel', 'Case/README.md')).toBe('loud\n');
+    expect(await remoteFile('marcel', 'Case/Readme.md')).toBe('quiet\n');
+
+    await marcel.save();
+    await pushFromOutside('marcel', { 'Case/Readme.md': null });
+    const [clean] = await phone.sync();
+    expect(clean!.caseCollisions).toEqual([]);
+    expect(phone.files.text('Case/README.md')).toBe('loud\n');
+  });
+});
+
+describe('a file that the device cannot read or write', () => {
+  /** Fails for these paths, as the file system does. */
+  const broken = (device: Device, name: 'read' | 'write', ...paths: string[]) => {
+    const real = device.files[name].bind(device.files) as (path: string, data: Uint8Array) => Promise<never>;
+    device.files[name] = (async (path: string, data: Uint8Array) => {
+      if (paths.includes(path)) throw new Error('EPERM');
+      return real(path, data);
+    }) as never;
+    return () => {
+      device.files[name] = real as never;
+    };
+  };
+
+  it('does not stop the other files in the two directions, and is not a deletion', async () => {
+    marcel.files.set('Err/locked.md', 'one\n');
+    marcel.files.set('Err/fine.md', 'one\n');
+    await marcel.sync();
+    await phone.sync();
+
+    // The new version makes a read necessary.
+    phone.files.set('Err/locked.md', 'two\n');
+    phone.files.set('Err/fine.md', 'two\n');
+    phone.files.set('Err/new.md', 'new\n');
+    marcel.files.set('Err/from laptop.md', 'laptop\n');
+    await marcel.sync();
+    const repair = broken(phone, 'read', 'Err/locked.md');
+    const [r] = await phone.sync();
+    expect(r!.failed).toEqual(['Err/locked.md']);
+    expect(await remoteFile('marcel', 'Err/fine.md')).toBe('two\n');
+    expect(await remoteFile('marcel', 'Err/new.md')).toBe('new\n');
+    expect(await remoteFile('marcel', 'Err/locked.md')).toBe('one\n');
+    expect(phone.files.text('Err/from laptop.md')).toBe('laptop\n');
+
+    repair();
+    expect((await phone.sync())[0]!.failed).toEqual([]);
+    expect(await remoteFile('marcel', 'Err/locked.md')).toBe('two\n');
+  });
+
+  it('is pulled again at each sync when the system does not accept its name', async () => {
+    await marcel.sync();
+    marcel.files.set('Err/What is this?.md', 'a question\n');
+    marcel.files.set('Err/zzz.md', 'after it\n');
+    await marcel.sync();
+    const repair = broken(phone, 'write', 'Err/What is this?.md');
+    for (let i = 0; i < 2; i++) {
+      const [r] = await phone.sync();
+      expect(r!.failed).toEqual(['Err/What is this?.md']);
+    }
+    expect(phone.files.text('Err/zzz.md')).toBe('after it\n');
+    expect(await remoteFile('marcel', 'Err/What is this?.md')).toBe('a question\n');
+    repair();
+    await phone.sync();
+    expect(phone.files.text('Err/What is this?.md')).toBe('a question\n');
+  });
+
+  it('keeps its old version on the service when the user renamed it', async () => {
+    marcel.files.set('Err/before.md', 'text\n');
+    await marcel.sync();
+    await marcel.rename('Err/before.md', 'Err/after.md');
+    marcel.files.set('Err/after.md', 'text, edited\n');
+    const repair = broken(marcel, 'read', 'Err/after.md');
+    const [r] = await marcel.sync();
+    expect(r!.failed).toEqual(['Err/after.md']);
+    expect(await remoteFile('marcel', 'Err/before.md')).toBe('text\n');
+    repair();
+    // In the plugin, the rename stays for the next sync (syncing.ts).
+    await marcel.sync();
+    expect(await remoteFile('marcel', 'Err/after.md')).toBe('text, edited\n');
+    expect(await remoteFile('marcel', 'Err/before.md')).toBeNull();
+  });
+
+  it('stays when its conflict copy cannot be written', async () => {
+    marcel.files.set('Err/both.md', 'start\n');
+    await marcel.sync();
+    await phone.sync();
+    marcel.files.set('Err/both.md', 'laptop\n');
+    await marcel.sync();
+    phone.files.set('Err/both.md', 'phone\n');
+    const copy = conflictPath('Err/both.md', 'marcel', new Date('2026-11-21T12:00:00Z'));
+    const repair = broken(phone, 'write', copy);
+    expect((await phone.sync())[0]).toMatchObject({ failed: ['Err/both.md'], conflicts: [] });
+    expect(phone.files.text('Err/both.md')).toBe('phone\n');
+    repair();
+    expect((await phone.sync())[0]!.conflicts).toEqual([copy]);
+    expect(phone.files.text(copy)).toBe('phone\n');
+  });
+});
+
+describe('a share that ends, with files that never synced', () => {
+  const shared = async (name: string) => {
+    marcel.files.set(`Ends/${name}/a.md`, 'a\n');
+    await marcel.sync();
+    const { id } = await marcel.api.createShare(repoIds.marcel!, `Ends/${name}`, 'anna', 'rw');
+    await anna.api.mountShare(id, anna.vaultId, name);
+    await anna.sync();
+    expect(anna.files.text(`${name}/a.md`)).toBe('a\n');
+    return id;
+  };
+
+  it('keeps a file above the size limit', async () => {
+    const id = await shared('Big');
+    anna.maxFileBytes = 1000;
+    await anna.files.write('Big/film.mp4', random(2000));
+    await anna.sync();
+    await marcel.api.deleteShare(id);
+    await anna.sync();
+    anna.maxFileBytes = null;
+    expect(anna.files.paths().filter((p) => p.startsWith('Big'))).toEqual([
+      'Big (unshared)/a.md',
+      'Big (unshared)/film.mp4',
+    ]);
+  });
+
+  it('keeps an ignored file, but not a metadata file of Finder', async () => {
+    const first = await shared('Ignored');
+    const second = await shared('Finder');
+    anna.ignore = '*.tmp';
+    anna.files.set('Ignored/draft.tmp', 'mine\n');
+    anna.files.set('Finder/.DS_Store', 'icons');
+    await anna.sync();
+    await marcel.api.deleteShare(first);
+    await marcel.api.deleteShare(second);
+    await anna.sync();
+    anna.ignore = '';
+    expect(anna.files.text('Ignored (unshared)/draft.tmp')).toBe('mine\n');
+    expect(anna.files.paths().filter((p) => p.startsWith('Finder'))).toEqual([]);
+  });
 });
 
 describe('downloads', () => {
@@ -1503,7 +1696,7 @@ describe('large files that are downloaded in pieces', () => {
     marcel.files.write('Down/hopeless.mp4', random(3 * PIECE));
     await marcel.sync();
     phone.files.append = async (path, data) => append(path, random(data.byteLength));
-    await expect(phone.sync()).rejects.toThrow('damaged');
+    expect((await phone.sync())[0]!.failed).toEqual(['Down/hopeless.mp4']);
     expect(phone.files.files.has('Down/hopeless.mp4')).toBe(false);
     phone.files.append = append;
     await phone.sync();
@@ -1552,7 +1745,7 @@ describe('large files that are downloaded in pieces', () => {
       if (to === 'Down/refused.mp4' && !from.endsWith('.old')) throw new Error('not allowed');
       return rename(from, to);
     };
-    await expect(phone.sync()).rejects.toThrow('not allowed');
+    expect((await phone.sync())[0]!.failed).toEqual(['Down/refused.mp4']);
     expect(same(phone.files.files.get('Down/refused.mp4')?.data, before)).toBe(true);
     phone.files.rename = rename;
     await phone.sync();

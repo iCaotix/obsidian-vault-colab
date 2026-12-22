@@ -230,15 +230,6 @@ export const de: Texts = {
     'Die Synchronisierung dieses Vaults ist pausiert: Der Branch des Repos fehlt auf seinem Host. Deine Dateien bleiben, wie sie sind. Pushe den Branch erneut auf den Host, um fortzufahren.',
   'paused.branchMissingShare':
     '{label} ist pausiert: Im Repo des Besitzers fehlt der Branch. Deine Kopie bleibt, wie sie ist, bis er wieder da ist.',
-  'noPush.held.one': '{n} lokale Änderung wurde nicht hochgeladen; Herunterladen funktioniert weiterhin.',
-  'noPush.held.other': '{n} lokale Änderungen wurden nicht hochgeladen; Herunterladen funktioniert weiterhin.',
-  'noPush.root':
-    'Vault Colab kann nicht mehr nach {repo} pushen. {held} Prüfe den Deploy-Key oder Token auf dem Git-Host und verifiziere das Repo dann in den Vault-Colab-Einstellungen.',
-  'noPush.thisRepo': 'das Repo dieses Vaults',
-  'noPush.share':
-    '{label}: Das Repo von {owner} nimmt keine Änderungen mehr an. {held} Der Besitzer muss den Zugriff reparieren.',
-  'noPush.shareNoOwner':
-    '{label}: Das Repo des Besitzers nimmt keine Änderungen mehr an. {held} Der Besitzer muss den Zugriff reparieren.',
   'report.pulled': '{n} geholt',
   'report.pushed': '{n} gesendet',
   'report.merged': '{n} zusammengeführt',
@@ -249,9 +240,13 @@ export const de: Texts = {
   'report.skippedDevice': 'Übersprungen, größer als das Limit dieses Geräts von {mib} MiB:\n{paths}',
   'report.skippedService': 'Übersprungen, größer als das Limit des Dienstes von {mib} MiB:\n{paths}',
   'report.caseCollisions':
-    'Nicht synchronisiert, weil sich die Namen nur in Groß- und Kleinschreibung unterscheiden, was macOS und Windows nicht auseinanderhalten. Benenne jeweils eine um:\n{paths}',
+    'Nicht synchronisiert, weil sich die Namen nur in Groß- und Kleinschreibung unterscheiden, was macOS und Windows nicht auseinanderhalten. Benenne jeweils eine um. Liegen die Dateien schon im Git-Repo, benenne dort mit einem anderen Git-Client eine um:\n{paths}',
   'report.refusedPaths':
     'Nicht synchronisiert, weil diese Pfade nicht erlaubt sind (ein Ordner „..“ oder „.git“, oder ein Backslash):\n{paths}',
+  'state.damaged':
+    'Die Synchronisierungsdaten dieses Geräts waren beschädigt. Die nächste Synchronisierung vergleicht alle Dateien neu. Es geht kein Text verloren, aber eine Notiz, die ein anderes Gerät gelöscht hat, kann zurückkommen.',
+  'report.failed':
+    'Nicht synchronisiert, weil dieses Gerät diese Dateien nicht lesen oder schreiben kann. Prüfe Namen, Berechtigungen und freien Speicherplatz:\n{paths}',
   'report.readOnly.one': '{n} Änderung in schreibgeschützten Ordnern wurde nicht hochgeladen.',
   'report.readOnly.other': '{n} Änderungen in schreibgeschützten Ordnern wurden nicht hochgeladen.',
   'report.errors': 'Einige Ordner wurden nicht synchronisiert:\n{errors}',

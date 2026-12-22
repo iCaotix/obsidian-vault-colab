@@ -6,6 +6,8 @@ export interface AutoSyncHost {
   enabled(): boolean;
   /** One quiet sync of all the mounts. Returns the vault paths that it wrote, or null for an error. */
   sync(): Promise<string[] | null>;
+  /** True if the last sync had an error. The service can then be without changes of this device. */
+  failed(): boolean;
   /** True when the working copy of a mount changed after the last sync of this device. */
   moved(): Promise<boolean>;
 }
@@ -38,6 +40,8 @@ export class AutoSync {
   private again = false;
   /** Paths that changed while a sync ran. If the sync did not write all of them, a new sync is necessary. */
   private readonly changedMeanwhile = new Set<string>();
+  /** A check during a sync. If that sync has an error, the check can be the only signal that the service is back. */
+  private checkLater = false;
   /** This device gets events. The checks are off. */
   private eventsUp = false;
 
@@ -95,9 +99,11 @@ export class AutoSync {
   }
 
   async check(): Promise<void> {
+    if (this.running) this.checkLater = true;
     if (this.running || !this.host.enabled()) return;
     try {
-      if (await this.host.moved()) this.now();
+      // An answer also shows that there is a connection to the service again.
+      if ((await this.host.moved()) || this.host.failed()) this.now();
     } catch {
       // No connection: the next check tries again.
     }
@@ -128,7 +134,10 @@ export class AutoSync {
     const own = new Set(wrote ?? []);
     const left = [...this.changedMeanwhile].some((p) => !own.has(p));
     this.changedMeanwhile.clear();
+    const checkLater = this.checkLater;
+    this.checkLater = false;
     if (this.again) this.now();
+    else if (checkLater && this.host.failed()) this.schedule(this.times.afterEventMs);
     else if (left) this.schedule(this.times.afterChangeMs);
   }
 }

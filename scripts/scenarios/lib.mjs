@@ -164,11 +164,29 @@ export class Vault {
       if (page) {
         const v = new Vault(name, page.webSocketDebuggerUrl);
         await v.connect();
+        await v.useVaultTrash();
         return v;
       }
       await sleep(1000);
     }
     throw new Error(`No window for vault ${name}`);
+  }
+
+  /**
+   * The plugin moves a deleted file to the trash of the system, if it can. Here it uses `.trash/` of
+   * the vault. Thus the tests can see the files, and the trash of the computer stays empty. Each load
+   * of a window makes a new adapter.
+   */
+  async useVaultTrash() {
+    for (let i = 0; i < 100; i++) {
+      const done = await this.eval(
+        `if (!globalThis.app?.vault?.adapter) return false;
+				 app.vault.adapter.trashSystem = async () => false; return true;`,
+      ).catch(() => false);
+      if (done) return;
+      await sleep(100);
+    }
+    throw new Error(`The vault ${this.name} did not load`);
   }
 
   async connect() {

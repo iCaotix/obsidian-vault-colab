@@ -6,7 +6,7 @@ import { sharedFolders } from '../shares.ts';
 import { transferText } from '../status.ts';
 import { mountContexts, renamesToKeep } from '../sync/contexts.ts';
 import type { SyncEngine } from '../sync/engine.ts';
-import { brokenSharesText, deviceLimits, noPushText, pausedText, syncReport } from '../sync/report.ts';
+import { brokenSharesText, deviceLimits, pausedText, syncReport } from '../sync/report.ts';
 import type { MountResult, Transfer } from '../sync/types.ts';
 import type { AdapterState } from './adapters.ts';
 import { type Core, message } from './core.ts';
@@ -34,6 +34,8 @@ export class Syncing {
   private readonly core: Core;
   private readonly parts: SyncingParts;
   private current: Promise<string[] | null> | null = null;
+  /** The last sync had an error, for all the mounts or for one of them. */
+  failed = false;
   /** The offer to reload Obsidian is open, and the user did not answer. */
   private reloadOffered = false;
   /** Each notice of automatic sync shows only one time. */
@@ -134,10 +136,8 @@ export class Syncing {
             unfinished.add(ctx.id);
             this.notify(quiet, pausedText(label, mount, r.paused), 15_000);
           }
-          if (r.noPush > 0) {
-            unfinished.add(ctx.id);
-            this.notify(quiet, noPushText(label, mount, r.noPush, me.repos), 20_000);
-          }
+          // The next sync sends a rename again if the device could not read the renamed file.
+          if (settings.pendingRenames.some(([, to]) => r.failed.includes(to))) unfinished.add(ctx.id);
           results.push(r);
         } catch (e) {
           unfinished.add(ctx.id);
@@ -148,7 +148,8 @@ export class Syncing {
       // If a mount synced, its base is newer than the bases of the live notes.
       for (const path of Object.keys(settings.liveBases)) {
         const mount = core.mountOf(path);
-        if (!mount || !unfinished.has(mount.id)) delete settings.liveBases[path];
+        const failed = results.some((r) => r.failed.includes(path));
+        if (!mount || !(failed || unfinished.has(mount.id))) delete settings.liveBases[path];
       }
       await core.saveSettings();
       await this.parts.deletions.synced(results);
@@ -173,6 +174,7 @@ export class Syncing {
       this.notify(quiet, t('sync.failed', { error: message(e) }), 10_000);
       return null;
     } finally {
+      this.failed = !ok;
       this.transferNotice?.hide();
       this.transferNotice = null;
       status.render(ok || !quiet ? undefined : t('sync.failedStatus'));
