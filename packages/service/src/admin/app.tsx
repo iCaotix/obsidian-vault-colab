@@ -3,7 +3,7 @@ import {
   type AdminOverview,
   type AdminSessionInfo,
   type AdminSetupLinkInfo,
-  type AdminSnapshotInfo,
+  type AdminSnapshots,
   type AdminStatus,
   type AdminUserInfo,
   type AuditEntry,
@@ -61,7 +61,7 @@ interface Answers {
   users: AdminUserInfo[];
   sessions: AdminSessionInfo[];
   overview: AdminOverview;
-  pages: AdminSnapshotInfo[];
+  pages: AdminSnapshots;
   peers: PeerInfo[];
   about: FederationAbout;
   audit: AuditEntry[];
@@ -76,7 +76,7 @@ async function load(): Promise<Answers> {
     api<AdminUserInfo[]>('GET', '/admin/users'),
     api<AdminSessionInfo[]>('GET', '/admin/sessions'),
     api<AdminOverview>('GET', '/admin/overview'),
-    api<AdminSnapshotInfo[]>('GET', '/admin/snapshots'),
+    api<AdminSnapshots>('GET', '/admin/snapshots'),
     api<PeerInfo[]>('GET', '/admin/peers'),
     api<FederationAbout>('GET', '/federation/v1/about'),
     api<AuditEntry[]>('GET', '/admin/audit'),
@@ -194,7 +194,7 @@ function AdminApp(props: {
         vaults: <VaultsPage vaults={a.overview.vaults} ownRepos={a.mine.repos} users={a.users} />,
         repos: <ReposPage repos={a.overview.repos} healths={a.status.repos} ownRepos={a.mine.repos} users={a.users} />,
         shares: <SharesPage shares={a.overview.shares} />,
-        pages: <WebPagesPage pages={a.pages} />,
+        pages: <WebPagesPage {...a.pages} limits={a.mine.limits} />,
         peers: <PeersPage peers={a.peers} about={a.about} />,
         password: <PasswordPage hasPassword={Boolean(a.users.find((u) => u.username === me)?.has_password)} />,
       }

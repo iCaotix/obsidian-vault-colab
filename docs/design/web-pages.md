@@ -184,7 +184,7 @@ The encrypted files are in `snapshots/` in the data folder, with the id as the n
 | `POST /snapshots/{id}/update` | the user of the page | `{size_bytes}`. Returns a `SnapshotInfo` with a different `id`, only for the pieces. After the last piece, the page has the new content. `404` if the page is not complete, and the errors of `POST /snapshots` |
 | `DELETE /snapshots/{id}` | the user of the page | Delete it immediately |
 | `GET /me` | all users | Also `snapshots`, the complete pages of the user, and `max_snapshot_bytes` and `snapshot_quota_bytes` in `limits` |
-| `GET /admin/snapshots`, `DELETE /admin/snapshots/{id}` | admin | All the pages with their user, size and dates, never the content. Delete one |
+| `GET /admin/snapshots`, `DELETE /admin/snapshots/{id}` | admin | `{pages, usage}`: all the pages with their user, size and dates, never the content, and the bytes of each user that count in the quota. Delete one |
 | `GET /s/{id}` | all clients, no session | The viewer page. `410` with the same page if there is no complete page with this id, if its time ended, or if its file is not there with its full size. The script then shows the message. `/s/{id}/` goes to `/s/{id}` with `301`, because some apps add a slash to the end of a link |
 | `GET /s/{id}/data` | all clients, no session | The encrypted file. `410` as above |
 
@@ -213,7 +213,8 @@ The encrypted files are in `snapshots/` in the data folder, with the id as the n
 - **Backups** do not contain the pages. A restored database thus has rows without files, and the
   next sweep deletes them. The user can make a page again.
 - The audit log records `page.created`, `page.updated` and `page.deleted`.
-- The admin page has the page **Web pages**, with the user, the size, the dates and **Delete**.
+- The admin page has the page **Web pages**. It shows the two limits, the part of the quota that each
+  user uses, and all the pages with the user, the size, the dates and **Delete**.
 
 ## The viewer page
 

@@ -27,6 +27,13 @@ export const snapshotBytesOf = (db: Db, userId: number, except: string | null = 
     except,
   )?.n ?? 0;
 
+/** The same as snapshotBytesOf, for all the users with a snapshot. The largest number is first. */
+export const snapshotUsage = (db: Db): { username: string; bytes: number }[] =>
+  db.all<{ username: string; bytes: number }>(
+    `SELECT u.username, SUM(s.size_bytes) AS bytes FROM snapshots s JOIN users u ON u.id = s.user_id
+     GROUP BY u.id ORDER BY bytes DESC, u.username`,
+  );
+
 /** The updates in progress of a snapshot. */
 export const snapshotUpdateIds = (db: Db, id: string): string[] =>
   db.all<{ id: string }>('SELECT id FROM snapshots WHERE replaces = ?', id).map((r) => r.id);

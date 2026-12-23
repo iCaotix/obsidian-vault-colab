@@ -763,9 +763,16 @@ export interface AdminShareInfo {
   revoked_at: string | null;
 }
 
-/** GET /admin/snapshots. */
 export interface AdminSnapshotInfo extends SnapshotInfo {
   username: string;
+}
+
+/** GET /admin/snapshots. */
+export interface AdminSnapshots {
+  /** The newest is first. */
+  pages: AdminSnapshotInfo[];
+  /** The bytes of each user that count in the quota, also of unfinished pages. The largest number is first. */
+  usage: { username: string; bytes: number }[];
 }
 
 /** GET /admin/overview. It contains no note content and no credentials. */

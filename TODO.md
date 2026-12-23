@@ -384,7 +384,6 @@ rules apply: use the ideas, never the code.
 | [Show who is in a note, before you open it](#show-who-is-in-a-note-before-you-open-it) | Shares and people | Feature | `S` | Implementation |
 | [Ask for edit access](#ask-for-edit-access) | Shares and people | Feature | `S` | Implementation |
 | [Verify the encrypted file of a web page at its upload](#verify-the-encrypted-file-of-a-web-page-at-its-upload) | Web pages | Problem | `S?` | Implementation |
-| [Show the limits of web pages in the admin page](#show-the-limits-of-web-pages-in-the-admin-page) | Web pages | Feature | `S?` | Implementation |
 | [Add a limit for the web pages of all the users together](#add-a-limit-for-the-web-pages-of-all-the-users-together) | Web pages | Feature | `S?` | Implementation |
 | [Set a different web page quota for one user](#set-a-different-web-page-quota-for-one-user) | Web pages | Feature | `M?` | Decision, implementation |
 | [Write fewer log entries for downloads that stall](#write-fewer-log-entries-for-downloads-that-stall) | Web pages | Problem | `S?` | Implementation |
@@ -558,12 +557,6 @@ one more time. The field is optional, thus plugins without it can still make pag
 The hash tells nothing about the content, because the key and the IV are random. This check
 does not stop a person who changes the traffic on plain HTTP, because that person can also
 change the hash. A page that they change does not open, because of AES-GCM.
-
-### Show the limits of web pages in the admin page
-
-On the page Web pages of the admin page, show the two limits, and for each user the part of the
-quota that their pages use. The limits stay environment variables (`VAULT_COLLAB_MAX_PAGE_MB`,
-`VAULT_COLLAB_PAGE_QUOTA_MB`), as all the limits of the service.
 
 ### Add a limit for the web pages of all the users together
 

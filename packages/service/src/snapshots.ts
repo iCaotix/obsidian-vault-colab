@@ -2,7 +2,13 @@ import { randomBytes } from 'node:crypto';
 import { renameSync } from 'node:fs';
 import { type FileHandle, mkdir, open, readdir, rm, stat, truncate } from 'node:fs/promises';
 import { join } from 'node:path';
-import { type AdminSnapshotInfo, LIMITS, SNAPSHOT_ID, type SnapshotInfo } from '@vault-collab/shared';
+import {
+  type AdminSnapshotInfo,
+  type AdminSnapshots,
+  LIMITS,
+  SNAPSHOT_ID,
+  type SnapshotInfo,
+} from '@vault-collab/shared';
 import type { Db } from './db.ts';
 import { badRequest, conflict, HttpError, notFound } from './errors.ts';
 import { KeyedMutex } from './git/commit.ts';
@@ -18,6 +24,7 @@ import {
   snapshotBytesOf,
   snapshotReceipts,
   snapshotUpdateIds,
+  snapshotUsage,
   staleSnapshotIds,
 } from './store/snapshots.ts';
 import { discard, UPLOAD_TTL_MS, writePiece } from './uploads.ts';
@@ -194,6 +201,11 @@ export class Snapshots {
   /** For the admin page. */
   all(): AdminSnapshotInfo[] {
     return completeSnapshots(this.db, this.iso(), null).map((r) => ({ ...info(r), username: r.username }));
+  }
+
+  /** For the admin page. */
+  usage(): AdminSnapshots['usage'] {
+    return snapshotUsage(this.db);
   }
 
   /**

@@ -1,4 +1,4 @@
-import type { AdminSnapshotInfo, SnapshotInfo, SnapshotPieceResponse } from '@vault-collab/shared';
+import type { AdminSnapshots, SnapshotInfo, SnapshotPieceResponse } from '@vault-collab/shared';
 import { Hono } from 'hono';
 import { snapshotLimits } from '../config.ts';
 import { notFound } from '../errors.ts';
@@ -64,7 +64,9 @@ export function snapshotRoutes(deps: Deps) {
   });
 
   // Only for an admin (app.ts). The list never contains the content.
-  r.get('/admin/snapshots', (c) => c.json(snapshots.all() satisfies AdminSnapshotInfo[]));
+  r.get('/admin/snapshots', (c) =>
+    c.json({ pages: snapshots.all(), usage: snapshots.usage() } satisfies AdminSnapshots),
+  );
 
   r.delete('/admin/snapshots/:id', async (c) => {
     const id = c.req.param('id');

@@ -1,9 +1,10 @@
 /** Empty if there is no time. */
 export const when = (iso: string | null | undefined): string => (iso ? new Date(iso).toLocaleString() : '');
 
-/** 12.3 MiB, 2.05 GiB. */
+/** 512 KiB, 12.3 MiB, 2.05 GiB. */
 export const size = (bytes: number | null | undefined): string => {
   if (bytes == null) return '';
+  if (bytes < 1024 ** 2) return `${Math.ceil(bytes / 1024)} KiB`;
   return bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(2)} GiB` : `${(bytes / 1024 ** 2).toFixed(1)} MiB`;
 };
 

@@ -269,3 +269,43 @@ describe('the admin page in a browser', () => {
     ).toBe(403);
   });
 });
+
+describe('the page Web pages', () => {
+  const s = useService({
+    people: ['anna', 'bob'],
+    config: { maxSnapshotBytes: 5 * 1024 ** 2, snapshotQuotaBytes: 10 * 1024 ** 2 },
+  });
+
+  it('shows the limits, and the part of the quota that each user uses', async () => {
+    for (const [who, size] of [
+      ['anna', 4 * 1024 ** 2],
+      ['bob', 2000],
+    ] as const) {
+      await s.ok(who, 'POST', '/snapshots', { size_bytes: size, expires_days: 7 });
+    }
+    const page = await openPage(s);
+    await page.logIn({ username: 'admin', password: ADMIN_PASSWORD });
+    page.go('pages');
+    await page.shows('One web page');
+    expect(page.row('One web page')?.textContent).toContain('maximum 5 MiB');
+    expect(page.row('All the web pages of one user')?.textContent).toContain('maximum 10 MiB');
+    expect(page.row('anna')?.textContent).toBe('anna4.0 MiB of 10 MiB40 %');
+    expect(page.row('bob')?.textContent).toBe('bob2 KiB of 10 MiB0 %');
+    // The two pages are not complete.
+    await page.shows('There are no web pages.');
+
+    // A lower quota does not delete pages.
+    s.config.snapshotQuotaBytes = 2 * 1024 ** 2;
+    const later = await openPage(s);
+    await later.logIn({ username: 'admin', password: ADMIN_PASSWORD });
+    later.go('pages');
+    await later.shows('One web page');
+    expect(later.row('anna')?.querySelector('.mod-warning')?.textContent).toBe('4.0 MiB of 2 MiB');
+
+    s.config.snapshotQuotaBytes = 0;
+    const off = await openPage(s);
+    await off.logIn({ username: 'admin', password: ADMIN_PASSWORD });
+    off.go('pages');
+    await off.shows('web pages are off');
+  });
+});

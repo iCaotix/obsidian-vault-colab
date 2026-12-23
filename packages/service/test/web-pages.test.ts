@@ -16,7 +16,7 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  type AdminSnapshotInfo,
+  type AdminSnapshots,
   LIMITS,
   type MeResponse,
   newSnapshotKey,
@@ -182,7 +182,7 @@ describe('web pages', () => {
     expect((await s.app.request(`/s/${mine}`)).status).toBe(410);
     expect((await s.app.request(`/s/${mine}/data`)).status).toBe(410);
 
-    const all = await s.ok<AdminSnapshotInfo[]>('admin', 'GET', '/admin/snapshots');
+    const { pages: all } = await s.ok<AdminSnapshots>('admin', 'GET', '/admin/snapshots');
     expect(all.find((p) => p.id === other)?.username).toBe('anna');
     expect(all.some((p) => p.id === mine)).toBe(false);
     expect((await s.call('anna', 'GET', '/admin/snapshots')).status).toBe(403);
@@ -262,7 +262,10 @@ describe('the update of a web page', () => {
     expect((await startUpdate(id, 13 * MIB, 'bob')).json.error).toBe('snapshot_quota');
     const update = await startUpdate(id, 10 * MIB, 'bob');
     expect(update.status).toBe(201);
-    // The update in progress counts for other pages.
+    // The update in progress counts for other pages, and for the admin.
+    expect((await s.ok<AdminSnapshots>('admin', 'GET', '/admin/snapshots')).usage).toEqual([
+      { username: 'bob', bytes: 18 * MIB },
+    ]);
     const other = await s.call<{ error: string }>('bob', 'POST', '/snapshots', { size_bytes: MIB, expires_days: 1 });
     expect(other.json.error).toBe('snapshot_quota');
     await s.ok('bob', 'DELETE', `/snapshots/${update.json.id}`);
