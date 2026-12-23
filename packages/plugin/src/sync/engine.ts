@@ -576,7 +576,11 @@ export class SyncEngine {
     replaced?.();
   }
 
-  /** If a new file is not complete, for example on a full disk, it must not look like a file of the user. */
+  /**
+   * If a new file is not complete, for example on a full disk, it must not look
+   * like a file of the user. Immediately before this, the caller makes sure that
+   * there is no file at the path.
+   */
   private async create(vaultPath: string, write: () => Promise<LocalFile>): Promise<LocalFile> {
     try {
       return await write();

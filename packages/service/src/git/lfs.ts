@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
+import { errorText } from '../errors.ts';
 import type { RepoAuth } from './auth.ts';
 
 // Git LFS (docs/design/git-lfs.md): the pointer files, the objects in the clone,
@@ -221,11 +222,7 @@ export class LfsClient {
       const file = objectPath(gitDir, answer.oid);
       const res = await this.request(upload.href, {
         method: 'PUT',
-        headers: {
-          'content-type': 'application/octet-stream',
-          ...upload.header,
-          'content-length': String(answer.size),
-        },
+        headers: uploadHeaders(upload.header ?? {}, answer.size),
         body: Readable.toWeb(createReadStream(file)) as ReadableStream,
         duplex: 'half',
       } as RequestInit);
@@ -249,10 +246,26 @@ export class LfsClient {
     if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new LfsError(`${u.protocol} is not HTTP`);
     const problem = await this.opts.hostProblem(u.hostname.replace(/^\[|\]$/g, ''));
     if (problem) throw new LfsError(problem);
-    const res = await fetch(url, { ...init, redirect: 'manual' });
+    const res = await fetch(url, { ...init, redirect: 'manual' }).catch((e: unknown) => {
+      // The message of fetch is only "fetch failed". The reason is in its cause.
+      const cause = e instanceof Error && e.cause instanceof Error ? e.cause : e;
+      throw new LfsError(`the request to ${u.host} was not successful: ${errorText(cause)}`);
+    });
     if (res.status >= 300 && res.status < 400) throw new LfsError(`the LFS server sent a redirect for ${u.host}`);
     return res;
   }
+}
+
+/**
+ * Gitea and Forgejo ask for `Transfer-Encoding: chunked`. This header is for one
+ * connection, and fetch rejects it. The body has a known length.
+ */
+function uploadHeaders(given: Record<string, string>, size: number): Headers {
+  const headers = new Headers({ 'content-type': 'application/octet-stream' });
+  for (const [name, value] of Object.entries(given)) headers.set(name, value);
+  headers.delete('transfer-encoding');
+  headers.set('content-length', String(size));
+  return headers;
 }
 
 async function text(res: Response): Promise<string> {

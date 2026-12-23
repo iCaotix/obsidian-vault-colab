@@ -86,8 +86,9 @@ The owner does the deployment from the deployment repo, which contains only the 
       link is not correct.
 - [ ] `S` **Test Git LFS on real hosts**, with the owner. The service and the plugin are
       built ([Git LFS per repo](docs/design/git-lfs.md)), and the tests use git-http-backend
-      with a small LFS server. These steps remain, on GitHub with a deploy key and with a
-      fine-grained token, and on Gitea:
+      with a small LFS server. Steps 1, 2 and 4 are done on a Gitea in Docker, with a token and
+      with a deploy key. These steps remain, on GitHub with a deploy key and with a
+      fine-grained token:
       1. Set **Use Git LFS** to on in a vault with pictures, and save.
       2. Clone the repo with `git lfs` on this Mac. Make sure that you see the pictures.
       3. Make sure that a phone also gets the pictures.

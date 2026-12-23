@@ -377,7 +377,7 @@ export class Vault {
     return this.eval(
       `const dir = app.plugins.plugins["${PLUGIN}"].status.core.pluginDir + '/state';
 			 if (!(await app.vault.adapter.exists(dir))) return 0;
-			 const files = (await app.vault.adapter.list(dir)).files.filter(f => /mount-\\d+\\.json$/.test(f));
+			 const files = (await app.vault.adapter.list(dir)).files.filter(f => /mount-\\d+(\\.previous)?\\.json$/.test(f));
 			 for (const f of files) await app.vault.adapter.remove(f); return files.length;`,
     );
   }

@@ -97,7 +97,9 @@ export async function startLfsServer(gitRoot?: string): Promise<TestLfsServer> {
             : { oid, size, error: { code: 404, message: 'object does not exist' } };
         }
         if (have) return { oid, size };
-        return { oid, size, actions: { upload: { href }, verify: { href: `${origin}/verify` } } };
+        // As Gitea and Forgejo do.
+        const header = { 'Transfer-Encoding': 'chunked' };
+        return { oid, size, actions: { upload: { href, header }, verify: { href: `${origin}/verify` } } };
       });
       return json(200, { transfer: 'basic', objects });
     }

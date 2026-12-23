@@ -29,6 +29,7 @@ The service does not rewrite the history. The files stay in the commits that alr
     - The token goes only to the host of the repo. A batch answer can point to a storage host, and `http.extraHeader` sends the token there.
     - All the URLs in a batch answer go through the check of private addresses, without redirects.
     - Objects stream to the disk and from it.
+- **Headers of an upload.** A batch answer gives the headers for the transfer. Gitea and Forgejo ask for `Transfer-Encoding: chunked`, which `fetch` rejects. Thus the service removes it and sends the length.
 - **Endpoints.** With HTTPS, the endpoint is the repo URL with `.git/info/lfs` at the end (or only `/info/lfs` if the URL already ends in `.git`), with the token of the repo. With SSH, `ssh <host> git-lfs-authenticate <path> upload|download` with the deploy key answers the endpoint and its header. GitHub, GitLab, Gitea and Forgejo have the two methods. A `.lfsconfig` with a different LFS server is not supported. If there is one, the service does not set LFS to on.
 - **Size.** The size of the clone and its size alert include the LFS objects. The owner must monitor the limits of the host for LFS storage and bandwidth. The service downloads each object only one time.
 
@@ -38,4 +39,4 @@ The service does not rewrite the history. The files stay in the commits that alr
 
 **Code.** `src/git/lfs.ts` has the pointers, the object store and the batch client. `src/lfs.ts` (`RepoLfs`) has the table and the work for one repo, and `BareRepo` uses it through `LfsView`. A commit decides the form of each path by the `.gitattributes` of its new tree. Thus a save of a new `.gitattributes` writes the pointers, and a file that leaves LFS gets a usual blob from its object file.
 
-**Tests.** The smart HTTP server of Git has no LFS. Thus `test/lfs-repo.test.ts` uses git-http-backend with a small LFS server on the same origin (`test/lfs-server.ts`). Gitea, GitHub, GitLab and SSH with `git-lfs-authenticate` are tested by hand (TODO.md).
+**Tests.** The smart HTTP server of Git has no LFS. Thus `test/lfs-repo.test.ts` uses git-http-backend with a small LFS server on the same origin (`test/lfs-server.ts`). A test by hand with a Gitea in Docker did all the steps, with a token and with a deploy key (`git-lfs-authenticate`). GitHub remains (TODO.md).

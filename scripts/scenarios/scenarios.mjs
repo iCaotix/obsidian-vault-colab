@@ -118,11 +118,18 @@ async function scenario(id, title, expect, fn) {
 // ---------------------------------------------------------------------------
 if (!only.length || only.includes('SETUP')) {
   log(`=== SETUP (${MODE}): remove T/, then filler notes`);
-  for (const x of [A, B]) if (await x.exists('T')) await x.remove('T');
+  // These deletions must not wait for a question (docs/design/sync.md, Deletions).
+  const limits = [];
+  for (const x of [A, B]) {
+    limits.push((await x.v.settings()).maxDeletions);
+    await x.v.setSettings({ maxDeletions: Number.MAX_SAFE_INTEGER, heldDeletions: null });
+    if (await x.exists('T')) await x.remove('T');
+  }
   if (!(await A.exists('Filler')))
     for (let i = 1; i <= 40; i++)
       await A.write(`Filler/Note ${String(i).padStart(2, '0')}.md`, `# Filler ${i}\n\n${'lorem ipsum '.repeat(i)}\n`);
   log('    converged:', (await converge()).quiet);
+  for (const [i, x] of [A, B].entries()) await x.v.setSettings({ maxDeletions: limits[i] });
 }
 
 // --- Propagation -----------------------------------------------------------
