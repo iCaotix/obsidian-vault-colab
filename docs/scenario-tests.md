@@ -111,7 +111,7 @@ goes through the share.
 
 ## Results of the last run
 
-The plugin 0.17.0 on 2026-12-23, on a Mac. The column *Remotely Save* shows the result of the same
+The plugin 0.18.0 on 2026-12-23, on a Mac. The column *Remotely Save* shows the result of the same
 scenario with Remotely Save 0.5.25 and S3.
 
 | Test | Device | Share | Remotely Save | |

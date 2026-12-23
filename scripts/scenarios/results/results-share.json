@@ -74,14 +74,14 @@
     "title": "Both edit the same line of a note. B edits later, but A syncs first",
     "expect": "No text is lost: a merge or a conflict copy on both devices",
     "verdict": "ok",
-    "observed": "B wrote [\"Trip/T/C1/note.md\",\"Trip/T/C1/note (conflict 2026-12-23 03-22-41 bob).md\"]; note.md now=\"edit from A (older)\\n\" (same on B=true); files on B=[\"T/C1/note (conflict 2026-12-23 03-22-41 bob).md\",\"T/C1/note.md\"]; A's text kept=true, B's text kept=true; notices on B=[\"Konflikte, beide Versionen behalten:\\nTrip/T/C1/note (conflict 2026-12-23 03-22-41 bob).md\\n„Konflikte anzeigen“ löst sie auf.\",\"Konflikte, beide Versionen behalten:\\nTrip/T/C1/note (conflict 2026-12-23 03-22-41 bob).md\\n„Konflikte anzeigen“ löst sie auf.\"]; stable=true"
+    "observed": "B wrote [\"Trip/T/C1/note.md\",\"Trip/T/C1/note (conflict 2026-12-23 16-12-57 bob).md\"]; note.md now=\"edit from A (older)\\n\" (same on B=true); files on B=[\"T/C1/note (conflict 2026-12-23 16-12-57 bob).md\",\"T/C1/note.md\"]; A's text kept=true, B's text kept=true; notices on B=[\"Konflikte, beide Versionen behalten:\\nTrip/T/C1/note (conflict 2026-12-23 16-12-57 bob).md\\n„Konflikte anzeigen“ löst sie auf.\",\"Konflikte, beide Versionen behalten:\\nTrip/T/C1/note (conflict 2026-12-23 16-12-57 bob).md\\n„Konflikte anzeigen“ löst sie auf.\"]; stable=true"
   },
   {
     "id": "C2",
     "title": "Both edit the same line. B edits later and syncs first",
     "expect": "No text is lost",
     "verdict": "ok",
-    "observed": "A wrote [\"Projects/Trip/T/C2/note.md\",\"Projects/Trip/T/C2/note (conflict 2026-12-23 03-22-52 alice).md\"]; files on B=[\"T/C2/note (conflict 2026-12-23 03-22-52 alice).md\",\"T/C2/note.md\"]; A's text kept=true, B's text kept=true; stable=true"
+    "observed": "A wrote [\"Projects/Trip/T/C2/note.md\",\"Projects/Trip/T/C2/note (conflict 2026-12-23 16-13-07 alice).md\"]; files on B=[\"T/C2/note (conflict 2026-12-23 16-13-07 alice).md\",\"T/C2/note.md\"]; A's text kept=true, B's text kept=true; stable=true"
   },
   {
     "id": "C3",
@@ -109,7 +109,7 @@
     "title": "Both create a new note with the same name and different text",
     "expect": "Both texts kept (merge or conflict copy)",
     "verdict": "ok",
-    "observed": "files on B=[\"T/C6/same (conflict 2026-12-23 03-23-23 bob).md\",\"T/C6/same.md\"]; same.md=\"created on A first\\n\"; A's text kept=true, B's text kept=true; stable=true"
+    "observed": "files on B=[\"T/C6/same (conflict 2026-12-23 16-13-37 bob).md\",\"T/C6/same.md\"]; same.md=\"created on A first\\n\"; A's text kept=true, B's text kept=true; stable=true"
   },
   {
     "id": "C7",
@@ -123,14 +123,14 @@
     "title": "Control for C7: edits of different size, synced at the same moment",
     "expect": "After more syncs, both devices have the same text, nothing lost",
     "verdict": "ok",
-    "observed": "A=\"Value: AAAA from A\\n\" B=\"Value: AAAA from A\\n\"; files=[\"T/C7b/race (conflict 2026-12-23 03-24-05 bob).md\",\"T/C7b/race.md\"]; both kept=true"
+    "observed": "A=\"Value: AAAA from A\\n\" B=\"Value: AAAA from A\\n\"; files=[\"T/C7b/race (conflict 2026-12-23 16-14-18 bob).md\",\"T/C7b/race.md\"]; both kept=true"
   },
   {
     "id": "R1",
     "title": "B loses its sync state (plugin reinstalled, state/ deleted); meanwhile A deletes and edits notes",
     "expect": "Deleted notes stay deleted; edits from A arrive on B",
     "verdict": "loss",
-    "observed": "state files cleared=4; B wrote [\"Trip/T/R1/edited-on-A.md\",\"Trip/T/R1/edited-on-A (conflict 2026-12-23 03-24-14 bob).md\"]; deleted note back on A=true; edited note on B=\"new from A\\n\"; conflict copies=[\"T/R1/edited-on-A (conflict 2026-12-23 03-24-14 bob).md\"]; other files written=0; notices=[\"Konflikte, beide Versionen behalten:\\nTrip/T/R1/edited-on-A (conflict 2026-12-23 03-24-14 bob).md\\n„Konflikte anzeigen“ löst sie auf.\"]"
+    "observed": "state files cleared=4; B wrote [\"Trip/T/R1/edited-on-A.md\",\"Trip/T/R1/edited-on-A (conflict 2026-12-23 16-14-27 bob).md\"]; deleted note back on A=true; edited note on B=\"new from A\\n\"; conflict copies=[\"T/R1/edited-on-A (conflict 2026-12-23 16-14-27 bob).md\"]; other files written=0; notices=[\"Konflikte, beide Versionen behalten:\\nTrip/T/R1/edited-on-A (conflict 2026-12-23 16-14-27 bob).md\\n„Konflikte anzeigen“ löst sie auf.\"]"
   },
   {
     "id": "R2",
@@ -144,7 +144,7 @@
     "title": "Two notes are deleted in the repo by another Git client (after a save)",
     "expect": "The notes are uploaded again (the devices still have them), or at least kept",
     "verdict": "surprise",
-    "observed": "saved=30; A wrote [\"Projects/Trip/T/R3/one.md\",\"Projects/Trip/T/R3/two.md\",\"Projects/Trip/T/R3\"]; still on A=false,false, on B=false,false; the notes are in the Git history (commit before the push); stable=true"
+    "observed": "saved=90; A wrote [\"Projects/Trip/T/R3/one.md\",\"Projects/Trip/T/R3/two.md\",\"Projects/Trip/T/R3\"]; still on A=false,false, on B=false,false; the notes are in the Git history (commit before the push); stable=true"
   },
   {
     "id": "R4",
@@ -158,7 +158,7 @@
     "title": "More than half of all notes change on A in one sync",
     "expect": "All changes arrive on B; nothing is lost (Vault Collab has no change protection)",
     "verdict": "ok",
-    "observed": "changed 40 of 83 files; A ok=true (784 ms); B ok=true, B has 40/40; notices=[]; stable=true"
+    "observed": "changed 40 of 83 files; A ok=true (793 ms); B ok=true, B has 40/40; notices=[]; stable=true"
   },
   {
     "id": "R6",
