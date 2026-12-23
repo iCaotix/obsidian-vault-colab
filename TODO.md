@@ -11,7 +11,6 @@ documents in [docs/](docs/).
 - [P1 — Wrong today](#p1--wrong-today)
 - [P3 — Deployment](#p3--deployment)
 - [Features](#features)
-- [Housekeeping](#housekeeping)
 - [Federation](#federation)
 - [Parked](#parked)
 
@@ -104,13 +103,6 @@ The owner does the deployment from the deployment repo, which contains only the 
       An Android phone and an iPad can push to a test server with a small Git client. The next
       step is a push to GitHub from the phone. The design, the results and the steps are in
       [docs/encryption-plan.md](docs/encryption-plan.md).
-
-## Housekeeping
-
-- [ ] `S` **Remove the code for the name Vault Colab**, when no service and no device uses it.
-      It is in the two files `old-name.ts` with their tests, in `git/repo.ts` (`OLD_WORK_REF`),
-      in `sync/contexts.ts` and in the text `oldPlugin.enabled`. Also remove its sections in the
-      user guide and in the guide for self-hosting. The text in `liveDocumentId` stays.
 
 ## Federation
 

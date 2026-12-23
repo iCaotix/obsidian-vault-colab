@@ -191,7 +191,9 @@ export class Mounts {
    * missing, the result is never an empty tree. The sync of the recipient reads an
    * empty tree as a deletion of all the files.
    */
-  async tree(r: ResolvedMount): Promise<{ repo: BareRepo; head: string | null; files: TreeFile[]; unsaved: string[] }> {
+  async tree(
+    r: ResolvedMount,
+  ): Promise<{ repo: BareRepo; head: string | null; files: Omit<TreeFile, 'mtime'>[]; unsaved: string[] }> {
     const { repo, head, unsaved: changed } = await this.repos.fresh(r.repo);
     const unsaved = changed
       .map((ch) => toMountPath(r.prefix, ch.path))
@@ -216,7 +218,7 @@ export class Mounts {
 
   /** The files of `tree`, each with the time of its last change. */
   async dated(r: ResolvedMount, tree: Awaited<ReturnType<Mounts['tree']>>): Promise<TreeFile[]> {
-    if (!tree.head) return tree.files;
+    if (!tree.head) return [];
     const files = tree.files.map((f) => ({ path: toRepoPath(r.prefix, f.path), sha: f.sha }));
     const unsaved = new Set(tree.unsaved.map((p) => toRepoPath(r.prefix, p)));
     const dates = await this.repos.dates(r.repo, tree.repo, tree.head, files, unsaved);

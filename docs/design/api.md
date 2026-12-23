@@ -67,8 +67,7 @@ does not contain the other files, and the device gets them one by one. The answe
 2. The header, JSON: `{"files": [{"sha": "…", "size": 520}]}`.
 3. The bytes of each file of the header, one after the other.
 
-There is no base64. The format is in `packages/shared/src/batch.ts`. A service of an older
-version answers `404`, and an older peer answers `403`. The device then gets each file alone.
+There is no base64. The format is in `packages/shared/src/batch.ts`.
 
 While the cached tree of the mount is that of the last known working copy, a read of blobs
 (this route and `GET /mounts/{id}/blob/{sha}`) uses no lock of the repo and no fetch. Git can

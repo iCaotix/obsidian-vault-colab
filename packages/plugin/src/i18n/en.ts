@@ -231,8 +231,6 @@ export const en = {
     'Not synced, because only the letter case of the names is different. macOS and Windows cannot store these files together. Rename one file of each group. If the files are already in the Git repo, rename one there with a different Git client:\n{paths}',
   'report.refusedPaths':
     'Not synced, because their paths are not permitted (a ".." or ".git" folder, or a backslash):\n{paths}',
-  'oldPlugin.enabled':
-    'The plugin Vault Colab has the new name Vault Collab. Disable the plugin Vault Colab in the settings of Obsidian, then restart Obsidian. Do not uninstall it before Vault Collab shows your account.',
   'state.damaged':
     'The sync data of this device was damaged. The next sync compares all the files again. No text is lost, but a note that a different device deleted can come back.',
   'report.failed':
@@ -513,7 +511,6 @@ export const en = {
   'webPage.noNotes': 'There are no notes in {name}.',
   'webPage.onlyOwn': 'You can share as a web page only notes that are in your own repo.',
   'webPage.tooLarge': 'The page is {size}. The service accepts a maximum of {max}.',
-  'webPage.notSupported': 'The service does not have web pages. Its admin must update it.',
   'webPage.off': 'The admin of the service turned off web pages.',
   'webPage.deleteConfirm': 'Delete the web page {title}? The link then stops working.',
   'webPage.deleteConfirmOther': 'Delete this web page from a different device? The link then stops working.',

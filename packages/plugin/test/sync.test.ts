@@ -1829,7 +1829,7 @@ describe('paths from the service', () => {
       const data = text.encode(content);
       const sha = await gitBlobSha(data);
       blobs.set(sha, data);
-      return { path, sha, size: data.byteLength };
+      return { path, sha, size: data.byteLength, mtime: 1 };
     };
     const files = [
       await file('Note.md', '# Note\n'),

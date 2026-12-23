@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -124,7 +125,6 @@ async function newDevice() {
     },
     async sync() {
       await core.refreshMe();
-      settings.service ??= await api.service();
       const vault = core.currentVault()!;
       await core.rememberSynced(vault);
       const options = { configDir: '.obsidian', pluginDir: PLUGIN_DIR, username: settings.username, renames: [] };
@@ -298,7 +298,7 @@ describe('an Obsidian vault that synced a vault', () => {
     await moving.logIn(HOME, 'alice');
     await moving.put('Kept.md');
     await moving.sync();
-    expect(await moving.state.any()).toBe(true);
+    expect(existsSync(join(moving.dir, PLUGIN_DIR, 'state'))).toBe(true);
     moving.settings.pendingRenames.push(['a.md', 'b.md']);
     moving.settings.liveBases['Kept.md'] = 'sha';
     const headers = { authorization: `Bearer ${alice.token}` };
@@ -312,7 +312,7 @@ describe('an Obsidian vault that synced a vault', () => {
 
     await moving.account.chooseVault();
     expect(moving.settings).toMatchObject({ vaultId: work, syncedVault: null, pendingRenames: [], liveBases: {} });
-    expect(await moving.state.any()).toBe(false);
+    expect(existsSync(join(moving.dir, PLUGIN_DIR, 'state'))).toBe(false);
     await moving.sync();
     expect(await paths(alice, work)).toEqual(['Kept.md', 'Work.md']);
     expect((await readdir(moving.dir)).filter((f) => f.endsWith('.md')).sort()).toEqual(['Kept.md', 'Work.md']);

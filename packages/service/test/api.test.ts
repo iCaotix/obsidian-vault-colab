@@ -14,7 +14,7 @@ import {
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp, MAX_COMMIT_BODY_BYTES } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
-import { Db, MIGRATIONS } from '../src/db.ts';
+import { Db } from '../src/db.ts';
 import { git } from '../src/git/exec.ts';
 import { BareRepo } from '../src/git/repo.ts';
 import { decryptSecret } from '../src/security.ts';
@@ -732,71 +732,6 @@ describe('sessions', () => {
     expect((await s.call('annaLost', 'GET', '/me')).status).toBe(401);
     expect((await s.ok<SessionInfo[]>('anna', 'GET', '/sessions')).map((s) => s.device_name)).toEqual(['test']);
     expect((await change('anna-password-new', passwordOf('anna'))).status).toBe(200);
-  });
-
-  it('gives an id to the current sessions when the schema changes to version 2', async () => {
-    const file = join(s.root, 'v1.sqlite');
-    const v1 = new DatabaseSync(file);
-    v1.exec('CREATE TABLE users (id INTEGER PRIMARY KEY); INSERT INTO users VALUES (1);');
-    v1.exec(`CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER, device_name TEXT,
-      created_at TEXT, last_used_at TEXT, expires_at TEXT); PRAGMA user_version = 1;`);
-    v1.exec("INSERT INTO sessions VALUES ('h1', 1, 'laptop', 'a', 'a', 'z'), ('h2', 1, 'phone', 'b', 'b', 'z')");
-    v1.close();
-    // The migration is examined on its own, without those after it.
-    const migrated = new Db(file, 2);
-    expect(migrated.all('SELECT id, token_hash, device_name FROM sessions ORDER BY id')).toEqual([
-      { id: 1, token_hash: 'h1', device_name: 'laptop' },
-      { id: 2, token_hash: 'h2', device_name: 'phone' },
-    ]);
-    migrated.close();
-  });
-
-  it('keeps all the rows when the schema changes to version 5, and after that never uses an id two times', async () => {
-    const file = join(s.root, 'v4.sqlite');
-    const v4 = new Db(file, 4);
-    v4.raw.exec(`
-      INSERT INTO users (id, username, password_hash, author_name, author_email, created_at)
-        VALUES (1, 'marcel', 'h', 'M', 'm@x', 't'), (2, 'anna', 'h', 'A', 'a@x', 't');
-      INSERT INTO invites (id, token_hash, created_by, created_at, expires_at) VALUES (1, 'i', 1, 't', 'z');
-      INSERT INTO sessions (token_hash, user_id, device_name, created_at, last_used_at, expires_at)
-        VALUES ('s1', 2, 'phone', 't', 't', 'z');
-      INSERT INTO repos (id, url, branch, auth_kind, created_at) VALUES (1, '/r', 'main', 'none', 't');
-      INSERT INTO repo_owners (repo_id, user_id) VALUES (1, 1);
-      INSERT INTO vaults (id, user_id, name) VALUES (1, 1, 'Personal'), (2, 2, 'Travel');
-      INSERT INTO shares (id, repo_id, path, created_by, recipient_id, mode, state, created_at)
-        VALUES (1, 1, 'Trip/', 1, 2, 'rw', 'active', 't');
-      INSERT INTO mounts (id, vault_id, kind, repo_id) VALUES (1, 1, 'root', 1);
-      INSERT INTO mounts (id, vault_id, kind, share_id, name) VALUES (2, 2, 'share', 1, 'Trip');
-      INSERT INTO live_documents (id, repo_id, path) VALUES ('d', 1, 'Trip/Packing.md');
-      INSERT INTO live_grants (user_id, document_id, mount_id, issued_at) VALUES (2, 'd', 2, 't');
-    `);
-    v4.close();
-
-    const migrated = new Db(file);
-    const count = (table: string) => migrated.get<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`)!.n;
-    expect(migrated.get('PRAGMA user_version')).toEqual({ user_version: MIGRATIONS.length });
-    expect(
-      ['users', 'invites', 'sessions', 'repos', 'repo_owners', 'vaults', 'shares', 'mounts', 'live_grants'].map(count),
-    ).toEqual([2, 1, 1, 1, 1, 2, 1, 2, 1]);
-    expect(migrated.all('PRAGMA foreign_key_check')).toEqual([]);
-    expect(migrated.get('PRAGMA foreign_keys')).toEqual({ foreign_keys: 1 });
-    expect(() =>
-      migrated.run(
-        "INSERT INTO users (username, password_hash, author_name, author_email, created_at) VALUES ('ANNA', 'h', 'x', 'x', 't')",
-      ),
-    ).toThrow(/UNIQUE/);
-    expect(() => migrated.run("INSERT INTO mounts (vault_id, kind, repo_id) VALUES (1, 'root', 1)")).toThrow(/UNIQUE/);
-    expect(migrated.run("INSERT INTO vaults (user_id, name) VALUES (1, 'New')").id).toBe(1003);
-    expect(migrated.all("SELECT seq FROM sqlite_sequence WHERE name = 'mounts'")).toEqual([{ seq: 1002 }]);
-    // The deletion of the newest mount cascades, and its id is not used again.
-    const mount = "INSERT INTO mounts (vault_id, kind, share_id, name) VALUES (2, 'share', 1, 'Trip')";
-    migrated.run('DELETE FROM mounts WHERE id = 2');
-    expect(count('live_grants')).toBe(0);
-    const next = migrated.run(mount).id;
-    expect(next).toBe(1003);
-    migrated.run('DELETE FROM mounts WHERE id = ?', next);
-    expect(migrated.run(mount).id).toBe(1004);
-    migrated.close();
   });
 });
 

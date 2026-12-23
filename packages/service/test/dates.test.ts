@@ -31,7 +31,7 @@ describe('the date of a file', () => {
     await s.ok('marcel', 'POST', `/repos/${repo.id}/verify`);
     expect(await dates(mount)).toEqual({ 'a.md': day(1), 'b.md': day(2) });
 
-    // A plugin of an older version sends no time.
+    // Without a time from the device, a renamed file keeps its time.
     await send(mount, { op: 'rename', from_path: 'a.md', path: 'c.md', sha: await s.sha('marcel', mount, 'a.md') });
     expect(await dates(mount)).toEqual({ 'b.md': day(2), 'c.md': day(1) });
 

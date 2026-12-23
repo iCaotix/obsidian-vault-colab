@@ -1,7 +1,7 @@
 import { type Db, now } from '../db.ts';
 
 export const serviceKey = (db: Db) =>
-  db.get<{ private_enc: Uint8Array; public_key: string; name: string | null }>(
+  db.get<{ private_enc: Uint8Array; public_key: string; name: string }>(
     'SELECT private_enc, public_key, name FROM service_key WHERE id = 1',
   );
 

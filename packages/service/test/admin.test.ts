@@ -4,7 +4,7 @@ import type { SetupLinkInfo, SetupResponse } from '@vault-collab/shared';
 import jsqr from 'jsqr';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
-import { MIGRATIONS } from '../src/db.ts';
+import { SCHEMA_VERSION } from '../src/db.ts';
 import { qrCode } from '../src/setup.ts';
 import { cgroupMemory } from '../src/status.ts';
 import { ADMIN_PASSWORD, passwordOf, type Service, useService } from './service.ts';
@@ -294,7 +294,7 @@ describe('status', () => {
     }>('admin', 'GET', '/admin/status');
     expect(status.service).toMatchObject({
       url: 'https://collab.example',
-      schema_version: MIGRATIONS.length,
+      schema_version: SCHEMA_VERSION,
       node: process.version,
       connections: null,
       snapshot: null,

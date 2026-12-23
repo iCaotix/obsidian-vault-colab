@@ -5,6 +5,7 @@ import type { MountInfo, OwnedShareInfo, SetupLinkInfo, VaultInfo } from '@vault
 import { describe, expect, it } from 'vitest';
 import { serviceIdentity } from '../src/federation/identity.ts';
 import { fetchPeer } from '../src/federation/sign.ts';
+import { liveDocumentId } from '../src/security.ts';
 import { b64, passwordOf, useService } from './service.ts';
 
 // Attacks by a person on the internet, or by a user of the service
@@ -152,5 +153,11 @@ describe('a peer', () => {
       server.closeAllConnections();
       server.close();
     }
+  });
+});
+
+describe('the id of a live document', () => {
+  it('stays the same, because the database accepts only one id for each path', () => {
+    expect(liveDocumentId(Buffer.alloc(32, 1), 7, 'Notes/a.md')).toBe('Y_Uzbzfi903ixwUVA_kmCo6fWckV0ekrPprkNUCEKxk');
   });
 });

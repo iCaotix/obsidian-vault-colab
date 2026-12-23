@@ -151,7 +151,7 @@ export class ManageRepoModal extends FormModal<RepoAction> {
       })
       .addButton((b) => b.setButtonText(t('command.save')).onClick(() => this.finish({ kind: 'ignore', text })));
     ignore.setErrorMessage(ignoreProblems(text).join('\n'));
-    if (r.lfs !== undefined) this.lfsSetting(r);
+    this.lfsSetting(r);
 
     let gib = r.size_alert_step / 1024 ** 3;
     const sizeAlert = new Setting(this.contentEl)
@@ -206,7 +206,7 @@ export class ManageRepoModal extends FormModal<RepoAction> {
 
   /** The switch and the file types of Git LFS. */
   private lfsSetting(r: RepoInfo): void {
-    const lfs = r.lfs ?? null;
+    const { lfs } = r;
     let on = lfs !== null && (lfs.types.length > 0 || lfs.files > 0);
     let text = (lfs?.types.length ? lfs.types : DEFAULT_LFS_TYPES).join(' ');
     const desc = [t('repoDialog.lfsDesc')];

@@ -30,7 +30,7 @@ describe('syncReport', () => {
   it('shows one notice for each type of message, and shows urgent notices longer', () => {
     const notes = syncReport(
       [
-        result({ conflicts: ['a (conflict 2026-12-11 bob).md'], readOnlyChanges: 1 }),
+        result({ conflicts: ['a (conflict 2026-12-11 10-20-30 bob).md'], readOnlyChanges: 1 }),
         result({ caseCollisions: ['Notes/A.md'], refusedPaths: ['bad\\name.md'], failed: ['What?.md'] }),
       ],
       ['Shared: unreachable'],
@@ -40,7 +40,7 @@ describe('syncReport', () => {
     // A new conflict in the same note on the same day gets the same copy name. Its notice must show again.
     expect(notes.map((n) => n.always)).toEqual([true, undefined, undefined, undefined, undefined, undefined]);
     expect(notes[0]!.text).toBe(
-      'Conflicts. Vault Collab kept the two versions:\na (conflict 2026-12-11 bob).md\nUse Show conflicts to resolve them.',
+      'Conflicts. Vault Collab kept the two versions:\na (conflict 2026-12-11 10-20-30 bob).md\nUse Show conflicts to resolve them.',
     );
     expect(notes[3]!.text).toContain('cannot read or write these files');
     expect(notes[3]!.text).toContain('What?.md');
@@ -72,6 +72,8 @@ describe('deviceLimits', () => {
       max_inline_bytes: MIB,
       max_piece_bytes: 4 * MIB,
       max_changes_per_commit: 500,
+      max_snapshot_bytes: 50 * MIB,
+      snapshot_quota_bytes: 500 * MIB,
     };
     expect(deviceLimits(service, null).maxFileBytes).toBe(25 * MIB);
     expect(deviceLimits(service, 1).maxFileBytes).toBe(MIB);

@@ -11,7 +11,6 @@ import { Deletions } from './obsidian/deletions.ts';
 import { EventSockets } from './obsidian/events.ts';
 import { FolderMarks } from './obsidian/folder-marks.ts';
 import { LiveNotes } from './obsidian/live.ts';
-import { adoptOldPlugin, oldPluginEnabled } from './obsidian/old-name.ts';
 import { RepoCommands } from './obsidian/repo.ts';
 import { Saving } from './obsidian/saving.ts';
 import { openSettings, VaultCollabSettingTab } from './obsidian/settings-tab.ts';
@@ -40,20 +39,9 @@ export default class VaultCollabPlugin extends Plugin {
   override async onload(): Promise<void> {
     const secrets = this.app.secretStorage;
     const adapter = this.app.vault.adapter;
-    const { configDir } = this.app.vault;
-    if (await oldPluginEnabled(adapter, configDir)) {
-      new Notice(t('oldPlugin.enabled'), 0);
-      return;
-    }
-    await adoptOldPlugin(adapter, configDir, this.pluginDir, secrets);
     const settings = loadSettings((await this.loadData()) as Partial<Settings> | null, Platform.isMobile, secrets);
     const files = new AdapterFiles(adapter);
     const state = new AdapterState(adapter, this.pluginDir, () => new Notice(t('state.damaged'), 0));
-    // The vault synced, but data.json does not contain its identity.
-    if (!settings.syncedVault && settings.vaultId !== null && (await state.any())) {
-      const { serviceUrl: url, username, vaultId: id } = settings;
-      settings.syncedVault = { service: null, url, username, id };
-    }
     ApiClient.version = this.manifest.version;
     const api = new ApiClient(settings.serviceUrl, settings.token, obsidianTransport);
     const services = new Services({
@@ -278,9 +266,8 @@ export default class VaultCollabPlugin extends Plugin {
   }
 
   override onunload(): void {
-    // These are missing if onload stopped early.
-    this.auto?.stop();
-    this.events?.stop();
-    this.live?.close();
+    this.auto.stop();
+    this.events.stop();
+    this.live.close();
   }
 }

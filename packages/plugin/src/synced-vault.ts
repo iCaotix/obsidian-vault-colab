@@ -6,24 +6,13 @@ import type { VaultInfo } from '@vault-collab/shared';
 // sync uses each missing note as a deletion, on all devices.
 
 export interface SyncedVault {
-  /** The public key of its service, which is the same at all addresses. Null until a service gives it. */
-  service: string | null;
+  /** The public key of its service, which is the same at all addresses. */
+  service: string;
   /** The address of the service at the last sync. */
   url: string;
   username: string;
   /** Unique at its service, also after the vault is deleted. */
   id: number;
-}
-
-/** A service, as a login finds it. */
-export interface ServiceAt {
-  service: string | null;
-  url: string;
-}
-
-/** A different service can have the same ids for other vaults. */
-export function sameService(synced: SyncedVault, at: ServiceAt): boolean {
-  return synced.service && at.service ? synced.service === at.service : synced.url === at.url;
 }
 
 /**

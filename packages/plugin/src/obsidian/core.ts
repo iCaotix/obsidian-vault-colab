@@ -66,7 +66,7 @@ export class Core {
   /** After the first sync, this Obsidian vault syncs no other vault (synced-vault.ts). */
   async rememberSynced(vault: VaultInfo): Promise<void> {
     const { service, serviceUrl: url, username, syncedVault: before } = this.settings;
-    const now = { service: service ?? before?.service ?? null, url, username, id: vault.id };
+    const now = { service: service!, url, username, id: vault.id };
     if (JSON.stringify(now) === JSON.stringify(before)) return;
     this.settings.syncedVault = now;
     await this.saveSettings();

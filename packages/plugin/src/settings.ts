@@ -15,7 +15,7 @@ export interface Settings {
   deviceName: string;
   /** The vault on the service that this Obsidian vault syncs. */
   vaultId: number | null;
-  /** The public key of the service of the current login. Null when it is not known. */
+  /** The public key of the service of the current login. Null before the first login. */
   service: string | null;
   /** The vault that this Obsidian vault synced. It must not sync a different one. Null before its first sync. */
   syncedVault: SyncedVault | null;

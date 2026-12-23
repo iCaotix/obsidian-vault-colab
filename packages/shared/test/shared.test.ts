@@ -130,7 +130,7 @@ describe('conflictPath', () => {
     expect(isCutConflictName(copy, `Other/${long}`)).toBe(false);
     expect(isCutConflictName(copy, `Notes/${'a'.repeat(252)}.txt`)).toBe(false);
     expect(isCutConflictName(copy, 'Notes/b.md')).toBe(false);
-    expect(isCutConflictName('Plan (conflict 2026-11-21 anna).md', 'Plan B.md')).toBe(false);
+    expect(isCutConflictName('Plan (conflict 2026-11-21 10-20-30 anna).md', 'Plan B.md')).toBe(false);
   });
 });
 

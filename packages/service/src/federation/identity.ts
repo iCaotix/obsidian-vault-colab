@@ -29,7 +29,7 @@ export function serviceIdentity(db: Db, config: Config): ServiceIdentity {
   if (row) {
     if (row.name !== name) {
       const peers = activePeerCount(db);
-      if (row.name !== null && peers > 0) {
+      if (peers > 0) {
         throw new Error(
           `VAULT_COLLAB_SERVER_NAME is ${name}, but ${peers} peer(s) know this service as ${row.name}. ` +
             'Change it back, or end the peerings first',

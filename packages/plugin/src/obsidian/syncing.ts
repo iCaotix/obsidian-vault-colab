@@ -87,8 +87,6 @@ export class Syncing {
     let ok = false;
     try {
       const me = await core.refreshMe();
-      // The settings can contain a session without the key of its service.
-      if (me) settings.service ??= await core.api.service();
       const vault = me && core.currentVault();
       if (!me || !vault) {
         // There was no answer, or the answer ended the session of this device (refreshMe deleted it).

@@ -155,14 +155,9 @@ export class ApiClient implements SyncApi {
     return (text ? JSON.parse(text) : null) as T;
   }
 
-  /** The public key of the service. It identifies the service at all addresses. Null when the service gives no key. */
-  async service(): Promise<string | null> {
-    try {
-      return (await this.json<Partial<FederationAbout>>('GET', '/federation/v1/about')).public_key ?? null;
-    } catch (e) {
-      if (e instanceof ApiError) return null;
-      throw e;
-    }
+  /** The public key of the service. It identifies the service at all addresses. */
+  async service(): Promise<string> {
+    return (await this.json<FederationAbout>('GET', '/federation/v1/about')).public_key;
   }
 
   // --- accounts ---
@@ -329,8 +324,7 @@ export class ApiClient implements SyncApi {
 
   /**
    * Many small files in one request (docs/design/api.md, Many files in one
-   * request). The answer does not contain all the files. A service that does not
-   * have the route gives 404.
+   * request). The answer does not contain all the files.
    */
   async blobs(mountId: number, shas: readonly string[]): Promise<Map<string, Uint8Array>> {
     return decodeBlobBatch((await this.request('GET', `/mounts/${mountId}/blobs?shas=${shas.join(',')}`)).bytes);

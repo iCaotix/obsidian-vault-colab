@@ -2,7 +2,7 @@ import { parseSetupLink, type VaultInfo } from '@vault-collab/shared';
 import { Notice } from 'obsidian';
 import type { ApiClient } from '../api.ts';
 import { t } from '../i18n/index.ts';
-import { lockedVault, sameService } from '../synced-vault.ts';
+import { lockedVault } from '../synced-vault.ts';
 import { type Core, message } from './core.ts';
 import type { EventSockets } from './events.ts';
 import { AddDeviceModal } from './modals/add-device.ts';
@@ -50,7 +50,7 @@ export class AccountCommands {
       const service = await there.service();
       // An invite makes a new account. The vault that synced here cannot belong to it.
       if (input.invite && this.core.settings.syncedVault) throw this.otherAccount();
-      this.checkService(there, service);
+      this.checkService(service);
       if (input.invite) {
         await there.register({
           invite: input.invite,
@@ -79,11 +79,11 @@ export class AccountCommands {
 
   /**
    * This check is before the login, to prevent the use of a one-time code or an
-   * invite. A different service does not have the vault that syncs here.
+   * invite. A different service can have the same ids for other vaults.
    */
-  private checkService(there: ApiClient, service: string | null): void {
+  private checkService(service: string): void {
     const synced = this.core.settings.syncedVault;
-    if (synced && !sameService(synced, { service, url: there.baseUrl })) throw this.otherAccount();
+    if (synced && synced.service !== service) throw this.otherAccount();
   }
 
   /**
@@ -97,7 +97,7 @@ export class AccountCommands {
     throw new Error(refusal);
   }
 
-  private async startSession(there: ApiClient, service: string | null, username: string): Promise<void> {
+  private async startSession(there: ApiClient, service: string, username: string): Promise<void> {
     const { core } = this;
     // The previous session and its sessions at peers end. If the device does not
     // have a token any more, the token must not stay valid until it expires.
@@ -135,7 +135,7 @@ export class AccountCommands {
     const there = this.parts.connect(serviceUrl, null);
     try {
       const service = await there.service();
-      this.checkService(there, service);
+      this.checkService(service);
       const { token, user, vault_id } = await there.setup(code, this.core.settings.deviceName);
       there.token = token;
       await this.checkUser(there, user.username, t('setup.otherAccount', this.syncedAccount()));

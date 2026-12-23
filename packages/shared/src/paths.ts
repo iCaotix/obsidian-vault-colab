@@ -167,11 +167,8 @@ export interface ConflictName {
   username: string;
 }
 
-/**
- * The counter of a second copy in the same second comes after the username,
- * which never contains a space. The names of older copies do not contain the time.
- */
-const CONFLICT_NAME = /^(.+) \(conflict (\d{4}-\d{2}-\d{2})(?: \d{2}-\d{2}-\d{2})? ([^()/\s]+)(?: \d+)?\)(\.[^./]*)?$/s;
+/** The counter of a second copy in the same second comes after the username, which never contains a space. */
+const CONFLICT_NAME = /^(.+) \(conflict (\d{4}-\d{2}-\d{2}) \d{2}-\d{2}-\d{2} ([^()/\s]+)(?: \d+)?\)(\.[^./]*)?$/s;
 
 /**
  * True if `path` can be the original of the copy, and the name of the copy

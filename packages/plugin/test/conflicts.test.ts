@@ -29,23 +29,18 @@ describe('the name of a conflict copy', () => {
     }
   });
 
-  it('can also be a name without the time', () => {
-    for (const mark of ['2026-12-11 bob', '2026-12-11 bob 2']) {
-      expect(parseConflictPath(`Plan (conflict ${mark}).md`), mark).toEqual({
-        original: 'Plan.md',
-        day: '2026-12-11',
-        username: 'bob',
-      });
-    }
-  });
-
   it('gives the first copy for a copy of a copy', () => {
-    const name = 'Plan (conflict 2026-12-11 bob) (conflict 2026-12-12 alice).md';
-    expect(parseConflictPath(name)?.original).toBe('Plan (conflict 2026-12-11 bob).md');
+    const name = 'Plan (conflict 2026-12-11 10-20-30 bob) (conflict 2026-12-12 10-20-30 alice).md';
+    expect(parseConflictPath(name)?.original).toBe('Plan (conflict 2026-12-11 10-20-30 bob).md');
   });
 
   it('is not a usual name with parentheses, and not a file in a folder with such a name', () => {
-    for (const path of ['Plan (draft).md', 'Plan (conflict).md', 'A (conflict 2026-12-11 bob)/Plan.md', 'A/x.md']) {
+    for (const path of [
+      'Plan (draft).md',
+      'Plan (conflict).md',
+      'A (conflict 2026-12-11 10-20-30 bob)/Plan.md',
+      'A/x.md',
+    ]) {
       expect(isConflictCopy(path), path).toBe(false);
     }
   });

@@ -7,7 +7,7 @@ import type { FederationAbout, FederationPing, FederationUser, PeerInfo, PeerInv
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
 import { type Config, loadConfig } from '../src/config.ts';
-import { Db, MIGRATIONS } from '../src/db.ts';
+import { Db } from '../src/db.ts';
 import { Directory } from '../src/federation/directory.ts';
 import { serviceIdentity, signBytes, verifyBytes } from '../src/federation/identity.ts';
 import { fetchPeer, peerUser, signRequest } from '../src/federation/sign.ts';
@@ -90,65 +90,8 @@ describe('GET /federation/v1/about', () => {
   });
 });
 
-describe('schema version 8', () => {
+describe('the users of a peer', () => {
   const at = '2026-12-08T00:00:00.000Z';
-
-  it('makes a new mounts table for the type remote, and keeps all the rows and the id counter', () => {
-    const file = join(root, 'migrate.sqlite');
-    const old = new Db(file, 7);
-    old.run(
-      "INSERT INTO users (username, password_hash, author_name, author_email, created_at) VALUES ('marcel', 'x', 'M', 'm@x', ?)",
-      at,
-    );
-    old.run("INSERT INTO vaults (user_id, name) SELECT id, 'Notes' FROM users");
-    old.run("INSERT INTO repos (url, branch, auth_kind, created_at) VALUES ('/r.git', 'main', 'none', ?)", at);
-    old.run("INSERT INTO mounts (vault_id, kind, repo_id) SELECT v.id, 'root', r.id FROM vaults v, repos r");
-    const kept = old.get<{ id: number }>('SELECT id FROM mounts')!.id;
-    // A newer mount that was deleted. Its id must not be used again.
-    old.run("INSERT INTO vaults (user_id, name) SELECT id, 'Other' FROM users");
-    old.run(
-      "INSERT INTO mounts (vault_id, kind, repo_id) SELECT v.id, 'root', r.id FROM vaults v, repos r WHERE v.name = 'Other'",
-    );
-    const deleted = old.get<{ id: number }>('SELECT MAX(id) AS id FROM mounts')!.id;
-    old.run('DELETE FROM mounts WHERE id = ?', deleted);
-    old.close();
-
-    const db = new Db(file);
-    expect(db.get('PRAGMA user_version')).toEqual({ user_version: MIGRATIONS.length });
-    expect(db.all('SELECT id, kind FROM mounts')).toEqual([{ id: kept, kind: 'root' }]);
-    db.run(
-      "INSERT INTO mounts (vault_id, kind, repo_id) SELECT v.id, 'root', r.id FROM vaults v, repos r WHERE v.name = 'Other'",
-    );
-    expect(db.get<{ id: number }>('SELECT MAX(id) AS id FROM mounts')!.id).toBeGreaterThan(deleted);
-
-    // A remote mount must have its offer, and the mount id at the service that owns the share.
-    const vault = db.get<{ id: number }>("SELECT id FROM vaults WHERE name = 'Notes'")!.id;
-    expect(() =>
-      db.run("INSERT INTO mounts (vault_id, kind, name, remote_mount_id) VALUES (?, 'remote', 'Trip', 7)", vault),
-    ).toThrow(/CHECK/);
-    db.run("INSERT INTO peers (name, url, public_key, created_at) VALUES ('jennys-server', 'http://j', 'k', ?)", at);
-    db.run(
-      `INSERT INTO remote_offers (peer_id, remote_share_id, recipient_id, shared_by, folder_name, mode, state, created_at)
-       SELECT p.id, 3, u.id, 'jenny@jennys-server', 'Trip', 'rw', 'active', ? FROM peers p, users u`,
-      at,
-    );
-    db.run(
-      "INSERT INTO mounts (vault_id, kind, offer_id, remote_mount_id, name) SELECT ?, 'remote', id, 7, 'Trip' FROM remote_offers",
-      vault,
-    );
-    // Its name is a top-level folder of the vault, the same as for a share mount.
-    expect(() =>
-      db.run(
-        "INSERT INTO mounts (vault_id, kind, offer_id, remote_mount_id, name) SELECT ?, 'remote', id, 8, 'trip' FROM remote_offers",
-        vault,
-      ),
-    ).toThrow(/UNIQUE/);
-    // Only one active peer for each name.
-    expect(() =>
-      db.run("INSERT INTO peers (name, url, public_key, created_at) VALUES ('Jennys-Server', 'http://k', 'k', ?)", at),
-    ).toThrow(/UNIQUE/);
-    db.close();
-  });
 
   it('gives a remote user no access to /login, and a remote mount no access to the mount endpoints', async () => {
     const db = new Db(join(root, 'remote.sqlite'));

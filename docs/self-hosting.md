@@ -175,21 +175,7 @@ docker compose up -d --build
 ```
 
 Also update the plugin on the devices. The plugin and the service are released together.
-[Upgrades](design/development.md#upgrades) tells you which versions you can skip.
-
-### From a version with the name Vault Colab
-
-The service gives the database and the working copies their new names when it starts. The names
-in the deployment are different. Thus do these steps, after a [backup](#backups):
-
-1. Stop the service with `docker compose down`, before `git pull`.
-2. In `.env` and `compose.override.yaml`, replace `VAULT_COLAB_` with `VAULT_COLLAB_` and the
-   service `vault-colab` with `vault-collab`. Also change the reverse proxy if it uses the name
-   of the container.
-3. Run the commands for an update.
-4. Update each peer at the same time. Until then, the shared folders between the two services
-   do not sync.
-5. Tell the users to [change the plugin](user-guide.md#changing-from-the-plugin-vault-colab).
+[Upgrades](design/development.md#upgrades) tells you how the versions operate together.
 
 ## Backups
 

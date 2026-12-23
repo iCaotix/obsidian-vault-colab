@@ -395,7 +395,6 @@ describe('a damaged state file', () => {
   it('is replaced when Obsidian stopped before the new file', async () => {
     const { dir, state, lost } = await store();
     await rm(file(dir, 'mount-7.json'));
-    expect(await state.any()).toBe(true);
     expect(await state.load(7)).toEqual(one);
     expect(lost()).toBe(0);
   });
@@ -420,8 +419,8 @@ describe('a damaged state file', () => {
   });
 
   it('is deleted together with the state before it', async () => {
-    const { state } = await store();
+    const { dir, state } = await store();
     await state.clear(7);
-    expect(await state.any()).toBe(false);
+    for (const name of ['mount-7.json', 'mount-7.previous.json']) expect(existsSync(file(dir, name)), name).toBe(false);
   });
 });

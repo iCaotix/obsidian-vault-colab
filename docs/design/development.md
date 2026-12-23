@@ -92,7 +92,7 @@ WARNING: Never set `VAULT_COLLAB_ALLOW_LOCAL_REMOTES` in production. With it, al
     - other modules: ownership, repo credentials and live documents
 
   Each action in `accounts.ts` and `shares.ts` is one function and writes one entry to the audit log. A rejected action writes none (`test/audit.test.ts`).
-- `store/` contains all the queries, with one module for each table (`users.ts`, `sessions.ts`, `vaults.ts`, `mounts.ts`, `shares.ts`, `repos.ts` and others). The live tables are in `live.ts`, the audit log is in `audit.ts`, and all the row types are in `rows.ts`. Outside this folder, only the migrations in `db.ts` contain SQL. Thus each query is there only one time. A store function runs one statement, or some statements that belong together. An example is the deletion of a user and all the rows that refer to them.
+- `store/` contains all the queries, with one module for each table (`users.ts`, `sessions.ts`, `vaults.ts`, `mounts.ts`, `shares.ts`, `repos.ts` and others). The live tables are in `live.ts`, the audit log is in `audit.ts`, and all the row types are in `rows.ts`. Outside this folder, only the schema in `db.ts` contains SQL. Thus each query is there only one time. A store function runs one statement, or some statements that belong together. An example is the deletion of a user and all the rows that refer to them.
 - `repos.ts` contains `RepoManager`, which owns the clones and their lock. `work-backups.ts` makes the backups of the working copies on the host, and gets access to a clone only through the lock of the manager. `autosave.ts` does the automatic saves, and `main.ts` runs it each minute. `uploads.ts` writes the raw uploads of a device to the disk and into a clone, and records for one hour who uploaded each file. `snapshots.ts` keeps the encrypted web pages and deletes them at their time ([Web pages](web-pages.md)).
 - `admin/` is the admin page, in TypeScript with Preact:
     - `index.html` is an empty page, `admin.css` contains the styles, and `main.tsx` draws `app.tsx` into the body.
@@ -144,4 +144,8 @@ The tests start their services from one fixture, `test/service.ts`. Each `descri
 
 ## Upgrades
 
-A service and a plugin can upgrade from all lower versions, if the step includes a maximum of one new major version. For example, these steps are possible: 0.2 to 0.3 or to 0.6.2, 1.1 to 2.0, and 1.4 to 2.3.1. A step from 1.1 to 3.2 is not necessarily possible. This rule includes the database migrations and the state of the plugin (`data.json` and its state folder). A migration can be removed when it is two major versions old. The plugin and the service are released together. In 0.x, there is no guarantee that an older plugin operates with a newer service, or a newer plugin with an older service. Thus the protocol has no compatibility fields for them.
+The plugin and the service are released together, and the protocol between them has no fields for other versions. Update the service first, then the plugin on the devices. Update peers at the same time.
+
+The service opens only a database with its own schema version (`SCHEMA_VERSION` in `db.ts`). With a different version, it stops when it starts and does not change the database. There are no migrations.
+
+A change of the schema increases `SCHEMA_VERSION` and adds a migration from the version before it. The same rule applies to the state of the plugin (`data.json` and its state folder): if a change makes the state of the version before it incorrect, the change also converts that state.

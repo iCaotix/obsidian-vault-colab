@@ -31,10 +31,10 @@ export interface ServiceLimits {
   max_inline_bytes: number;
   max_piece_bytes: number;
   max_changes_per_commit: number;
-  /** The largest web page (docs/design/web-pages.md). A service of an older version does not give it. */
-  max_snapshot_bytes?: number;
+  /** The largest web page (docs/design/web-pages.md). */
+  max_snapshot_bytes: number;
   /** All the web pages of one user together. */
-  snapshot_quota_bytes?: number;
+  snapshot_quota_bytes: number;
 }
 
 export interface SyncLimits {
@@ -242,8 +242,8 @@ export interface RepoInfo {
   /** Repo paths, in the syntax of a device's ignore list. */
   ignore: string;
   owners: string[];
-  /** Null when the repo does not use Git LFS (docs/design/git-lfs.md). A service of an older version does not give it. */
-  lfs?: RepoLfsInfo | null;
+  /** Null when the repo does not use Git LFS (docs/design/git-lfs.md). */
+  lfs: RepoLfsInfo | null;
 }
 
 export interface RepoLfsInfo {
@@ -309,8 +309,8 @@ export interface MeResponse {
   shares_offered: OfferedShareInfo[];
   remote_offers: RemoteOfferInfo[];
   limits: ServiceLimits;
-  /** The newest is first. A service of an older version, and a peer, do not give them. */
-  snapshots?: SnapshotInfo[];
+  /** The newest is first. */
+  snapshots: SnapshotInfo[];
 }
 
 // --- web pages (docs/design/web-pages.md) --------------------------------------
@@ -346,8 +346,8 @@ export interface TreeFile {
   path: string;
   sha: string;
   size: number;
-  /** The time of the last change, in milliseconds. A service of an older version does not give it. */
-  mtime?: number;
+  /** The time of the last change, in milliseconds. */
+  mtime: number;
 }
 
 export interface TreeResponse {

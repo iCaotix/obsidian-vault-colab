@@ -27,6 +27,7 @@ export const repo = (r: Partial<RepoInfo> & Pick<RepoInfo, 'id'>): RepoInfo => (
   autosave_idle_minutes: 120,
   ignore: '',
   owners: [],
+  lfs: null,
   ...r,
 });
 

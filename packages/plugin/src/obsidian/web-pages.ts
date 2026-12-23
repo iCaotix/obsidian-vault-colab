@@ -46,8 +46,8 @@ export class WebPageCommands {
     const me = await this.core.requireMe();
     if (!me) return;
     const max = me.limits.max_snapshot_bytes;
-    if (max === undefined || me.limits.snapshot_quota_bytes === 0) {
-      new Notice(t(max === undefined ? 'webPage.notSupported' : 'webPage.off'));
+    if (me.limits.snapshot_quota_bytes === 0) {
+      new Notice(t('webPage.off'));
       return;
     }
     if (!shareableRoot(this.core.currentVault(), target.path)) {

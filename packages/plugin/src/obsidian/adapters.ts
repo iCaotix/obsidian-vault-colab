@@ -216,12 +216,6 @@ export class AdapterState implements StateStore {
     });
   }
 
-  /** True if this device has the sync state of a mount. */
-  async any(): Promise<boolean> {
-    if (!(await this.adapter.exists(this.dir))) return false;
-    return (await this.adapter.list(this.dir)).files.some((f) => /\/mount-\d+(\.previous)?\.json$/.test(f));
-  }
-
   async forget(): Promise<void> {
     if (await this.adapter.exists(this.dir)) await this.adapter.rmdir(this.dir, true);
   }

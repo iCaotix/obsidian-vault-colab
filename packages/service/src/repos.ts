@@ -10,7 +10,15 @@ import { type CheckedChange, KeyedMutex } from './git/commit.ts';
 import { GitError, git } from './git/exec.ts';
 import { allowedHosts, privateHostProblem, repoHost, repoUrlProblem } from './git/hosts.ts';
 import { LfsClient, lfsEndpoint } from './git/lfs.ts';
-import { BareRepo, contentSize, type Identity, PushRejectedError, type TreeChange, WORK_REF } from './git/repo.ts';
+import {
+  BareRepo,
+  contentSize,
+  HOST_WORK_REF,
+  type Identity,
+  PushRejectedError,
+  type TreeChange,
+  WORK_REF,
+} from './git/repo.ts';
 import { parseSshTarget, scanHostKeys } from './git/ssh.ts';
 import { currentWork, followBranch, revert, save, stage, unsavedChanges, type WorkCopy } from './git/work.ts';
 import { lfsAttributes, RepoLfs, withLfsTypes } from './lfs.ts';
@@ -135,7 +143,7 @@ export class RepoManager {
     await mkdir(this.config.clonesDir, { recursive: true });
     const repo = await BareRepo.clone(row.url, dir, row.branch, this.auth(row));
     repo.lfs = this.lfsOf(row);
-    const backup = await repo.backup();
+    const backup = await repo.resolve(HOST_WORK_REF);
     await repo.lfs.afterFetch([await repo.head(), backup]);
     // The clone was lost. The working copy comes back from its backup on the host.
     if (backup && !(await repo.resolve(WORK_REF))) {
@@ -147,8 +155,7 @@ export class RepoManager {
 
   /**
    * A stop during a verify leaves the clone with the working copy at a different
-   * name. Use this when the service starts, before it accepts requests. It also
-   * finds a working copy at the ref of a service with the name "Vault Colab".
+   * name. Use this when the service starts, before it accepts requests.
    */
   async recoverClones(): Promise<void> {
     if (!existsSync(this.config.clonesDir)) return;
@@ -158,13 +165,6 @@ export class RepoManager {
     for (const name of dirs) {
       if (name && (await restorePrevious(join(this.config.clonesDir, name)))) {
         console.warn(`${name}: the service stopped during a verify. The clone from before the verify is back`);
-      }
-    }
-    for (const name of await readdir(this.config.clonesDir)) {
-      if (/^\d+\.git$/.test(name)) {
-        await new BareRepo(join(this.config.clonesDir, name), '', { kind: 'none' })
-          .adoptOldWork()
-          .catch((e: unknown) => console.error(`${name}: could not rename the ref of the working copy:`, e));
       }
     }
   }

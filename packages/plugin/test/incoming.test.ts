@@ -26,7 +26,12 @@ class Service implements SyncApi {
 
   async tree() {
     const files = await Promise.all(
-      [...this.files].map(async ([path, data]) => ({ path, sha: await gitBlobSha(data), size: data.byteLength })),
+      [...this.files].map(async ([path, data]) => ({
+        path,
+        sha: await gitBlobSha(data),
+        size: data.byteLength,
+        mtime: 1,
+      })),
     );
     return { head: 'a'.repeat(40), files, unsaved: [], ignore: '' };
   }

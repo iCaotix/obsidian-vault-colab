@@ -322,10 +322,10 @@ export class Vault {
   async logIn(token, username, vaultId) {
     await this.eval(
       `const core = app.plugins.plugins["${PLUGIN}"].status.core;
-			 Object.assign(core.settings, { token: args.token, username: args.username, vaultId: args.vaultId, serviceUrl: args.url });
+			 Object.assign(core.settings, { token: args.token, username: args.username, vaultId: args.vaultId, serviceUrl: args.url, service: args.service });
 			 await core.saveSettings();
 			 await app.plugins.disablePlugin("${PLUGIN}"); await app.plugins.enablePlugin("${PLUGIN}"); return true;`,
-      { token, username, vaultId, url: SERVICE },
+      { token, username, vaultId, url: SERVICE, service: (await api(null, 'GET', '/federation/v1/about')).public_key },
     );
     await this.ready();
   }

@@ -80,8 +80,8 @@ export function decryptSecret(masterKey: Buffer, blob: Uint8Array): string {
  * file get the same id. The id gives no data about the repo or the path.
  */
 export function liveDocumentId(masterKey: Buffer, repoId: number, repoPath: string): string {
-  // Do not change this text. The database has one id for each path, and a
-  // different text gives different ids.
+  // Do not change this text. A different text gives different ids, and the database
+  // accepts only one id for each path.
   const key = Buffer.from(hkdfSync('sha256', masterKey, '', 'vault-colab live document id', 32));
   return createHmac('sha256', key).update(`${repoId}\0${repoPath}`).digest('base64url');
 }

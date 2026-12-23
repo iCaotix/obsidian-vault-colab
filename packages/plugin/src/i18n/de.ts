@@ -243,8 +243,6 @@ export const de: Texts = {
     'Nicht synchronisiert, weil sich die Namen nur in Groß- und Kleinschreibung unterscheiden, was macOS und Windows nicht auseinanderhalten. Benenne jeweils eine um. Liegen die Dateien schon im Git-Repo, benenne dort mit einem anderen Git-Client eine um:\n{paths}',
   'report.refusedPaths':
     'Nicht synchronisiert, weil diese Pfade nicht erlaubt sind (ein Ordner „..“ oder „.git“, oder ein Backslash):\n{paths}',
-  'oldPlugin.enabled':
-    'Das Plugin Vault Colab heißt jetzt Vault Collab. Deaktiviere das Plugin Vault Colab in den Einstellungen von Obsidian und starte Obsidian neu. Deinstalliere es erst, wenn Vault Collab dein Konto zeigt.',
   'state.damaged':
     'Die Synchronisierungsdaten dieses Geräts waren beschädigt. Die nächste Synchronisierung vergleicht alle Dateien neu. Es geht kein Text verloren, aber eine Notiz, die ein anderes Gerät gelöscht hat, kann zurückkommen.',
   'report.failed':
@@ -521,7 +519,6 @@ export const de: Texts = {
   'webPage.noNotes': 'In {name} sind keine Notizen.',
   'webPage.onlyOwn': 'Als Webseite teilen kannst du nur Notizen in deinem eigenen Repo.',
   'webPage.tooLarge': 'Die Seite hat {size}. Der Dienst nimmt maximal {max} an.',
-  'webPage.notSupported': 'Der Dienst hat keine Webseiten. Sein Admin muss ihn aktualisieren.',
   'webPage.off': 'Der Admin des Dienstes hat Webseiten ausgeschaltet.',
   'webPage.deleteConfirm': 'Die Webseite {title} löschen? Der Link funktioniert dann nicht mehr.',
   'webPage.deleteConfirmOther':

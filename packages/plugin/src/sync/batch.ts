@@ -1,18 +1,9 @@
 import { LIMITS } from '@vault-collab/shared';
-import { ApiError } from '../api.ts';
 import type { SyncApi } from './types.ts';
 
 // docs/design/sync.md, Downloads. The sync gets small files in groups. Each group
 // starts at the file that the sync needs now, and continues with the next files
 // in the sequence of the sync. Thus the device keeps only one group in memory.
-
-/**
- * Mounts at a service that does not have the route for many files: 404 from an
- * older service, or 403 from an older peer, which does not permit it for its
- * remote users. The device then gets each file alone, and that request gives
- * the real error if there is one.
- */
-const unsupported = new Set<number>();
 
 export class BlobGroups {
   private readonly api: SyncApi;
@@ -46,7 +37,7 @@ export class BlobGroups {
 
   private async getGroup(sha: string): Promise<void> {
     const start = this.position.get(sha);
-    if (start === undefined || unsupported.has(this.mountId)) return;
+    if (start === undefined) return;
     // The files that the sync did not use stay out of memory.
     this.got.clear();
     const group: string[] = [];
@@ -59,11 +50,6 @@ export class BlobGroups {
       bytes += f.size;
     }
     for (const s of group) this.asked.add(s);
-    try {
-      for (const [s, b] of await this.api.blobs(this.mountId, group)) this.got.set(s, b);
-    } catch (e) {
-      if (!(e instanceof ApiError && (e.status === 404 || e.status === 403))) throw e;
-      unsupported.add(this.mountId);
-    }
+    for (const [s, b] of await this.api.blobs(this.mountId, group)) this.got.set(s, b);
   }
 }
