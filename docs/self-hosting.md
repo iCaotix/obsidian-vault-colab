@@ -108,7 +108,9 @@ A different reverse proxy must do these three things:
 - Reject `/admin` and all the paths below it.
 
 To make sure that the service is available, open `https://notes.example.com/healthz`. It shows
-`{"ok":true}`.
+`{"ok":true}`. An uptime monitor can request the same address. Run the monitor on a different
+computer. Thus it also tells you when the server is off. The address needs no login, and requests
+to it are not in the log.
 
 ### 5. Open the admin page
 

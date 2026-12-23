@@ -133,7 +133,6 @@ These items are not planned:
   copy of a note that a different device deleted. Thus the note comes back. Remotely Save does
   the same (finding V3 of the [scenario tests](docs/scenario-tests.md#findings)). A fix needs a
   record of deletions on the service
-- an uptime probe of `/healthz`
 - live editing of canvases and bases
 - a login through an identity provider (OIDC)
 - these suggested settings:
