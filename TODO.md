@@ -172,7 +172,9 @@ These items are not planned:
   of Obsidian Sync is an example for the view. It has the versions on the left, the selected
   version on the right, **Restore**, and a list of deleted files to restore some together.
   Obsidian Git also shows the last author of each line adjacent to the text. This is only on
-  desktop, because it uses `git blame`. The service can run that for phones also.
+  desktop, because it uses `git blame`. The service can run that for phones also. In Notion,
+  each person who can edit a page can see its history and restore a version. Here, the history
+  is already in Git, and only the view is missing.
 - **Attachments and links across the edge of a share**. A vault can keep its attachments in one
   folder, for example `Attachments/`. If a note in a share uses a picture from there, the
   recipient never gets the picture. If the recipient pastes a picture into a shared note, the
@@ -213,7 +215,10 @@ These items are not planned:
   Shared folders have marks. The pane shows the user, the notes, the time, and if a change is
   saved. It opens the note or its diff. Obsidian Sync has a similar pane, Sync history. One pane
   for recent changes, unsaved files and conflicts can open with `workspace.ensureSideLeaf`. It
-  can also show the sync status on a phone, because Obsidian mobile has no status bar.
+  can also show the sync status on a phone, because Obsidian mobile has no status bar. The inbox
+  of Notion adds two functions: an entry stays marked until the user reads it, and the user
+  selects for each page which changes give a message. The mentions of the
+  [ideas from Notion](#parked) can go into the same pane.
 - **A preview before the first sync of a vault with notes**. The first sync of a full vault with
   a full repo merges all the files and makes conflict copies. This first step has the highest
   risk. Solution: show the result before the sync (uploads, downloads, conflict copies) and ask.
@@ -221,7 +226,8 @@ These items are not planned:
   change safely from one of them.
 - **Share with a group**. A family or a small team uses one share for each person and folder.
   The owner must add each new person to each folder. Solution: the owner offers the folder to a
-  group, and people join or leave the group.
+  group, and people join or leave the group. Notion has this function with the same access levels
+  as for one person.
 
 **Ideas from Obsidian Sync**. These are functions of its core plugin that this plugin can also
 have, with the public API if there is no note. The code of Obsidian is not open. The terms of
@@ -300,6 +306,67 @@ These are the ideas:
 - **Marks for unsaved lines in the editor**. **Show unsaved changes** reverts only full files.
   Solution: a mark in the margin at each line that is different from Git. A click shows the
   previous text and **Revert this change**.
+
+**Ideas from Notion.** Notion keeps pages in its own database on its own servers. Here, notes
+are files in Git. Thus only the functions for people who work together are applicable.
+
+These functions are not included:
+
+- databases, forms and automations, because Obsidian has Bases and community plugins for them
+- synced blocks, backlinks and templates, because Obsidian has embeds, links and templates
+- an AI assistant. An agent can have its own account with one shared folder. The author of its
+  commits is then this account
+- the list of the people who looked at a page, because it tells the owner what other people read
+- a public page that changes with the notes. This is
+  [decided](docs/design/web-pages.md#decided-against)
+- messages by email or push while Obsidian is closed. The service has no mail server, and a
+  plugin cannot get a push message
+
+These are the ideas:
+
+- `S` **Comments and suggestions with a different plugin.** In Notion, a user selects a text and
+  writes a comment. Other people answer, and one of them resolves it. A suggestion changes the
+  text only after a person accepts it. The community plugin
+  [Relay Comments](https://community.obsidian.md/plugins/relay-comments) (MIT) has these
+  functions. It writes them into the note as CriticMarkup, for example `{>>comment<<}`, and tells
+  that it makes no network requests. Thus the comments sync as text, also into the Git history.
+
+  First, test it with this plugin, before any new code:
+  - two people comment in one live note, and a person resolves a comment while the other types
+  - the name of the author, which comes from the `data.json` of that plugin
+  - a conflict and a merge in a line with a comment
+  - a web page of the note. A comment must not show on a public page
+
+  If the test is successful, describe it in the user guide. If not, the necessary functions are
+  known for a decision.
+- `M` **Mentions.** `@bob` in a shared note gives Bob a message, now if Obsidian is open, and if
+  not, at the next start. While a user types `@`, a list shows the people who have the folder.
+  The text in the note stays usual text. The service finds new mentions when the working copy
+  changes, and sends a message only to a user who has access to the note. The events contain no
+  content now. Thus the event only tells the mount and the path. A mention also needs a list of
+  the messages that a user did not read, in the database.
+- `! M` **Keep a subfolder out of a share.** In Notion, a subpage can have less access than its
+  page. Here, a share always includes all its subfolders. Thus a user must move private notes out
+  of `Projects/Trip/` before they share it. Solution: the share has a list of subfolders that the
+  recipient does not get. The service must apply it to the tree, blobs, changes, live notes and
+  events. If a user adds a subfolder to the list later, the sync of the recipient removes it. A
+  file with the same path from the recipient is rejected with a reason. The reason tells the
+  recipient that the folder exists.
+- `! L` **Access for comments only**, between *Read only* and *Can edit*. Notion has this level.
+  It is only useful after the test of comments above. The service accepts a change of such a user
+  only if the note is the same without its comments and suggestions. The live server must have the
+  same rule, and it must examine each update before the other people get it.
+- `S` **Update a web page behind its link.** Now a new version of the notes needs a new link, and
+  the user must send it again. Solution: **Update** in the list of web pages renders the same note
+  or folder again, encrypts it with the same key and a new IV, and replaces the file when the
+  upload is complete. The page stays a fixed snapshot, because it changes only when the user asks.
+  Only the device with the key can do this. It must also record the path of the note.
+- `S` **Show who is in a note, before you open it.** Notion shows the people on a page. Here, the
+  names show only after the user opens the note. The live server knows them. A mark in the file
+  explorer, as for shared folders, can show them for the notes of a mount.
+- `S` **Ask for edit access.** A recipient with *Read only* clicks **Ask for edit access**, and
+  the owner gets a notice with **Permit**. In a small group, a message to the owner is
+  sufficient. Thus this has the lowest priority.
 
 **Ideas from a review of the code for large files.** These items only make the service faster:
 
