@@ -376,7 +376,7 @@ describe('sync engine against the service', () => {
     expect(share!.conflicts).toEqual([copy]);
     expect(anna.files.text('Trip/Packing.md')).toContain('big tent');
     expect(anna.files.text(copy)).toContain('small tent');
-    expect(await remoteFile('marcel', 'Projects/Trip/Packing (conflict 2026-11-21 anna).md')).toContain('small tent');
+    expect(await remoteFile('marcel', `Projects/${copy}`)).toContain('small tent');
   });
 
   it('gives an edit priority over a deletion', async () => {

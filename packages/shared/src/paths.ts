@@ -134,16 +134,18 @@ function cutToBytes(text: string, max: number): string {
 }
 
 /** In the time zone of the device or of the service. */
-function localDay(date: Date): string {
+function localTime(date: Date): string {
   const two = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+  const day = `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+  // Windows does not permit a colon in a name.
+  return `${day} ${two(date.getHours())}-${two(date.getMinutes())}-${two(date.getSeconds())}`;
 }
 
 /**
  * The path for the version that does not stay in the file after a conflict
  * (docs/design/sync.md, Conflict handling): "Notes/Plan.md" ->
- * "Notes/Plan (conflict 2026-11-21 anna).md". If the name of the copy is too
- * long for a file system, it contains only the start of the first name.
+ * "Notes/Plan (conflict 2026-11-21 14-32-05 anna).md". If the name of the copy
+ * is too long for a file system, it contains only the start of the first name.
  */
 export function conflictPath(path: string, username: string, date: Date, attempt = 0): string {
   const slash = path.lastIndexOf('/');
@@ -151,7 +153,7 @@ export function conflictPath(path: string, username: string, date: Date, attempt
   const name = path.slice(slash + 1);
   const dot = name.lastIndexOf('.');
   const counter = attempt > 0 ? ` ${attempt + 1}` : '';
-  const mark = ` (conflict ${localDay(date)} ${username}${counter})`;
+  const mark = ` (conflict ${localTime(date)} ${username}${counter})`;
   // If the name must be shorter, a long text after the last dot is not an extension.
   const tooLong = bytesOf(name + mark) > MAX_NAME_BYTES;
   const hasExt = dot > 0 && !(tooLong && bytesOf(name.slice(dot)) > MAX_EXTENSION_BYTES);
@@ -165,8 +167,11 @@ export interface ConflictName {
   username: string;
 }
 
-/** The counter of a second copy on the same day comes after the username, which never contains a space. */
-const CONFLICT_NAME = /^(.+) \(conflict (\d{4}-\d{2}-\d{2}) ([^()/\s]+)(?: \d+)?\)(\.[^./]*)?$/s;
+/**
+ * The counter of a second copy in the same second comes after the username,
+ * which never contains a space. The names of older copies do not contain the time.
+ */
+const CONFLICT_NAME = /^(.+) \(conflict (\d{4}-\d{2}-\d{2})(?: \d{2}-\d{2}-\d{2})? ([^()/\s]+)(?: \d+)?\)(\.[^./]*)?$/s;
 
 /**
  * True if `path` can be the original of the copy, and the name of the copy

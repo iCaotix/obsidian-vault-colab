@@ -29,6 +29,16 @@ describe('the name of a conflict copy', () => {
     }
   });
 
+  it('can also be a name without the time', () => {
+    for (const mark of ['2026-12-11 bob', '2026-12-11 bob 2']) {
+      expect(parseConflictPath(`Plan (conflict ${mark}).md`), mark).toEqual({
+        original: 'Plan.md',
+        day: '2026-12-11',
+        username: 'bob',
+      });
+    }
+  });
+
   it('gives the first copy for a copy of a copy', () => {
     const name = 'Plan (conflict 2026-12-11 bob) (conflict 2026-12-12 alice).md';
     expect(parseConflictPath(name)?.original).toBe('Plan (conflict 2026-12-11 bob).md');

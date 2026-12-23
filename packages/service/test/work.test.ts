@@ -2,9 +2,9 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
-  conflictPath,
   type HeadsResponse,
   type MeResponse,
+  parseConflictPath,
   type TreeResponse,
   type UnsavedResponse,
 } from '@vault-colab/shared';
@@ -29,6 +29,9 @@ async function vault(s: Service, name: string) {
   const v = await s.vaultWithRepo('marcel', name);
   return { remote: v.remote, repoId: v.repo.id, vaultId: v.vault.id, mount: v.mount };
 }
+
+const copiesOf = (tree: TreeResponse, original: string) =>
+  tree.files.map((f) => f.path).filter((path) => parseConflictPath(path)?.original === original);
 
 /** A push from a different Git client. */
 async function pushFromOutside(s: Service, remote: string, files: Record<string, string | null>) {
@@ -88,7 +91,7 @@ describe('the working copy, when a different Git client changes the branch', () 
     const tree = await s.ok<TreeResponse>('marcel', 'GET', `/mounts/${mount}/tree`);
     expect(await blob(s, 'marcel', mount, 'Merge.md')).toBe('ONE\ntwo\nTHREE\n');
     expect(await blob(s, 'marcel', mount, 'Clash.md')).toBe('theirs\n');
-    const copy = conflictPath('Clash.md', 'marcel', new Date());
+    const [copy] = copiesOf(tree, 'Clash.md') as [string];
     expect(await blob(s, 'marcel', mount, copy)).toBe('mine\n');
     // An edit has priority over a deletion, in the two directions.
     expect(await blob(s, 'marcel', mount, 'Gone.md')).toBe('gone, but edited outside\n');
@@ -96,7 +99,7 @@ describe('the working copy, when a different Git client changes the branch', () 
     expect(tree.unsaved!.sort()).toEqual([copy, 'Edited.md', 'Merge.md', 'New.md'].sort());
   });
 
-  it('keeps an unsaved conflict copy when a second push on the same day makes one more', async () => {
+  it('keeps an unsaved conflict copy when a second push makes one more', async () => {
     const { remote, mount } = await vault(s, 'Two pushes');
     const edit = async (text: string) =>
       s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
@@ -109,14 +112,17 @@ describe('the working copy, when a different Git client changes the branch', () 
 
     await edit('first edit\n');
     await pushFromOutside(s, remote, { 'Plan.md': 'first push\n' });
-    const [first, second] = [0, 1].map((n) => conflictPath('Plan.md', 'marcel', new Date(), n)) as [string, string];
+    const copies = async () => copiesOf(await s.ok<TreeResponse>('marcel', 'GET', `/mounts/${mount}/tree`), 'Plan.md');
+    const [first] = (await copies()) as [string];
     expect(await blob(s, 'marcel', mount, first)).toBe('first edit\n');
 
     await edit('second edit\n');
     await pushFromOutside(s, remote, { 'Plan.md': 'second push\n' });
     expect(await blob(s, 'marcel', mount, 'Plan.md')).toBe('second push\n');
     expect(await blob(s, 'marcel', mount, first)).toBe('first edit\n');
-    expect(await blob(s, 'marcel', mount, second)).toBe('second edit\n');
+    const others = (await copies()).filter((path) => path !== first);
+    expect(others).toHaveLength(1);
+    expect(await blob(s, 'marcel', mount, others[0]!)).toBe('second edit\n');
   });
 });
 

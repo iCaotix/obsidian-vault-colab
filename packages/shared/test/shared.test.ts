@@ -96,10 +96,10 @@ describe('conflictPath', () => {
   const day = new Date(2026, 10, 21, 0, 30);
   const bytes = (path: string) => new TextEncoder().encode(path.slice(path.lastIndexOf('/') + 1)).length;
 
-  it('uses the local date, also immediately after midnight', () => {
-    expect(conflictPath('Notes/Plan.md', 'anna', day)).toBe('Notes/Plan (conflict 2026-11-21 anna).md');
-    expect(conflictPath('Plan.md', 'anna', new Date(2026, 10, 21, 23, 30), 1)).toBe(
-      'Plan (conflict 2026-11-21 anna 2).md',
+  it('uses the local date and time, also immediately after midnight', () => {
+    expect(conflictPath('Notes/Plan.md', 'anna', day)).toBe('Notes/Plan (conflict 2026-11-21 00-30-00 anna).md');
+    expect(conflictPath('Plan.md', 'anna', new Date(2026, 10, 21, 23, 30, 5), 1)).toBe(
+      'Plan (conflict 2026-11-21 23-30-05 anna 2).md',
     );
   });
 

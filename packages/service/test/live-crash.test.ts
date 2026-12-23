@@ -4,7 +4,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
-import { conflictPath, type LiveResponse } from '@vault-colab/shared';
+import { type LiveResponse, parseConflictPath } from '@vault-colab/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { git } from '../src/git/exec.ts';
@@ -99,10 +99,12 @@ const inGit = async (path: string) =>
     await git(['show', `main:${path}`], { cwd: remote }).catch(() => ({ stdout: Buffer.from('<missing>') }))
   ).stdout.toString();
 
+const workFiles = async () =>
+  (await api<{ files: { path: string; sha: string }[] }>('GET', `/mounts/${mount}/tree`)).files;
+
 /** The file in the working copy, saved or not saved. */
 const inWork = async (path: string) => {
-  const tree = await api<{ files: { path: string; sha: string }[] }>('GET', `/mounts/${mount}/tree`);
-  const file = tree.files.find((f) => f.path === path);
+  const file = (await workFiles()).find((f) => f.path === path);
   if (!file) return '<missing>';
   return (
     await fetch(`${base}/mounts/${mount}/blob/${file.sha}`, { headers: { authorization: `Bearer ${token}` } })
@@ -194,10 +196,14 @@ describe('a service that is stopped during a live edit', () => {
     await git(['push', '--quiet', 'origin', 'main'], { cwd: clone });
 
     await start();
-    const copy = conflictPath('Plan.md', 'marcel', new Date());
-    expect(await untilInWork(copy, (t) => t !== '<missing>')).toBe(
-      'one\ntwo\ntyped before the crash\ntyped before the second crash\n',
-    );
+    const isCopy = (path: string) => parseConflictPath(path)?.original === 'Plan.md';
+    let copy: string | undefined;
+    for (let i = 0; i < 100 && !copy; i++) {
+      if (i > 0) await new Promise((r) => setTimeout(r, 100));
+      copy = (await workFiles()).find((f) => isCopy(f.path))?.path;
+    }
+    expect(parseConflictPath(copy!)?.username).toBe('marcel');
+    expect(await inWork(copy!)).toBe('one\ntwo\ntyped before the crash\ntyped before the second crash\n');
     expect(await inWork('Plan.md')).toBe('one\ntwo\ntyped before the crash\nfrom outside\n');
   });
 });

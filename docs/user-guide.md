@@ -250,7 +250,7 @@ commit, file by file:
 | did not change the file | all changes | Your unsaved version stays. |
 | made the same change to the file | edited it | The file is no longer unsaved. You do not have to do anything. |
 | changed different lines of a `.md` or `.txt` file | edited it | The two changes merge, and the result stays unsaved. |
-| changed the same lines, or a file that is not text | edited it | The version of the commit is at the path. Your version is a conflict copy in the same folder, for example `Packing (conflict 2026-12-09 anna).md`. |
+| changed the same lines, or a file that is not text | edited it | The version of the commit is at the path. Your version is a conflict copy in the same folder, for example `Packing (conflict 2026-12-09 14-32-05 anna).md`. |
 | deleted the file | edited it | Your edit has priority, and the file stays. |
 | edited the file | deleted it | The edit of the commit has priority, and the file comes back. |
 
