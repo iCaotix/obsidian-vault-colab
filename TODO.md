@@ -380,7 +380,6 @@ rules apply: use the ideas, never the code.
 | [Use the plugin with other people before new features](#use-the-plugin-with-other-people-before-new-features) | Architecture | Test | `M?` | Decision, testing by human |
 | [Separate the Git work from the service](#separate-the-git-work-from-the-service) | Architecture | Feature | `! L?` | Decision, implementation |
 | [Protect API keys and plugin code in .obsidian](#protect-api-keys-and-plugin-code-in-obsidian) | Architecture | Problem | `! M?` | Decision, implementation |
-| [Test the sync with random operations](#test-the-sync-with-random-operations) | Sync | Test | `S?` | Implementation |
 | [Show the progress of a long sync](#show-the-progress-of-a-long-sync) | Sync | Feature | `S?` | Implementation |
 | [Do not download a file that only moved](#do-not-download-a-file-that-only-moved) | Sync | Speed | `S?` | Implementation |
 | [Scan the vault faster](#scan-the-vault-faster) | Sync | Speed | `! M?` | Implementation |
@@ -475,16 +474,6 @@ repo. If a different user changed the code of a plugin, the device asks before i
 code.
 
 **Decision:** are the two questions necessary, or is a warning sufficient?
-
-### Test the sync with random operations
-
-The tests of the sync contain fixed cases. A short trial with three devices and random new
-notes, edits, renames and syncs lost no text, and all the devices had the same files at the end.
-
-**Solution:** make this a permanent test with a fixed seed, and a longer run by hand. Also add
-deletions, saves, live notes, shares, pushes from a different Git client and stops during a
-sync. After each run, all the devices must have the same files, and each typed line
-must be in a note or in a conflict copy, if no user deleted it.
 
 ### Show the progress of a long sync
 
