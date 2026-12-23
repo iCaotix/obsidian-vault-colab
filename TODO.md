@@ -155,7 +155,8 @@ is a push to GitHub from the phone. The design, the results and the steps are in
 
 **Decision:** the [open questions](docs/encryption-plan.md#open-questions) of the plan. For
 example, do the owners of a repo share one token for the Git host, or does each owner enter
-their own?
+their own? Also decide first if the Git work moves to a [separate
+part](#separate-the-git-work-from-the-service), because this changes most steps of the plan.
 
 ## Parked
 
@@ -304,8 +305,15 @@ the plugin, uploads its copy of a note that a different device deleted. Thus the
 back. Remotely Save does the same (finding V3 of the [scenario
 tests](docs/scenario-tests.md#findings)). A fix needs a record of deletions on the service.
 
+**A second accepted problem.** If the service loses a clone, it uses the backup of the working
+copy on the Git host, or the branch if there is no backup. The devices then also go back to that
+state, and lose the unsaved changes after it. The service does not own the content. Thus the
+last state in Git has priority.
+
 **Sync and Git**
 
+- a store for the content on the service, for example a change log, with Git only as an export.
+  Git is the store, because the users own their content and it has an unlimited history
 - a function that skips a file that crashed Obsidian
 - a conflict solution that selects the newer or the larger file, because it loses text
 - branches, staged files and amended commits
@@ -369,6 +377,12 @@ rules apply: use the ideas, never the code.
 
 | Item | Area | Type | Size | Work |
 | --- | --- | --- | --- | --- |
+| [Use the plugin with other people before new features](#use-the-plugin-with-other-people-before-new-features) | Architecture | Test | `M?` | Decision, testing by human |
+| [Add a version to the protocol](#add-a-version-to-the-protocol) | Architecture | Problem | `M?` | Implementation |
+| [Separate the Git work from the service](#separate-the-git-work-from-the-service) | Architecture | Feature | `! L?` | Decision, implementation |
+| [Use one rule for conflicts in open and closed notes](#use-one-rule-for-conflicts-in-open-and-closed-notes) | Architecture | Problem | `! M?` | Decision, implementation |
+| [Protect API keys and plugin code in .obsidian](#protect-api-keys-and-plugin-code-in-obsidian) | Architecture | Problem | `! M?` | Decision, implementation |
+| [Test the sync with random operations](#test-the-sync-with-random-operations) | Sync | Test | `S?` | Implementation |
 | [Show the progress of a long sync](#show-the-progress-of-a-long-sync) | Sync | Feature | `S?` | Implementation |
 | [Do not download a file that only moved](#do-not-download-a-file-that-only-moved) | Sync | Speed | `S?` | Implementation |
 | [Scan the vault faster](#scan-the-vault-faster) | Sync | Speed | `! M?` | Implementation |
@@ -392,6 +406,107 @@ rules apply: use the ideas, never the code.
 | [Store an upload without the lock of the repo](#store-an-upload-without-the-lock-of-the-repo) | Large files | Speed | `S?` | Implementation |
 | [Do not compress files that do not become smaller](#do-not-compress-files-that-do-not-become-smaller) | Large files | Speed | `S?` | Implementation |
 | [Ask for the next piece during the write of the current one](#ask-for-the-next-piece-during-the-write-of-the-current-one) | Large files | Speed | `S?` | Implementation |
+
+### Changes to the architecture
+
+These ideas answer one question: what would be different in a new start of the project? They
+are not a reason to write the project again. The rules of the sync and their tests are the
+most valuable part, and they operate correctly.
+
+**The base of all the ideas:** the users own their content, and Git keeps it, with its full
+history and in its usual format. The service owns the accounts, the shares and the access. It
+keeps as little content as possible, and can run on a different server than Git.
+
+**Main decision:** will a person ever run this service for people who do not trust that person?
+If not, remove [sealed repos](#sealed-repos-hide-the-notes-from-the-operator-of-the-service) and
+[the separate Git part](#separate-the-git-work-from-the-service) from this file.
+
+**Sequence:** first [add a version to the protocol](#add-a-version-to-the-protocol). Then make
+the main decision before more features, because the sealed repos depend on it.
+
+**What stays:**
+
+- All Git hosts are possible. The credential never goes to a recipient, and the service never
+  pushes the branch with force.
+- A save is a decision of the user.
+- A conflict never loses text.
+- The path checks, the small number of dependencies, a sync engine that does not use Obsidian,
+  and the scenario tests in Obsidian.
+
+### Use the plugin with other people before new features
+
+Federation, Git LFS, web pages and the admin page are much more code than the sync engine. But
+federation has no [test between two machines](#test-federation-between-machines), and the
+service is not [on the public internet](#put-the-service-on-the-public-internet).
+
+**Solution:** some persons use sync, shared folders and live editing each day for one month.
+Their problems then set the priorities.
+
+**Decision:** do new features wait until the end of this test?
+
+### Add a version to the protocol
+
+The plugin and the service must have the same version, and peers must update at the same time.
+This is not reliable when a peer has a different admin, or when BRAT updates a device before
+the service.
+
+**Solution:** the plugin and the service tell each other the versions and the functions that
+they support, and services do the same with their peers. If two versions cannot operate
+together, the sync stops with a clear message and changes no files.
+
+### Separate the Git work from the service
+
+[Sealed repos](docs/encryption-plan.md) are difficult because one service has the notes, the
+merges and the Git credential.
+
+**Solution:** two parts:
+
+- **Hub:** the accounts, the shares, the access and the transfer between devices.
+- **Bridge:** the Git credential and the readable text. It fetches, merges and saves.
+
+Usually, the two parts run in one container. For a sealed repo, the bridge runs at the home of
+the owner. This is the optional step 11 of the plan, but as its base. Phones then need no Git
+client, SSH keys and Git LFS stay possible, and the save of a recipient does not wait for an
+open device of an owner.
+
+**Cost:** the owner of a sealed repo must have a computer at home that is always on.
+
+**Decision:** the [main decision](#changes-to-the-architecture). If the answer is yes, does this
+replace the Git client on the devices in the plan?
+
+### Use one rule for conflicts in open and closed notes
+
+If two users change the same line, the result depends on the state of the note. An open note
+keeps the two lines. A closed note gets a conflict copy.
+
+**Solution:** the live editing and the sync use the same rule.
+
+**Decision:** which result is correct, the two lines or a conflict copy?
+
+### Protect API keys and plugin code in .obsidian
+
+`.obsidian/` syncs as all other folders. This has these effects:
+
+- The `data.json` files of other plugins go into Git, and can contain API keys.
+- Each owner of a repo can change the plugin code that Obsidian runs on the devices of the
+  others.
+
+**Solution:** the settings stay in Git. When a user connects a repo, the plugin lists the
+`data.json` files that possibly contain a key, and offers to put them on the ignore list of the
+repo. If a different user changed the code of a plugin, the device asks before it uses the new
+code.
+
+**Decision:** are the two questions necessary, or is a warning sufficient?
+
+### Test the sync with random operations
+
+The tests of the sync contain fixed cases. A short trial with three devices and random new
+notes, edits, renames and syncs lost no text, and all the devices had the same files at the end.
+
+**Solution:** make this a permanent test with a fixed seed, and a longer run by hand. Also add
+deletions, saves, live notes, shares, pushes from a different Git client and stops during a
+sync. After each run, all the devices must have the same files, and each typed line
+must be in a note or in a conflict copy, if no user deleted it.
 
 ### Show the progress of a long sync
 
