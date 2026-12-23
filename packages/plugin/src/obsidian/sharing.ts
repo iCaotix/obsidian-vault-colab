@@ -1,8 +1,9 @@
-import { isInFolder, type OwnedShareInfo, type ShareMode } from '@vault-collab/shared';
+import { isInFolder, type MountInfo, type OwnedShareInfo, type ShareMode } from '@vault-collab/shared';
 import { type Menu, Notice, type TAbstractFile, TFolder } from 'obsidian';
 import { ApiError } from '../api.ts';
 import { t } from '../i18n/index.ts';
 import {
+  type FolderSharing,
   folderSharing,
   type IncomingShare,
   incomingShares,
@@ -28,8 +29,16 @@ export class ShareCommands {
     this.syncNow = syncNow;
   }
 
+  private sharing(path: string): FolderSharing {
+    return folderSharing(this.core.currentVault(), this.core.me?.shares_owned ?? [], path);
+  }
+
+  private shareOf(mount: MountInfo): IncomingShare | undefined {
+    return this.incoming().find((s) => (s.remote ? mount.offer_id : mount.share_id) === s.id);
+  }
+
   folderMenu(menu: Menu, path: string): void {
-    const sharing = folderSharing(this.core.currentVault(), this.core.me?.shares_owned ?? [], path);
+    const sharing = this.sharing(path);
     const add = (title: string, icon: string, action: () => unknown) =>
       menu.addItem((item) =>
         item
@@ -46,8 +55,7 @@ export class ShareCommands {
         add(t('menu.stopSharing'), 'x', () => this.stop(sharing.shares));
         return;
       case 'withYou': {
-        const { mount } = sharing;
-        const share = this.incoming().find((s) => (s.remote ? mount.offer_id : mount.share_id) === s.id);
+        const share = this.shareOf(sharing.mount);
         if (share) add(t('menu.leave', { owner: share.shared_by }), SHARED_WITH_YOU_ICON, () => this.leave(share));
         return;
       }
@@ -65,7 +73,7 @@ export class ShareCommands {
     }
     new ShareModal(this.core.app, path, {
       shares: () => {
-        const sharing = folderSharing(this.core.currentVault(), this.core.me?.shares_owned ?? [], path);
+        const sharing = this.sharing(path);
         return sharing.kind === 'byYou' ? sharing.shares : [];
       },
       people: [
@@ -153,11 +161,10 @@ export class ShareCommands {
    * the share, and the recipient leaves it. Each asks first.
    */
   endShare(folder: string): { label: string; run: () => Promise<boolean> } | null {
-    const sharing = folderSharing(this.core.currentVault(), this.core.me?.shares_owned ?? [], folder);
+    const sharing = this.sharing(folder);
     if (sharing.kind === 'byYou') return { label: t('deletions.stop'), run: () => this.stop(sharing.shares) };
     if (sharing.kind !== 'withYou') return null;
-    const { mount } = sharing;
-    const share = this.incoming().find((s) => (s.remote ? mount.offer_id : mount.share_id) === s.id);
+    const share = this.shareOf(sharing.mount);
     return share ? { label: t('deletions.leave'), run: () => this.leaveOnly(share) } : null;
   }
 

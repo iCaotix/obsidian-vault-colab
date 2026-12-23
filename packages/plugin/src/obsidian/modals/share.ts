@@ -1,8 +1,8 @@
 import type { OwnedShareInfo, Recipient, ShareMode } from '@vault-collab/shared';
-import { AbstractInputSuggest, type App, Modal, Setting } from 'obsidian';
+import { AbstractInputSuggest, type App, type DropdownComponent, Modal, Setting } from 'obsidian';
 import { stateText, t } from '../../i18n/index.ts';
 import { suggestRecipients } from '../../shares.ts';
-import { enterSubmits, SCOPE } from './form.ts';
+import { button, enterSubmits, SCOPE } from './form.ts';
 
 class RecipientSuggest extends AbstractInputSuggest<Recipient> {
   private readonly find: (query: string) => Recipient[];
@@ -36,26 +36,26 @@ export interface SharingActions {
   stop(shares: OwnedShareInfo[]): Promise<boolean>;
 }
 
+const accessChoice = (d: DropdownComponent, mode: ShareMode) =>
+  d.addOption('rw', t('access.canEdit')).addOption('ro', t('access.readOnly')).setValue(mode);
+
 export function shareControls(row: Setting, share: OwnedShareInfo, actions: SharingActions, done?: () => void): void {
   row.settingEl.addClass('vault-collab-person');
   row
     .setDesc(stateText(share.state))
     .addDropdown((d) =>
-      d
-        .addOption('rw', t('access.canEdit'))
-        .addOption('ro', t('access.readOnly'))
-        .setValue(share.mode)
-        .onChange(async (v) => {
-          if (!(await actions.setMode(share, v as ShareMode))) d.setValue(share.mode);
-        }),
+      accessChoice(d, share.mode).onChange(async (v) => {
+        if (!(await actions.setMode(share, v as ShareMode))) d.setValue(share.mode);
+      }),
     )
-    .addButton((b) =>
-      b
-        .setButtonText(t('shares.stop'))
-        .setDestructive()
-        .onClick(async () => {
+    .addButton(
+      button(
+        t('shares.stop'),
+        async () => {
           if (await actions.stop([share])) done?.();
-        }),
+        },
+        'delete',
+      ),
     );
 }
 
@@ -108,13 +108,9 @@ export class ShareModal extends Modal {
       });
     }
     new Setting(this.contentEl).setName(t('shareDialog.access')).addDropdown((d) =>
-      d
-        .addOption('rw', t('access.canEdit'))
-        .addOption('ro', t('access.readOnly'))
-        .setValue(mode)
-        .onChange((v) => {
-          mode = v as ShareMode;
-        }),
+      accessChoice(d, mode).onChange((v) => {
+        mode = v as ShareMode;
+      }),
     );
     new Setting(this.contentEl).addButton((b) =>
       b

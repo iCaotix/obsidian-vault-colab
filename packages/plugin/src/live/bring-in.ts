@@ -7,7 +7,7 @@ import type * as Y from 'yjs';
 // two sides changed the same lines, the two versions stay.
 
 /** `text` must contain `from`. */
-export function applyText(text: Y.Text, from: string, to: string, origin?: unknown): void {
+function applyText(text: Y.Text, from: string, to: string): void {
   const edits = textEdits(from, to);
   if (edits.length === 0) return;
   text.doc!.transact(() => {
@@ -15,7 +15,7 @@ export function applyText(text: Y.Text, from: string, to: string, origin?: unkno
       if (e.remove > 0) text.delete(e.index, e.remove);
       if (e.insert !== '') text.insert(e.index, e.insert);
     }
-  }, origin);
+  });
 }
 
 /**

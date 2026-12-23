@@ -1,6 +1,6 @@
 import { type App, Setting } from 'obsidian';
 import { t, tn } from '../../i18n/index.ts';
-import { FormModal } from './form.ts';
+import { button, FormModal } from './form.ts';
 
 /** The list shows this number of paths, and then only the number of the others. */
 const SHOWN = 100;
@@ -34,19 +34,9 @@ export class HeldDeletionsModal extends FormModal<HeldAnswer> {
 
     const buttons = new Setting(this.contentEl);
     if (!emptied) {
-      buttons.addButton((b) =>
-        b
-          .setButtonText(t('deletions.deleteAll'))
-          .setDestructive()
-          .onClick(() => this.finish('delete')),
-      );
+      buttons.addButton(button(t('deletions.deleteAll'), () => this.finish('delete'), 'delete'));
     } else if (emptied.endLabel) {
-      buttons.addButton((b) =>
-        b
-          .setButtonText(emptied.endLabel!)
-          .setDestructive()
-          .onClick(() => this.finish('end-share')),
-      );
+      buttons.addButton(button(emptied.endLabel!, () => this.finish('end-share'), 'delete'));
     }
     buttons.addButton((b) => {
       b.setButtonText(t('deletions.restoreAll'))

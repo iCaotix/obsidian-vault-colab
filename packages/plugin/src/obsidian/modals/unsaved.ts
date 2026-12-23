@@ -2,7 +2,7 @@ import type { UnsavedFile } from '@vault-collab/shared';
 import { type App, Notice, Setting } from 'obsidian';
 import { sizeText, t, tn } from '../../i18n/index.ts';
 import { changedByText, type Preview, type UnsavedAction, type UnsavedGroup } from '../../review.ts';
-import { FormModal } from './form.ts';
+import { button, FormModal } from './form.ts';
 import { messageField } from './save-message.ts';
 
 /** The changes that the next Save commits (docs/design/working-copy.md, Reviewing before a save). */
@@ -49,18 +49,8 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
       });
     }
     new Setting(this.contentEl)
-      .addButton((b) =>
-        b
-          .setButtonText(t('unsaved.revertTicked'))
-          .setDestructive()
-          .onClick(() => this.act('revert')),
-      )
-      .addButton((b) =>
-        b
-          .setButtonText(t('unsaved.saveTicked'))
-          .setCta()
-          .onClick(() => this.act('save')),
-      );
+      .addButton(button(t('unsaved.revertTicked'), () => this.act('revert'), 'delete'))
+      .addButton(button(t('unsaved.saveTicked'), () => this.act('save'), 'main'));
   }
 
   override onClose(): void {

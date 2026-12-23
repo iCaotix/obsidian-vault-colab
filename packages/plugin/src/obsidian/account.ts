@@ -1,13 +1,14 @@
-import { parseSetupLink, type VaultInfo } from '@vault-collab/shared';
+import { type LoginResponse, parseSetupLink, type VaultInfo } from '@vault-collab/shared';
 import { Notice } from 'obsidian';
 import type { ApiClient } from '../api.ts';
 import { t } from '../i18n/index.ts';
+import { rootMount } from '../shares.ts';
 import { lockedVault } from '../synced-vault.ts';
 import { type Core, message } from './core.ts';
 import type { EventSockets } from './events.ts';
 import { AddDeviceModal } from './modals/add-device.ts';
+import { inviteDialog } from './modals/code.ts';
 import { confirm } from './modals/confirm.ts';
-import { InviteModal } from './modals/invite.ts';
 import { LoginModal } from './modals/login.ts';
 import { SessionsModal } from './modals/sessions.ts';
 import { VaultPickerModal } from './modals/vault-picker.ts';
@@ -45,56 +46,54 @@ export class AccountCommands {
       else await this.useSetupCode(link.service ?? input.serviceUrl, link.code);
       return;
     }
-    const there = this.parts.connect(input.serviceUrl, null);
+    const { username, password, invite } = input;
+    const failed = invite ? 'login.failedCreate' : 'login.failed';
+    await this.enter(input.serviceUrl, 'vault.otherAccount', failed, async (there) => {
+      if (invite) {
+        // An invite makes a new account. The vault that synced here cannot belong to it.
+        if (this.core.settings.syncedVault) throw this.otherAccount('vault.otherAccount');
+        await there.register({ invite, username, password, author_name: input.authorName || username });
+      }
+      return there.login(username, password, this.core.settings.deviceName);
+    });
+  }
+
+  /**
+   * An Obsidian vault that synced accepts only the same user at the same service.
+   * The check of the service is before the login, to prevent the use of a
+   * one-time code or an invite. A different service can have the same ids for
+   * other vaults. If the user is a different one, the new session ends again, and
+   * the device keeps its previous session.
+   */
+  private async enter(
+    serviceUrl: string,
+    refusal: 'vault.otherAccount' | 'setup.otherAccount',
+    failed: 'login.failedCreate' | 'login.failed' | 'setup.failed',
+    open: (there: ApiClient) => Promise<LoginResponse & { vault_id?: number | null }>,
+  ): Promise<void> {
+    const there = this.parts.connect(serviceUrl, null);
+    // The previous vault can do its first sync during the login.
+    const synced = () => this.core.settings.syncedVault;
     try {
       const service = await there.service();
-      // An invite makes a new account. The vault that synced here cannot belong to it.
-      if (input.invite && this.core.settings.syncedVault) throw this.otherAccount();
-      this.checkService(service);
-      if (input.invite) {
-        await there.register({
-          invite: input.invite,
-          username: input.username,
-          password: input.password,
-          author_name: input.authorName || input.username,
-        });
-      }
-      const { token, user } = await there.login(input.username, input.password, this.core.settings.deviceName);
+      if ((synced()?.service ?? service) !== service) throw this.otherAccount('vault.otherAccount');
+      const { token, user, vault_id } = await open(there);
       there.token = token;
-      await this.checkUser(there, user.username, t('vault.otherAccount', this.syncedAccount()));
+      if ((synced()?.username ?? user.username) !== user.username) {
+        await there.logout().catch(() => {});
+        throw this.otherAccount(refusal);
+      }
       await this.startSession(there, service, user.username);
-      await this.settleVault(null, user.username);
+      await this.settleVault(vault_id ?? null, user.username);
     } catch (e) {
-      new Notice(t(input.invite ? 'login.failedCreate' : 'login.failed', { error: message(e) }), 10_000);
+      new Notice(t(failed, { error: message(e) }), 10_000);
     }
     this.parts.status.render();
   }
 
-  private syncedAccount(): { user: string; url: string } {
+  private otherAccount(key: 'vault.otherAccount' | 'setup.otherAccount'): Error {
     const synced = this.core.settings.syncedVault;
-    return { user: synced?.username ?? '', url: synced?.url ?? '' };
-  }
-
-  private otherAccount = () => new Error(t('vault.otherAccount', this.syncedAccount()));
-
-  /**
-   * This check is before the login, to prevent the use of a one-time code or an
-   * invite. A different service can have the same ids for other vaults.
-   */
-  private checkService(service: string): void {
-    const synced = this.core.settings.syncedVault;
-    if (synced && synced.service !== service) throw this.otherAccount();
-  }
-
-  /**
-   * The vaults of a different user never sync here. The new session ends again,
-   * and the device keeps its previous session.
-   */
-  private async checkUser(there: ApiClient, username: string, refusal: string): Promise<void> {
-    const synced = this.core.settings.syncedVault;
-    if (!synced || synced.username === username) return;
-    await there.logout().catch(() => {});
-    throw new Error(refusal);
+    return new Error(t(key, { user: synced?.username ?? '', url: synced?.url ?? '' }));
   }
 
   private async startSession(there: ApiClient, service: string, username: string): Promise<void> {
@@ -131,20 +130,10 @@ export class AccountCommands {
     await this.useSetupCode(service, link.code);
   }
 
-  private async useSetupCode(serviceUrl: string, code: string): Promise<void> {
-    const there = this.parts.connect(serviceUrl, null);
-    try {
-      const service = await there.service();
-      this.checkService(service);
-      const { token, user, vault_id } = await there.setup(code, this.core.settings.deviceName);
-      there.token = token;
-      await this.checkUser(there, user.username, t('setup.otherAccount', this.syncedAccount()));
-      await this.startSession(there, service, user.username);
-      await this.settleVault(vault_id, user.username);
-    } catch (e) {
-      new Notice(t('setup.failed', { error: message(e) }), 10_000);
-    }
-    this.parts.status.render();
+  private useSetupCode(serviceUrl: string, code: string): Promise<void> {
+    return this.enter(serviceUrl, 'setup.otherAccount', 'setup.failed', (there) =>
+      there.setup(code, this.core.settings.deviceName),
+    );
   }
 
   async createInvite(): Promise<void> {
@@ -155,8 +144,7 @@ export class AccountCommands {
       return;
     }
     try {
-      const invite = await this.core.api.createInvite();
-      await new InviteModal(this.core.app, invite.token, invite.expires_at).ask();
+      await inviteDialog(this.core.app, await this.core.api.createInvite()).ask();
     } catch (e) {
       new Notice(t('invite.failed', { error: message(e) }));
     }
@@ -258,7 +246,7 @@ export class AccountCommands {
 
   private async vaultChosen(): Promise<void> {
     const vault = (await this.core.refreshMe())?.vaults.find((v) => v.id === this.core.settings.vaultId);
-    if (vault && !vault.mounts.some((m) => m.kind === 'root')) {
+    if (vault && !rootMount(vault)) {
       const ok = await confirm(this.core.app, t('vault.noRepo'), t('vault.connectRepo'));
       if (ok) await this.parts.repos.connectRepo();
     }

@@ -1,7 +1,7 @@
 import type { SessionInfo } from '@vault-collab/shared';
 import { type App, Setting } from 'obsidian';
 import { t } from '../../i18n/index.ts';
-import { FormModal } from './form.ts';
+import { button, FormModal } from './form.ts';
 
 export class SessionsModal extends FormModal<SessionInfo> {
   private readonly sessions: SessionInfo[];
@@ -18,12 +18,7 @@ export class SessionsModal extends FormModal<SessionInfo> {
       new Setting(this.contentEl)
         .setName(s.current ? t('sessionsDialog.thisDevice', { device: s.device_name }) : s.device_name)
         .setDesc(t('sessionsDialog.used', { used, created: new Date(s.created_at).toLocaleDateString() }))
-        .addButton((b) =>
-          b
-            .setButtonText(t(s.current ? 'command.logOut' : 'button.end'))
-            .setDestructive()
-            .onClick(() => this.finish(s)),
-        );
+        .addButton(button(t(s.current ? 'command.logOut' : 'button.end'), () => this.finish(s), 'delete'));
     }
   }
 }

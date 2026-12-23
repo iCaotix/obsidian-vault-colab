@@ -1,6 +1,6 @@
 import { Setting } from 'obsidian';
 import { t } from '../../i18n/index.ts';
-import { FormModal, stacked } from './form.ts';
+import { button, FormModal, stacked } from './form.ts';
 
 export interface RepoInput {
   url: string;
@@ -49,11 +49,6 @@ export class ConnectRepoModal extends FormModal<RepoInput> {
       for (const row of https) row.settingEl.toggle(v.authKind === 'https');
     };
     show();
-    new Setting(this.contentEl).addButton((b) =>
-      b
-        .setButtonText(t('button.connect'))
-        .setCta()
-        .onClick(() => this.finish(v)),
-    );
+    new Setting(this.contentEl).addButton(button(t('button.connect'), () => this.finish(v), 'main'));
   }
 }

@@ -1,7 +1,7 @@
 import { SNAPSHOT_DAYS } from '@vault-collab/shared';
 import { type App, Modal, Setting } from 'obsidian';
 import { t, tn } from '../../i18n/index.ts';
-import { copyButton, SCOPE } from './form.ts';
+import { button, copyButton, SCOPE } from './form.ts';
 
 /** What the dialog shows while the plugin makes the page. */
 export interface WebPageDialog {
@@ -56,15 +56,16 @@ export class WebPageModal extends Modal implements WebPageDialog {
           this.days = v === 'null' ? null : Number(v);
         });
       });
-    new Setting(c).addButton((b) =>
-      b
-        .setButtonText(t('webPage.create'))
-        .setCta()
-        .onClick(() => {
+    new Setting(c).addButton(
+      button(
+        t('webPage.create'),
+        () => {
           this.contentEl.empty();
           this.statusEl = this.contentEl.createEl('p');
           void this.run(this.days, this);
-        }),
+        },
+        'main',
+      ),
     );
   }
 
@@ -80,19 +81,18 @@ export class WebPageModal extends Modal implements WebPageDialog {
       const list = c.createEl('ul');
       for (const path of paths) list.createEl('li', { text: path });
       const row = new Setting(c);
-      row
-        .addButton((b) => b.setButtonText(t('button.notNow')).onClick(() => this.close()))
-        .addButton((b) =>
-          b
-            .setButtonText(t('webPage.continue'))
-            .setCta()
-            .onClick(() => {
-              this.cancel = null;
-              c.empty();
-              this.statusEl = c.createEl('p');
-              resolve(true);
-            }),
-        );
+      row.addButton(button(t('button.notNow'), () => this.close())).addButton(
+        button(
+          t('webPage.continue'),
+          () => {
+            this.cancel = null;
+            c.empty();
+            this.statusEl = c.createEl('p');
+            resolve(true);
+          },
+          'main',
+        ),
+      );
       // Closing the dialog is the same as Not now.
       this.cancel = () => resolve(false);
     });
@@ -116,18 +116,13 @@ export class WebPageModal extends Modal implements WebPageDialog {
     if (missing > 0) c.createEl('p', { text: tn('webPage.missing', missing), cls: 'mod-warning' });
     new Setting(c)
       .addButton((b) => copyButton(b, t('button.copyLink'), () => link))
-      .addButton((b) =>
-        b
-          .setButtonText(t('button.done'))
-          .setCta()
-          .onClick(() => this.close()),
-      );
+      .addButton(button(t('button.done'), () => this.close(), 'main'));
   }
 
   fail(message: string): void {
     const c = this.contentEl;
     c.empty();
     c.createEl('p', { text: message, cls: 'mod-warning' });
-    new Setting(c).addButton((b) => b.setButtonText(t('button.done')).onClick(() => this.close()));
+    new Setting(c).addButton(button(t('button.done'), () => this.close()));
   }
 }

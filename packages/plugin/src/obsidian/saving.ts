@@ -1,4 +1,3 @@
-import type { VaultInfo } from '@vault-collab/shared';
 import { Notice } from 'obsidian';
 import { t, tn } from '../i18n/index.ts';
 import { preview, revertAllPlan, revertConfirmText, type UnsavedAction, type UnsavedGroup } from '../review.ts';
@@ -55,13 +54,8 @@ export class Saving {
     else new Notice(saved > 0 ? tn('save.done', saved) : t('save.nothing'));
   }
 
-  /** Syncs first. Thus the list includes the changes of this device. */
   async showUnsaved(): Promise<void> {
-    if (!this.core.requireVault()) return;
-    await this.syncing.sync(true);
-    const vault = this.core.currentVault();
-    if (!vault) return;
-    const groups = await this.unsavedGroups(vault);
+    const groups = await this.unsavedGroups();
     if (!groups) return;
     const action = await new UnsavedModal(this.core.app, groups, (group, file) =>
       preview(file, (sha) => this.core.services.blob(group.mountId, sha)),
@@ -76,11 +70,7 @@ export class Saving {
    * can change.
    */
   async revertAll(): Promise<void> {
-    if (!this.core.requireVault()) return;
-    await this.syncing.sync(true);
-    const vault = this.core.currentVault();
-    if (!vault) return;
-    const groups = await this.unsavedGroups(vault);
+    const groups = await this.unsavedGroups();
     if (!groups) return;
     const { paths, failed } = revertAllPlan(groups);
     if (failed.length > 0) new Notice(failed.join('\n'), 15_000);
@@ -91,8 +81,15 @@ export class Saving {
     await this.act({ kind: 'revert', paths, message: '' }, groups);
   }
 
-  /** Null when the service did not give the list. */
-  private async unsavedGroups(vault: VaultInfo): Promise<UnsavedGroup[] | null> {
+  /**
+   * Syncs first. Thus the list includes the changes of this device. Null when
+   * there is no list. A notice then tells why.
+   */
+  private async unsavedGroups(): Promise<UnsavedGroup[] | null> {
+    if (!this.core.requireVault()) return null;
+    await this.syncing.sync(true);
+    const vault = this.core.currentVault();
+    if (!vault) return null;
     const groups: UnsavedGroup[] = [];
     try {
       for (const m of await this.core.services.heads(vault.id)) {

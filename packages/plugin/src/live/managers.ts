@@ -40,8 +40,12 @@ export class LiveManagers {
     return () => this.waiting.delete(listener);
   }
 
+  /**
+   * The app is in the foreground again, or the network is back. The editors that
+   * wait bind again immediately, and not at their next retry.
+   */
   wake(reconnect: boolean): void {
-    for (const m of this.managers.values()) m.wake(reconnect);
+    if (reconnect) for (const m of this.managers.values()) m.reconnect();
     // This runs after the notes end. Thus their editors are also in the group that waits.
     queueMicrotask(() => {
       for (const listener of [...this.waiting]) listener();

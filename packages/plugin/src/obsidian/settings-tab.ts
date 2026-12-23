@@ -10,13 +10,13 @@ import {
 } from 'obsidian';
 import { sizeText, stateText, t } from '../i18n/index.ts';
 import type { Settings } from '../settings.ts';
-import { type IncomingShare, sharedPath } from '../shares.ts';
+import { type IncomingShare, rootMount, sharedPath } from '../shares.ts';
 import { ignoreProblems } from '../sync/ignore.ts';
 import { lockedVault } from '../synced-vault.ts';
 import type { WebPageRow } from '../web-page.ts';
 import type { AccountCommands } from './account.ts';
 import { type Core, message } from './core.ts';
-import { copyButton, SCOPE, stacked } from './modals/form.ts';
+import { button, copyButton, SCOPE, stacked } from './modals/form.ts';
 import { shareControls } from './modals/share.ts';
 import type { RepoCommands } from './repo.ts';
 import type { ShareCommands } from './sharing.ts';
@@ -67,7 +67,7 @@ export class VaultCollabSettingTab extends PluginSettingTab {
   private summary(): string {
     const s = this.core.settings;
     const vault = this.core.currentVault();
-    const root = vault?.mounts.find((m) => m.kind === 'root');
+    const root = rootMount(vault);
     const repo = this.core.me?.repos.find((r) => r.id === root?.repo_id);
     const pending = this.parts.repos.managedRepo();
     return JSON.stringify([
@@ -157,29 +157,19 @@ export class VaultCollabSettingTab extends PluginSettingTab {
         visible: loggedIn,
         render: (row) =>
           void row
-            .addButton((b) =>
-              b.setButtonText(t('command.addDevice')).onClick(() => void this.parts.account.addDevice()),
-            )
-            .addButton((b) =>
-              b.setButtonText(t('button.show')).onClick(() => void this.parts.account.manageSessions()),
-            ),
+            .addButton(button(t('command.addDevice'), () => this.parts.account.addDevice()))
+            .addButton(button(t('button.show'), () => this.parts.account.manageSessions())),
       },
       {
         name: t('settings.invites'),
         desc: t('settings.invitesDesc'),
         visible: () => loggedIn() && this.core.me?.user.is_admin === true,
-        render: (row) =>
-          void row.addButton((b) =>
-            b.setButtonText(t('button.createInvite')).onClick(() => void this.parts.account.createInvite()),
-          ),
+        render: (row) => void row.addButton(button(t('button.createInvite'), () => this.parts.account.createInvite())),
       },
       {
         name: t('settings.guide'),
         desc: t('settings.guideDesc'),
-        render: (row) =>
-          void row.addButton((b) =>
-            b.setButtonText(t('settings.openGuide')).onClick(() => window.open(USER_GUIDE_URL)),
-          ),
+        render: (row) => void row.addButton(button(t('settings.openGuide'), () => window.open(USER_GUIDE_URL))),
       },
       { type: 'group', heading: t('settings.groupVault'), visible: loggedIn, items: this.vaultItems() },
       {
@@ -303,7 +293,7 @@ export class VaultCollabSettingTab extends PluginSettingTab {
 
   private vaultItems(): SettingGroupItem<ControlKey>[] {
     const vault = this.core.currentVault();
-    const root = vault?.mounts.find((m) => m.kind === 'root');
+    const root = rootMount(vault);
     const repo = this.core.me?.repos.find((r) => r.id === root?.repo_id);
     const pending = this.parts.repos.managedRepo();
     const locked = lockedVault(this.core.settings.syncedVault, this.core.me?.vaults ?? []);
@@ -313,8 +303,8 @@ export class VaultCollabSettingTab extends PluginSettingTab {
         desc: locked ? t('vault.locked', { vault: locked.name }) : vault ? vault.name : t('settings.notChosen'),
         render: (row) => {
           if (locked) return;
-          row.addButton((b) =>
-            b.setButtonText(t('button.choose')).onClick(async () => {
+          row.addButton(
+            button(t('button.choose'), async () => {
               await this.parts.account.chooseVault();
               this.update();
             }),
@@ -326,15 +316,15 @@ export class VaultCollabSettingTab extends PluginSettingTab {
         desc: repo ? t('settings.repoValue', { url: repo.url, state: stateText(repo.state) }) : t('settings.noRepo'),
         render: (row) => {
           if (pending) {
-            row.addButton((b) =>
-              b.setButtonText(t('button.manage')).onClick(async () => {
+            row.addButton(
+              button(t('button.manage'), async () => {
                 await this.parts.repos.manageRepo();
                 this.update();
               }),
             );
           }
-          row.addButton((b) =>
-            b.setButtonText(t(repo ? 'button.connectAnother' : 'button.connect')).onClick(async () => {
+          row.addButton(
+            button(t(repo ? 'button.connectAnother' : 'button.connect'), async () => {
               await this.parts.repos.connectRepo();
               this.update();
             }),
@@ -379,7 +369,7 @@ export class VaultCollabSettingTab extends PluginSettingTab {
   /** For a folder in the repo of a different vault, the row also shows the repo, because the paths can be the same. */
   private sharedByYou(row: Setting, share: OwnedShareInfo): void {
     shareControls(row, share, this.parts.shares);
-    const root = this.core.currentVault()?.mounts.find((m) => m.kind === 'root');
+    const root = rootMount(this.core.currentVault());
     const repo = this.core.me?.repos.find((r) => r.id === share.repo_id);
     if (repo && repo.id !== root?.repo_id)
       row.setDesc(t('settings.repoValue', { url: repo.url, state: stateText(share.state) }));
@@ -388,24 +378,14 @@ export class VaultCollabSettingTab extends PluginSettingTab {
   private webPage(row: Setting, { page, local }: WebPageRow): void {
     const link = local ? this.parts.webPages.link(page.id) : null;
     if (link) row.addButton((b) => copyButton(b, t('button.copyLink'), () => link));
-    row.addButton((b) =>
-      b
-        .setButtonText(t('webPages.delete'))
-        .setDestructive()
-        .onClick(() => void this.parts.webPages.delete(page)),
-    );
+    row.addButton(button(t('webPages.delete'), () => this.parts.webPages.delete(page), 'delete'));
   }
 
   private sharedWithYou(row: Setting, share: IncomingShare): void {
     row.settingEl.addClass('vault-collab-person');
     if (share.folder === null && this.core.currentVault())
-      row.addButton((b) => b.setButtonText(t('accept.add')).onClick(() => void this.parts.shares.acceptShares(share)));
-    row.addButton((b) =>
-      b
-        .setButtonText(t('shares.leave'))
-        .setDestructive()
-        .onClick(() => void this.parts.shares.leave(share)),
-    );
+      row.addButton(button(t('accept.add'), () => this.parts.shares.acceptShares(share)));
+    row.addButton(button(t('shares.leave'), () => this.parts.shares.leave(share), 'delete'));
   }
 }
 

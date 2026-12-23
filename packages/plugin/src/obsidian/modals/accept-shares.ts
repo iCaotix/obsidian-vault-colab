@@ -1,7 +1,7 @@
 import { type App, Setting } from 'obsidian';
 import { t } from '../../i18n/index.ts';
 import type { IncomingShare } from '../../shares.ts';
-import { FormModal, stacked } from './form.ts';
+import { button, FormModal, stacked } from './form.ts';
 
 export class AcceptSharesModal extends FormModal<{ share: IncomingShare; name: string }> {
   private readonly offered: IncomingShare[];
@@ -23,12 +23,7 @@ export class AcceptSharesModal extends FormModal<{ share: IncomingShare; name: s
         .setName(t('accept.from', { folder: share.folder_name, owner: share.shared_by }))
         .setDesc(t(share.mode === 'ro' ? 'accept.folderNameReadOnly' : 'accept.folderName'))
         .addText((field) => field.setValue(name).onChange((v) => (name = v.trim())))
-        .addButton((b) =>
-          b
-            .setButtonText(t('accept.add'))
-            .setCta()
-            .onClick(() => this.finish({ share, name })),
-        );
+        .addButton(button(t('accept.add'), () => this.finish({ share, name }), 'main'));
     }
   }
 }

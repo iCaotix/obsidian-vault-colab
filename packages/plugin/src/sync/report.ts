@@ -1,5 +1,5 @@
 import { type MeResponse, type MountInfo, type OwnedShareInfo, syncLimits } from '@vault-collab/shared';
-import { t, tn } from '../i18n/index.ts';
+import { type TextKey, t, tn } from '../i18n/index.ts';
 import type { MountResult, PauseReason } from './types.ts';
 
 // The messages of a sync to the user. Automatic sync shows only new messages, and
@@ -27,33 +27,27 @@ export function syncReport(
   const notes: Note[] = [];
   const sum = (k: 'pulled' | 'pushed' | 'merged' | 'deletedLocally' | 'readOnlyChanges') =>
     results.reduce((n, r) => n + r[k], 0);
-  const all = (k: 'conflicts' | 'replaced' | 'skipped' | 'caseCollisions' | 'refusedPaths' | 'failed') =>
-    results.flatMap((r) => r[k]);
   const parts = [t('report.pulled', { n: sum('pulled') }), t('report.pushed', { n: sum('pushed') })];
   if (sum('merged')) parts.push(t('report.merged', { n: sum('merged') }));
   if (sum('deletedLocally')) parts.push(t('report.deleted', { n: sum('deletedLocally') }));
   if (!o.quiet) notes.push({ text: t('report.summary', { parts: parts.join(', ') }) });
-  const conflicts = all('conflicts');
-  if (conflicts.length) {
-    notes.push({ text: t('report.conflicts', { paths: conflicts.join('\n') }), duration: 15_000, always: true });
-  }
-  const replaced = all('replaced');
-  if (replaced.length) notes.push({ text: t('report.replaced', { paths: replaced.join('\n') }), duration: 15_000 });
-  const skipped = all('skipped');
-  if (skipped.length) {
-    const mib = Math.round((o.maxFileBytes / 1024 ** 2) * 10) / 10;
-    const own = o.maxFileBytes < o.serviceMaxFileBytes;
-    const key = own ? 'report.skippedDevice' : 'report.skippedService';
-    notes.push({ text: t(key, { mib, paths: skipped.join('\n') }), duration: 15_000 });
-  }
-  const collisions = all('caseCollisions');
-  if (collisions.length) {
-    notes.push({ text: t('report.caseCollisions', { paths: collisions.join('\n') }), duration: 20_000 });
-  }
-  const refused = all('refusedPaths');
-  if (refused.length) notes.push({ text: t('report.refusedPaths', { paths: refused.join('\n') }), duration: 20_000 });
-  const failed = all('failed');
-  if (failed.length) notes.push({ text: t('report.failed', { paths: failed.join('\n') }), duration: 20_000 });
+  const list = (
+    k: 'conflicts' | 'replaced' | 'skipped' | 'caseCollisions' | 'refusedPaths' | 'failed',
+    key: TextKey,
+    duration: number,
+    more?: { mib?: number; always?: true },
+  ) => {
+    const paths = results.flatMap((r) => r[k]).join('\n');
+    if (paths) notes.push({ text: t(key, { paths, mib: more?.mib ?? '' }), duration, always: more?.always });
+  };
+  const mib = Math.round((o.maxFileBytes / 1024 ** 2) * 10) / 10;
+  const ownLimit = o.maxFileBytes < o.serviceMaxFileBytes;
+  list('conflicts', 'report.conflicts', 15_000, { always: true });
+  list('replaced', 'report.replaced', 15_000);
+  list('skipped', ownLimit ? 'report.skippedDevice' : 'report.skippedService', 15_000, { mib });
+  list('caseCollisions', 'report.caseCollisions', 20_000);
+  list('refusedPaths', 'report.refusedPaths', 20_000);
+  list('failed', 'report.failed', 20_000);
   if (sum('readOnlyChanges')) notes.push({ text: tn('report.readOnly', sum('readOnlyChanges')) });
   if (errors.length) notes.push({ text: t('report.errors', { errors: errors.join('\n') }), duration: 15_000 });
   return notes;

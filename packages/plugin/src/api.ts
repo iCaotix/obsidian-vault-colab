@@ -339,23 +339,28 @@ export class ApiClient implements SyncApi {
    * Uploads raw bytes in pieces (docs/design/large-files.md). If an upload
    * stopped, the next one continues at the position that the service gives.
    */
-  async upload(mountId: number, sha: string, content: Uint8Array, o: PieceOptions): Promise<void> {
-    const size = content.byteLength;
-    let offset = 0;
-    let moved = 0;
-    for (;;) {
+  upload(mountId: number, sha: string, content: Uint8Array, o: PieceOptions): Promise<void> {
+    return this.inPieces(async (offset) => {
       o.progress?.(offset);
-      const path = `/mounts/${mountId}/blobs/${sha}?size=${size}&offset=${offset}`;
+      const path = `/mounts/${mountId}/blobs/${sha}?size=${content.byteLength}&offset=${offset}`;
       const piece = content.subarray(offset, offset + o.pieceBytes);
+      const answer = await this.json<PieceResponse | UploadResponse>('POST', path, piece);
+      return 'sha' in answer ? null : answer.received;
+    });
+  }
+
+  /** `send` returns the position of the next piece, or null after the last one. The service can give a different position. */
+  private async inPieces(send: (offset: number) => Promise<number | null>): Promise<void> {
+    let moved = 0;
+    for (let next: number | null = 0; next !== null; ) {
+      const offset: number = next;
       try {
-        const answer = await this.patiently(() => this.json<PieceResponse | UploadResponse>('POST', path, piece));
-        if ('sha' in answer) return;
-        offset = answer.received;
+        next = await this.patiently(() => send(offset));
         moved = 0;
       } catch (e) {
         if (!(e instanceof ApiError) || e.code !== 'upload_offset' || e.received === null) throw e;
         if (++moved > MAX_OFFSET_ANSWERS) throw e;
-        offset = e.received;
+        next = e.received;
       }
     }
   }
@@ -410,21 +415,13 @@ export class ApiClient implements SyncApi {
       size_bytes: size,
       expires_days: expiresDays,
     } satisfies SnapshotRequest);
-    let offset = 0;
-    let moved = 0;
-    while (offset < size) {
+    await this.inPieces(async (offset) => {
+      if (offset >= size) return null;
       progress?.(offset);
-      const path = `/snapshots/${page.id}/data?offset=${offset}`;
       const piece = sealed.subarray(offset, offset + LIMITS.pieceBytes);
-      try {
-        offset = (await this.patiently(() => this.json<SnapshotPieceResponse>('POST', path, piece))).received;
-        moved = 0;
-      } catch (e) {
-        if (!(e instanceof ApiError) || e.code !== 'upload_offset' || e.received === null) throw e;
-        if (++moved > MAX_OFFSET_ANSWERS) throw e;
-        offset = e.received;
-      }
-    }
+      return (await this.json<SnapshotPieceResponse>('POST', `/snapshots/${page.id}/data?offset=${offset}`, piece))
+        .received;
+    });
     progress?.(size);
     return page;
   }

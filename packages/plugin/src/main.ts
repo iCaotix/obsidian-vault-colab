@@ -2,7 +2,7 @@ import { SETUP_ACTION } from '@vault-collab/shared';
 import { Notice, Platform, Plugin, parseYaml, TFile, TFolder } from 'obsidian';
 import { ApiClient } from './api.ts';
 import { isConflictCopy } from './conflicts.ts';
-import { t } from './i18n/index.ts';
+import { type TextKey, t } from './i18n/index.ts';
 import { AccountCommands } from './obsidian/account.ts';
 import { AdapterFiles, AdapterState, obsidianTransport } from './obsidian/adapters.ts';
 import { CONFLICT_VIEW, ConflictView, showConflicts } from './obsidian/conflict-view.ts';
@@ -169,18 +169,16 @@ export default class VaultCollabPlugin extends Plugin {
 
     this.registerView(CONFLICT_VIEW, (leaf) => new ConflictView(leaf, core));
 
+    const command = (id: string, name: TextKey, run: () => unknown) =>
+      this.addCommand({ id, name: t(name), callback: () => void run() });
     this.addRibbonIcon('save', t('ribbon.save'), () => void saving.saveNow());
-    this.addCommand({ id: 'save', name: t('command.save'), callback: () => void saving.saveNow() });
-    this.addCommand({ id: 'sync-now', name: t('command.syncNow'), callback: () => void syncing.syncNow() });
-    this.addCommand({ id: 'show-unsaved', name: t('command.showUnsaved'), callback: () => void saving.showUnsaved() });
-    this.addCommand({ id: 'revert-all', name: t('command.revertAll'), callback: () => void saving.revertAll() });
-    this.addCommand({
-      id: 'pause-auto-sync-hour',
-      name: t('command.pauseHour'),
-      callback: () => void this.status.pause(60 * 60_000),
-    });
-    this.addCommand({ id: 'pause-auto-sync', name: t('command.pause'), callback: () => void this.status.pause(null) });
-    this.addCommand({ id: 'resume-auto-sync', name: t('command.resume'), callback: () => void this.status.resume() });
+    command('save', 'command.save', () => saving.saveNow());
+    command('sync-now', 'command.syncNow', () => syncing.syncNow());
+    command('show-unsaved', 'command.showUnsaved', () => saving.showUnsaved());
+    command('revert-all', 'command.revertAll', () => saving.revertAll());
+    command('pause-auto-sync-hour', 'command.pauseHour', () => this.status.pause(60 * 60_000));
+    command('pause-auto-sync', 'command.pause', () => this.status.pause(null));
+    command('resume-auto-sync', 'command.resume', () => this.status.resume());
     this.addCommand({
       id: 'review-deletions',
       name: t('command.reviewDeletions'),
@@ -190,37 +188,23 @@ export default class VaultCollabPlugin extends Plugin {
         return true;
       },
     });
-    this.addCommand({ id: 'log-in', name: t('command.logIn'), callback: () => void account.logIn() });
+    command('log-in', 'command.logIn', () => account.logIn());
     // obsidian://vault-collab-setup?service=…&code=…
     this.registerObsidianProtocolHandler(
       SETUP_ACTION,
       (params) => void account.setupFromLink(params.service, params.code),
     );
-    this.addCommand({ id: 'log-out', name: t('command.logOut'), callback: () => void account.logOut() });
-    this.addCommand({
-      id: 'accept-shares',
-      name: t('command.acceptShares'),
-      callback: () => void shares.acceptShares(),
-    });
-    this.addCommand({
-      id: 'show-conflicts',
-      name: t('command.showConflicts'),
-      callback: () => void showConflicts(this.app),
-    });
-    this.addCommand({ id: 'connect-repo', name: t('command.connectRepo'), callback: () => void repos.connectRepo() });
-    this.addCommand({
-      id: 'create-invite',
-      name: t('command.createInvite'),
-      callback: () => void account.createInvite(),
-    });
-    this.addCommand({
-      id: 'manage-shares',
-      name: t('command.manageShares'),
-      callback: () => void core.refreshMe().then(() => openSettings(this.app, this.manifest.id)),
-    });
-    this.addCommand({ id: 'devices', name: t('command.devices'), callback: () => void account.manageSessions() });
-    this.addCommand({ id: 'add-device', name: t('command.addDevice'), callback: () => void account.addDevice() });
-    this.addCommand({ id: 'manage-repo', name: t('command.manageRepo'), callback: () => void repos.manageRepo() });
+    command('log-out', 'command.logOut', () => account.logOut());
+    command('accept-shares', 'command.acceptShares', () => shares.acceptShares());
+    command('show-conflicts', 'command.showConflicts', () => showConflicts(this.app));
+    command('connect-repo', 'command.connectRepo', () => repos.connectRepo());
+    command('create-invite', 'command.createInvite', () => account.createInvite());
+    command('manage-shares', 'command.manageShares', () =>
+      core.refreshMe().then(() => openSettings(this.app, this.manifest.id)),
+    );
+    command('devices', 'command.devices', () => account.manageSessions());
+    command('add-device', 'command.addDevice', () => account.addDevice());
+    command('manage-repo', 'command.manageRepo', () => repos.manageRepo());
     this.addCommand({
       id: 'share-web-page',
       name: t('command.shareWebPage'),

@@ -7,7 +7,7 @@ import {
 } from '@vault-collab/shared';
 import { type App, Setting } from 'obsidian';
 import { sizeText, stateText, t } from '../../i18n/index.ts';
-import { copyButton, FormModal, stacked } from './form.ts';
+import { button, copyButton, FormModal, stacked } from './form.ts';
 
 export type RepoAction =
   /** An HTTPS repo that moves to a different host must have a new username and token. */
@@ -65,8 +65,8 @@ export class ManageRepoModal extends FormModal<RepoAction> {
         field.setValue(url).onChange((v) => (url = v.trim()));
       })
       .addText((field) => field.setValue(branch).onChange((v) => (branch = v.trim())))
-      .addButton((b) =>
-        b.setButtonText(t('repoDialog.move')).onClick(() => {
+      .addButton(
+        button(t('repoDialog.move'), () => {
           location.setErrorMessage(url && branch ? null : t('repoDialog.needUrlAndBranch'));
           if (!url || !branch || (url === r.url && branch === r.branch)) return;
           const credential = r.auth_kind === 'https' && username && token ? { username, token } : {};
@@ -79,7 +79,7 @@ export class ManageRepoModal extends FormModal<RepoAction> {
         .setName(t('repoDialog.deployKey'))
         .setDesc(t('repoDialog.deployKeyDesc'))
         .addButton((b) => copyButton(b, t('button.copy'), () => r.public_key ?? ''))
-        .addButton((b) => b.setButtonText(t('repoDialog.newKey')).onClick(() => this.finish({ kind: 'rotate-key' })));
+        .addButton(button(t('repoDialog.newKey'), () => this.finish({ kind: 'rotate-key' })));
     } else if (r.auth_kind === 'https') {
       const credential = stacked(new Setting(this.contentEl))
         .setName(t('repoDialog.token'))
@@ -91,8 +91,8 @@ export class ManageRepoModal extends FormModal<RepoAction> {
           field.inputEl.type = 'password';
           field.setPlaceholder(t('repoDialog.tokenPlaceholder')).onChange((v) => (token = v.trim()));
         })
-        .addButton((b) =>
-          b.setButtonText(t('repoDialog.replace')).onClick(() => {
+        .addButton(
+          button(t('repoDialog.replace'), () => {
             credential.setErrorMessage(username && token ? null : t('repoDialog.needUsernameAndToken'));
             if (username && token) this.finish({ kind: 'token', username, token });
           }),
@@ -129,8 +129,8 @@ export class ManageRepoModal extends FormModal<RepoAction> {
         field.inputEl.toggle(mode === 'idle');
         field.setValue(String(hours)).onChange((v) => (hours = Number(v)));
       })
-      .addButton((b) =>
-        b.setButtonText(t('command.save')).onClick(() => {
+      .addButton(
+        button(t('command.save'), () => {
           const valid = mode !== 'idle' || hours > 0;
           auto.setErrorMessage(valid ? null : t('repoDialog.needHours'));
           if (valid) this.finish({ kind: 'autosave', mode, hours });
@@ -149,7 +149,7 @@ export class ManageRepoModal extends FormModal<RepoAction> {
           ignore.setErrorMessage(ignoreProblems(v).join('\n'));
         });
       })
-      .addButton((b) => b.setButtonText(t('command.save')).onClick(() => this.finish({ kind: 'ignore', text })));
+      .addButton(button(t('command.save'), () => this.finish({ kind: 'ignore', text })));
     ignore.setErrorMessage(ignoreProblems(text).join('\n'));
     this.lfsSetting(r);
 
@@ -161,8 +161,8 @@ export class ManageRepoModal extends FormModal<RepoAction> {
         field.inputEl.type = 'number';
         field.setValue(String(gib)).onChange((v) => (gib = Number(v)));
       })
-      .addButton((b) =>
-        b.setButtonText(t('command.save')).onClick(() => {
+      .addButton(
+        button(t('command.save'), () => {
           sizeAlert.setErrorMessage(gib > 0 ? null : t('repoDialog.needSize'));
           if (gib > 0) this.finish({ kind: 'size-step', gib });
         }),
@@ -172,12 +172,7 @@ export class ManageRepoModal extends FormModal<RepoAction> {
     for (const owner of r.owners) {
       const s = new Setting(this.contentEl).setName(owner === this.me ? t('repoDialog.you', { owner }) : owner);
       if (r.owners.length > 1) {
-        s.addButton((b) =>
-          b
-            .setButtonText(t('button.remove'))
-            .setDestructive()
-            .onClick(() => this.finish({ kind: 'remove-owner', username: owner })),
-        );
+        s.addButton(button(t('button.remove'), () => this.finish({ kind: 'remove-owner', username: owner }), 'delete'));
       }
     }
     let newOwner = '';
@@ -187,8 +182,8 @@ export class ManageRepoModal extends FormModal<RepoAction> {
       .addText((field) =>
         field.setPlaceholder(t('repoDialog.usernamePlaceholder')).onChange((v) => (newOwner = v.trim())),
       )
-      .addButton((b) =>
-        b.setButtonText(t('button.add')).onClick(() => {
+      .addButton(
+        button(t('button.add'), () => {
           if (newOwner) this.finish({ kind: 'add-owner', username: newOwner });
         }),
       );
@@ -196,12 +191,7 @@ export class ManageRepoModal extends FormModal<RepoAction> {
     new Setting(this.contentEl)
       .setName(t('repoDialog.disconnect'))
       .setDesc(t('repoDialog.disconnectDesc'))
-      .addButton((b) =>
-        b
-          .setButtonText(t('button.disconnect'))
-          .setDestructive()
-          .onClick(() => this.finish({ kind: 'disconnect' })),
-      );
+      .addButton(button(t('button.disconnect'), () => this.finish({ kind: 'disconnect' }), 'delete'));
   }
 
   /** The switch and the file types of Git LFS. */
@@ -233,8 +223,8 @@ export class ManageRepoModal extends FormModal<RepoAction> {
           row.setErrorMessage(refused.length ? t('repoDialog.lfsRefused', { types: refused.join(' ') }) : null);
         });
       })
-      .addButton((b) =>
-        b.setButtonText(t('command.save')).onClick(() => {
+      .addButton(
+        button(t('command.save'), () => {
           if (!on) {
             this.finish({ kind: 'lfs', types: null });
             return;

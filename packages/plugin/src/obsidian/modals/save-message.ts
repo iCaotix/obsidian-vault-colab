@@ -1,6 +1,6 @@
 import { Setting } from 'obsidian';
 import { t } from '../../i18n/index.ts';
-import { FormModal, stacked } from './form.ts';
+import { button, FormModal, stacked } from './form.ts';
 
 export function messageField(el: HTMLElement, onChange: (message: string) => void): void {
   stacked(new Setting(el))
@@ -21,12 +21,7 @@ export class SaveMessageModal extends FormModal<{ message: string }> {
       message = v;
     });
     new Setting(this.contentEl)
-      .addButton((b) => b.setButtonText(t('button.notNow')).onClick(() => this.finish(null)))
-      .addButton((b) =>
-        b
-          .setButtonText(t('command.save'))
-          .setCta()
-          .onClick(() => this.finish({ message })),
-      );
+      .addButton(button(t('button.notNow'), () => this.finish(null)))
+      .addButton(button(t('command.save'), () => this.finish({ message }), 'main'));
   }
 }

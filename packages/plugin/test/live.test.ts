@@ -13,6 +13,7 @@ import { removeRoot } from '../../service/test/service.ts';
 import { ApiClient, type Transport } from '../src/api.ts';
 import { bringIn } from '../src/live/bring-in.ts';
 import { type EndReason, LiveManager, type LiveNote } from '../src/live/manager.ts';
+import { LiveManagers } from '../src/live/managers.ts';
 
 // The live notes of the plugin against the real service on a real port, without
 // Obsidian.
@@ -184,11 +185,17 @@ describe('live notes on the device', () => {
   });
 
   it('close the connection after a long time in the background, thus all the notes start again', async () => {
-    const woken: string[] = [];
-    const stop = bob.manager.onWake(() => woken.push('bob'));
-    bob.manager.wake(true);
-    expect(await until(() => b.ended === 'offline')).toBe(true);
+    const managers = new LiveManagers(() => bob.manager);
+    managers.get('');
+    const woken: (string | null)[] = [];
+    const stop = managers.onWake(() => woken.push(b.ended));
+    managers.wake(false);
     expect(await until(() => woken.length === 1)).toBe(true);
+    expect(b.ended).toBeNull();
+    managers.wake(true);
+    expect(await until(() => woken.length === 2)).toBe(true);
+    // The editors bind again after their note ended.
+    expect(woken[1]).toBe('offline');
     stop();
     b = await bob.manager.open(mounts.bob, 'Packing.md', 'Trip/Packing.md');
     expect(b.text.toString()).toBe(a.text.toString());

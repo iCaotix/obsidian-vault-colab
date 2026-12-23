@@ -1,12 +1,13 @@
 import type { AutosaveMode, RepoInfo, VaultInfo } from '@vault-collab/shared';
 import { t, tn } from './i18n/index.ts';
+import { rootMount } from './shares.ts';
 
 /**
  * The repo of this vault, or the last repo that is connected but not verified.
  * That repo is not the root of the vault until it is verified.
  */
 export function managedRepo(vault: VaultInfo | null, repos: readonly RepoInfo[]): RepoInfo | null {
-  const root = vault?.mounts.find((m) => m.kind === 'root');
+  const root = rootMount(vault);
   if (root) return repos.find((r) => r.id === root.repo_id) ?? null;
   return repos.findLast((r) => r.state === 'unverified') ?? null;
 }

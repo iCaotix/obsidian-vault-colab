@@ -113,35 +113,29 @@ export class LiveManager {
     return note;
   }
 
-  private readonly waiting = new Set<() => void>();
-
-  /** For an editor that waits for a new binding. */
-  onWake(listener: () => void): () => void {
-    this.waiting.add(listener);
-    return () => this.waiting.delete(listener);
+  /**
+   * After a long time in the background, the WebSocket can be lost and give no
+   * signal, for example on a phone. This closes it. Thus all the live notes end,
+   * and their editors bind again to new documents.
+   */
+  reconnect(): void {
+    if (!this.socket) return;
+    this.endAll('offline');
+    this.closeSocket();
   }
 
-  /**
-   * The app is in the foreground again, or the network is back. After a long time
-   * in the background, the WebSocket can be lost and give no signal, for example
-   * on a phone. `reconnect` closes it. Thus all the live notes end, and their
-   * editors bind again to new documents, without a wait for their next retry.
-   */
-  wake(reconnect: boolean): void {
-    if (reconnect && this.socket) {
-      const socket = this.socket;
-      this.socket = null;
-      socket.destroy();
-      for (const { note } of [...this.notes.values()])
-        void note.then(
-          (n) => this.end(n, 'offline'),
-          () => {},
-        );
-    }
-    // This runs after the notes end. Thus their editors are also in the group that waits.
-    queueMicrotask(() => {
-      for (const listener of [...this.waiting]) listener();
-    });
+  private endAll(reason: EndReason): void {
+    for (const { note } of [...this.notes.values()])
+      void note.then(
+        (n) => this.end(n, reason),
+        () => {},
+      );
+  }
+
+  private closeSocket(): void {
+    const socket = this.socket;
+    this.socket = null;
+    socket?.destroy();
   }
 
   find(path: string): LiveNote | null {
@@ -158,14 +152,9 @@ export class LiveManager {
   }
 
   closeAll(): void {
-    for (const { note } of [...this.notes.values()])
-      void note.then(
-        (n) => this.end(n, 'closed'),
-        () => {},
-      );
+    this.endAll('closed');
     this.notes.clear();
-    this.socket?.destroy();
-    this.socket = null;
+    this.closeSocket();
   }
 
   private ensureSocket(): HocuspocusProviderWebsocket {
@@ -175,13 +164,8 @@ export class LiveManager {
     // An old document must not connect again (see the top of this file).
     socket.on('disconnect', () => {
       if (this.socket !== socket) return;
-      this.socket = null;
-      socket.destroy();
-      for (const { note } of [...this.notes.values()])
-        void note.then(
-          (n) => this.end(n, 'offline'),
-          () => {},
-        );
+      this.endAll('offline');
+      this.closeSocket();
     });
     this.socket = socket;
     return socket;
@@ -264,9 +248,6 @@ export class LiveManager {
     note.changed();
     note.ydoc.destroy();
     if (reason !== 'closed') this.opts.ended?.(note, reason);
-    if (this.notes.size === 0 && this.socket) {
-      this.socket.destroy();
-      this.socket = null;
-    }
+    if (this.notes.size === 0) this.closeSocket();
   }
 }

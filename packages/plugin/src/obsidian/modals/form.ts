@@ -22,6 +22,13 @@ export function copyButton(b: ButtonComponent, label: string, text: () => string
   });
 }
 
+/** For `addButton`. `main` is the button that Enter clicks, and `delete` has the warning style. */
+export const button = (label: string, run: () => unknown, style?: 'main' | 'delete') => (b: ButtonComponent) => {
+  b.setButtonText(label).onClick(() => void run());
+  if (style === 'main') b.setCta();
+  if (style === 'delete') b.setDestructive();
+};
+
 /** A row with controls below its text, for all sizes of the window. */
 export function stacked(row: Setting): Setting {
   row.settingEl.addClass('vault-collab-stacked');

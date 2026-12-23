@@ -11,11 +11,14 @@ import type {
 // Shared folders in this vault (docs/design/accounts.md, Sharing a folder, and
 // sync.md).
 
+export const rootMount = (vault: VaultInfo | null | undefined): MountInfo | undefined =>
+  vault?.mounts.find((m) => m.kind === 'root');
+
 const isShareMount = (m: MountInfo) => m.kind === 'share' || m.kind === 'remote';
 
 /** Null for a folder inside a shared folder, or for a vault without a repo. */
 export function shareableRoot(vault: VaultInfo | null, path: string): MountInfo | null {
-  const root = vault?.mounts.find((m) => m.kind === 'root');
+  const root = rootMount(vault);
   const top = path.split('/')[0];
   if (!root || vault?.mounts.some((m) => isShareMount(m) && m.name === top)) return null;
   return root;
@@ -64,7 +67,7 @@ export function renameAction(
   ) {
     return { kind: 'none' };
   }
-  const rootRepo = vault?.mounts.find((m) => m.kind === 'root')?.repo_id;
+  const rootRepo = rootMount(vault)?.repo_id;
   const shared = owned.filter((s) => s.repo_id === rootRepo && (s.state === 'offered' || s.state === 'active'));
   if (isFolder && shared.some((s) => s.path.startsWith(`${oldPath}/`))) {
     return { kind: 'undo', notice: 'share.unshareFirst' };
@@ -72,13 +75,11 @@ export function renameAction(
   return isFolder ? { kind: 'none' } : { kind: 'record' };
 }
 
-const repoFolder = (path: string) => `${path}/`;
-
 /** As the vault shows it, without the slash at the end. */
 export const sharedPath = (share: OwnedShareInfo) => share.path.replace(/\/$/, '');
 
 function sharesFrom(vault: VaultInfo | null, owned: readonly OwnedShareInfo[]): OwnedShareInfo[] {
-  const root = vault?.mounts.find((m) => m.kind === 'root')?.repo_id;
+  const root = rootMount(vault)?.repo_id;
   return root == null ? [] : owned.filter((s) => s.repo_id === root && s.state !== 'revoked');
 }
 
@@ -95,7 +96,7 @@ export function folderSharing(vault: VaultInfo | null, owned: readonly OwnedShar
   const top = path.split('/')[0];
   const mount = vault?.mounts.find((m) => isShareMount(m) && m.name === top);
   if (mount) return path === top ? { kind: 'withYou', mount } : { kind: 'inside' };
-  const shares = sharesFrom(vault, owned).filter((s) => s.path === repoFolder(path));
+  const shares = sharesFrom(vault, owned).filter((s) => s.path === `${path}/`);
   return shares.length > 0 ? { kind: 'byYou', shares } : { kind: 'none' };
 }
 

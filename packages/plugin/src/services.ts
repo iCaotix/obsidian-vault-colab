@@ -1,15 +1,9 @@
 import type {
   CommitRequest,
-  CommitResponse,
-  LiveResponse,
   MountInfo,
   PeerService,
   RevertRequest,
-  RevertResponse,
   SaveRequest,
-  SaveResponse,
-  TreeResponse,
-  UnsavedResponse,
   VaultInfo,
 } from '@vault-collab/shared';
 import { ApiClient, ApiError, type Transport } from './api.ts';
@@ -132,65 +126,29 @@ export class Services implements SyncApi {
     return s.token;
   }
 
-  private route(mountId: number): { client: ApiClient; id: number } {
+  /** Sends a request to the service of the mount, with the id of the mount there. */
+  private at<T>(mountId: number, send: (client: ApiClient, id: number) => Promise<T>): Promise<T> {
     const m = this.remote.get(mountId);
-    if (!m) return { client: this.opts.home, id: mountId };
+    if (!m) return send(this.opts.home, mountId);
     // The share or the peering ended. The folder goes away from this device.
     if (m.state === 'revoked' || !m.service || m.remote_mount_id === undefined) throw gone();
-    return { client: this.client(m.service), id: m.remote_mount_id };
+    return send(this.client(m.service), m.remote_mount_id);
   }
 
   // --- SyncApi, and the other requests of a mount ---------------------------------
 
-  tree(mountId: number): Promise<TreeResponse> {
-    const { client, id } = this.route(mountId);
-    return client.tree(id);
-  }
-
-  blob(mountId: number, sha: string): Promise<Uint8Array> {
-    const { client, id } = this.route(mountId);
-    return client.blob(id, sha);
-  }
-
-  blobs(mountId: number, shas: readonly string[]): Promise<Map<string, Uint8Array>> {
-    const { client, id } = this.route(mountId);
-    return client.blobs(id, shas);
-  }
-
-  blobPart(mountId: number, sha: string, offset: number, length: number): Promise<Uint8Array> {
-    const { client, id } = this.route(mountId);
-    return client.blobPart(id, sha, offset, length);
-  }
-
-  upload(mountId: number, sha: string, content: Uint8Array, options: PieceOptions): Promise<void> {
-    const { client, id } = this.route(mountId);
-    return client.upload(id, sha, content, options);
-  }
-
-  changes(mountId: number, request: CommitRequest): Promise<CommitResponse> {
-    const { client, id } = this.route(mountId);
-    return client.changes(id, request);
-  }
-
-  save(mountId: number, request?: SaveRequest): Promise<SaveResponse> {
-    const { client, id } = this.route(mountId);
-    return client.save(id, request);
-  }
-
-  unsaved(mountId: number): Promise<UnsavedResponse> {
-    const { client, id } = this.route(mountId);
-    return client.unsaved(id);
-  }
-
-  revert(mountId: number, request: RevertRequest): Promise<RevertResponse> {
-    const { client, id } = this.route(mountId);
-    return client.revert(id, request);
-  }
-
-  live(mountId: number, path: string): Promise<LiveResponse> {
-    const { client, id } = this.route(mountId);
-    return client.live(id, path);
-  }
+  tree = (mountId: number) => this.at(mountId, (c, id) => c.tree(id));
+  blob = (mountId: number, sha: string) => this.at(mountId, (c, id) => c.blob(id, sha));
+  blobs = (mountId: number, shas: readonly string[]) => this.at(mountId, (c, id) => c.blobs(id, shas));
+  blobPart = (mountId: number, sha: string, offset: number, length: number) =>
+    this.at(mountId, (c, id) => c.blobPart(id, sha, offset, length));
+  upload = (mountId: number, sha: string, content: Uint8Array, options: PieceOptions) =>
+    this.at(mountId, (c, id) => c.upload(id, sha, content, options));
+  changes = (mountId: number, request: CommitRequest) => this.at(mountId, (c, id) => c.changes(id, request));
+  save = (mountId: number, request?: SaveRequest) => this.at(mountId, (c, id) => c.save(id, request));
+  unsaved = (mountId: number) => this.at(mountId, (c, id) => c.unsaved(id));
+  revert = (mountId: number, request: RevertRequest) => this.at(mountId, (c, id) => c.revert(id, request));
+  live = (mountId: number, path: string) => this.at(mountId, (c, id) => c.live(id, path));
 
   /**
    * All the mounts, by their id at the home service. If there is no connection to
