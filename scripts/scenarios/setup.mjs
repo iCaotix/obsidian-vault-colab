@@ -114,7 +114,7 @@ function writeProfile() {
   mkdirSync(profile, { recursive: true });
   const vaults = {};
   DEVICES.forEach((d, i) => {
-    vaults[`colabtest000${i + 1}`] = { path: vaultDir(d.vault), ts: Date.now(), open: true };
+    vaults[`collabtest000${i + 1}`] = { path: vaultDir(d.vault), ts: Date.now(), open: true };
   });
   writeFileSync(path.join(profile, 'obsidian.json'), JSON.stringify({ vaults }));
 }

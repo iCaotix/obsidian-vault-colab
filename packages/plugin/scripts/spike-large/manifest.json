@@ -3,7 +3,7 @@
   "name": "Large files test",
   "version": "0.0.1",
   "minAppVersion": "1.13.0",
-  "description": "Temporary test for Vault Colab. It finds how Obsidian on this device operates with large files.",
+  "description": "Temporary test for Vault Collab. It finds how Obsidian on this device operates with large files.",
   "author": "Marcel Schwarz",
   "isDesktopOnly": false
 }

@@ -1,6 +1,6 @@
-# Obsidian Vault Colab
+# Obsidian Vault Collab
 
-Vault Colab keeps Obsidian vaults in Git repos on all types of Git host. Users can share single
+Vault Collab keeps Obsidian vaults in Git repos on all types of Git host. Users can share single
 folders with each other, and type in the same note at the same time.
 
 ![The same note in the vaults of Alice and Bob. Each person sees the cursor of the other](docs/images/live-editing.webp)
@@ -26,8 +26,8 @@ The person who runs the service can read all the connected vaults.
 ## Deploying with Docker Compose
 
 ```sh
-git clone https://github.com/iCaotix/obsidian-vault-colab.git
-cd obsidian-vault-colab
+git clone https://github.com/iCaotix/obsidian-vault-collab.git
+cd obsidian-vault-collab
 cp .env.example .env            # then enter the master key, the admin password and the host name
 sudo install -d -o 1000 -g 1000 -m 700 data
 docker compose up -d --build
@@ -39,7 +39,7 @@ the settings, the reverse proxy, the first account, updates and backups.
 
 ## Installing the plugin
 
-Add the beta plugin `iCaotix/obsidian-vault-colab` in
+Add the beta plugin `iCaotix/obsidian-vault-collab` in
 [BRAT](https://github.com/TfTHacker/obsidian42-brat). The
 [guide for users](docs/user-guide.md#installing-the-plugin) contains the steps.
 

@@ -1,10 +1,10 @@
-import { isInFolder, LIMITS, type SyncLimits, type VaultInfo } from '@vault-colab/shared';
+import { isInFolder, LIMITS, type SyncLimits, type VaultInfo } from '@vault-collab/shared';
 import type { MountContext, Transfer } from './types.ts';
 
 export interface ContextOptions {
   /** Usually ".obsidian". */
   configDir: string;
-  /** "<configDir>/plugins/vault-colab". */
+  /** "<configDir>/plugins/vault-collab". */
   pluginDir: string;
   username: string;
   /** Renames after the last sync, as vault paths. The oldest rename is first. */
@@ -51,7 +51,9 @@ export function mountContexts(vault: VaultInfo, opts: ContextOptions): MountCont
     .sort((a, b) => a.name!.localeCompare(b.name!));
   const shareFolders = shares.map((m) => m.name!);
   const inShare = (p: string) => shareFolders.some((f) => isInFolder(f, p));
-  const ownState = (p: string) => p === `${opts.pluginDir}/data.json` || isInFolder(`${opts.pluginDir}/state`, p);
+  // The folder of the plugin with the old ID can still have its data (obsidian/old-name.ts).
+  const stateDirs = [opts.pluginDir, `${opts.configDir}/plugins/vault-colab`];
+  const ownState = (p: string) => stateDirs.some((d) => p === `${d}/data.json` || isInFolder(`${d}/state`, p));
   const ignored = opts.ignored ?? (() => false);
   const workspace = new Set([`${opts.configDir}/workspace.json`, `${opts.configDir}/workspace-mobile.json`]);
   const service = (opts.limits ?? LIMITS).maxFileBytes;

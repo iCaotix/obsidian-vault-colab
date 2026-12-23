@@ -6,7 +6,7 @@ Devices sync automatically, and a commit occurs only when a user saves.
 
 **The working copy.** For each repo, the service keeps a working copy: the files of the branch, with all the changes that are synced but not saved. It is similar to a checkout with changes that are not committed. It is on the service, and all the devices of all users with access share it.
 
-In the clone of the service, it is one commit at the ref `refs/vault-colab/work`. Its parent is the branch head, and its tree contains the files of the working copy. Each change replaces that commit (`git update-ref`). Thus the ref always contains exactly one commit on the branch. The unsaved changes are the difference between the branch head and the working copy. The table `work_changes` records who changed each path after its last save. A repo gets its working copy, without unsaved changes, when the service reads it the first time.
+In the clone of the service, it is one commit at the ref `refs/vault-collab/work`. Its parent is the branch head, and its tree contains the files of the working copy. Each change replaces that commit (`git update-ref`). Thus the ref always contains exactly one commit on the branch. The unsaved changes are the difference between the branch head and the working copy. The table `work_changes` records who changed each path after its last save. A repo gets its working copy, without unsaved changes, when the service reads it the first time.
 
 **Syncing against it.** The sync algorithm does not change. It uses the working copy as a replacement for the branch:
 
@@ -20,7 +20,7 @@ In the clone of the service, it is one commit at the ref `refs/vault-colab/work`
 1. Get the lock of the repo and fetch. If the branch head changed, apply the working copy to the new head (see below).
 2. Find the unsaved paths in the mount. For a root mount, this is the full repo. For a share mount, it is only the shared folder. The save of a recipient includes the unsaved changes of the owner in that folder, and nothing outside it. A read-only share cannot save (`403`).
 3. Build the commit: the tree of the branch head, with those paths as they are in the working copy, and the head as the parent. Git finds renames by content, as for all commits.
-4. Set the author to the user who changed the most bytes of those paths after their last save. Put each other user who changed one of them in a `Co-authored-by:` trailer, as for live notes. The committer is Vault Colab. The message contains the name of the person who saved: `Anna: saved 4 files via Vault Colab`.
+4. Set the author to the user who changed the most bytes of those paths after their last save. Put each other user who changed one of them in a `Co-authored-by:` trailer, as for live notes. The committer is Vault Collab. The message contains the name of the person who saved: `Anna: saved 4 files via Vault Collab`.
 5. Push, never with force. If the host rejects the push, go back to step 1, a maximum of three times. If the branch did not move, the answer is `502 push_rejected` with the reason of the host. Then set the new head as the parent of the working copy (its tree does not change), and clear `work_changes` for the saved paths.
 
 If there are no unsaved changes in the mount, a save answers `{"saved": 0}` and makes no commit.
@@ -63,17 +63,17 @@ A force push, or a move of the repo to a different host, uses the same steps wit
 
 In [Live co-editing](live-editing.md), the branch means the working copy. The base of a document is its blob in the working copy. "Git moved meanwhile" includes the change of a device to the same file that was synced into the working copy.
 
-**Off the service's disk.** Unsaved changes are only on the disk of the service, and it is possible that its host has no backup. Thus the service pushes the working copy to the host of the repo as `refs/vault-colab/work`. It does this a maximum of 5 minutes after a change (`VAULT_COLAB_WORK_BACKUP_MS`), and when it stops. When it starts, it does this for each working copy that changed after its last backup.
+**Off the service's disk.** Unsaved changes are only on the disk of the service, and it is possible that its host has no backup. Thus the service pushes the working copy to the host of the repo as `refs/vault-collab/work`. It does this a maximum of 5 minutes after a change (`VAULT_COLLAB_WORK_BACKUP_MS`), and when it stops. When it starts, it does this for each working copy that changed after its last backup.
 
-- Each fetch also gets the copy on the host as `refs/vault-colab-host/work`. This shows if a backup is due.
+- Each fetch also gets the copy on the host as `refs/vault-collab-host/work`. This shows if a backup is due.
 - This is the only ref that the service pushes with force, because each working copy replaces the last one. It never pushes the branch with force.
 - If a clone is lost, the service fetches it again together with this ref and uses the ref as the working copy. Thus, after a disk is lost, a maximum of 5 minutes of unsaved changes is lost.
 - A new verify makes a new clone and moves the working copy of the old clone into it. After a new URL or a new branch, the clone stays and the repo is not verified. The unsaved changes stay in the clone until that verify. If the verify is not successful, the old clone also comes back. If the service stops during a verify, it puts the old clone back when it starts, before it accepts requests.
 - The probe push already uses a ref outside `refs/heads/`. The web pages of Git hosts do not list such refs. If a host rejects the ref, there is no copy of the working copy on the host, and `state_detail` tells this to the owners until a backup is successful.
 
-**Saved automatically.** The service saves changes that no user saved. The author and the co-authors are as above, and the message is `Anna: 4 files saved automatically via Vault Colab`. The owners set the time for each repo in **Manage this vault's repo** (`autosave` in `PATCH /repos/{id}`):
+**Saved automatically.** The service saves changes that no user saved. The author and the co-authors are as above, and the message is `Anna: 4 files saved automatically via Vault Collab`. The owners set the time for each repo in **Manage this vault's repo** (`autosave` in `PATCH /repos/{id}`):
 
-- `night`, the default: each night at 3:00 in the time zone of the service (that of the container, UTC if `TZ` is not set). `VAULT_COLAB_AUTOSAVE_HOUR` sets the hour for the full service, and `off` stops the save at night.
+- `night`, the default: each night at 3:00 in the time zone of the service (that of the container, UTC if `TZ` is not set). `VAULT_COLLAB_AUTOSAVE_HOUR` sets the hour for the full service, and `off` stops the save at night.
 - `idle`: after `autosave_idle_minutes` without a change (10 minutes to one week, 2 hours by default). The newest `changed_at` in `work_changes` gives the time of the last change. After an error, the service tries again 15 minutes later.
 - `off`: never. The changes wait until a user saves.
 
@@ -120,7 +120,7 @@ Devices sync when there is a change, and not at fixed intervals. A device keeps 
 - **The socket.** `GET /events` is a WebSocket on the same port as the service, together with `/live`. The first message is `{"token": "<session token>"}`. The token is never in the URL. The service answers `{"event": "ready"}`. These limits apply:
     - The service closes a socket that does not authenticate in 10 seconds, with `4401`.
     - A message has a maximum of 4 KiB, and a user has a maximum of 20 event sockets.
-    - One client address can have a maximum of 100 concurrent WebSockets, for `/events` and `/live` together, with and without a login. `VAULT_COLAB_TRUST_PROXY` applies, as for the login limit. Above this number, the answer to an upgrade is `429`.
+    - One client address can have a maximum of 100 concurrent WebSockets, for `/events` and `/live` together, with and without a login. `VAULT_COLLAB_TRUST_PROXY` applies, as for the login limit. Above this number, the answer to an upgrade is `429`.
     - The service sends a ping each 30 seconds and closes a socket that does not answer any more.
     - When a session ends or an account is disabled, the service closes its sockets with `4403`.
 - **Which devices get an event.** A working copy changes because of the changes of a device, a save, a live note, or a change of the branch. The service then sends `{"event": "changed", "mounts": [{"id", "head"}]}` to each socket of a user who has a mount with a changed path. For an owner's root mount, this is each change. For a recipient's share mount, it is only a change in the shared folder. A save does not change files, and its event goes only to the owners. The access rules of the mount apply. After a share is revoked or an owner is removed, that user gets no more events.

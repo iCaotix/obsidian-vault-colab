@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type ServerType, serve } from '@hono/node-server';
-import { EVENTS_PATH } from '@vault-colab/shared';
+import { EVENTS_PATH } from '@vault-collab/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bootstrapAdmin, createApp } from '../../service/src/app.ts';
 import type { Config } from '../../service/src/config.ts';
@@ -66,14 +66,14 @@ function client(api: ApiClient) {
 }
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'vault-colab-plugin-events-'));
+  root = await mkdtemp(join(tmpdir(), 'vault-collab-plugin-events-'));
   const config: Config = {
     port: 0,
     dataDir: root,
     dbFile: join(root, 'db.sqlite'),
     clonesDir: join(root, 'clones'),
     masterKey: Buffer.alloc(32, 4),
-    publicHost: 'colab.example',
+    publicHost: 'collab.example',
     adminPassword: 'admin-password-123',
     allowLocalRemotes: true,
     fetchIntervalMs: 0,
@@ -121,7 +121,7 @@ afterAll(async () => {
 describe('the events client', () => {
   it('makes the events URL from the service URL', () => {
     expect(eventsUrl('http://localhost:8787')).toBe('ws://localhost:8787/events');
-    expect(eventsUrl('https://colab.example/base/')).toBe('wss://colab.example/base/events');
+    expect(eventsUrl('https://collab.example/base/')).toBe('wss://collab.example/base/events');
   });
 
   it('gets a change of a different device, with the mount and its new head', async () => {

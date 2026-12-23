@@ -1,4 +1,4 @@
-import type { AdminSnapshotInfo } from '@vault-colab/shared';
+import type { AdminSnapshotInfo } from '@vault-collab/shared';
 import { api } from '../api.ts';
 import { dots, size, when } from '../format.ts';
 import { Action, Group, Items, Row } from '../ui.tsx';

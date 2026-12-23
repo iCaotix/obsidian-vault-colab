@@ -1,4 +1,4 @@
-import { EVENTS_PATH, type EventMessage } from '@vault-colab/shared';
+import { EVENTS_PATH, type EventMessage } from '@vault-collab/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { b64, until, useService } from './service.ts';
 

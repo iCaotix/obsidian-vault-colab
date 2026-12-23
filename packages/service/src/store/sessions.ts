@@ -1,4 +1,4 @@
-import type { AdminSessionInfo } from '@vault-colab/shared';
+import type { AdminSessionInfo } from '@vault-collab/shared';
 import { type Db, now } from '../db.ts';
 import type { UserRow } from './rows.ts';
 

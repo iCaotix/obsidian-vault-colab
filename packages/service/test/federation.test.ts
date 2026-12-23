@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
-import type { FederationAbout, FederationPing, FederationUser, PeerInfo, PeerInviteInfo } from '@vault-colab/shared';
+import type { FederationAbout, FederationPing, FederationUser, PeerInfo, PeerInviteInfo } from '@vault-collab/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
 import { type Config, loadConfig } from '../src/config.ts';
@@ -19,14 +19,14 @@ let root: string;
 let config: Config;
 
 const env = (extra: Record<string, string>) => ({
-  VAULT_COLAB_MASTER_KEY: Buffer.alloc(32, 1).toString('base64'),
+  VAULT_COLLAB_MASTER_KEY: Buffer.alloc(32, 1).toString('base64'),
   ...extra,
 });
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'vault-colab-federation-'));
+  root = await mkdtemp(join(tmpdir(), 'vault-collab-federation-'));
   config = {
-    ...loadConfig(env({ VAULT_COLAB_DATA_DIR: root, VAULT_COLAB_SERVER_NAME: 'jennys-server' })),
+    ...loadConfig(env({ VAULT_COLLAB_DATA_DIR: root, VAULT_COLLAB_SERVER_NAME: 'jennys-server' })),
     accessLog: false,
   };
 });
@@ -36,15 +36,15 @@ afterAll(async () => {
 });
 
 describe('the service name', () => {
-  it('is VAULT_COLAB_SERVER_NAME, or the public host, in lower case', () => {
-    expect(loadConfig(env({ VAULT_COLAB_SERVER_NAME: 'Jennys-Server' })).serverName).toBe('jennys-server');
-    expect(loadConfig(env({ VAULT_COLAB_PUBLIC_HOST: 'notes.example.org' })).serverName).toBe('notes.example.org');
+  it('is VAULT_COLLAB_SERVER_NAME, or the public host, in lower case', () => {
+    expect(loadConfig(env({ VAULT_COLLAB_SERVER_NAME: 'Jennys-Server' })).serverName).toBe('jennys-server');
+    expect(loadConfig(env({ VAULT_COLLAB_PUBLIC_HOST: 'notes.example.org' })).serverName).toBe('notes.example.org');
     expect(loadConfig(env({})).serverName).toBe('localhost');
   });
 
   it('is rejected when it contains other characters than letters, digits, dots and dashes', () => {
     for (const bad of ['jenny server', 'jenny@home', '-jenny', 'jenny.', 'jennys_server', '']) {
-      expect(() => loadConfig(env({ VAULT_COLAB_SERVER_NAME: bad })), bad).toThrow(/VAULT_COLAB_SERVER_NAME/);
+      expect(() => loadConfig(env({ VAULT_COLLAB_SERVER_NAME: bad })), bad).toThrow(/VAULT_COLLAB_SERVER_NAME/);
     }
   });
 });
@@ -281,7 +281,7 @@ describe('signed requests', () => {
   });
 
   it('are rejected from a name without a peering', async () => {
-    const headers = { ...signed('GET', '/federation/v1/ping'), 'vault-colab-peer': 'someone-else' };
+    const headers = { ...signed('GET', '/federation/v1/ping'), 'vault-collab-peer': 'someone-else' };
     const res = await send('/federation/v1/ping', { headers });
     expect(res.status).toBe(401);
     expect(await error(res)).toBe('unknown_peer');
@@ -502,7 +502,7 @@ describe('peering', () => {
 
   it('keeps the service name while there are peers', () => {
     expect(() => serviceIdentity(marcels.db, { ...marcels.config, serverName: 'renamed-server' })).toThrow(
-      /VAULT_COLAB_SERVER_NAME.*know this service as marcels-server/,
+      /VAULT_COLLAB_SERVER_NAME.*know this service as marcels-server/,
     );
   });
 

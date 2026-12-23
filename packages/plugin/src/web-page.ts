@@ -1,4 +1,4 @@
-import type { SnapshotInfo } from '@vault-colab/shared';
+import type { SnapshotInfo } from '@vault-collab/shared';
 
 // The HTML document of a web page (docs/design/web-pages.md, The bundle). This
 // part uses only the DOM, and not Obsidian. The renderer in

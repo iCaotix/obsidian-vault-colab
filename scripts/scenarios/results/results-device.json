@@ -156,7 +156,7 @@
   {
     "id": "R5",
     "title": "More than half of all notes change on A in one sync",
-    "expect": "All changes arrive on B; nothing is lost (Vault Colab has no change protection)",
+    "expect": "All changes arrive on B; nothing is lost (Vault Collab has no change protection)",
     "verdict": "ok",
     "observed": "changed 40 of 89 files; A ok=true (848 ms); B ok=true, B has 40/40; notices=[]; stable=true"
   },

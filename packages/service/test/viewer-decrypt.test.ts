@@ -1,5 +1,5 @@
 import { gcm } from '@noble/ciphers/aes.js';
-import { type GcmDecrypt, newSnapshotKey, openSnapshot, SnapshotError, sealSnapshot } from '@vault-colab/shared';
+import { type GcmDecrypt, newSnapshotKey, openSnapshot, SnapshotError, sealSnapshot } from '@vault-collab/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // The viewer decrypts with @noble/ciphers on plain HTTP, where a browser has no

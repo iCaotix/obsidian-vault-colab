@@ -1,4 +1,4 @@
-import { rebaseText, textEdits } from '@vault-colab/shared';
+import { rebaseText, textEdits } from '@vault-collab/shared';
 import type * as Y from 'yjs';
 
 // Offline edits (docs/design/live-editing.md). The text of a note on the device

@@ -1,4 +1,4 @@
-import { extension, type UnsavedFile } from '@vault-colab/shared';
+import { extension, type UnsavedFile } from '@vault-collab/shared';
 import { diffComm } from 'node-diff3';
 import { t, tn } from './i18n/index.ts';
 import { isTextPath } from './sync/merge.ts';

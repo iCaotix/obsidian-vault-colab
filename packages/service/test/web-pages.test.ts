@@ -23,7 +23,7 @@ import {
   openSnapshot,
   type SnapshotInfo,
   sealSnapshot,
-} from '@vault-colab/shared';
+} from '@vault-collab/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Db } from '../src/db.ts';
 import { Snapshots } from '../src/snapshots.ts';
@@ -236,7 +236,7 @@ describe('web pages that the admin turned off', () => {
 
 describe('Snapshots', () => {
   it('deletes expired pages, unfinished pages and files without a page', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'vault-colab-pages-'));
+    const root = await mkdtemp(join(tmpdir(), 'vault-collab-pages-'));
     try {
       const db = new Db(join(root, 'db.sqlite'));
       const anna = db.run(

@@ -1,4 +1,4 @@
-import { decodeBlobBatch } from '@vault-colab/shared';
+import { decodeBlobBatch } from '@vault-collab/shared';
 import { expect, it } from 'vitest';
 import { Mounts } from '../src/domain/mounts.ts';
 import { b64, useService } from './service.ts';

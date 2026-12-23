@@ -1,4 +1,4 @@
-import type { MountInfo, OwnedShareInfo, RepoInfo, VaultInfo } from '@vault-colab/shared';
+import type { MountInfo, OwnedShareInfo, RepoInfo, VaultInfo } from '@vault-collab/shared';
 import type { MountResult } from '../src/sync/types.ts';
 
 // Each test gives only the values that are important for it.

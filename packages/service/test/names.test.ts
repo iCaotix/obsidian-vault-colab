@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import type { TreeResponse, UnsavedResponse } from '@vault-colab/shared';
+import type { TreeResponse, UnsavedResponse } from '@vault-collab/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { git } from '../src/git/exec.ts';
 import { commitTo, rawPaths } from './outside.ts';
@@ -9,7 +9,7 @@ import { b64, useService } from './service.ts';
 // different letter case, and a very large number of them.
 
 const MAIN = 'refs/heads/main';
-const WORK = 'refs/vault-colab/work';
+const WORK = 'refs/vault-collab/work';
 const nfd = (text: string) => text.normalize('NFD');
 
 describe('names in decomposed Unicode', () => {

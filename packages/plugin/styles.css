@@ -1,75 +1,75 @@
-/* `vault-colab` is on each dialog and on the settings tab. */
+/* `vault-collab` is on each dialog and on the settings tab. */
 
-.vault-colab-file-details > p {
+.vault-collab-file-details > p {
   margin: 0;
 }
 
 /* On a phone, a dialog is a flex column. There, the margins of two paragraphs are added. */
-.vault-colab > .modal-content > p {
+.vault-collab > .modal-content > p {
   margin-block: 0 var(--size-4-4);
   overflow-wrap: anywhere;
 }
 
-.vault-colab > .modal-content > .setting-item-heading {
+.vault-collab > .modal-content > .setting-item-heading {
   padding-inline: 0;
   margin: var(--size-4-6) 0 var(--size-4-3);
 }
 
-.vault-colab > .modal-content > .setting-item-heading:first-child {
+.vault-collab > .modal-content > .setting-item-heading:first-child {
   margin-top: 0;
 }
 
-.vault-colab .setting-item-name {
+.vault-collab .setting-item-name {
   overflow-wrap: anywhere;
 }
 
 /* A long title wraps and does not go below the close button. */
-.is-phone .vault-colab .modal-title {
+.is-phone .vault-collab .modal-title {
   max-width: calc(100vw - 150px);
   white-space: normal;
   text-wrap: balance;
 }
 
 /* A row of buttons has no text. Without this rule, the empty text box adds a gap above the buttons. */
-.vault-colab .setting-item-info:has(> .setting-item-name:empty):has(> .setting-item-description:empty) {
+.vault-collab .setting-item-info:has(> .setting-item-name:empty):has(> .setting-item-description:empty) {
   display: none;
 }
 
-.vault-colab .setting-item-name:empty + .setting-item-description {
+.vault-collab .setting-item-name:empty + .setting-item-description {
   padding-top: 0;
 }
 
-.vault-colab .setting-item.vault-colab-stacked {
+.vault-collab .setting-item.vault-collab-stacked {
   flex-direction: column;
   align-items: stretch;
 }
 
-.vault-colab .setting-item.vault-colab-stacked > .setting-item-info {
+.vault-collab .setting-item.vault-collab-stacked > .setting-item-info {
   margin-inline-end: 0;
 }
 
-.vault-colab .setting-item.vault-colab-stacked > .setting-item-control {
+.vault-collab .setting-item.vault-collab-stacked > .setting-item-control {
   flex-wrap: wrap;
   justify-content: flex-end;
   width: 100%;
   max-width: none;
 }
 
-.vault-colab .setting-item.vault-colab-stacked > .setting-item-control > input {
+.vault-collab .setting-item.vault-collab-stacked > .setting-item-control > input {
   flex: 1 1 9em;
   width: auto;
   min-width: 0;
 }
 
-.vault-colab .setting-item.vault-colab-stacked > .setting-item-control > input.vault-colab-wide {
+.vault-collab .setting-item.vault-collab-stacked > .setting-item-control > input.vault-collab-wide {
   flex: 3 1 14em;
 }
 
-.vault-colab .setting-item.vault-colab-stacked > .setting-item-control > input[type="number"] {
+.vault-collab .setting-item.vault-collab-stacked > .setting-item-control > input[type="number"] {
   flex: 0 1 6em;
 }
 
-.vault-colab .setting-item.vault-colab-stacked > .setting-item-control > textarea {
+.vault-collab .setting-item.vault-collab-stacked > .setting-item-control > textarea {
   flex: 1 1 100%;
   width: 100%;
   resize: vertical;
@@ -77,13 +77,13 @@
 
 /* On a phone, Obsidian gives each control the full width and no second line. Thus
    long controls go outside the dialog. Here, controls share a line if they fit. */
-.is-phone .vault-colab .setting-item > .setting-item-control {
+.is-phone .vault-collab .setting-item > .setting-item-control {
   flex-wrap: wrap;
 }
 
-.is-phone .vault-colab .setting-item > .setting-item-control > button:not(.clickable-icon),
-.is-phone .vault-colab .setting-item > .setting-item-control > select,
-.is-phone .vault-colab .setting-item > .setting-item-control > input {
+.is-phone .vault-collab .setting-item > .setting-item-control > button:not(.clickable-icon),
+.is-phone .vault-collab .setting-item > .setting-item-control > select,
+.is-phone .vault-collab .setting-item > .setting-item-control > input {
   flex: 1 1 auto;
   width: auto;
 }
@@ -91,21 +91,21 @@
 /* The text of a row uses the width that its controls do not use, with a minimum of
    two fifths of the row. At that minimum, the controls wrap. Without this rule, two
    long buttons on a tablet make the text one word wide. */
-body:not(.is-phone) .vault-colab .setting-item:not(.vault-colab-stacked) > .setting-item-info {
+body:not(.is-phone) .vault-collab .setting-item:not(.vault-collab-stacked) > .setting-item-info {
   flex: 1 1 0;
   min-width: 40%;
 }
 
-body:not(.is-phone) .vault-colab .setting-item:not(.vault-colab-stacked) > .setting-item-control {
+body:not(.is-phone) .vault-collab .setting-item:not(.vault-collab-stacked) > .setting-item-control {
   flex: 0 1 auto;
   flex-wrap: wrap;
   margin-inline-start: auto;
 }
 
 body:not(.is-phone)
-  .vault-colab
+  .vault-collab
   > .modal-content
-  > .setting-item:not(.vault-colab-stacked)
+  > .setting-item:not(.vault-collab-stacked)
   > .setting-item-control
   > input:is([type="text"], [type="password"]) {
   flex: none;
@@ -114,17 +114,17 @@ body:not(.is-phone)
 }
 
 /* Obsidian does not stack the rows of a list. */
-.is-phone .modal .vault-colab .setting-group.mod-list .setting-items .setting-item.vault-colab-person {
+.is-phone .modal .vault-collab .setting-group.mod-list .setting-items .setting-item.vault-collab-person {
   flex-direction: column;
   align-items: stretch;
   padding-block: var(--size-4-4);
 }
 
-.is-phone .modal .vault-colab .setting-group.mod-list .setting-items .vault-colab-person > .setting-item-control {
+.is-phone .modal .vault-collab .setting-group.mod-list .setting-items .vault-collab-person > .setting-item-control {
   width: 100%;
 }
 
-.vault-colab-code {
+.vault-collab-code {
   margin: 0 0 var(--size-4-4);
   white-space: pre-wrap;
   word-break: break-all;
@@ -132,43 +132,43 @@ body:not(.is-phone)
   -webkit-user-select: text;
 }
 
-.vault-colab-qr {
+.vault-collab-qr {
   margin-bottom: var(--size-4-4);
   text-align: center;
 }
 
-.vault-colab-qr svg {
+.vault-collab-qr svg {
   max-width: 100%;
   vertical-align: top;
 }
 
-.vault-colab-file {
+.vault-collab-file {
   padding: var(--size-4-2) 0;
   border-top: 1px solid var(--background-modifier-border);
 }
 
-.vault-colab-file-line {
+.vault-collab-file-line {
   display: flex;
   align-items: flex-start;
   gap: var(--size-4-2);
 }
 
-.vault-colab-file-line > input[type="checkbox"] {
+.vault-collab-file-line > input[type="checkbox"] {
   flex: none;
   margin: 0.2em 0 0;
 }
 
-.vault-colab-file-info {
+.vault-collab-file-info {
   flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.vault-colab-file-details {
+.vault-collab-file-details {
   margin-top: var(--size-4-2);
 }
 
-.vault-colab-diff {
+.vault-collab-diff {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -178,34 +178,34 @@ body:not(.is-phone)
 }
 
 /* A line that wraps continues below its text, not below its sign. */
-.vault-colab-diff > div {
+.vault-collab-diff > div {
   padding-inline-start: 2ch;
   text-indent: -2ch;
 }
 
-.vault-colab-diff > .is-skipped {
+.vault-collab-diff > .is-skipped {
   color: var(--text-faint);
 }
 
-.vault-colab-diff > .is-added {
+.vault-collab-diff > .is-added {
   color: var(--text-success);
 }
 
-.vault-colab-diff > .is-removed {
+.vault-collab-diff > .is-removed {
   color: var(--text-error);
 }
 
-.vault-colab-pictures {
+.vault-collab-pictures {
   display: flex;
   gap: var(--size-4-4);
 }
 
-.vault-colab-pictures > div {
+.vault-collab-pictures > div {
   flex: 1 1 0;
   min-width: 0;
 }
 
-.vault-colab-pictures img {
+.vault-collab-pictures img {
   display: block;
   max-width: 100%;
 }
@@ -213,15 +213,15 @@ body:not(.is-phone)
 /* The layout of the conflict view depends on its own width, not on the width of
    the window. */
 
-.workspace-leaf-content .vault-colab-conflict {
-  container: vault-colab-conflict / inline-size;
+.workspace-leaf-content .vault-collab-conflict {
+  container: vault-collab-conflict / inline-size;
   display: flex;
   flex-direction: column;
   padding: 0;
   overflow: hidden;
 }
 
-.vault-colab-conflict-body {
+.vault-collab-conflict-body {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -229,54 +229,54 @@ body:not(.is-phone)
   padding: var(--size-4-4) var(--size-4-6) calc(var(--size-4-18) + var(--safe-area-inset-bottom, 0px));
 }
 
-.vault-colab-conflict-inner {
+.vault-collab-conflict-inner {
   max-width: 1100px;
   margin: 0 auto;
 }
 
-.vault-colab-conflict-none {
+.vault-collab-conflict-none {
   padding: var(--size-4-12) 0;
   text-align: center;
   color: var(--text-muted);
 }
 
-.vault-colab-conflict-name {
+.vault-collab-conflict-name {
   font-size: var(--h2-size);
   font-weight: var(--h2-weight);
   line-height: var(--line-height-tight);
   overflow-wrap: anywhere;
 }
 
-.vault-colab-conflict-folder,
-.vault-colab-conflict-intro,
-.vault-colab-conflict-pick,
-.vault-colab-conflict-all {
+.vault-collab-conflict-folder,
+.vault-collab-conflict-intro,
+.vault-collab-conflict-pick,
+.vault-collab-conflict-all {
   color: var(--text-muted);
   font-size: var(--font-ui-small);
 }
 
-.vault-colab-conflict-folder {
+.vault-collab-conflict-folder {
   overflow-wrap: anywhere;
 }
 
-.vault-colab-conflict-intro {
+.vault-collab-conflict-intro {
   margin: var(--size-4-3) 0;
 }
 
-.vault-colab-conflict-pick,
-.vault-colab-conflict-all {
+.vault-collab-conflict-pick,
+.vault-collab-conflict-all {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--size-4-2);
 }
 
-.vault-colab-conflict-pick {
+.vault-collab-conflict-pick {
   margin-top: var(--size-4-3);
 }
 
 /* A long path must not make the view wider. */
-.vault-colab-conflict-pick .dropdown {
+.vault-collab-conflict-pick .dropdown {
   flex: 1 1 12em;
   width: 0;
   min-width: 0;
@@ -284,17 +284,17 @@ body:not(.is-phone)
   text-overflow: ellipsis;
 }
 
-.vault-colab-conflict-parts {
+.vault-collab-conflict-parts {
   margin-top: var(--size-4-3);
 }
 
-.vault-colab-conflict-columns,
-.vault-colab-conflict-sides {
+.vault-collab-conflict-columns,
+.vault-collab-conflict-sides {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 
-.vault-colab-conflict-columns {
+.vault-collab-conflict-columns {
   position: sticky;
   top: calc(-1 * var(--size-4-4));
   z-index: 1;
@@ -306,18 +306,18 @@ body:not(.is-phone)
   font-weight: var(--font-semibold);
 }
 
-.vault-colab-conflict-columns > div {
+.vault-collab-conflict-columns > div {
   padding: 0 var(--size-4-3);
 }
 
-.vault-colab-conflict-change {
+.vault-collab-conflict-change {
   margin: var(--size-4-3) 0;
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-m);
   overflow: hidden;
 }
 
-.vault-colab-conflict-bar {
+.vault-collab-conflict-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -329,38 +329,38 @@ body:not(.is-phone)
   font-size: var(--font-ui-small);
 }
 
-.vault-colab-conflict-choices {
+.vault-collab-conflict-choices {
   display: flex;
   flex-wrap: wrap;
   gap: var(--size-4-1);
 }
 
-.vault-colab-conflict-side {
+.vault-collab-conflict-side {
   min-width: 0;
   padding: var(--size-4-2) var(--size-4-3);
   border-top: 2px solid transparent;
 }
 
-.vault-colab-conflict-side.is-copy {
+.vault-collab-conflict-side.is-copy {
   border-inline-start: 1px solid var(--background-modifier-border);
 }
 
-.vault-colab-conflict-side.is-taken {
+.vault-collab-conflict-side.is-taken {
   border-top-color: var(--interactive-accent);
 }
 
-.vault-colab-conflict-side.is-left > :not(.vault-colab-conflict-label) {
+.vault-collab-conflict-side.is-left > :not(.vault-collab-conflict-label) {
   opacity: 0.45;
 }
 
-.vault-colab-conflict-label {
+.vault-collab-conflict-label {
   display: none;
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);
   font-weight: var(--font-semibold);
 }
 
-.vault-colab-conflict-text {
+.vault-collab-conflict-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
@@ -369,7 +369,7 @@ body:not(.is-phone)
   line-height: var(--line-height-normal);
 }
 
-.is-code .vault-colab-conflict-text {
+.is-code .vault-collab-conflict-text {
   font-family: var(--font-monospace);
   font-size: var(--code-size);
   tab-size: 2;
@@ -377,45 +377,45 @@ body:not(.is-phone)
   word-break: break-all;
 }
 
-.vault-colab-conflict-same {
+.vault-collab-conflict-same {
   padding: 0 var(--size-4-3);
   color: var(--text-muted);
 }
 
-.vault-colab-conflict-skipped,
-.vault-colab-conflict-nothing {
+.vault-collab-conflict-skipped,
+.vault-collab-conflict-nothing {
   color: var(--text-faint);
   font-size: var(--font-ui-small);
 }
 
-.vault-colab-conflict-skipped {
+.vault-collab-conflict-skipped {
   padding: var(--size-4-1) 0;
 }
 
-.vault-colab-conflict-nothing {
+.vault-collab-conflict-nothing {
   font-style: italic;
 }
 
-.vault-colab-conflict-word {
+.vault-collab-conflict-word {
   border-radius: var(--radius-s);
 }
 
-.is-original .vault-colab-conflict-word {
+.is-original .vault-collab-conflict-word {
   background-color: rgba(var(--color-orange-rgb), 0.25);
 }
 
-.is-copy .vault-colab-conflict-word {
+.is-copy .vault-collab-conflict-word {
   background-color: rgba(var(--color-blue-rgb), 0.25);
 }
 
-.vault-colab-conflict-side img {
+.vault-collab-conflict-side img {
   display: block;
   max-width: 100%;
   max-height: 60vh;
   margin: var(--size-4-1) auto;
 }
 
-.vault-colab-conflict-file {
+.vault-collab-conflict-file {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -425,7 +425,7 @@ body:not(.is-phone)
   font-size: var(--font-ui-small);
 }
 
-.vault-colab-conflict-actions {
+.vault-collab-conflict-actions {
   flex: none;
   display: flex;
   flex-wrap: wrap;
@@ -435,51 +435,51 @@ body:not(.is-phone)
   border-bottom: 1px solid var(--background-modifier-border);
 }
 
-.vault-colab-conflict-status {
+.vault-collab-conflict-status {
   flex: 1 1 7em;
   color: var(--text-muted);
   font-size: var(--font-ui-small);
 }
 
-.vault-colab-conflict-status.mod-warning {
+.vault-collab-conflict-status.mod-warning {
   flex-basis: 100%;
   color: var(--text-warning);
 }
 
-@container vault-colab-conflict (max-width: 600px) {
-  .vault-colab-conflict-body {
+@container vault-collab-conflict (max-width: 600px) {
+  .vault-collab-conflict-body {
     padding-top: var(--size-4-3);
     padding-inline: var(--size-4-4);
   }
 
-  .vault-colab-conflict-actions {
+  .vault-collab-conflict-actions {
     padding: var(--size-4-2) var(--size-4-4);
   }
 
-  .vault-colab-conflict-columns {
+  .vault-collab-conflict-columns {
     display: none;
   }
 
-  .vault-colab-conflict-label {
+  .vault-collab-conflict-label {
     display: block;
     margin-bottom: var(--size-4-1);
   }
 
-  .vault-colab-conflict-sides {
+  .vault-collab-conflict-sides {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .vault-colab-conflict-side.is-copy {
+  .vault-collab-conflict-side.is-copy {
     border-inline-start: none;
   }
 
-  .vault-colab-conflict-side.is-copy:not(.is-taken) {
+  .vault-collab-conflict-side.is-copy:not(.is-taken) {
     border-top: 1px solid var(--background-modifier-border);
   }
 }
 
 /* The held deletions can be many. The buttons must stay visible. */
-.vault-colab .vault-colab-held-list {
+.vault-collab .vault-collab-held-list {
   max-height: 40vh;
   overflow-y: auto;
   user-select: text;

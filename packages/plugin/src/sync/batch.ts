@@ -1,4 +1,4 @@
-import { LIMITS } from '@vault-colab/shared';
+import { LIMITS } from '@vault-collab/shared';
 import { ApiError } from '../api.ts';
 import type { SyncApi } from './types.ts';
 

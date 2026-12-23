@@ -16,7 +16,7 @@ export class DeployKeyModal extends FormModal<true> {
     this.contentEl.createEl('p', {
       text: t('deployKey.text'),
     });
-    this.contentEl.createEl('pre', { text: this.publicKey, cls: 'vault-colab-code' });
+    this.contentEl.createEl('pre', { text: this.publicKey, cls: 'vault-collab-code' });
     new Setting(this.contentEl)
       .addButton((b) => copyButton(b, t('button.copy'), () => this.publicKey))
       .addButton((b) =>

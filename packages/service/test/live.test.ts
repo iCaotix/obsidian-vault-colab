@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
-import type { LiveResponse, TreeResponse, UnsavedResponse } from '@vault-colab/shared';
+import type { LiveResponse, TreeResponse, UnsavedResponse } from '@vault-collab/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { git } from '../src/git/exec.ts';
@@ -220,8 +220,8 @@ describe('live documents through the WebSocket, on the same port as the API', ()
       await git(['log', '-1', '--format=%an|%cn|%B', 'main', '--', 'Projects/Trip/Plan.md'], { cwd: remote })
     ).stdout.toString();
     // Earlier tests left other unsaved files in the folder. The save also includes them.
-    expect(log).toMatch(/^Marcel\|Vault Colab\|anna: saved \d+ files via Vault Colab/);
-    expect(log).toContain('Co-authored-by: Anna <anna@users.noreply.colab.example>');
+    expect(log).toMatch(/^Marcel\|Vault Collab\|anna: saved \d+ files via Vault Collab/);
+    expect(log).toContain('Co-authored-by: Anna <anna@users.noreply.collab.example>');
   });
 
   it('put a push from a different client into the document, and keep the live edits', async () => {

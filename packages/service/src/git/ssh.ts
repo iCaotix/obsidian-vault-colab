@@ -15,7 +15,7 @@ export interface DeployKey {
 }
 
 export async function generateDeployKey(comment: string): Promise<DeployKey> {
-  const dir = await mkdtemp(join(tmpdir(), 'vault-colab-keygen-'));
+  const dir = await mkdtemp(join(tmpdir(), 'vault-collab-keygen-'));
   try {
     const file = join(dir, 'key');
     await run('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', comment, '-f', file]);

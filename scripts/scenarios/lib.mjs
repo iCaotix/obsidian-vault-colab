@@ -1,4 +1,4 @@
-// Drives the test vaults in the second Obsidian over CDP, the Vault Colab service over HTTP, and the
+// Drives the test vaults in the second Obsidian over CDP, the Vault Collab service over HTTP, and the
 // repos with git. The procedure and the results are in docs/scenario-tests.md.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -16,7 +16,7 @@ export const SERVICE_PORT = Number(process.env.SCENARIO_PORT ?? 8790);
 export const SERVICE = `http://localhost:${SERVICE_PORT}`;
 export const CDP_PORT = Number(process.env.CDP_PORT ?? 9334);
 const PORT = CDP_PORT;
-export const PLUGIN = 'vault-colab';
+export const PLUGIN = 'vault-collab';
 export const PEOPLE = {
   alice: { username: 'alice', password: 'alice-password', name: 'Alice' },
   bob: { username: 'bob', password: 'bob-password', name: 'Bob' },
@@ -77,7 +77,7 @@ const git = (gitDir, ...args) => execFileSync('git', ['--git-dir', gitDir, ...ar
 /** The working copy of the service (synced, not yet saved), as the devices see it. */
 export const working = {
   list(who, prefix = '') {
-    const out = git(serviceClone(who), 'ls-tree', '-r', '--name-only', '-z', 'refs/vault-colab/work').toString('utf8');
+    const out = git(serviceClone(who), 'ls-tree', '-r', '--name-only', '-z', 'refs/vault-collab/work').toString('utf8');
     return out
       .split('\0')
       .filter(Boolean)
@@ -86,7 +86,7 @@ export const working = {
   },
   cat(who, file) {
     try {
-      return git(serviceClone(who), 'show', `refs/vault-colab/work:${file}`);
+      return git(serviceClone(who), 'show', `refs/vault-collab/work:${file}`);
     } catch {
       return null;
     }
@@ -114,7 +114,7 @@ export const branch = {
  * The service sees the push at its next fetch.
  */
 export function pushFromOtherClient(who, message, fn) {
-  const dir = mkdtempSync(path.join(tmpdir(), 'colab-push-'));
+  const dir = mkdtempSync(path.join(tmpdir(), 'collab-push-'));
   try {
     execFileSync('git', ['clone', '--quiet', remotePath(who), dir]);
     fn(dir);
@@ -393,7 +393,7 @@ export class Vault {
 			 const n = held.paths.length + held.emptiedShares.reduce((k, s) => k + s.paths.length, 0);
 			 const selector = args.answer === 'restore' ? 'button.mod-cta:not(.mod-destructive)' : 'button.mod-destructive';
 			 for (let i = 0; i < 40; i++) {
-			   const b = document.querySelector('.modal-container .vault-colab ' + selector);
+			   const b = document.querySelector('.modal-container .vault-collab ' + selector);
 			   if (b) { b.click(); return n; }
 			   await new Promise(r => setTimeout(r, 50));
 			 }

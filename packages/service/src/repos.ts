@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { gitBlobSha, type RepoInfo, type RepoLfsInfo, type RepoState, type UnsavedChanger } from '@vault-colab/shared';
+import { gitBlobSha, type RepoInfo, type RepoLfsInfo, type RepoState, type UnsavedChanger } from '@vault-collab/shared';
 import type { Config } from './config.ts';
 import { type Db, now } from './db.ts';
 import { errorText, HttpError } from './errors.ts';
@@ -10,15 +10,7 @@ import { type CheckedChange, KeyedMutex } from './git/commit.ts';
 import { GitError, git } from './git/exec.ts';
 import { allowedHosts, privateHostProblem, repoHost, repoUrlProblem } from './git/hosts.ts';
 import { LfsClient, lfsEndpoint } from './git/lfs.ts';
-import {
-  BareRepo,
-  contentSize,
-  HOST_WORK_REF,
-  type Identity,
-  PushRejectedError,
-  type TreeChange,
-  WORK_REF,
-} from './git/repo.ts';
+import { BareRepo, contentSize, type Identity, PushRejectedError, type TreeChange, WORK_REF } from './git/repo.ts';
 import { parseSshTarget, scanHostKeys } from './git/ssh.ts';
 import { currentWork, followBranch, revert, save, stage, unsavedChanges, type WorkCopy } from './git/work.ts';
 import { lfsAttributes, RepoLfs, withLfsTypes } from './lfs.ts';
@@ -45,7 +37,7 @@ const ATTRIBUTES_FILE = '.gitattributes';
 /** The start of the note after a rejected push. The next successful save removes the note. */
 const SAVE_NOTE = 'the last save was not successful';
 
-const PROBE_REF = 'refs/vault-colab/probe';
+const PROBE_REF = 'refs/vault-collab/probe';
 
 /** `live` is for a live note. */
 export interface WorkMove {
@@ -143,9 +135,9 @@ export class RepoManager {
     await mkdir(this.config.clonesDir, { recursive: true });
     const repo = await BareRepo.clone(row.url, dir, row.branch, this.auth(row));
     repo.lfs = this.lfsOf(row);
-    await repo.lfs.afterFetch([await repo.head(), await repo.resolve(HOST_WORK_REF)]);
+    const backup = await repo.backup();
+    await repo.lfs.afterFetch([await repo.head(), backup]);
     // The clone was lost. The working copy comes back from its backup on the host.
-    const backup = await repo.resolve(HOST_WORK_REF);
     if (backup && !(await repo.resolve(WORK_REF))) {
       await repo.setRef(WORK_REF, backup);
       console.warn(`repo ${row.id}: the working copy is restored from the backup on the host`);
@@ -155,7 +147,8 @@ export class RepoManager {
 
   /**
    * A stop during a verify leaves the clone with the working copy at a different
-   * name. Use this when the service starts, before it accepts requests.
+   * name. Use this when the service starts, before it accepts requests. It also
+   * finds a working copy at the ref of a service with the name "Vault Colab".
    */
   async recoverClones(): Promise<void> {
     if (!existsSync(this.config.clonesDir)) return;
@@ -165,6 +158,13 @@ export class RepoManager {
     for (const name of dirs) {
       if (name && (await restorePrevious(join(this.config.clonesDir, name)))) {
         console.warn(`${name}: the service stopped during a verify. The clone from before the verify is back`);
+      }
+    }
+    for (const name of await readdir(this.config.clonesDir)) {
+      if (/^\d+\.git$/.test(name)) {
+        await new BareRepo(join(this.config.clonesDir, name), '', { kind: 'none' })
+          .adoptOldWork()
+          .catch((e: unknown) => console.error(`${name}: could not rename the ref of the working copy:`, e));
       }
     }
   }
@@ -223,7 +223,7 @@ export class RepoManager {
   }
 
   private get ident(): Identity {
-    return { name: 'Vault Colab', email: `noreply@${this.config.publicHost}` };
+    return { name: 'Vault Collab', email: `noreply@${this.config.publicHost}` };
   }
 
   /** For the name of a conflict copy. */
@@ -604,8 +604,8 @@ export class RepoManager {
           : head === null
             ? 'Initial import'
             : saver
-              ? `${saver.username}: saved ${files} via Vault Colab`
-              : `${main?.username ?? 'Vault Colab'}: ${files} saved automatically via Vault Colab`;
+              ? `${saver.username}: saved ${files} via Vault Collab`
+              : `${main?.username ?? 'Vault Collab'}: ${files} saved automatically via Vault Collab`;
         const trailers = others.map((u) => `Co-authored-by: ${u.author_name} <${u.author_email}>`).join('\n');
         let saved: { work: WorkCopy; commit: string };
         try {

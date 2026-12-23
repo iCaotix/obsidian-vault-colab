@@ -9,7 +9,7 @@ import {
   isValidRelPath,
   type SyncAction,
   type TreeFile,
-} from '@vault-colab/shared';
+} from '@vault-collab/shared';
 import { ApiError, toBase64 } from '../api.ts';
 import { BlobGroups } from './batch.ts';
 import { FileError, withFileErrors } from './files.ts';

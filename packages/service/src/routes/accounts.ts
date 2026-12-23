@@ -8,7 +8,7 @@ import {
   type SetupResponse,
   type UsersResponse,
   type VaultInfo,
-} from '@vault-colab/shared';
+} from '@vault-collab/shared';
 import { Hono } from 'hono';
 import { snapshotLimits } from '../config.ts';
 import { changeOwnAccount, endSession, logIn, logInWithSetupLink, ownSetupLink, register } from '../domain/accounts.ts';

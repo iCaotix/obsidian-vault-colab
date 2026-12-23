@@ -44,8 +44,8 @@ vi.mock('../src/obsidian/modals/vault-picker.ts', () => ({
 const HOME = 'http://home.test';
 const OTHER = 'http://other.test';
 /** HOME after a move to a different address. */
-const MOVED = 'https://colab.example';
-const PLUGIN_DIR = '.obsidian/plugins/vault-colab';
+const MOVED = 'https://collab.example';
+const PLUGIN_DIR = '.obsidian/plugins/vault-collab';
 const shown = (Notice as unknown as { shown: string[] }).shown;
 
 let root: string;
@@ -134,7 +134,7 @@ async function newDevice() {
 }
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'vault-colab-account-'));
+  root = await mkdtemp(join(tmpdir(), 'vault-collab-account-'));
   for (const url of [HOME, OTHER]) {
     const dir = join(root, new URL(url).host);
     const config = {
@@ -143,7 +143,7 @@ beforeAll(async () => {
       dbFile: join(root, `${new URL(url).host}.sqlite`),
       clonesDir: join(dir, 'clones'),
       masterKey: Buffer.alloc(32, 3),
-      publicHost: 'colab.example',
+      publicHost: 'collab.example',
       adminPassword: 'admin-password',
       allowLocalRemotes: true,
       fetchIntervalMs: 0,

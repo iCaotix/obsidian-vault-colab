@@ -1,4 +1,4 @@
-import type { VaultInfo } from '@vault-colab/shared';
+import type { VaultInfo } from '@vault-collab/shared';
 import { Notice } from 'obsidian';
 import { t, tn } from '../i18n/index.ts';
 import { preview, revertAllPlan, revertConfirmText, type UnsavedAction, type UnsavedGroup } from '../review.ts';

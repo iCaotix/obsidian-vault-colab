@@ -94,14 +94,14 @@ const until = async (check: () => boolean, ms = 3000) => {
 };
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'vault-colab-plugin-live-'));
+  root = await mkdtemp(join(tmpdir(), 'vault-collab-plugin-live-'));
   const config: Config = {
     port: 0,
     dataDir: root,
     dbFile: join(root, 'db.sqlite'),
     clonesDir: join(root, 'clones'),
     masterKey: Buffer.alloc(32, 7),
-    publicHost: 'colab.example',
+    publicHost: 'collab.example',
     adminPassword: 'admin-password-123',
     allowLocalRemotes: true,
     fetchIntervalMs: 0,

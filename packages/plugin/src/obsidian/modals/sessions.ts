@@ -1,4 +1,4 @@
-import type { SessionInfo } from '@vault-colab/shared';
+import type { SessionInfo } from '@vault-collab/shared';
 import { type App, Setting } from 'obsidian';
 import { t } from '../../i18n/index.ts';
 import { FormModal } from './form.ts';

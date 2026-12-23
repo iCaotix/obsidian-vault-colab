@@ -1,4 +1,4 @@
-export { type IgnoreMatcher, ignoreMatcher, ignoreProblems } from '@vault-colab/shared';
+export { type IgnoreMatcher, ignoreMatcher, ignoreProblems } from '@vault-collab/shared';
 
 /** The workspace files are different on each device and change with each click. */
 export function defaultIgnore(configDir: string): string {

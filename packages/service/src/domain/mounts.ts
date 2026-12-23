@@ -6,7 +6,7 @@ import {
   toMountPath,
   topLevelFolder,
   toRepoPath,
-} from '@vault-colab/shared';
+} from '@vault-collab/shared';
 import type { Db } from '../db.ts';
 import { badRequest, conflict, forbidden, HttpError, notFound } from '../errors.ts';
 import type { BareRepo, TreeChange } from '../git/repo.ts';

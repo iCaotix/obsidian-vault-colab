@@ -15,7 +15,7 @@ import {
   parseSetupLink,
   type SetupLinkInfo,
   type SetupRequest,
-} from '@vault-colab/shared';
+} from '@vault-collab/shared';
 import type { LucideIcon } from 'lucide-preact';
 import type { JSX } from 'preact';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -227,7 +227,7 @@ function AdminApp(props: {
           ))}
         </div>
         <div class="vertical-tab-header-group mod-bottom">
-          <div class="vertical-tab-header-group-title">{`${me} · Vault Colab admin`}</div>
+          <div class="vertical-tab-header-group-title">{`${me} · Vault Collab admin`}</div>
           <NavItem tab="password" title="Your password" icon={KeyRound} active={tab} />
           <button type="button" class="vertical-tab-nav-item" onClick={props.onLogout}>
             <span class="vertical-tab-nav-item-icon">
@@ -286,7 +286,7 @@ function Login(props: { message: string; onToken: (token: string) => void }) {
   return (
     <div class="modal-container">
       <form class="modal" onSubmit={submit}>
-        <div class="modal-title">Vault Colab admin</div>
+        <div class="modal-title">Vault Collab admin</div>
         <div class="setting-items">
           <Row name="Username">
             <input name="username" autocomplete="username" />
@@ -295,7 +295,7 @@ function Login(props: { message: string; onToken: (token: string) => void }) {
             <input name="password" type="password" autocomplete="current-password" />
           </Row>
           <Row name="Setup link" desc="For an account without a password.">
-            <input name="setup" autocomplete="off" placeholder="obsidian://vault-colab-setup?…" />
+            <input name="setup" autocomplete="off" placeholder="obsidian://vault-collab-setup?…" />
           </Row>
         </div>
         <p class="mod-error" role="alert">

@@ -1,4 +1,4 @@
-import type { UnsavedFile } from '@vault-colab/shared';
+import type { UnsavedFile } from '@vault-collab/shared';
 import { type App, Notice, Setting } from 'obsidian';
 import { sizeText, t, tn } from '../../i18n/index.ts';
 import { changedByText, type Preview, type UnsavedAction, type UnsavedGroup } from '../../review.ts';
@@ -92,8 +92,8 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
     const ticked = new Set<string>();
     this.ticked.set(group.mountId, ticked);
     for (const file of group.files) {
-      const row = this.contentEl.createDiv({ cls: 'vault-colab-file' });
-      const line = row.createDiv({ cls: 'vault-colab-file-line' });
+      const row = this.contentEl.createDiv({ cls: 'vault-collab-file' });
+      const line = row.createDiv({ cls: 'vault-collab-file-line' });
       if (!group.readOnly) {
         const box = line.createEl('input', { type: 'checkbox' });
         this.boxes.push({ box, set: ticked, path: file.path });
@@ -102,7 +102,7 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
           else ticked.delete(file.path);
         });
       }
-      const info = line.createDiv({ cls: 'vault-colab-file-info' });
+      const info = line.createDiv({ cls: 'vault-collab-file-info' });
       const shown = file.old_path ? `${group.folder}${file.old_path} → ${file.path}` : group.folder + file.path;
       const name = info.createEl('a', { text: shown, href: '#' });
       const by = changedByText(file);
@@ -114,7 +114,7 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
       const kind = file.same_content ? t('change.sameContent') : t(`change.${file.change}`);
       const change = [kind, by && t('unsaved.by', { names: by })].filter(Boolean).join(' ');
       info.createDiv({ text: [change, when].filter(Boolean).join(', '), cls: 'setting-item-description' });
-      const details = row.createDiv({ cls: 'vault-colab-file-details' });
+      const details = row.createDiv({ cls: 'vault-collab-file-details' });
       details.hide();
       let loaded = false;
       name.addEventListener('click', (e) => {
@@ -139,7 +139,7 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
   private renderPreview(el: HTMLElement, p: Preview): void {
     el.empty();
     if (p.kind === 'text') {
-      const pre = el.createEl('pre', { cls: 'vault-colab-diff' });
+      const pre = el.createEl('pre', { cls: 'vault-collab-diff' });
       for (const l of p.lines) {
         if ('skipped' in l) pre.createDiv({ cls: 'is-skipped', text: tn('unsaved.unchangedLines', l.skipped) });
         else {
@@ -151,7 +151,7 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
       return;
     }
     if (p.kind === 'image') {
-      const both = el.createDiv({ cls: 'vault-colab-pictures' });
+      const both = el.createDiv({ cls: 'vault-collab-pictures' });
       for (const [label, bytes, missing] of [
         [t('unsaved.onBranch'), p.before, t('unsaved.newFile')],
         [t('unsaved.unsaved'), p.after, t('change.deleted')],

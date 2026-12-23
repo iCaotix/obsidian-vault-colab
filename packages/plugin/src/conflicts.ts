@@ -1,4 +1,4 @@
-import { parseConflictPath } from '@vault-colab/shared';
+import { parseConflictPath } from '@vault-collab/shared';
 import { diffComm } from 'node-diff3';
 
 // The resolution of a conflict (docs/design/sync.md, Conflict handling),

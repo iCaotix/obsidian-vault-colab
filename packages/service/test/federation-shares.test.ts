@@ -7,7 +7,7 @@ import type {
   PeerAssertion,
   SaveResponse,
   TreeResponse,
-} from '@vault-colab/shared';
+} from '@vault-collab/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { serviceIdentity, signBytes } from '../src/federation/identity.ts';
 import { git } from '../src/git/exec.ts';

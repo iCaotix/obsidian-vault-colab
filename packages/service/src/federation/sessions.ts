@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { FederationSession, PeerAssertion } from '@vault-colab/shared';
+import type { FederationSession, PeerAssertion } from '@vault-collab/shared';
 import { z } from 'zod';
 import { HttpError, notFound } from '../errors.ts';
 import { createSession } from '../session.ts';

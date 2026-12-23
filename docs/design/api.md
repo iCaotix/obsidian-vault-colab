@@ -15,7 +15,7 @@ The plugin uses a JSON API. All the endpoints must have a session. The exception
 | `PATCH /me` | all users | Change the author name, the email or the password. A new password ends all other sessions of the account, here and at peers. An account without a password sets its first one without the current one | none |
 | `POST /vaults`, `PATCH /vaults/{id}`, `DELETE /vaults/{id}` | user of the vault | Make, rename or delete a vault. The deletion removes its mounts, never a repo. | none |
 | `POST /repos` | all users | Connect `{url, branch, auth_kind}`. The caller becomes the owner. For SSH, it returns the public key. | none |
-| `POST /repos/{id}/verify` | repo owner | Clone, record the host key, push a probe | `git clone --bare`, `git push` and deletion of `refs/vault-colab/probe` |
+| `POST /repos/{id}/verify` | repo owner | Clone, record the host key, push a probe | `git clone --bare`, `git push` and deletion of `refs/vault-collab/probe` |
 | `PATCH /repos/{id}`, `DELETE /repos/{id}` | repo owner | Change the URL, the branch, the credential or the size alert step. `lfs_types` sets the file types for Git LFS, or LFS to off with `null` ([Git LFS per repo](git-lfs.md)): `502 lfs_unsupported`, `409 lfs_config`, `409 lfs_in_use`, `409 lfs_too_large`. Disconnect, which is rejected with `409 repo_shared` while one of its folders is shared | verify again after a change |
 | `POST /repos/{id}/owners`, `DELETE /repos/{id}/owners/{user}` | repo owner | Add or remove a co-owner. It is not possible to remove the last owner. | none |
 | `PUT /vaults/{id}/root` | user of the vault, repo owner | Set or clear the root repo of the vault | none |
@@ -86,7 +86,7 @@ The changes of a device go into the working copy of the repo. The service uses t
    1. Run `git hash-object -w` for new content. An uploaded file is already in the clone.
    2. Read a temporary index (`GIT_INDEX_FILE`) from the head, and change it with `git update-index`.
    3. Run `git write-tree` and `git commit-tree`.
-4. Set the author to the name and email of the user who edited. Set the committer to `Vault Colab <noreply@<service host>>`. An example of the message is `Anna: 4 files via Vault Colab`.
+4. Set the author to the name and email of the user who edited. Set the committer to `Vault Collab <noreply@<service host>>`. An example of the message is `Anna: 4 files via Vault Collab`.
 5. Push with the credential of the repo, never with force. If the host rejects the push because of a different push, go back to step 2, a maximum of three times. If the branch did not move after a rejection, the host has a different reason, for example a protected branch or a file above its limit. The answer is then `502 push_rejected` with the text of the host. `state_detail` of the repo keeps this text until the next successful save. A recipient does not see it.
 6. Store the new head in `known_head`, update `size_bytes`, and return the head.
 
@@ -98,6 +98,6 @@ The plugin sends a maximum of 50 changes or 8 MiB of inline content in one reque
 
 ## Fetching
 
-The service fetches before tree reads, a maximum of one time in 60 seconds for each repo (`VAULT_COLAB_FETCH_INTERVAL_MS`), and before each save. Thus a push from a different Git client shows at the next sync, as all other remote changes. The service does not fetch while no device asks. If the devices are idle and there is no open live note, the next request is their 5-minute sync. If **Sync now** runs before the end of the interval, the answer comes from the last fetch.
+The service fetches before tree reads, a maximum of one time in 60 seconds for each repo (`VAULT_COLLAB_FETCH_INTERVAL_MS`), and before each save. Thus a push from a different Git client shows at the next sync, as all other remote changes. The service does not fetch while no device asks. If the devices are idle and there is no open live note, the next request is their 5-minute sync. If **Sync now** runs before the end of the interval, the answer comes from the last fetch.
 
 After each fetch, the service records the packed size from `git count-objects -v`. The blob check ([Access rules](security.md), step 5) uses the subtree that the tree read listed at the same head. Thus the blob reads of a sync list the tree one time for each head, and not one time for each file.

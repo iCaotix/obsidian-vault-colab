@@ -1,4 +1,4 @@
-import type { ShareMode } from '@vault-colab/shared';
+import type { ShareMode } from '@vault-collab/shared';
 import { type Db, now } from '../db.ts';
 import type { OfferRow } from './rows.ts';
 

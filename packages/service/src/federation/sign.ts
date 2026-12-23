@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { FederationAbout } from '@vault-colab/shared';
+import type { FederationAbout } from '@vault-collab/shared';
 import type { Context, MiddlewareHandler } from 'hono';
 import type { Db } from '../db.ts';
 import { HttpError } from '../errors.ts';
@@ -18,9 +18,9 @@ import { SERVER_NAME, type ServiceIdentity, signBytes, verifyBytes } from './ide
 // person can send a copied request again in that time. Thus a repeated request
 // between peers always has the same result.
 
-export const PEER_HEADER = 'vault-colab-peer';
-export const CREATED_HEADER = 'vault-colab-created';
-export const SIGNATURE_HEADER = 'vault-colab-signature';
+export const PEER_HEADER = 'vault-collab-peer';
+export const CREATED_HEADER = 'vault-collab-created';
+export const SIGNATURE_HEADER = 'vault-collab-signature';
 
 /** The maximum difference between the timestamp of a request and the clock of this service, in the two directions. */
 export const MAX_SKEW_SECONDS = 300;
@@ -174,7 +174,7 @@ export async function fetchAbout(url: string): Promise<FederationAbout> {
     typeof about.public_key !== 'string' ||
     Buffer.from(about.public_key, 'base64url').length !== 32
   ) {
-    throw new HttpError(502, 'not_a_peer', `${url} does not answer as a Vault Colab service`);
+    throw new HttpError(502, 'not_a_peer', `${url} does not answer as a Vault Collab service`);
   }
   return about as FederationAbout;
 }

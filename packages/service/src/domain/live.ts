@@ -1,4 +1,4 @@
-import { gitBlobSha, type ShareMode, toMountPath } from '@vault-colab/shared';
+import { gitBlobSha, type ShareMode, toMountPath } from '@vault-collab/shared';
 import type { Config } from '../config.ts';
 import type { Db } from '../db.ts';
 import { HttpError, notFound } from '../errors.ts';

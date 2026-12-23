@@ -1,5 +1,5 @@
 import { gcm } from '@noble/ciphers/aes.js';
-import { type GcmDecrypt, openSnapshot, SnapshotError } from '@vault-colab/shared';
+import { type GcmDecrypt, openSnapshot, SnapshotError } from '@vault-collab/shared';
 
 // The script of the viewer page (docs/design/web-pages.md, The viewer page). It
 // reads the key after # in the address, gets the encrypted file, decrypts it,

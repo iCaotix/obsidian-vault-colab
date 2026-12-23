@@ -1,4 +1,4 @@
-import { gitBlobSha, isCutConflictName, LIMITS, parseConflictPath } from '@vault-colab/shared';
+import { gitBlobSha, isCutConflictName, LIMITS, parseConflictPath } from '@vault-collab/shared';
 import {
   type App,
   ButtonComponent,
@@ -35,7 +35,7 @@ import { type Core, message } from './core.ts';
 // The view that resolves a conflict (docs/design/sync.md, Conflict handling).
 // conflicts.ts calculates the result.
 
-export const CONFLICT_VIEW = 'vault-colab-conflict';
+export const CONFLICT_VIEW = 'vault-collab-conflict';
 const ICON = 'git-compare';
 
 /** Above this size, the view does not compare a text line by line. The user selects one full version. */
@@ -131,7 +131,7 @@ export class ConflictView extends ItemView {
   }
 
   protected override async onOpen(): Promise<void> {
-    this.contentEl.addClass('vault-colab-conflict');
+    this.contentEl.addClass('vault-collab-conflict');
     const refresh = debounce(() => void this.refresh(), 200);
     const changed = (...paths: string[]) => {
       const shown = this.conflict;
@@ -343,19 +343,19 @@ export class ConflictView extends ItemView {
 
   private draw(copies: readonly TFile[]): void {
     const c = this.conflict;
-    const scrolled = this.contentEl.querySelector('.vault-colab-conflict-body')?.scrollTop ?? 0;
+    const scrolled = this.contentEl.querySelector('.vault-collab-conflict-body')?.scrollTop ?? 0;
     const sameFile = this.contentEl.dataset.copy === c?.copy.path;
     this.redraw = [];
     this.contentEl.empty();
     this.contentEl.dataset.copy = c?.copy.path ?? '';
     // The bar is above the text. At the bottom, the status bar of Obsidian or the navigation bar of a phone hides it.
-    const bar = c && this.contentEl.createDiv({ cls: 'vault-colab-conflict-actions' });
-    const body = this.contentEl.createDiv({ cls: 'vault-colab-conflict-body' });
+    const bar = c && this.contentEl.createDiv({ cls: 'vault-collab-conflict-actions' });
+    const body = this.contentEl.createDiv({ cls: 'vault-collab-conflict-body' });
     if (!c || !bar) {
-      body.createDiv({ cls: 'vault-colab-conflict-none', text: t('conflicts.none') });
+      body.createDiv({ cls: 'vault-collab-conflict-none', text: t('conflicts.none') });
       return;
     }
-    const inner = body.createDiv({ cls: 'vault-colab-conflict-inner' });
+    const inner = body.createDiv({ cls: 'vault-collab-conflict-inner' });
     this.drawHead(inner, c, copies);
     const changes = changesOf(c.parts).length;
     if (changes > 0) this.drawColumns(inner, c);
@@ -372,12 +372,12 @@ export class ConflictView extends ItemView {
   }
 
   private drawHead(el: HTMLElement, c: Conflict, copies: readonly TFile[]): void {
-    const head = el.createDiv({ cls: 'vault-colab-conflict-head' });
+    const head = el.createDiv({ cls: 'vault-collab-conflict-head' });
     const slash = c.originalPath.lastIndexOf('/');
-    head.createDiv({ cls: 'vault-colab-conflict-name', text: c.originalPath.slice(slash + 1) });
-    if (slash > 0) head.createDiv({ cls: 'vault-colab-conflict-folder', text: c.originalPath.slice(0, slash) });
+    head.createDiv({ cls: 'vault-collab-conflict-name', text: c.originalPath.slice(slash + 1) });
+    if (slash > 0) head.createDiv({ cls: 'vault-collab-conflict-folder', text: c.originalPath.slice(0, slash) });
     if (copies.length > 1) {
-      const row = head.createDiv({ cls: 'vault-colab-conflict-pick' });
+      const row = head.createDiv({ cls: 'vault-collab-conflict-pick' });
       row.createSpan({ text: tn('conflict.count', copies.length) });
       const pick = new DropdownComponent(row);
       for (const f of copies) pick.addOption(f.path, f.path);
@@ -397,16 +397,16 @@ export class ConflictView extends ItemView {
           : c.text
             ? t('conflict.intro')
             : t('conflict.introWhole');
-    el.createEl('p', { cls: 'vault-colab-conflict-intro', text: intro });
+    el.createEl('p', { cls: 'vault-collab-conflict-intro', text: intro });
     if (!c.readOnly && c.text && changesOf(c.parts).length > 1) {
-      const all = el.createDiv({ cls: 'vault-colab-conflict-all' });
+      const all = el.createDiv({ cls: 'vault-collab-conflict-all' });
       all.createSpan({ text: t('conflict.all') });
       this.drawChoices(all, c, 'all', !isStructured(c.originalPath));
     }
   }
 
   private drawColumns(el: HTMLElement, c: Conflict): void {
-    const row = el.createDiv({ cls: 'vault-colab-conflict-columns' });
+    const row = el.createDiv({ cls: 'vault-collab-conflict-columns' });
     row.createDiv({ text: t('conflict.original') });
     row.createDiv({ text: this.copyDated(c) });
   }
@@ -418,7 +418,7 @@ export class ConflictView extends ItemView {
   }
 
   private drawChoices(el: HTMLElement, c: Conflict, index: number | 'all', both: boolean): void {
-    const group = el.createDiv({ cls: 'vault-colab-conflict-choices', attr: { role: 'group' } });
+    const group = el.createDiv({ cls: 'vault-collab-conflict-choices', attr: { role: 'group' } });
     const label =
       index === 'all' ? t('conflict.all') : t('conflict.change', { n: index + 1, total: this.choices.length });
     group.setAttr('aria-label', label);
@@ -448,7 +448,7 @@ export class ConflictView extends ItemView {
 
   private drawParts(el: HTMLElement, c: Conflict, total: number): void {
     const structured = isStructured(c.originalPath);
-    const list = el.createDiv({ cls: 'vault-colab-conflict-parts' });
+    const list = el.createDiv({ cls: 'vault-collab-conflict-parts' });
     list.toggleClass('is-code', !/\.(md|txt)$/i.test(c.originalPath));
     let n = 0;
     c.parts.forEach((part, i) => {
@@ -461,27 +461,27 @@ export class ConflictView extends ItemView {
         return;
       }
       const { head, skipped, tail } = contextLines(part.lines, { first: i === 0, last: i === c.parts.length - 1 });
-      const same = list.createDiv({ cls: 'vault-colab-conflict-same' });
-      if (head.length > 0) same.createDiv({ cls: 'vault-colab-conflict-text', text: head.join('\n') });
+      const same = list.createDiv({ cls: 'vault-collab-conflict-same' });
+      if (head.length > 0) same.createDiv({ cls: 'vault-collab-conflict-text', text: head.join('\n') });
       if (skipped > 0)
-        same.createDiv({ cls: 'vault-colab-conflict-skipped', text: tn('unsaved.unchangedLines', skipped) });
-      if (tail.length > 0) same.createDiv({ cls: 'vault-colab-conflict-text', text: tail.join('\n') });
+        same.createDiv({ cls: 'vault-collab-conflict-skipped', text: tn('unsaved.unchangedLines', skipped) });
+      if (tail.length > 0) same.createDiv({ cls: 'vault-collab-conflict-text', text: tail.join('\n') });
     });
   }
 
   private drawCard(el: HTMLElement, c: Conflict, index: number, total: number, both: boolean): HTMLElement {
-    const card = el.createDiv({ cls: 'vault-colab-conflict-change' });
+    const card = el.createDiv({ cls: 'vault-collab-conflict-change' });
     if (!c.readOnly) {
-      const bar = card.createDiv({ cls: 'vault-colab-conflict-bar' });
+      const bar = card.createDiv({ cls: 'vault-collab-conflict-bar' });
       bar.createSpan({ text: total > 1 ? t('conflict.change', { n: index + 1, total }) : t('conflict.choose') });
       this.drawChoices(bar, c, index, both);
     }
-    return card.createDiv({ cls: 'vault-colab-conflict-sides' });
+    return card.createDiv({ cls: 'vault-collab-conflict-sides' });
   }
 
   private drawSide(el: HTMLElement, index: number, side: 'original' | 'copy', label: string): HTMLElement {
-    const box = el.createDiv({ cls: `vault-colab-conflict-side is-${side}` });
-    box.createDiv({ cls: 'vault-colab-conflict-label', text: label });
+    const box = el.createDiv({ cls: `vault-collab-conflict-side is-${side}` });
+    box.createDiv({ cls: 'vault-collab-conflict-label', text: label });
     this.redraw.push(() => {
       const choice = this.choices[index] ?? null;
       box.toggleClass('is-taken', choice === side || choice === 'both');
@@ -492,36 +492,36 @@ export class ConflictView extends ItemView {
 
   private drawLines(el: HTMLElement, lines: readonly string[], runs: readonly Run[]): void {
     if (lines.length === 0) {
-      el.createDiv({ cls: 'vault-colab-conflict-nothing', text: t('conflict.nothingHere') });
+      el.createDiv({ cls: 'vault-collab-conflict-nothing', text: t('conflict.nothingHere') });
       return;
     }
     if (lines.every((l) => l.trim() === '')) {
-      el.createDiv({ cls: 'vault-colab-conflict-nothing', text: tn('conflict.emptyLines', lines.length) });
+      el.createDiv({ cls: 'vault-collab-conflict-nothing', text: tn('conflict.emptyLines', lines.length) });
       return;
     }
-    const text = el.createDiv({ cls: 'vault-colab-conflict-text' });
+    const text = el.createDiv({ cls: 'vault-collab-conflict-text' });
     for (const run of runs) {
-      if (run.changed) text.createSpan({ cls: 'vault-colab-conflict-word', text: run.text });
+      if (run.changed) text.createSpan({ cls: 'vault-collab-conflict-word', text: run.text });
       else text.appendText(run.text);
     }
   }
 
   /** Pictures, PDFs and files that are not text: the user selects one version. */
   private drawWhole(el: HTMLElement, c: Conflict): void {
-    const sides = this.drawCard(el.createDiv({ cls: 'vault-colab-conflict-parts' }), c, 0, 1, false);
+    const sides = this.drawCard(el.createDiv({ cls: 'vault-collab-conflict-parts' }), c, 0, 1, false);
     for (const [side, file, label] of [
       ['original', c.original, t('conflict.original')],
       ['copy', c.copy, this.copyLabel(c)],
     ] as const) {
       const box = this.drawSide(sides, 0, side, label);
       if (!file) {
-        box.createDiv({ cls: 'vault-colab-conflict-nothing', text: t('conflict.missing') });
+        box.createDiv({ cls: 'vault-collab-conflict-nothing', text: t('conflict.missing') });
         continue;
       }
       if (imageType(file.path)) {
         box.createEl('img', { attr: { src: this.app.vault.getResourcePath(file), alt: file.name } });
       }
-      const info = box.createDiv({ cls: 'vault-colab-conflict-file' });
+      const info = box.createDiv({ cls: 'vault-collab-conflict-file' });
       info.createSpan({ text: `${sizeText(file.stat.size)}, ${new Date(file.stat.mtime).toLocaleString()}` });
       new ButtonComponent(info).setButtonText(t('conflict.open')).onClick(() => this.openInTab(file));
     }
@@ -545,7 +545,7 @@ export class ConflictView extends ItemView {
     if (original) {
       new ButtonComponent(el).setButtonText(t('conflict.openFile')).onClick(() => this.openInTab(original));
     }
-    const status = el.createDiv({ cls: 'vault-colab-conflict-status', attr: { role: 'status' } });
+    const status = el.createDiv({ cls: 'vault-collab-conflict-status', attr: { role: 'status' } });
     this.redraw.push(() => {
       const { ready, invalid } = this.outcome(c);
       const chosen = this.choices.filter((x) => x !== null).length;

@@ -1,6 +1,6 @@
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { ServiceConnections } from '@vault-colab/shared';
+import type { ServiceConnections } from '@vault-collab/shared';
 import { SNAPSHOT_NAME } from './backup.ts';
 import type { Config } from './config.ts';
 

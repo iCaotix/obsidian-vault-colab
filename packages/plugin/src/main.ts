@@ -1,4 +1,4 @@
-import { SETUP_ACTION } from '@vault-colab/shared';
+import { SETUP_ACTION } from '@vault-collab/shared';
 import { Notice, Platform, Plugin, parseYaml, TFile, TFolder } from 'obsidian';
 import { ApiClient } from './api.ts';
 import { isConflictCopy } from './conflicts.ts';
@@ -11,9 +11,10 @@ import { Deletions } from './obsidian/deletions.ts';
 import { EventSockets } from './obsidian/events.ts';
 import { FolderMarks } from './obsidian/folder-marks.ts';
 import { LiveNotes } from './obsidian/live.ts';
+import { adoptOldPlugin, oldPluginEnabled } from './obsidian/old-name.ts';
 import { RepoCommands } from './obsidian/repo.ts';
 import { Saving } from './obsidian/saving.ts';
-import { openSettings, VaultColabSettingTab } from './obsidian/settings-tab.ts';
+import { openSettings, VaultCollabSettingTab } from './obsidian/settings-tab.ts';
 import { ShareCommands } from './obsidian/sharing.ts';
 import { StatusBar } from './obsidian/status-bar.ts';
 import { Syncing } from './obsidian/syncing.ts';
@@ -26,7 +27,7 @@ import { SyncEngine } from './sync/engine.ts';
 /** After this time in the background, the sockets can be lost and give no signal. */
 const WAKE_RECONNECT_MS = 30_000;
 
-export default class VaultColabPlugin extends Plugin {
+export default class VaultCollabPlugin extends Plugin {
   private auto!: AutoSync;
   private events!: EventSockets;
   private live!: LiveNotes;
@@ -38,8 +39,14 @@ export default class VaultColabPlugin extends Plugin {
 
   override async onload(): Promise<void> {
     const secrets = this.app.secretStorage;
-    const settings = loadSettings((await this.loadData()) as Partial<Settings> | null, Platform.isMobile, secrets);
     const adapter = this.app.vault.adapter;
+    const { configDir } = this.app.vault;
+    if (await oldPluginEnabled(adapter, configDir)) {
+      new Notice(t('oldPlugin.enabled'), 0);
+      return;
+    }
+    await adoptOldPlugin(adapter, configDir, this.pluginDir, secrets);
+    const settings = loadSettings((await this.loadData()) as Partial<Settings> | null, Platform.isMobile, secrets);
     const files = new AdapterFiles(adapter);
     const state = new AdapterState(adapter, this.pluginDir, () => new Notice(t('state.damaged'), 0));
     // The vault synced, but data.json does not contain its identity.
@@ -196,7 +203,7 @@ export default class VaultColabPlugin extends Plugin {
       },
     });
     this.addCommand({ id: 'log-in', name: t('command.logIn'), callback: () => void account.logIn() });
-    // obsidian://vault-colab-setup?service=…&code=…
+    // obsidian://vault-collab-setup?service=…&code=…
     this.registerObsidianProtocolHandler(
       SETUP_ACTION,
       (params) => void account.setupFromLink(params.service, params.code),
@@ -257,7 +264,7 @@ export default class VaultColabPlugin extends Plugin {
       }),
     );
     this.addSettingTab(
-      new VaultColabSettingTab(this, core, {
+      new VaultCollabSettingTab(this, core, {
         account,
         repos,
         shares,
@@ -271,8 +278,9 @@ export default class VaultColabPlugin extends Plugin {
   }
 
   override onunload(): void {
-    this.auto.stop();
-    this.events.stop();
-    this.live.close();
+    // These are missing if onload stopped early.
+    this.auto?.stop();
+    this.events?.stop();
+    this.live?.close();
   }
 }

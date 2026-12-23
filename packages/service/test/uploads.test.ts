@@ -8,7 +8,7 @@ import {
   type TreeResponse,
   type UploadResponse,
   type VaultInfo,
-} from '@vault-colab/shared';
+} from '@vault-collab/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { RepoManager } from '../src/repos.ts';
 import type { RepoRow } from '../src/store/rows.ts';
@@ -329,7 +329,7 @@ describe('Uploads', () => {
     let t = 0;
     const sha = 'b'.repeat(40);
     const repos = { storeFile: async () => sha } as unknown as RepoManager;
-    const dir = join(tmpdir(), `vault-colab-pieces-${process.pid}`);
+    const dir = join(tmpdir(), `vault-collab-pieces-${process.pid}`);
     const uploads = new Uploads(dir, repos, () => t);
     const row = { id: 1 } as RepoRow;
     const put = (offset: number, bytes: number) =>
@@ -350,7 +350,7 @@ describe('Uploads', () => {
     let t = 0;
     const sha = 'a'.repeat(40);
     const repos = { storeFile: async () => sha } as unknown as RepoManager;
-    const dir = join(tmpdir(), `vault-colab-uploads-${process.pid}`);
+    const dir = join(tmpdir(), `vault-collab-uploads-${process.pid}`);
     const uploads = new Uploads(dir, repos, () => t);
     const body = new Blob([new Uint8Array(10)]).stream();
     await uploads.receivePiece({ id: 1 } as RepoRow, 7, { sha, size: 10, offset: 0, body }, 100);

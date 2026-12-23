@@ -33,7 +33,7 @@ The service does not rewrite the history. The files stay in the commits that alr
 - **Endpoints.** With HTTPS, the endpoint is the repo URL with `.git/info/lfs` at the end (or only `/info/lfs` if the URL already ends in `.git`), with the token of the repo. With SSH, `ssh <host> git-lfs-authenticate <path> upload|download` with the deploy key answers the endpoint and its header. GitHub, GitLab, Gitea and Forgejo have the two methods. A `.lfsconfig` with a different LFS server is not supported. If there is one, the service does not set LFS to on.
 - **Size.** The size of the clone and its size alert include the LFS objects. The owner must monitor the limits of the host for LFS storage and bandwidth. The service downloads each object only one time.
 
-**The maximum file size stays.** `VAULT_COLAB_MAX_FILE_MB` also applies to LFS files. The memory of the service does not increase with the size of a file ([Large files](large-files.md)). Thus a larger maximum for LFS repos depends on the devices and on the LFS limits of the host. The devices have a file fully in memory while they send it.
+**The maximum file size stays.** `VAULT_COLLAB_MAX_FILE_MB` also applies to LFS files. The memory of the service does not increase with the size of a file ([Large files](large-files.md)). Thus a larger maximum for LFS repos depends on the devices and on the LFS limits of the host. The devices have a file fully in memory while they send it.
 
 **API.** `PATCH /repos/{id}` accepts `lfs_types`: a list of extensions, or `null` to set LFS to off. `RepoInfo` gets `lfs`. It is `null` when LFS is off. If not, it contains the types, the other LFS patterns, and the number of files in LFS and their size. The list of repos in the admin page shows the same data.
 

@@ -4,7 +4,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
-import { type LiveResponse, parseConflictPath } from '@vault-colab/shared';
+import { type LiveResponse, parseConflictPath } from '@vault-collab/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { git } from '../src/git/exec.ts';
@@ -29,12 +29,12 @@ async function start() {
       ...process.env,
       PORT: String(port),
       NO_COLOR: '1',
-      VAULT_COLAB_DATA_DIR: join(root, 'data'),
-      VAULT_COLAB_MASTER_KEY: masterKey,
-      VAULT_COLAB_ADMIN_PASSWORD: 'admin-password-123',
-      VAULT_COLAB_ALLOW_LOCAL_REMOTES: '1',
-      VAULT_COLAB_FETCH_INTERVAL_MS: '0',
-      VAULT_COLAB_BACKUP_INTERVAL_MS: '0',
+      VAULT_COLLAB_DATA_DIR: join(root, 'data'),
+      VAULT_COLLAB_MASTER_KEY: masterKey,
+      VAULT_COLLAB_ADMIN_PASSWORD: 'admin-password-123',
+      VAULT_COLLAB_ALLOW_LOCAL_REMOTES: '1',
+      VAULT_COLLAB_FETCH_INTERVAL_MS: '0',
+      VAULT_COLLAB_BACKUP_INTERVAL_MS: '0',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -117,7 +117,7 @@ async function untilInWork(path: string, check: (text: string) => boolean) {
 }
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'vault-colab-crash-'));
+  root = await mkdtemp(join(tmpdir(), 'vault-collab-crash-'));
   port = await new Promise<number>((resolve) => {
     const s = createServer().listen(0, '127.0.0.1', () => {
       const p = (s.address() as { port: number }).port;
@@ -179,7 +179,7 @@ describe('a service that is stopped during a live edit', () => {
     expect(await untilInWork('Plan.md', (t) => t.includes('crash'))).toBe('one\ntwo\ntyped before the crash\n');
     await api('POST', `/mounts/${mount}/save`);
     const author = (await git(['log', '-1', '--format=%an|%s', 'main'], { cwd: remote })).stdout.toString().trim();
-    expect(author).toBe('Marcel|marcel: saved 1 file via Vault Colab');
+    expect(author).toBe('Marcel|marcel: saved 1 file via Vault Collab');
   });
 
   it('keeps the edit as a conflict copy when the file changed in Git at the same time', async () => {

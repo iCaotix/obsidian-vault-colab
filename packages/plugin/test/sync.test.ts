@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { conflictPath, gitBlobSha, syncLimits, type VaultInfo } from '@vault-colab/shared';
+import { conflictPath, gitBlobSha, syncLimits, type VaultInfo } from '@vault-collab/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { bootstrapAdmin, createApp } from '../../service/src/app.ts';
@@ -75,7 +75,7 @@ class Device {
   constructor(username: string) {
     this.username = username;
     this.api = new ApiClient(
-      'http://vault-colab.test',
+      'http://vault-collab.test',
       null,
       async (req) => {
         const part = /[?&]length=(\d+)/.exec(req.url);
@@ -140,7 +140,7 @@ class Device {
       limits,
       deviceMaxFileBytes: this.maxFileBytes,
       configDir: '.obsidian',
-      pluginDir: '.obsidian/plugins/vault-colab',
+      pluginDir: '.obsidian/plugins/vault-collab',
       username: this.username,
       renames: [...this.renames],
       live: (p) => this.live.has(p),
@@ -176,7 +176,7 @@ class Device {
 async function remoteFile(owner: string, path: string): Promise<string | null> {
   try {
     const clone = join(root, 'clones', `${repoIds[owner]}.git`);
-    return (await git(['show', `refs/vault-colab/work:${path}`], { cwd: clone })).stdout.toString();
+    return (await git(['show', `refs/vault-collab/work:${path}`], { cwd: clone })).stdout.toString();
   } catch {
     return null;
   }
@@ -220,14 +220,14 @@ let phone: Device;
 let anna: Device;
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'vault-colab-sync-'));
+  root = await mkdtemp(join(tmpdir(), 'vault-collab-sync-'));
   const config: Config = {
     port: 0,
     dataDir: root,
     dbFile: join(root, 'db.sqlite'),
     clonesDir: join(root, 'clones'),
     masterKey: Buffer.alloc(32, 9),
-    publicHost: 'colab.example',
+    publicHost: 'collab.example',
     adminPassword: 'admin-password-123',
     allowLocalRemotes: true,
     fetchIntervalMs: 0,
@@ -251,19 +251,19 @@ beforeAll(async () => {
     return { status: res.status, bytes: new Uint8Array(await res.arrayBuffer()) };
   };
 
-  const admin = new ApiClient('http://vault-colab.test', null, transport);
+  const admin = new ApiClient('http://vault-collab.test', null, transport);
   admin.token = (await admin.login('admin', 'admin-password-123', 'setup')).token;
 
   for (const name of ['marcel', 'anna']) {
     const invite = await transport({
       method: 'POST',
-      url: 'http://vault-colab.test/invites',
+      url: 'http://vault-collab.test/invites',
       headers: { authorization: `Bearer ${admin.token}` },
     });
     const token = JSON.parse(new TextDecoder().decode(invite.bytes)).token as string;
     await transport({
       method: 'POST',
-      url: 'http://vault-colab.test/register',
+      url: 'http://vault-collab.test/register',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ invite: token, username: name, password: `${name}-password`, author_name: name }),
     });
@@ -284,7 +284,7 @@ beforeAll(async () => {
   ] as const) {
     const repo = await transport({
       method: 'POST',
-      url: 'http://vault-colab.test/repos',
+      url: 'http://vault-collab.test/repos',
       headers: { authorization: `Bearer ${device.api.token}`, 'content-type': 'application/json' },
       body: JSON.stringify({ url: remotes[name], auth_kind: 'none' }),
     });
@@ -308,19 +308,19 @@ describe('sync engine against the service', () => {
     marcel.files.set('Projects/Trip/Packing.md', '# Packing\n- tent\n- stove\n- map\n');
     marcel.files.set('Inbox.md', 'private\n');
     marcel.files.set('.obsidian/app.json', '{"a":1}\n');
-    marcel.files.set('.obsidian/plugins/vault-colab/data.json', '{"token":"secret"}');
-    marcel.files.set('.obsidian/plugins/vault-colab/main.js', 'plugin code');
-    marcel.files.set('.obsidian/plugins/vault-colab/state/1.json', '{}');
+    marcel.files.set('.obsidian/plugins/vault-collab/data.json', '{"token":"secret"}');
+    marcel.files.set('.obsidian/plugins/vault-collab/main.js', 'plugin code');
+    marcel.files.set('.obsidian/plugins/vault-collab/state/1.json', '{}');
     const [r] = await marcel.sync();
     expect(r!.pushed).toBe(4);
     expect(await remoteFile('marcel', '.obsidian/app.json')).toBe('{"a":1}\n');
-    expect(await remoteFile('marcel', '.obsidian/plugins/vault-colab/main.js')).toBe('plugin code');
-    expect(await remoteFile('marcel', '.obsidian/plugins/vault-colab/data.json')).toBeNull();
+    expect(await remoteFile('marcel', '.obsidian/plugins/vault-collab/main.js')).toBe('plugin code');
+    expect(await remoteFile('marcel', '.obsidian/plugins/vault-collab/data.json')).toBeNull();
     // The vault is synced but not saved. The save commits all of it as the import.
     expect(await savedFile('marcel', '.obsidian/app.json')).toBeNull();
     expect(await marcel.save()).toBe(4);
     expect(await savedFile('marcel', '.obsidian/app.json')).toBe('{"a":1}\n');
-    expect(await remoteLog('marcel', '%an|%cn|%s')).toBe('marcel|Vault Colab|Initial import');
+    expect(await remoteLog('marcel', '%an|%cn|%s')).toBe('marcel|Vault Collab|Initial import');
   });
 
   it('syncs a second device and pushes nothing', async () => {
@@ -349,7 +349,7 @@ describe('sync engine against the service', () => {
     await anna.sync();
     expect(await remoteFile('marcel', 'Projects/Trip/Route.md')).toBe('north\n');
     expect(await anna.save()).toBeGreaterThan(0);
-    expect(await remoteLog('marcel', '%an|%cn')).toBe('anna|Vault Colab');
+    expect(await remoteLog('marcel', '%an|%cn')).toBe('anna|Vault Collab');
 
     await marcel.sync();
     expect(marcel.files.text('Projects/Trip/Route.md')).toBe('north\n');
@@ -556,7 +556,7 @@ describe('sync engine against the service', () => {
     const share = (await marcel.api.me()).shares_owned[0]!;
     await transport({
       method: 'DELETE',
-      url: `http://vault-colab.test/shares/${share.id}`,
+      url: `http://vault-collab.test/shares/${share.id}`,
       headers: { authorization: `Bearer ${marcel.api.token}` },
     });
     const [, gone] = await anna.sync();
@@ -1044,8 +1044,8 @@ describe('cases that are not in the walkthrough', () => {
     const vaultApp = '{"showLineNumber":true}';
     const vaultPlugin = 'the vault’s build';
     marcel.files.set('.obsidian/app.json', vaultApp);
-    marcel.files.set('.obsidian/community-plugins.json', '["vault-colab"]\n');
-    marcel.files.set('.obsidian/plugins/vault-colab/main.js', vaultPlugin);
+    marcel.files.set('.obsidian/community-plugins.json', '["vault-collab"]\n');
+    marcel.files.set('.obsidian/plugins/vault-collab/main.js', vaultPlugin);
     marcel.files.set('Journal.md', 'laptop\n');
     await marcel.sync();
 
@@ -1054,24 +1054,24 @@ describe('cases that are not in the walkthrough', () => {
     await tablet.login('marcel-password');
     tablet.vaultId = marcel.vaultId;
     tablet.files.set('.obsidian/app.json', '{}');
-    tablet.files.set('.obsidian/community-plugins.json', '["obsidian42-brat","vault-colab"]\n');
-    tablet.files.set('.obsidian/plugins/vault-colab/main.js', 'a newer build');
+    tablet.files.set('.obsidian/community-plugins.json', '["obsidian42-brat","vault-collab"]\n');
+    tablet.files.set('.obsidian/plugins/vault-collab/main.js', 'a newer build');
     tablet.files.set('.obsidian/plugins/obsidian42-brat/main.js', 'brat');
     tablet.files.set('Journal.md', 'tablet\n');
 
     const [r] = await tablet.sync();
     expect(r!.replaced.sort()).toEqual(
-      ['.obsidian/app.json', '.obsidian/community-plugins.json', '.obsidian/plugins/vault-colab/main.js'].sort(),
+      ['.obsidian/app.json', '.obsidian/community-plugins.json', '.obsidian/plugins/vault-collab/main.js'].sort(),
     );
     expect(tablet.files.text('.obsidian/app.json')).toBe(vaultApp);
-    expect(tablet.files.text('.obsidian/community-plugins.json')).toBe('["vault-colab"]\n');
-    expect(tablet.files.text('.obsidian/plugins/vault-colab/main.js')).toBe(vaultPlugin);
+    expect(tablet.files.text('.obsidian/community-plugins.json')).toBe('["vault-collab"]\n');
+    expect(tablet.files.text('.obsidian/plugins/vault-collab/main.js')).toBe(vaultPlugin);
     // Files that only the device has are uploaded. A note is still work of the user, thus the two versions stay.
     expect(await remoteFile('marcel', '.obsidian/plugins/obsidian42-brat/main.js')).toBe('brat');
     const copy = conflictPath('Journal.md', 'marcel', new Date('2026-11-21T12:00:00Z'));
     expect(r!.conflicts).toEqual([copy]);
     expect(tablet.files.paths().filter((p) => p.startsWith('.obsidian/') && p.includes('(conflict'))).toEqual([]);
-    expect(await remoteFile('marcel', '.obsidian/community-plugins.json')).toBe('["vault-colab"]\n');
+    expect(await remoteFile('marcel', '.obsidian/community-plugins.json')).toBe('["vault-collab"]\n');
 
     // This applies only to the first sync. After it, the settings of the device
     // change those of the vault, as all files do.
@@ -1472,7 +1472,7 @@ describe('large files that are uploaded as raw bytes', () => {
   };
   const remoteBytes = async (path: string) => {
     const clone = join(root, 'clones', `${repoIds.marcel}.git`);
-    return new Uint8Array((await git(['show', `refs/vault-colab/work:${path}`], { cwd: clone })).stdout);
+    return new Uint8Array((await git(['show', `refs/vault-collab/work:${path}`], { cwd: clone })).stdout);
   };
 
   beforeAll(async () => {
@@ -1575,7 +1575,7 @@ describe('large files that are uploaded as raw bytes', () => {
 describe('large files that are sent in pieces', () => {
   const inWork = async (owner: string, path: string) => {
     const clone = join(root, 'clones', `${repoIds[owner]}.git`);
-    return (await git(['show', `refs/vault-colab/work:${path}`], { cwd: clone })).stdout;
+    return (await git(['show', `refs/vault-collab/work:${path}`], { cwd: clone })).stdout;
   };
 
   beforeAll(async () => {
@@ -1653,7 +1653,7 @@ describe('large files that are sent in pieces', () => {
 
 describe('large files that are downloaded in pieces', () => {
   const PIECE = 10_000;
-  const INCOMING = '.obsidian/plugins/vault-colab/state/incoming/';
+  const INCOMING = '.obsidian/plugins/vault-collab/state/incoming/';
   const incoming = (d: Device) => d.files.paths().filter((p) => p.startsWith(INCOMING));
 
   beforeAll(async () => {
@@ -1858,7 +1858,7 @@ describe('paths from the service', () => {
     const engine = new SyncEngine(local, api, new MemoryState(), parseYaml);
     const [ctx] = mountContexts(vault, {
       configDir: '.obsidian',
-      pluginDir: '.obsidian/plugins/vault-colab',
+      pluginDir: '.obsidian/plugins/vault-collab',
       username: 'anna',
       renames: [],
     });

@@ -1,4 +1,4 @@
-import { type ChangeOp, caseCollisions, ignoreMatcher, LIMITS, toMountPath, toRepoPath } from '@vault-colab/shared';
+import { type ChangeOp, caseCollisions, ignoreMatcher, LIMITS, toMountPath, toRepoPath } from '@vault-collab/shared';
 import type { Config } from '../config.ts';
 import { badRequest, conflict, HttpError } from '../errors.ts';
 import { type CheckedChange, ConflictError } from '../git/commit.ts';

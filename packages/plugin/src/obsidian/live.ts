@@ -1,5 +1,5 @@
 import type { EditorState } from '@codemirror/state';
-import { gitBlobSha, isMarkdown } from '@vault-colab/shared';
+import { gitBlobSha, isMarkdown } from '@vault-collab/shared';
 import { editorInfoField, type MarkdownFileInfo, MarkdownView, Notice, Platform } from 'obsidian';
 import { t } from '../i18n/index.ts';
 import { liveEditor } from '../live/editor.ts';

@@ -17,7 +17,7 @@ import { diskAdapter } from './disk-adapter.ts';
 // The file layer and the state layer of the plugin on the real disk, against the
 // real service.
 
-const PLUGIN_DIR = '.obsidian/plugins/vault-colab';
+const PLUGIN_DIR = '.obsidian/plugins/vault-collab';
 let root: string;
 let db: Db;
 let transport: Transport;
@@ -33,7 +33,7 @@ class DiskVault {
     this.username = username;
     this.dir = dir;
     const adapter = diskAdapter(dir);
-    this.api = new ApiClient('http://vault-colab.test', null, transport);
+    this.api = new ApiClient('http://vault-collab.test', null, transport);
     this.engine = new SyncEngine(new AdapterFiles(adapter), this.api, new AdapterState(adapter, PLUGIN_DIR), parseYaml);
   }
 
@@ -80,14 +80,14 @@ let bob: DiskVault;
 const remotes: Record<string, string> = {};
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'vault-colab-disk-'));
+  root = await mkdtemp(join(tmpdir(), 'vault-collab-disk-'));
   const config = {
     port: 0,
     dataDir: join(root, 'service'),
     dbFile: join(root, 'db.sqlite'),
     clonesDir: join(root, 'service/clones'),
     masterKey: Buffer.alloc(32, 3),
-    publicHost: 'colab.example',
+    publicHost: 'collab.example',
     adminPassword: 'admin-password-123',
     allowLocalRemotes: true,
     fetchIntervalMs: 0,
@@ -106,7 +106,7 @@ beforeAll(async () => {
     const res = await app.request(req.url, init);
     return { status: res.status, bytes: new Uint8Array(await res.arrayBuffer()) };
   };
-  const admin = new ApiClient('http://vault-colab.test', null, transport);
+  const admin = new ApiClient('http://vault-collab.test', null, transport);
   admin.token = (await admin.login('admin', 'admin-password-123', 'setup')).token;
 
   const vaults: DiskVault[] = [];
@@ -175,7 +175,7 @@ describe('the plugin file layer on disk', () => {
     const log = (await git(['log', '-1', '--format=%an|%cn', 'main'], { cwd: remotes.alice! })).stdout
       .toString()
       .trim();
-    expect(log).toBe('bob|Vault Colab');
+    expect(log).toBe('bob|Vault Collab');
   });
 
   it('moves a file that a different user deleted into the trash, which does not sync', async () => {
@@ -356,7 +356,7 @@ describe('the plugin file layer on disk', () => {
     const share = (await alice.api.me()).shares_owned[0]!;
     await transport({
       method: 'DELETE',
-      url: `http://vault-colab.test/shares/${share.id}`,
+      url: `http://vault-collab.test/shares/${share.id}`,
       headers: { authorization: `Bearer ${alice.api.token}` },
     });
     const [, gone] = await bob.sync();

@@ -1,4 +1,4 @@
-import type { FederationOffer, FederationUser, RemoteOfferInfo, ShareMode } from '@vault-colab/shared';
+import type { FederationOffer, FederationUser, RemoteOfferInfo, ShareMode } from '@vault-collab/shared';
 import { z } from 'zod';
 import type { Db } from '../db.ts';
 import { HttpError, notFound } from '../errors.ts';

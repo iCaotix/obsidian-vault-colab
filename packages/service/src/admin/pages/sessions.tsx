@@ -1,4 +1,4 @@
-import type { AdminSessionInfo } from '@vault-colab/shared';
+import type { AdminSessionInfo } from '@vault-collab/shared';
 import { api } from '../api.ts';
 import { ago, dots, when } from '../format.ts';
 import { Action, Group, Items, Row } from '../ui.tsx';

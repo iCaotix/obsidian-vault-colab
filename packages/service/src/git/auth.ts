@@ -48,7 +48,7 @@ export async function withAuth<T>(auth: RepoAuth, fn: (env: Record<string, strin
     });
   }
 
-  const dir = await mkdtemp(join(tmpdir(), 'vault-colab-ssh-'));
+  const dir = await mkdtemp(join(tmpdir(), 'vault-collab-ssh-'));
   try {
     const keyFile = join(dir, 'key');
     const knownHostsFile = join(dir, 'known_hosts');

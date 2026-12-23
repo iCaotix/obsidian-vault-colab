@@ -11,7 +11,7 @@ import type {
   TreeResponse,
   UnsavedResponse,
   VaultInfo,
-} from '@vault-colab/shared';
+} from '@vault-collab/shared';
 import { ApiClient, ApiError, type Transport } from './api.ts';
 import type { PieceOptions, SyncApi } from './sync/types.ts';
 

@@ -1,4 +1,4 @@
-import type { MountInfo } from '@vault-colab/shared';
+import type { MountInfo } from '@vault-collab/shared';
 import type { Db } from '../db.ts';
 import type { RepoManager } from '../repos.ts';
 import { mountsInVault, setRootMount } from '../store/mounts.ts';

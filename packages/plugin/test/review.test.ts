@@ -1,4 +1,4 @@
-import type { UnsavedFile } from '@vault-colab/shared';
+import type { UnsavedFile } from '@vault-collab/shared';
 import { describe, expect, it } from 'vitest';
 import { setLanguage } from '../src/i18n/index.ts';
 import { changedByText, lineDiff, preview, revertAllPlan, revertConfirmText, withContext } from '../src/review.ts';

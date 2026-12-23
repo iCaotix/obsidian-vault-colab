@@ -1,4 +1,4 @@
-import type { RepoInfo } from '@vault-colab/shared';
+import type { RepoInfo } from '@vault-collab/shared';
 import { Notice } from 'obsidian';
 import { type ApiClient, ApiError } from '../api.ts';
 import { t } from '../i18n/index.ts';

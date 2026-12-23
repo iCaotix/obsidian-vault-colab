@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { type Document, Hocuspocus, type LocalTransactionOrigin, type WebSocketLike } from '@hocuspocus/server';
-import { conflictPath, LIVE_PATH, LIVE_TEXT, rebaseText, type ShareMode, textEdits } from '@vault-colab/shared';
+import { conflictPath, LIVE_PATH, LIVE_TEXT, rebaseText, type ShareMode, textEdits } from '@vault-collab/shared';
 import nodeAdapter from 'crossws/adapters/node';
 import type { Db } from './db.ts';
 import { ConflictError } from './git/commit.ts';
@@ -136,7 +136,7 @@ const MAX_MESSAGE_BYTES = 4 * 1024 * 1024;
 const MAX_BYTES_BEFORE_LOGIN = 256 * 1024;
 
 /** Identifies the socket of an upgrade for onAuthenticate. The service sets it and replaces a value from the client. */
-const SOCKET_HEADER = 'vault-colab-socket';
+const SOCKET_HEADER = 'vault-collab-socket';
 
 export class LiveServer {
   readonly hocuspocus: Hocuspocus<LiveContext>;
@@ -177,7 +177,7 @@ export class LiveServer {
     const limits = { ...DEFAULT_LIVE_LIMITS, ...options.limits };
     const messages = new RateLimiter(limits.messagesPerMinute);
     this.hocuspocus = new Hocuspocus<LiveContext>({
-      name: 'vault-colab',
+      name: 'vault-collab',
       quiet: true,
       debounce: options.debounceMs ?? 2_000,
       maxDebounce: options.maxDebounceMs ?? 10_000,

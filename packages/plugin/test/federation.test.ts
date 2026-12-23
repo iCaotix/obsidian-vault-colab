@@ -1,4 +1,4 @@
-import { syncLimits } from '@vault-colab/shared';
+import { syncLimits } from '@vault-collab/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { git } from '../../service/src/git/exec.ts';
@@ -73,7 +73,7 @@ class Device {
     const contexts = mountContexts(vault, {
       limits,
       configDir: '.obsidian',
-      pluginDir: '.obsidian/plugins/vault-colab',
+      pluginDir: '.obsidian/plugins/vault-collab',
       username: this.username,
       renames: [],
     });

@@ -12,7 +12,7 @@ describe('syncReport', () => {
   it('adds all the mounts into one summary, only for Sync now', () => {
     const results = [result({ pulled: 2, pushed: 1, merged: 1 }), result({ pulled: 1, deletedLocally: 3 })];
     expect(syncReport(results, [], { ...limits, quiet: false })).toEqual([
-      { text: 'Vault Colab: 3 pulled, 1 pushed, 1 merged, 3 deleted.' },
+      { text: 'Vault Collab: 3 pulled, 1 pushed, 1 merged, 3 deleted.' },
     ]);
     expect(syncReport(results, [], { ...limits, quiet: true })).toEqual([]);
   });
@@ -40,7 +40,7 @@ describe('syncReport', () => {
     // A new conflict in the same note on the same day gets the same copy name. Its notice must show again.
     expect(notes.map((n) => n.always)).toEqual([true, undefined, undefined, undefined, undefined, undefined]);
     expect(notes[0]!.text).toBe(
-      'Conflicts. Vault Colab kept the two versions:\na (conflict 2026-12-11 bob).md\nUse Show conflicts to resolve them.',
+      'Conflicts. Vault Collab kept the two versions:\na (conflict 2026-12-11 bob).md\nUse Show conflicts to resolve them.',
     );
     expect(notes[3]!.text).toContain('cannot read or write these files');
     expect(notes[3]!.text).toContain('What?.md');

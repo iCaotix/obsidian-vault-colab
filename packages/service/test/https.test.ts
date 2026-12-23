@@ -14,7 +14,7 @@ import { BareRepo } from '../src/git/repo.ts';
 // with basic authentication that accepts one token. The test does not use TLS,
 // because the Authorization header with the token is the same.
 
-const USER = 'vault-colab';
+const USER = 'vault-collab';
 const TOKEN = 'token-for-one-repo';
 
 let root: string;
@@ -24,7 +24,7 @@ let url: string;
 const seen: (string | undefined)[] = [];
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'vault-colab-https-'));
+  root = await mkdtemp(join(tmpdir(), 'vault-collab-https-'));
   await git(['init', '--quiet', '--bare', '--initial-branch=main', join(root, 'notes.git')]);
   const backend = join((await git(['--exec-path'])).stdout.toString().trim(), 'git-http-backend');
   const expected = `Basic ${Buffer.from(`${USER}:${TOKEN}`).toString('base64')}`;
@@ -78,13 +78,13 @@ afterAll(async () => {
 
 const enc = new TextEncoder();
 const author = { name: 'Anna', email: 'anna@users.noreply.example' };
-const committer = { name: 'Vault Colab', email: 'noreply@example' };
+const committer = { name: 'Vault Collab', email: 'noreply@example' };
 
 describe('a repo that uses HTTPS with a token', () => {
   it('clones, commits, pushes and fetches with the token on all requests', async () => {
     const auth = { kind: 'https' as const, username: USER, token: TOKEN };
     const repo = await BareRepo.clone(url, join(root, 'service.git'), 'main', auth);
-    await repo.probePush('refs/vault-colab/probe');
+    await repo.probePush('refs/vault-collab/probe');
     const head = await commitChanges(repo, {
       changes: [{ op: 'create', path: 'Inbox.md', content: enc.encode('over https\n') }],
       author,

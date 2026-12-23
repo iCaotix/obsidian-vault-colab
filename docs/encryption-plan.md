@@ -1,6 +1,6 @@
 # Sealed repos: implementation plan
 
-This document contains the steps to hide the notes from the person who runs the Vault Colab
+This document contains the steps to hide the notes from the person who runs the Vault Collab
 service. Only the test of Git on the devices is done
 ([Results](#results-of-the-test-on-the-devices)). Before you use the names below, compare them
 with the code.
@@ -21,11 +21,11 @@ with the code.
 
 ## Do you need this?
 
-**Possibly not.** Vault Colab is made to run on your own infrastructure. If you own the server,
+**Possibly not.** Vault Collab is made to run on your own infrastructure. If you own the server,
 you are the operator, and this plan hides your notes only from yourself. An open repo is then
 the correct selection. It has more functions and fewer parts that can fail.
 
-This is also not a special problem of Vault Colab. Most self-hosted software operates in the same
+This is also not a special problem of Vault Collab. Most self-hosted software operates in the same
 way: the server can read the data that it stores. Typical examples are file sync, photo, wiki and
 Git servers, in their usual configuration. TLS protects the data on the network, and the encryption
 of a disk protects a disk that is stolen. The two do not protect the data from the operator of a
@@ -74,7 +74,7 @@ In a sealed repo, the Git work moves from the service to the devices of the owne
 flowchart LR
   O["Devices of the owners<br/>have the keys and the<br/>Git credential"]
   A["Devices of a recipient<br/>have the key of<br/>the shared folder"]
-  S["Vault Colab service<br/>encrypted working copy<br/>no keys, no credential"]
+  S["Vault Collab service<br/>encrypted working copy<br/>no keys, no credential"]
   H["Git host<br/>readable repo"]
   O <-->|encrypted| S
   A <-->|encrypted| S

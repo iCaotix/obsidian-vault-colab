@@ -15,7 +15,7 @@ npm run dev:setup       # terminal 2: builds the plugin, makes the repos, vaults
 
 In Obsidian, use **Open folder as vault** for `dev/vaults/Alice` and for `dev/vaults/Bob`. Each
 vault opens in its own window. When Obsidian asks, trust the author. The plugin then loads. The
-commands are in the command palette under *Vault Colab*.
+commands are in the command palette under *Vault Collab*.
 
 You can keep the test vaults out of your own Obsidian, which can stay open. To do this, start a
 second Obsidian with its own profile:
@@ -30,7 +30,7 @@ it goes to your own Obsidian.
 | Step | In | Do | Result |
 | --- | --- | --- | --- |
 | 1 | Alice | **Log in** as `alice` / `alice-password`, and use the vault *Alice* | The status bar shows: not synced yet |
-| 2 | Alice | Wait some seconds. Then use **Save** (or the ribbon icon) | The status bar shows: synced, and `N unsaved` until the save. `dev/remotes/alice.git` contains the notes and `.obsidian/`. It never contains `plugins/vault-colab/data.json` or `workspace.json` |
+| 2 | Alice | Wait some seconds. Then use **Save** (or the ribbon icon) | The status bar shows: synced, and `N unsaved` until the save. `dev/remotes/alice.git` contains the notes and `.obsidian/`. It never contains `plugins/vault-collab/data.json` or `workspace.json` |
 | 3 | Alice | Right-click `Projects/Trip`. Use **Share folder…** with `bob` (the dialog suggests the name while you type), can edit | A notice tells that the folder is shared. `Trip` has a share icon in the file explorer |
 | 4 | Bob | **Log in** as `bob` / `bob-password`, and use the vault *Bob* | |
 | 5 | Bob | Use **Add a folder shared with you**, and keep the name *Trip* | `Trip/` shows with Packing.md and Route.md, and an icon with two people. `Private/` does not show |

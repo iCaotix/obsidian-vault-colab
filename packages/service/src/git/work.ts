@@ -1,4 +1,4 @@
-import { conflictPath, mergeCanvas, mergeClean } from '@vault-colab/shared';
+import { conflictPath, mergeCanvas, mergeClean } from '@vault-collab/shared';
 import { type CheckedChange, toIndexChange, verifyExpectations } from './commit.ts';
 import { type BareRepo, type Identity, type IndexChange, type TreeChange, type TreeEntry, WORK_REF } from './repo.ts';
 
@@ -14,7 +14,7 @@ export interface WorkCopy {
   base: string | null;
 }
 
-const WORK_MESSAGE = 'Vault Colab working copy\n\nChanges synced but not saved yet.';
+const WORK_MESSAGE = 'Vault Collab working copy\n\nChanges synced but not saved yet.';
 
 /** Files of these types are merged when the branch and the working copy changed the same file. */
 const MERGEABLE = /\.(md|txt|canvas)$/i;

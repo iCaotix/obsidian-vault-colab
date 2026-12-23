@@ -1,4 +1,4 @@
-import type { AdminOverview, AdminSessionInfo, AdminStatus } from '@vault-colab/shared';
+import type { AdminOverview, AdminSessionInfo, AdminStatus } from '@vault-collab/shared';
 import { Hono } from 'hono';
 import { endSession } from '../domain/accounts.ts';
 import { badRequest } from '../errors.ts';

@@ -46,7 +46,7 @@ The service never uses an id again. All the tables with ids that the API gives o
 | `token_hash` | text | Unique, SHA-256 of the token |
 | `user_id` | integer | References `users` |
 | `device_name` | text | From the plugin, for the list of sessions |
-| `client_version` | text | The last plugin version that the device sent in `x-vault-colab-version`, for the admin page |
+| `client_version` | text | The last plugin version that the device sent in `x-vault-collab-version`, for the admin page |
 | `last_used_at`, `expires_at` | timestamp | Expires 90 days after the last use |
 
 ## audit_log
@@ -183,7 +183,7 @@ The encrypted [web pages](web-pages.md). The service has no key and no title.
 
 **Clones.** There is one full bare clone for each repo, with all the history and all the blobs. It is at `clones/<repo id>.git` in the data directory of the service. An upload from a device ([Large files](large-files.md)) is in `uploads/` there only during the transfer. The encrypted web pages are in `snapshots/` ([Web pages](web-pages.md)). The service makes that folder empty when it starts. Each clone also contains the working copy of its repo, with the changes that are synced but not saved ([Working copy and Save](working-copy.md)). The backup of the working copy is a ref on the host of the repo. If a clone is lost, the service fetches it again, with that ref.
 
-**Plugin state, for each device.** The plugin keeps its state in its own folder, `<config dir>/plugins/vault-colab/`. `data.json` contains the vault id, the vault that it synced, the keys of the web pages that this device made, and settings, for example the ignore list. The folder `state/` contains the sync state. These two do not sync. The session tokens of the home service and of the peers are in the keychain of Obsidian, as the entry `vault-colab-tokens`, and not in `data.json`. The code files of the plugin (`main.js`, `manifest.json`, `styles.css`) sync as all other files. `state/` contains:
+**Plugin state, for each device.** The plugin keeps its state in its own folder, `<config dir>/plugins/vault-collab/`. `data.json` contains the vault id, the vault that it synced, the keys of the web pages that this device made, and settings, for example the ignore list. The folder `state/` contains the sync state. These two do not sync. The session tokens of the home service and of the peers are in the keychain of Obsidian, as the entry `vault-collab-tokens`, and not in `data.json`. The code files of the plugin (`main.js`, `manifest.json`, `styles.css`) sync as all other files. `state/` contains:
 
 - for each mount: the head commit at the last sync, and a map `path → {sha, size, mtime}`
 - for text files: a copy of the base content, thus merges operate offline

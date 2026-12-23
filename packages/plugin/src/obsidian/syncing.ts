@@ -1,4 +1,4 @@
-import { LIMITS, type MeResponse, syncLimits } from '@vault-colab/shared';
+import { LIMITS, type MeResponse, syncLimits } from '@vault-collab/shared';
 import { type App, Notice, Platform } from 'obsidian';
 import { historyAlerts, sizeAlerts } from '../alerts.ts';
 import { t } from '../i18n/index.ts';

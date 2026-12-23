@@ -1,4 +1,4 @@
-import { LIMITS, newSnapshotKey, openSnapshot, sealSnapshot } from '@vault-colab/shared';
+import { LIMITS, newSnapshotKey, openSnapshot, sealSnapshot } from '@vault-collab/shared';
 import { describe, expect, it } from 'vitest';
 import { startService } from '../../service/test/service.ts';
 import { ApiClient, ApiError, type HttpResponse, type Transport } from '../src/api.ts';
@@ -20,7 +20,7 @@ describe('uploadSnapshot', () => {
         const res = await s.app.request(req.url, init);
         return { status: res.status, bytes: new Uint8Array(await res.arrayBuffer()) };
       };
-      const client = new ApiClient('http://vault-colab.test', s.tokens.anna!, transport);
+      const client = new ApiClient('http://vault-collab.test', s.tokens.anna!, transport);
       // Text that does not compress: more than one piece after the encryption.
       const random = new Uint8Array(5 * 1024 * 1024);
       for (let i = 0; i < random.length; i += 65_536) crypto.getRandomValues(random.subarray(i, i + 65_536));

@@ -10,13 +10,13 @@ import { parseSshTarget } from '../src/git/ssh.ts';
 const enc = new TextEncoder();
 const anna = { name: 'Anna', email: 'anna@users.noreply.example' };
 const marcel = { name: 'Marcel', email: 'marcel@users.noreply.example' };
-const service = { name: 'Vault Colab', email: 'noreply@example' };
+const service = { name: 'Vault Collab', email: 'noreply@example' };
 
 let root: string;
 let remote: string;
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'vault-colab-test-'));
+  root = await mkdtemp(join(tmpdir(), 'vault-collab-test-'));
   remote = join(root, 'remote.git');
   await git(['init', '--quiet', '--bare', '--initial-branch=main', remote]);
 });
@@ -50,7 +50,7 @@ describe('BareRepo and commitChanges', () => {
 
     expect(await remoteLog('%H')).toBe(head);
     expect(await remoteLog('%an <%ae>|%cn <%ce>|%s')).toBe(
-      'Marcel <marcel@users.noreply.example>|Vault Colab <noreply@example>|Initial import',
+      'Marcel <marcel@users.noreply.example>|Vault Collab <noreply@example>|Initial import',
     );
 
     const trip = await repo.listTree(head, 'Projects/Trip/');
@@ -132,7 +132,7 @@ describe('BareRepo and commitChanges', () => {
       changes: [{ op: 'update', path: 'b.md', sha: bSha, content: enc.encode('b by anna\n') }],
       author: anna,
       committer: service,
-      message: 'Anna: 1 file via Vault Colab',
+      message: 'Anna: 1 file via Vault Collab',
       beforePush: async (attempt) => {
         if (attempt === 1) {
           raced = true;
@@ -149,7 +149,7 @@ describe('BareRepo and commitChanges', () => {
     expect(await remoteLog('%H')).toBe(head);
     const files = (await svc.listTree(head)).map((e) => e.path).sort();
     expect(files).toEqual(['a.md', 'b.md', 'c.md', 'e.md']);
-    expect(await remoteLog('%an|%cn')).toBe('Anna|Vault Colab');
+    expect(await remoteLog('%an|%cn')).toBe('Anna|Vault Collab');
   });
 
   it('keeps the blob in a rename, and deletes files', async () => {
@@ -212,7 +212,7 @@ describe('BareRepo and commitChanges', () => {
 
   it('makes sure that there is write access, with a probe ref that it removes', async () => {
     const repo = await cloneAs('svc');
-    await repo.probePush('refs/vault-colab/probe');
+    await repo.probePush('refs/vault-collab/probe');
     const { stdout } = await git(['for-each-ref'], { cwd: remote });
     expect(stdout.toString()).toBe('');
   });

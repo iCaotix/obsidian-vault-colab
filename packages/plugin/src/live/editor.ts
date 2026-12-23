@@ -1,6 +1,6 @@
 import { Compartment, EditorState, type Extension, Prec, Transaction } from '@codemirror/state';
 import { EditorView, keymap, ViewPlugin, type ViewUpdate } from '@codemirror/view';
-import { textEdits } from '@vault-colab/shared';
+import { textEdits } from '@vault-collab/shared';
 import { yCollab, ySyncAnnotation, yUndoManagerKeymap } from 'y-codemirror.next';
 import { bringIn } from './bring-in.ts';
 import { liveCursors } from './cursors.ts';

@@ -6,9 +6,9 @@
 #   sudo install -d -o 1000 -g 1000 -m 700 data
 #   docker compose up -d --build
 services:
-  vault-colab:
+  vault-collab:
     build: .
-    image: vault-colab:dev
+    image: vault-collab:dev
     ports:
       - 127.0.0.1:8080:8080
     # All the settings in .env go to the service.
@@ -16,15 +16,15 @@ services:
       - path: .env
         required: false
     environment:
-      VAULT_COLAB_MASTER_KEY: ${VAULT_COLAB_MASTER_KEY:?base64 of 32 random bytes. Store it in a safe place}
-      VAULT_COLAB_ADMIN_PASSWORD: ${VAULT_COLAB_ADMIN_PASSWORD:-}
-      VAULT_COLAB_PUBLIC_HOST: ${VAULT_COLAB_PUBLIC_HOST:-localhost}
-      VAULT_COLAB_MAX_FILE_MB: ${VAULT_COLAB_MAX_FILE_MB:-25}
+      VAULT_COLLAB_MASTER_KEY: ${VAULT_COLLAB_MASTER_KEY:?base64 of 32 random bytes. Store it in a safe place}
+      VAULT_COLLAB_ADMIN_PASSWORD: ${VAULT_COLLAB_ADMIN_PASSWORD:-}
+      VAULT_COLLAB_PUBLIC_HOST: ${VAULT_COLLAB_PUBLIC_HOST:-localhost}
+      VAULT_COLLAB_MAX_FILE_MB: ${VAULT_COLLAB_MAX_FILE_MB:-25}
       # Web pages: the largest page, and all the pages of one user together. 0 stops web pages.
-      VAULT_COLAB_MAX_PAGE_MB: ${VAULT_COLAB_MAX_PAGE_MB:-50}
-      VAULT_COLAB_PAGE_QUOTA_MB: ${VAULT_COLAB_PAGE_QUOTA_MB:-500}
+      VAULT_COLLAB_MAX_PAGE_MB: ${VAULT_COLLAB_MAX_PAGE_MB:-50}
+      VAULT_COLLAB_PAGE_QUOTA_MB: ${VAULT_COLLAB_PAGE_QUOTA_MB:-500}
       # The bind mount and the port above use these values.
-      VAULT_COLAB_DATA_DIR: /data
+      VAULT_COLLAB_DATA_DIR: /data
       PORT: 8080
     # The folder must exist and belong to the user of the container (UID 1000).
     volumes:

@@ -22,7 +22,7 @@ async function openPage(s: Service) {
   const html = await (await s.app.request('/admin')).text();
   const script = await (await s.app.request('/admin/main.js')).text();
   const dom = new JSDOM(html, {
-    url: 'https://colab.example/admin',
+    url: 'https://collab.example/admin',
     pretendToBeVisual: true,
     runScripts: 'outside-only',
   });
@@ -130,7 +130,7 @@ describe('the admin page in a browser', () => {
     await page.logIn({ username: 'anna', password: passwordOf('anna') });
     await page.shows('This page is only for the admin.');
     await page.logIn({ username: 'admin', password: ADMIN_PASSWORD });
-    await page.shows('admin · Vault Colab admin');
+    await page.shows('admin · Vault Collab admin');
 
     for (const [tab, words] of [
       ['status', 'Automatic saves at night'],
@@ -164,9 +164,9 @@ describe('the admin page in a browser', () => {
 
     await page.shows('Setup link for carl, for the vault Notes');
     expect(page.document.querySelectorAll('.qr svg path')).toHaveLength(2);
-    expect(page.document.querySelector('#sheet')?.textContent).toContain('Vault Colab for Carl');
+    expect(page.document.querySelector('#sheet')?.textContent).toContain('Vault Collab for Carl');
     const link = page.first('.mod-setup-link code')?.textContent ?? '';
-    expect(link).toMatch(/^obsidian:\/\/vault-colab-setup\?service=/);
+    expect(link).toMatch(/^obsidian:\/\/vault-collab-setup\?service=/);
     await page.click('Done');
     await page.lacks('Setup link for carl');
 
@@ -174,7 +174,7 @@ describe('the admin page in a browser', () => {
     await page.logIn({ setup: 'not a link' });
     await page.shows('This is not a setup link and not the code of a setup link.');
     await page.logIn({ setup: link });
-    await page.shows('carl · Vault Colab admin');
+    await page.shows('carl · Vault Collab admin');
   });
 
   it('asks again before it ends a session, and the search hides the rows that do not contain its words', async () => {

@@ -2,7 +2,7 @@ import { mkdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
 
-export const SNAPSHOT_NAME = 'vault-colab.sqlite';
+export const SNAPSHOT_NAME = 'vault-collab.sqlite';
 
 /**
  * Writes a consistent copy of the live database (docs/design/deployment.md,

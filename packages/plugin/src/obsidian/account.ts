@@ -1,4 +1,4 @@
-import { parseSetupLink, type VaultInfo } from '@vault-colab/shared';
+import { parseSetupLink, type VaultInfo } from '@vault-collab/shared';
 import { Notice } from 'obsidian';
 import type { ApiClient } from '../api.ts';
 import { t } from '../i18n/index.ts';

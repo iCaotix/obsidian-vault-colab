@@ -13,7 +13,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-IMAGE=vault-colab:dev-federation
+IMAGE=vault-collab:dev-federation
 SERVICES=("alices-server 18788 alice" "bobs-server 18789 bob")
 
 if [[ "${1:-}" == down ]]; then
@@ -38,13 +38,13 @@ for s in "${SERVICES[@]}"; do
     # The Git hosts of the test are bare repos in the container.
     docker run -d --name "vc-$name" -p "127.0.0.1:$port:$port" -v "vc-$name:/data" \
       -e PORT="$port" \
-      -e VAULT_COLAB_SERVER_NAME="$name" \
-      -e VAULT_COLAB_PUBLIC_URL="http://host.docker.internal:$port" \
-      -e VAULT_COLAB_MASTER_KEY="$(cat "$ROOT/dev/master.key")" \
-      -e VAULT_COLAB_ADMIN_PASSWORD=admin-password \
-      -e VAULT_COLAB_PUBLIC_HOST=localhost \
-      -e VAULT_COLAB_ALLOW_LOCAL_REMOTES=1 \
-      -e VAULT_COLAB_FETCH_INTERVAL_MS=0 \
+      -e VAULT_COLLAB_SERVER_NAME="$name" \
+      -e VAULT_COLLAB_PUBLIC_URL="http://host.docker.internal:$port" \
+      -e VAULT_COLLAB_MASTER_KEY="$(cat "$ROOT/dev/master.key")" \
+      -e VAULT_COLLAB_ADMIN_PASSWORD=admin-password \
+      -e VAULT_COLLAB_PUBLIC_HOST=localhost \
+      -e VAULT_COLLAB_ALLOW_LOCAL_REMOTES=1 \
+      -e VAULT_COLLAB_FETCH_INTERVAL_MS=0 \
       --memory 256m \
       "$IMAGE" >/dev/null
   fi

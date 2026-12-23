@@ -1,4 +1,4 @@
-import type { VaultInfo } from '@vault-colab/shared';
+import type { VaultInfo } from '@vault-collab/shared';
 import { Hono } from 'hono';
 import { ownedRepo } from '../domain/ownership.ts';
 import { setRoot } from '../domain/vaults.ts';

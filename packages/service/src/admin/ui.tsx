@@ -1,4 +1,4 @@
-import type { SetupLinkInfo } from '@vault-colab/shared';
+import type { SetupLinkInfo } from '@vault-collab/shared';
 import {
   type ComponentChildren,
   createContext,

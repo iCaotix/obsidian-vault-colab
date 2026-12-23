@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { getConnInfo } from '@hono/node-server/conninfo';
-import { CLIENT_VERSION_HEADER, PathError } from '@vault-colab/shared';
+import { CLIENT_VERSION_HEADER, PathError } from '@vault-collab/shared';
 import { type Context, Hono } from 'hono';
 import { logger } from 'hono/logger';
 import { secureHeaders } from 'hono/secure-headers';

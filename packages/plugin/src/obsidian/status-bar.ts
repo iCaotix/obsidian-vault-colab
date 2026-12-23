@@ -25,7 +25,7 @@ export class StatusBar {
     this.el = el;
     this.actions = actions;
     el.addClass('mod-clickable');
-    el.setAttr('aria-label', 'Vault Colab');
+    el.setAttr('aria-label', 'Vault Collab');
     core.onForget(() => this.render());
     this.render();
     this.resumeLater();

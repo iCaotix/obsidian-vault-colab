@@ -1,4 +1,4 @@
-import { gitBlobSha, LIMITS, type VaultInfo } from '@vault-colab/shared';
+import { gitBlobSha, LIMITS, type VaultInfo } from '@vault-collab/shared';
 import { describe, expect, it } from 'vitest';
 import { mountContexts } from '../src/sync/contexts.ts';
 import { SyncEngine } from '../src/sync/engine.ts';
@@ -12,7 +12,7 @@ import { MemoryFiles, MemoryState, random, same } from './memory.ts';
 // tests take minutes with the real service and git.
 
 const PIECE = 1000;
-const STATE = '.obsidian/plugins/vault-colab/state/';
+const STATE = '.obsidian/plugins/vault-collab/state/';
 
 class Service implements SyncApi {
   readonly files = new Map<string, Uint8Array>();
@@ -79,7 +79,7 @@ class Phone {
     };
     const [m] = mountContexts(vault, {
       configDir: '.obsidian',
-      pluginDir: '.obsidian/plugins/vault-colab',
+      pluginDir: '.obsidian/plugins/vault-collab',
       username: 'anna',
       renames: [],
       limits: { ...LIMITS, maxInlineBytes: 100, pieceBytes: PIECE },

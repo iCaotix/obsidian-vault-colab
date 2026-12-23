@@ -1,8 +1,8 @@
-# The Vault Colab service (docs/design/deployment.md). Node runs the TypeScript
+# The Vault Collab service (docs/design/deployment.md). Node runs the TypeScript
 # sources directly, and the service bundles its admin page with esbuild when it
 # starts. Thus there is no build step.
 #
-#   docker build -t vault-colab .
+#   docker build -t vault-collab .
 #
 # The tag and the digest give one exact Node release. Change the two together.
 FROM node:24.24.0-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7
@@ -21,7 +21,7 @@ COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
 COPY packages/service/package.json packages/service/
 COPY packages/plugin/package.json packages/plugin/
-RUN npm ci --omit=dev --ignore-scripts --workspace @vault-colab/service \
+RUN npm ci --omit=dev --ignore-scripts --workspace @vault-collab/service \
   && npm cache clean --force
 COPY packages/shared/src packages/shared/src
 COPY packages/service/src packages/service/src
@@ -29,7 +29,7 @@ COPY packages/service/src packages/service/src
 # NO_COLOR prevents color codes in the access log.
 ENV NODE_ENV=production \
   NO_COLOR=1 \
-  VAULT_COLAB_DATA_DIR=/data \
+  VAULT_COLLAB_DATA_DIR=/data \
   PORT=8080
 RUN mkdir /data && chown node:node /data
 VOLUME /data

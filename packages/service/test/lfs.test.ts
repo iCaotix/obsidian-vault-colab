@@ -23,7 +23,7 @@ let root: string;
 let server: TestLfsServer;
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'vault-colab-lfs-'));
+  root = await mkdtemp(join(tmpdir(), 'vault-collab-lfs-'));
   server = await startLfsServer();
 });
 

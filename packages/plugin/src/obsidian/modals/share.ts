@@ -1,4 +1,4 @@
-import type { OwnedShareInfo, Recipient, ShareMode } from '@vault-colab/shared';
+import type { OwnedShareInfo, Recipient, ShareMode } from '@vault-collab/shared';
 import { AbstractInputSuggest, type App, Modal, Setting } from 'obsidian';
 import { stateText, t } from '../../i18n/index.ts';
 import { suggestRecipients } from '../../shares.ts';
@@ -37,7 +37,7 @@ export interface SharingActions {
 }
 
 export function shareControls(row: Setting, share: OwnedShareInfo, actions: SharingActions, done?: () => void): void {
-  row.settingEl.addClass('vault-colab-person');
+  row.settingEl.addClass('vault-collab-person');
   row
     .setDesc(stateText(share.state))
     .addDropdown((d) =>

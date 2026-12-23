@@ -1,4 +1,4 @@
-import type { FederationAbout, FederationPing } from '@vault-colab/shared';
+import type { FederationAbout, FederationPing } from '@vault-collab/shared';
 import { type Context, Hono } from 'hono';
 import type { z } from 'zod';
 import { badRequest, notFound } from '../errors.ts';

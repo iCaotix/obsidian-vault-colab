@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { isMarkdown, PathError } from '@vault-colab/shared';
+import { isMarkdown, PathError } from '@vault-collab/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Config } from '../src/config.ts';
 import { Db, now } from '../src/db.ts';
@@ -92,14 +92,14 @@ const shareState = () => db.get<{ state: string }>('SELECT state FROM shares WHE
 let remote: string;
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'vault-colab-mounts-'));
+  root = await mkdtemp(join(tmpdir(), 'vault-collab-mounts-'));
   const config: Config = {
     port: 0,
     dataDir: root,
     dbFile: join(root, 'db.sqlite'),
     clonesDir: join(root, 'clones'),
     masterKey: Buffer.alloc(32, 3),
-    publicHost: 'colab.example',
+    publicHost: 'collab.example',
     adminPassword: null,
     allowLocalRemotes: true,
     fetchIntervalMs: 0,

@@ -1,6 +1,6 @@
-# Vault Colab: a guide for users
+# Vault Collab: a guide for users
 
-This guide is for people who use the Vault Colab plugin in Obsidian. They are owners of the
+This guide is for people who use the Vault Collab plugin in Obsidian. They are owners of the
 repo of a vault, or people with whom a folder is shared. The plugin shows its texts in
 English, or in German when the language of Obsidian is Deutsch. This guide uses the English
 names of the commands. The
@@ -10,6 +10,7 @@ names of the commands. The
 **Contents**
 
 - [Installing the plugin](#installing-the-plugin)
+- [Changing from the plugin Vault Colab](#changing-from-the-plugin-vault-colab)
 - [Adding a phone or tablet](#adding-a-phone-or-tablet)
 - [Syncing and saving](#syncing-and-saving)
 - [Sharing a folder](#sharing-a-folder)
@@ -24,7 +25,7 @@ Install the plugin with [BRAT](https://github.com/TfTHacker/obsidian42-brat), a 
 community plugins of Obsidian:
 
 1. In Obsidian, install BRAT and enable it.
-2. In BRAT, add the beta plugin `iCaotix/obsidian-vault-colab`.
+2. In BRAT, add the beta plugin `iCaotix/obsidian-vault-collab`.
 3. Open your setup link, or scan its QR code. The person who runs the service gives it to you.
    As an alternative, run **Log in** and enter the address of the service.
 
@@ -33,12 +34,31 @@ other devices of a vault get an update at their next sync.
 
 To stay on one version, enter its full tag in BRAT, for example `plugin-<version>`. To install the
 plugin without BRAT, copy the files of a
-[release](https://github.com/iCaotix/obsidian-vault-colab/releases) into
-`<vault>/.obsidian/plugins/vault-colab/`.
+[release](https://github.com/iCaotix/obsidian-vault-collab/releases) into
+`<vault>/.obsidian/plugins/vault-collab/`.
+
+## Changing from the plugin Vault Colab
+
+Vault Colab is the old name of this plugin. Obsidian shows the two names as two plugins. First
+update the service. Then do these steps on one device:
+
+1. Install Vault Collab, as in [Installing the plugin](#installing-the-plugin). In BRAT, also
+   remove the beta plugin `iCaotix/obsidian-vault-colab`.
+2. Disable Vault Colab, enable Vault Collab, and restart Obsidian. Vault Collab takes the
+   login, the settings and the sync state of Vault Colab.
+3. Wait for a sync. The other devices of the vault then get the plugin and offer to reload.
+   Reload each of them.
+4. When Vault Collab is logged in on all the devices, uninstall Vault Colab.
+
+CAUTION: Do not uninstall Vault Colab before step 4. This deletes the sync state of the device.
+The first sync can then make conflict copies and bring back deleted notes.
+
+If you set hotkeys for the commands of Vault Colab, set them again. A setup link from the old
+service does not open Vault Collab. Ask for a new one.
 
 ## Adding a phone or tablet
 
-1. Install Obsidian and the Vault Colab plugin on the new device.
+1. Install Obsidian and the Vault Collab plugin on the new device.
 2. On the new device, open a vault. An empty vault is sufficient.
 3. On a device that is logged in, run **Add a device**. You can also click it under Devices
    in the settings of the plugin. The plugin shows a QR code.
@@ -259,7 +279,7 @@ conflict](#resolving-a-conflict).
 
 **Live notes** receive the commit live. All users who have the note open see the text change.
 
-**Your next Save** puts its commit on the new commit. Vault Colab never pushes the branch with
+**Your next Save** puts its commit on the new commit. Vault Collab never pushes the branch with
 force.
 
 ## Resolving a conflict

@@ -1,4 +1,4 @@
-import type { SetupLinkInfo } from '@vault-colab/shared';
+import type { SetupLinkInfo } from '@vault-collab/shared';
 import { type App, Setting } from 'obsidian';
 import { t } from '../../i18n/index.ts';
 import { copyButton, FormModal } from './form.ts';
@@ -29,7 +29,7 @@ export class AddDeviceModal extends FormModal<true> {
 
     // The code is always dark on a light background, in all themes, because cameras read it in this form.
     const side = link.qr.size + 2 * QUIET;
-    const box = this.contentEl.createDiv({ cls: 'vault-colab-qr' });
+    const box = this.contentEl.createDiv({ cls: 'vault-collab-qr' });
     const svg = box.createSvg('svg', {
       attr: {
         viewBox: `-${QUIET} -${QUIET} ${side} ${side}`,

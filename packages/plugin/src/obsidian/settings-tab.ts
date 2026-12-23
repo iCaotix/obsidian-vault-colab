@@ -1,4 +1,4 @@
-import type { OwnedShareInfo } from '@vault-colab/shared';
+import type { OwnedShareInfo } from '@vault-collab/shared';
 import {
   type App,
   Notice,
@@ -26,7 +26,7 @@ import type { WebPageCommands } from './web-pages.ts';
 // update() makes Obsidian ask for the definitions again. It runs after an action
 // here, and when the data that they show changed.
 
-const USER_GUIDE_URL = 'https://github.com/iCaotix/obsidian-vault-colab/blob/main/docs/user-guide.md';
+const USER_GUIDE_URL = 'https://github.com/iCaotix/obsidian-vault-collab/blob/main/docs/user-guide.md';
 
 /** The settings of the simple controls, for getControlValue and setControlValue. */
 type ControlKey = 'deviceName' | 'autoSync' | 'sendDelaySeconds' | 'maxDeletions' | 'askSaveMessage' | 'live';
@@ -40,7 +40,7 @@ export interface SettingsTabParts {
   defaultDeviceName: string;
 }
 
-export class VaultColabSettingTab extends PluginSettingTab {
+export class VaultCollabSettingTab extends PluginSettingTab {
   private readonly core: Core;
   private readonly parts: SettingsTabParts;
   /** The value of summary() when Obsidian last asked for the definitions. */
@@ -397,7 +397,7 @@ export class VaultColabSettingTab extends PluginSettingTab {
   }
 
   private sharedWithYou(row: Setting, share: IncomingShare): void {
-    row.settingEl.addClass('vault-colab-person');
+    row.settingEl.addClass('vault-collab-person');
     if (share.folder === null && this.core.currentVault())
       row.addButton((b) => b.setButtonText(t('accept.add')).onClick(() => void this.parts.shares.acceptShares(share)));
     row.addButton((b) =>

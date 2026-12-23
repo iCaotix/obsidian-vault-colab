@@ -1,11 +1,11 @@
-// The two-device scenarios of the Remotely Save tests (P, C, R), run against Vault Colab.
+// The two-device scenarios of the Remotely Save tests (P, C, R), run against Vault Collab.
 //
 //   MODE=device node scripts/scenarios/scenarios.mjs   # A = Alice-A, B = Alice-B: two devices of alice, same vault
 //   MODE=share  node scripts/scenarios/scenarios.mjs   # A = Alice-A in Projects/Trip, B = Bob in Trip (the share)
 //   MODE=device node scripts/scenarios/scenarios.mjs C1 R7   # only these
 //
 // Automatic sync is off on all devices: the harness starts each sync, so the order is exact.
-// "Remote" is the working copy on the service (refs/vault-colab/work in its clone). "Another tool"
+// "Remote" is the working copy on the service (refs/vault-collab/work in its clone). "Another tool"
 // is a different Git client that pushes to the branch. Results: scripts/scenarios/results/results-<mode>.json.
 
 import { execFileSync } from 'node:child_process';
@@ -606,7 +606,7 @@ await scenario(
 await scenario(
   'R5',
   'More than half of all notes change on A in one sync',
-  'All changes arrive on B; nothing is lost (Vault Colab has no change protection)',
+  'All changes arrive on B; nothing is lost (Vault Collab has no change protection)',
   async () => {
     const files = await A.files('');
     const changed = files.filter((f) => f.startsWith('Filler/')).slice(0, Math.ceil(files.length * 0.55));
@@ -635,7 +635,7 @@ await scenario(
     for (let i = 1; i <= 30; i++) writeFileSync(A.disk(`T/R6/n${i}.md`), `note ${i}\n`);
     for (let i = 0; i < 50 && !(await A.exists('T/R6/n30.md')); i++) await sleep(200);
     await sleep(800);
-    await A.v.eval(`app.plugins.plugins["vault-colab"].auto.host.sync(); return true;`);
+    await A.v.eval(`app.plugins.plugins["vault-collab"].auto.host.sync(); return true;`);
     await sleep(700);
     const partial = remote.list('T/R6').length;
     await Promise.race([A.v.eval('location.reload(); return true;').catch(() => {}), sleep(1000)]);

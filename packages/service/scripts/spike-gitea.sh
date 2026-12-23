@@ -4,7 +4,7 @@
 set -euo pipefail
 
 IMAGE="gitea/gitea:28.4.0"
-NAME="vault-colab-spike-gitea"
+NAME="vault-collab-spike-gitea"
 HTTP_PORT=39300
 SSH_PORT=39022
 USER_NAME="spike"

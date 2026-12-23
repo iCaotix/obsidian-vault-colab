@@ -1,4 +1,4 @@
-import { LIVE_TEXT } from '@vault-colab/shared';
+import { LIVE_TEXT } from '@vault-collab/shared';
 import * as Y from 'yjs';
 import { type Db, now } from '../db.ts';
 

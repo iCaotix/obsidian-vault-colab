@@ -1,6 +1,6 @@
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
-import type { EventMessage } from '@vault-colab/shared';
+import type { EventMessage } from '@vault-collab/shared';
 import nodeAdapter from 'crossws/adapters/node';
 import type { Db } from './db.ts';
 import type { RepoManager, WorkMove } from './repos.ts';

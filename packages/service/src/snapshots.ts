@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { type FileHandle, mkdir, open, readdir, rm, stat, truncate } from 'node:fs/promises';
 import { join } from 'node:path';
-import { type AdminSnapshotInfo, LIMITS, SNAPSHOT_ID, type SnapshotInfo } from '@vault-colab/shared';
+import { type AdminSnapshotInfo, LIMITS, SNAPSHOT_ID, type SnapshotInfo } from '@vault-collab/shared';
 import type { Db } from './db.ts';
 import { badRequest, conflict, HttpError, notFound } from './errors.ts';
 import { KeyedMutex } from './git/commit.ts';

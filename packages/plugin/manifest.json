@@ -1,6 +1,6 @@
 {
-  "id": "vault-colab",
-  "name": "Vault Colab",
+  "id": "vault-collab",
+  "name": "Vault Collab",
   "version": "0.15.0",
   "minAppVersion": "1.13.0",
   "description": "Sync a vault to your own Git repo and share folders with other people.",

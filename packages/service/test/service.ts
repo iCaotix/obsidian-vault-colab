@@ -11,7 +11,7 @@ import {
   type SaveResponse,
   type TreeResponse,
   type VaultInfo,
-} from '@vault-colab/shared';
+} from '@vault-collab/shared';
 import { afterAll, beforeAll } from 'vitest';
 import { bootstrapAdmin, createApp } from '../src/app.ts';
 import type { Config } from '../src/config.ts';
@@ -130,10 +130,10 @@ export function useService(options: ServiceOptions = {}): Service {
 
 /** The caller closes the service. */
 export async function startService(options: ServiceOptions = {}): Promise<Service> {
-  const root = await mkdtemp(join(tmpdir(), 'vault-colab-test-'));
+  const root = await mkdtemp(join(tmpdir(), 'vault-collab-test-'));
   let parts: ReturnType<typeof createApp> | undefined;
   let server: ServerType | undefined;
-  let url = 'https://colab.example';
+  let url = 'https://collab.example';
   if (options.serve) {
     server = await new Promise<ServerType>((resolve) => {
       const s = serve({ fetch: (req) => parts!.app.fetch(req), port: 0, hostname: '127.0.0.1' }, () => resolve(s));
@@ -146,7 +146,7 @@ export async function startService(options: ServiceOptions = {}): Promise<Servic
     dbFile: join(root, 'db.sqlite'),
     clonesDir: join(root, 'clones'),
     masterKey: Buffer.alloc(32, 7),
-    publicHost: 'colab.example',
+    publicHost: 'collab.example',
     publicUrl: url,
     adminPassword: ADMIN_PASSWORD,
     allowLocalRemotes: true,

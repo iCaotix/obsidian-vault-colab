@@ -1,4 +1,4 @@
-import { newSnapshotKey, type SnapshotInfo, sealSnapshot, snapshotLink } from '@vault-colab/shared';
+import { newSnapshotKey, type SnapshotInfo, sealSnapshot, snapshotLink } from '@vault-collab/shared';
 import { type Menu, Notice, type TAbstractFile, TFile, TFolder } from 'obsidian';
 import { ApiError, plainHttpWarning } from '../api.ts';
 import { sizeText, t } from '../i18n/index.ts';

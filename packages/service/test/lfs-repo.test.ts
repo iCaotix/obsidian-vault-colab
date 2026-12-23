@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { decodeBlobBatch, type RepoInfo, type TreeResponse, type VaultInfo } from '@vault-colab/shared';
+import { decodeBlobBatch, type RepoInfo, type TreeResponse, type VaultInfo } from '@vault-collab/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { git } from '../src/git/exec.ts';
 import { formatPointer, parsePointer } from '../src/git/lfs.ts';
@@ -33,7 +33,7 @@ const blob = async (sha: string) => {
 };
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'vault-colab-lfs-host-'));
+  root = await mkdtemp(join(tmpdir(), 'vault-collab-lfs-host-'));
   remote = join(root, 'notes.git');
   await git(['init', '--quiet', '--bare', '--initial-branch=main', remote]);
   await git(['config', 'http.receivepack', 'true'], { cwd: remote });
@@ -160,7 +160,7 @@ describe('a repo with Git LFS', () => {
       changes: [{ op: 'create', path: 'draft.png', content: draft.toString('base64') }],
     });
     await s.parts.repos.backups.run(repoId);
-    const work = (await git(['show', 'refs/vault-colab/work:draft.png'], { cwd: remote })).stdout;
+    const work = (await git(['show', 'refs/vault-collab/work:draft.png'], { cwd: remote })).stdout;
     expect(parsePointer(work)).toEqual({ oid: oidOf(draft), size: draft.length });
     expect(host.objects.get(oidOf(draft))).toEqual(draft);
   });

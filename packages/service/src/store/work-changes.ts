@@ -1,4 +1,4 @@
-import type { UnsavedChanger } from '@vault-colab/shared';
+import type { UnsavedChanger } from '@vault-collab/shared';
 import type { Db } from '../db.ts';
 
 // The users who changed each unsaved path of a repo, and the number of bytes,

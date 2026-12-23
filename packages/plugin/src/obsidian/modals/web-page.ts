@@ -1,4 +1,4 @@
-import { SNAPSHOT_DAYS } from '@vault-colab/shared';
+import { SNAPSHOT_DAYS } from '@vault-collab/shared';
 import { type App, Modal, Setting } from 'obsidian';
 import { t, tn } from '../../i18n/index.ts';
 import { copyButton, SCOPE } from './form.ts';
@@ -108,7 +108,7 @@ export class WebPageModal extends Modal implements WebPageDialog {
     const c = this.contentEl;
     c.empty();
     c.createEl('p', { text: t('webPage.ready') });
-    c.createEl('pre', { text: link, cls: 'vault-colab-code' });
+    c.createEl('pre', { text: link, cls: 'vault-collab-code' });
     c.createEl('p', {
       text: expiresAt ? t('webPage.until', { time: new Date(expiresAt).toLocaleString() }) : t('webPage.forever'),
       cls: 'setting-item-description',

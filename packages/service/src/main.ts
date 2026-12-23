@@ -1,12 +1,13 @@
 import { mkdirSync } from 'node:fs';
 import { serve } from '@hono/node-server';
-import { EVENTS_PATH, LIVE_PATH } from '@vault-colab/shared';
+import { EVENTS_PATH, LIVE_PATH } from '@vault-collab/shared';
 import { bootstrapAdmin, createApp } from './app.ts';
 import { snapshot } from './backup.ts';
 import { loadConfig } from './config.ts';
 import { Db } from './db.ts';
 import { EventServer } from './events.ts';
 import { LiveServer } from './live.ts';
+import { adoptOldDatabase } from './old-name.ts';
 import { routeUpgrades, UPGRADE_LIMIT_PER_ADDRESS } from './upgrades.ts';
 
 // Each promise has its own catch. If one is missing, the service continues for
@@ -16,6 +17,7 @@ process.on('unhandledRejection', (e) => console.error('unhandled rejection:', e)
 
 const config = loadConfig();
 mkdirSync(config.dataDir, { recursive: true });
+adoptOldDatabase(config);
 const db = new Db(config.dbFile);
 await bootstrapAdmin(db, config);
 // These start after the app. Until then, the status page has no numbers for them.
@@ -43,7 +45,7 @@ if (config.backupIntervalMs > 0) {
 }
 
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
-  console.log(`vault-colab service is available on :${info.port}`);
+  console.log(`vault-collab service is available on :${info.port}`);
 });
 // docs/design/working-copy.md, Saved automatically.
 setInterval(() => {

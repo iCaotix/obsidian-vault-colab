@@ -1,4 +1,4 @@
-import { parseSetupLink } from '@vault-colab/shared';
+import { parseSetupLink } from '@vault-collab/shared';
 import { type App, Setting } from 'obsidian';
 import { plainHttpWarning } from '../../api.ts';
 import { t } from '../../i18n/index.ts';
@@ -32,7 +32,7 @@ export class LoginModal extends FormModal<LoginInput> {
     url.addText((field) => {
       urlField = field;
       field
-        .setPlaceholder('https://colab.example.org')
+        .setPlaceholder('https://collab.example.org')
         .setValue(this.values.serviceUrl)
         .onChange((v) => {
           this.values.serviceUrl = v.trim();
@@ -66,7 +66,7 @@ export class LoginModal extends FormModal<LoginInput> {
     const setup = stacked(new Setting(this.contentEl))
       .setName(t('login.setupLink'))
       .addText((field) =>
-        field.setPlaceholder('obsidian://vault-colab-setup?…').onChange((v) => {
+        field.setPlaceholder('obsidian://vault-collab-setup?…').onChange((v) => {
           this.values.setup = v.trim();
           // The link contains the address of its service.
           const service = parseSetupLink(v)?.service;

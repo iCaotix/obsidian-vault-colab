@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
-import type { RepoLfsInfo } from '@vault-colab/shared';
+import type { RepoLfsInfo } from '@vault-collab/shared';
 import type { Db } from './db.ts';
 import { GitError, git, gitStream } from './git/exec.ts';
 import {

@@ -1,4 +1,4 @@
-import type { MeResponse } from '@vault-colab/shared';
+import type { MeResponse } from '@vault-collab/shared';
 import { type App, TFolder } from 'obsidian';
 import { describe, expect, it } from 'vitest';
 import type { ApiClient } from '../src/api.ts';
@@ -34,7 +34,7 @@ function setup(renameMount: (id: number, name: string) => Promise<void>) {
     store: async () => {},
     api,
     services,
-    pluginDir: '.obsidian/plugins/vault-colab',
+    pluginDir: '.obsidian/plugins/vault-collab',
   });
   core.me = structuredClone(me) as unknown as MeResponse;
   const folder = (path: string) => Object.assign(new TFolder(), { path });

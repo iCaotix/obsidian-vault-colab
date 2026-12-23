@@ -1,4 +1,4 @@
-import { ignoreProblems, NOT_LFS_TYPES } from '@vault-colab/shared';
+import { ignoreProblems, NOT_LFS_TYPES } from '@vault-collab/shared';
 import { Hono } from 'hono';
 import { ownedRepo } from '../domain/ownership.ts';
 import { checkHost, credential, origin } from '../domain/repo-credentials.ts';

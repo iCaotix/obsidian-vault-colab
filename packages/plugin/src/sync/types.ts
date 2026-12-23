@@ -1,4 +1,4 @@
-import type { CommitRequest, CommitResponse, SyncLimits, TreeResponse } from '@vault-colab/shared';
+import type { CommitRequest, CommitResponse, SyncLimits, TreeResponse } from '@vault-collab/shared';
 
 // The sync engine uses only these interfaces for all external functions. Thus
 // it operates the same in Obsidian and in tests with the real service.

@@ -2,7 +2,7 @@ import { type App, type ButtonComponent, Modal, Notice, type Setting } from 'obs
 import { t } from '../../i18n/index.ts';
 
 /** The scope of the rules in styles.css, for dialogs and for the settings tab. */
-export const SCOPE = 'vault-colab';
+export const SCOPE = 'vault-collab';
 
 const COPIED_MS = 2000;
 
@@ -24,7 +24,7 @@ export function copyButton(b: ButtonComponent, label: string, text: () => string
 
 /** A row with controls below its text, for all sizes of the window. */
 export function stacked(row: Setting): Setting {
-  row.settingEl.addClass('vault-colab-stacked');
+  row.settingEl.addClass('vault-collab-stacked');
   return row;
 }
 

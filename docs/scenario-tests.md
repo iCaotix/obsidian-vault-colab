@@ -6,7 +6,7 @@ The tests find problems that the automatic tests cannot find: the file functions
 deletions on more than one device, conflicts with exact timing, and speed.
 
 The scenarios come from tests of the plugin Remotely Save. Thus the results show what Vault
-Colab does better or worse in the same situations.
+Collab does better or worse in the same situations.
 
 Run the tests again after a change to the sync, to the working copy or to the shares, and before
 a release with such a change. Then compare the results with the files in
@@ -30,7 +30,7 @@ All the data is in `dev/scenarios/`, which Git ignores. The code is in
 
 | Part | Value |
 | --- | --- |
-| Service | From `packages/service`, port 8790, data in `dev/scenarios/service`. The service fetches from the Git host at each request (`VAULT_COLAB_FETCH_INTERVAL_MS=0`). Thus a push from a different Git client shows immediately |
+| Service | From `packages/service`, port 8790, data in `dev/scenarios/service`. The service fetches from the Git host at each request (`VAULT_COLLAB_FETCH_INTERVAL_MS=0`). Thus a push from a different Git client shows immediately |
 | Git hosts | Local bare repos `dev/scenarios/remotes/alice.git` and `bob.git` |
 | Obsidian | A second Obsidian with its own profile (`dev/scenarios/obsidian-profile`) and CDP on port 9334. Your own Obsidian can stay open |
 | Devices | `Alice-A` and `Alice-B`: two devices of alice in the vault *Alice*. `Bob`: the recipient of `Projects/Trip`, which he mounts as `Trip` |
@@ -139,7 +139,7 @@ scenario with Remotely Save 0.5.25 and S3.
 
 | # | Verdict | Observed |
 | --- | --- | --- |
-| X2 | ok | While the service is stopped: "Vault Colab ist nicht erreichbar." The local files stay. After the start, B gets the two edits |
+| X2 | ok | While the service is stopped: "Vault Collab ist nicht erreichbar." The local files stay. After the start, B gets the two edits |
 | X3 | ok | 24 MiB: complete on B. 30 MiB: skipped with a notice. The small note of the same sync arrives |
 | X4 | ok | The upload continues from `uploads/` after the reload. The file is not in the working copy before it is complete. B never gets a part of it |
 | M2 | ok | B skips the 2 MiB file with a notice and gets the small note. After the limit is removed, B gets the file |
@@ -154,7 +154,7 @@ not times. Thus a lost sync state gives no conflicts (R2), and edits of the same
 moment agree (C7). A transfer that stops continues later, and no device ever gets a part of a
 file (R6, X4).
 
-**Deletions:** as Remotely Save, Vault Colab moves a file that a different device deleted into
+**Deletions:** as Remotely Save, Vault Collab moves a file that a different device deleted into
 the trash (R10). Before a device sends many deletions, it asks (R11). Remotely Save stops when
 50% of all files changed.
 

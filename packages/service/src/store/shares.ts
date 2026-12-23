@@ -1,4 +1,4 @@
-import type { AdminShareInfo, ShareMode, ShareState } from '@vault-colab/shared';
+import type { AdminShareInfo, ShareMode, ShareState } from '@vault-collab/shared';
 import { type Db, now } from '../db.ts';
 import type { ShareRow } from './rows.ts';
 

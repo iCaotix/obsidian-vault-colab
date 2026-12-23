@@ -25,7 +25,7 @@ export async function credential(
     return { secret: null, publicKey: null };
   }
   if (authKind === 'ssh') {
-    const key = await generateDeployKey(`vault-colab@${config.publicHost}`);
+    const key = await generateDeployKey(`vault-collab@${config.publicHost}`);
     return { secret: encryptSecret(config.masterKey, key.privateKey), publicKey: key.publicKey };
   }
   if (!b.username || !b.token) throw badRequest('an HTTPS repo must have a username and a token');

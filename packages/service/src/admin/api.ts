@@ -2,7 +2,7 @@ import type { z } from 'zod';
 
 // The token is in sessionStorage. Thus it goes away with the tab.
 
-const KEY = 'vault-colab-admin-token';
+const KEY = 'vault-collab-admin-token';
 
 function stored(): string | null {
   try {

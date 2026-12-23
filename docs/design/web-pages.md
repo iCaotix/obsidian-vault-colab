@@ -42,7 +42,7 @@ own date of deletion.
 ```mermaid
 sequenceDiagram
   participant D as Device of the user
-  participant S as Vault Colab service
+  participant S as Vault Collab service
   participant B as Browser of a reader
   D->>D: Render the notes, collect the CSS and the pictures
   D->>D: Compress, and encrypt with a random key
@@ -180,8 +180,8 @@ The encrypted files are in `snapshots/` in the data folder, with the id as the n
 | `GET /s/{id}` | all clients, no session | The viewer page. `410` with the same page if there is no complete page with this id, if its time ended, or if its file is not there with its full size. The script then shows the message. `/s/{id}/` goes to `/s/{id}` with `301`, because some apps add a slash to the end of a link |
 | `GET /s/{id}/data` | all clients, no session | The encrypted file. `410` as above |
 
-- **Limits.** One page can have `VAULT_COLAB_MAX_PAGE_MB` (50 MiB by default). The pages of one user
-  together, also the unfinished ones, can have `VAULT_COLAB_PAGE_QUOTA_MB` (500 MiB by default). `0`
+- **Limits.** One page can have `VAULT_COLLAB_MAX_PAGE_MB` (50 MiB by default). The pages of one user
+  together, also the unfinished ones, can have `VAULT_COLLAB_PAGE_QUOTA_MB` (500 MiB by default). `0`
   turns off web pages. A
   user can have 2 uploads of pages at the same time, and all users together 8. The routes without a
   session permit 60 requests in one minute for each client address. One view is two requests. Their

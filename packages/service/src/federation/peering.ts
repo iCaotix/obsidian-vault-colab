@@ -1,4 +1,4 @@
-import type { FederationPeerAnswer, FederationPeerRequest, PeerInfo, PeerInviteInfo } from '@vault-colab/shared';
+import type { FederationPeerAnswer, FederationPeerRequest, PeerInfo, PeerInviteInfo } from '@vault-collab/shared';
 import { z } from 'zod';
 import { originOnly } from '../config.ts';
 import { type Db, inDays, now } from '../db.ts';

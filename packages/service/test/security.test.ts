@@ -1,7 +1,7 @@
 import { rename, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { MountInfo, OwnedShareInfo, SetupLinkInfo, VaultInfo } from '@vault-colab/shared';
+import type { MountInfo, OwnedShareInfo, SetupLinkInfo, VaultInfo } from '@vault-collab/shared';
 import { describe, expect, it } from 'vitest';
 import { serviceIdentity } from '../src/federation/identity.ts';
 import { fetchPeer } from '../src/federation/sign.ts';

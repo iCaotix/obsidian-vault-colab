@@ -3,7 +3,7 @@ import { createWriteStream } from 'node:fs';
 import { mkdir, rm, truncate } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { LIMITS, type PieceResponse, type UploadResponse } from '@vault-colab/shared';
+import { LIMITS, type PieceResponse, type UploadResponse } from '@vault-collab/shared';
 import { badRequest, conflict, HttpError } from './errors.ts';
 import { KeyedMutex } from './git/commit.ts';
 import type { StoredBlob } from './git/repo.ts';

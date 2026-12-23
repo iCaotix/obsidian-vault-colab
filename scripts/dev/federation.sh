@@ -12,7 +12,7 @@ trap 'trap - EXIT INT TERM; kill 0' EXIT INT TERM
 
 run() {
   local name=$1 port=$2
-  PORT=$port VAULT_COLAB_DATA_DIR="$DEV/$name" VAULT_COLAB_SERVER_NAME=$name "$ROOT/scripts/dev/server.sh" 2>&1 |
+  PORT=$port VAULT_COLLAB_DATA_DIR="$DEV/$name" VAULT_COLLAB_SERVER_NAME=$name "$ROOT/scripts/dev/server.sh" 2>&1 |
     while IFS= read -r line; do printf '[%s] %s\n' "$name" "$line"; done &
 }
 

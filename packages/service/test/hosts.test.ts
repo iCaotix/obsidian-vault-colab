@@ -87,7 +87,7 @@ describe('privateHostProblem', () => {
       'both.example': ['140.82.121.3', '10.0.0.1'],
     });
     expect(await privateHostProblem('git.lan', none, resolve)).toBe(
-      'git.lan (192.168.1.50) is a private address. The admin can permit it in VAULT_COLAB_PRIVATE_GIT_HOSTS',
+      'git.lan (192.168.1.50) is a private address. The admin can permit it in VAULT_COLLAB_PRIVATE_GIT_HOSTS',
     );
     expect(await privateHostProblem('both.example', none, resolve)).toMatch(/10\.0\.0\.1/);
     expect(await privateHostProblem('github.com', none, resolve)).toBeNull();

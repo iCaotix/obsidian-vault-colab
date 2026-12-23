@@ -1,4 +1,4 @@
-import type { FederationUser, PeerUsersResponse } from '@vault-colab/shared';
+import type { FederationUser, PeerUsersResponse } from '@vault-collab/shared';
 import type { Db } from '../db.ts';
 import { activePeers } from '../store/peers.ts';
 import type { PeerRow } from '../store/rows.ts';

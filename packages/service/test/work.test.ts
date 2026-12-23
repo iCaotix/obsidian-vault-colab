@@ -7,7 +7,7 @@ import {
   parseConflictPath,
   type TreeResponse,
   type UnsavedResponse,
-} from '@vault-colab/shared';
+} from '@vault-collab/shared';
 import { describe, expect, it } from 'vitest';
 import { git } from '../src/git/exec.ts';
 import { b64, type Service, useService } from './service.ts';
@@ -158,14 +158,14 @@ describe('a canvas, when a different Git client changes the branch', () => {
 describe('the copy on the host', () => {
   const s = useService({ people: ['marcel', 'anna'] });
 
-  it('is pushed as refs/vault-colab/work, and restores unsaved changes after a clone is lost', async () => {
+  it('is pushed as refs/vault-collab/work, and restores unsaved changes after a clone is lost', async () => {
     const { remote, repoId, mount } = await vault(s, 'Backed up');
     await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
       changes: [{ op: 'create', path: 'Unsaved.md', content: b64('only on the service\n') }],
     });
     const { head } = await s.ok<TreeResponse>('marcel', 'GET', `/mounts/${mount}/tree`);
     await s.parts.repos.backups.run(repoId);
-    expect((await git(['rev-parse', 'refs/vault-colab/work'], { cwd: remote })).stdout.toString().trim()).toBe(head);
+    expect((await git(['rev-parse', 'refs/vault-collab/work'], { cwd: remote })).stdout.toString().trim()).toBe(head);
     // The branch did not change, because there was no save.
     expect((await git(['for-each-ref', 'refs/heads'], { cwd: remote })).stdout.toString()).toBe('');
 
@@ -230,11 +230,11 @@ describe('the copy on the host', () => {
     await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
       changes: [{ op: 'create', path: 'Unsaved.md', content: b64('not saved yet\n') }],
     });
-    // The history goes to a new host, without refs/vault-colab/*.
+    // The history goes to a new host, without refs/vault-collab/*.
     const mirror = join(s.root, 'New-URL-mirror.git');
     await git(['init', '--quiet', '--bare', '--initial-branch=main', mirror]);
     await git(['push', '--quiet', mirror, 'main'], { cwd: remote });
-    expect((await git(['for-each-ref', 'refs/vault-colab'], { cwd: mirror })).stdout.toString()).toBe('');
+    expect((await git(['for-each-ref', 'refs/vault-collab'], { cwd: mirror })).stdout.toString()).toBe('');
 
     await s.ok('marcel', 'PATCH', `/repos/${repoId}`, { url: mirror });
     // Until the verify step, the clone still contains the changes. Thus the service rejects a disconnect.
@@ -443,7 +443,7 @@ describe('a message for a save', () => {
       changes: [{ op: 'update', path: 'a.md', sha: await s.sha('marcel', mount, 'a.md'), content: b64('b\n') }],
     });
     await s.ok('marcel', 'POST', `/mounts/${mount}/save`, { message: ' \n ' });
-    expect(await message()).toBe('marcel: saved 1 file via Vault Colab\n');
+    expect(await message()).toBe('marcel: saved 1 file via Vault Collab\n');
   });
 });
 

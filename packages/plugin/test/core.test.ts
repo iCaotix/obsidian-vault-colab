@@ -1,4 +1,4 @@
-import type { MeResponse, VaultInfo } from '@vault-colab/shared';
+import type { MeResponse, VaultInfo } from '@vault-collab/shared';
 import type { App } from 'obsidian';
 import { describe, expect, it } from 'vitest';
 import { type ApiClient, ApiError } from '../src/api.ts';
@@ -32,7 +32,7 @@ function core(answer: () => Promise<MeResponse>) {
     store: async (s) => void saved.push(structuredClone(s)),
     api,
     services,
-    pluginDir: '.obsidian/plugins/vault-colab',
+    pluginDir: '.obsidian/plugins/vault-collab',
   });
   return { c, api, saved, told };
 }
@@ -101,7 +101,7 @@ describe('Core', () => {
     await c.refreshMe();
     expect(c.mountOf('Notes/a.md')).toEqual({ id: 1, mountPath: 'Notes/a.md' });
     expect(c.mountOf('Trip/Packing.md')).toEqual({ id: 2, mountPath: 'Packing.md' });
-    expect(c.mountOf('.obsidian/plugins/vault-colab/data.json')).toBeNull();
+    expect(c.mountOf('.obsidian/plugins/vault-collab/data.json')).toBeNull();
     c.settings.ignore = '*.cache';
     expect(c.mountOf('Notes/x.cache')).toBeNull();
     expect(c.ignored('Notes/x.cache')).toBe(true);

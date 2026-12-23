@@ -5,7 +5,7 @@
 | Package | Contents |
 | --- | --- |
 | [packages/shared](../../packages/shared) | The code that the plugin and the service both use: the Git blob hash, the path rules, the sync classification table and the API types |
-| [packages/service](../../packages/service) | The Vault Colab service. It uses Hono on Node.js, SQLite through `node:sqlite`, and `git` for all repo operations |
+| [packages/service](../../packages/service) | The Vault Collab service. It uses Hono on Node.js, SQLite through `node:sqlite`, and `git` for all repo operations |
 | [packages/plugin](../../packages/plugin) | The Obsidian plugin. The sync engine in `src/sync/` does not use Obsidian. The Obsidian part is in `src/main.ts` and `src/obsidian/`. The texts in English and German are in `src/i18n/`. For a new text, add a key to `en.ts` and to `de.ts` |
 
 Node runs the TypeScript of the service directly. Thus the service has no build step. The oldest Node version is in `engines` in [package.json](../../package.json). esbuild bundles the plugin.
@@ -43,10 +43,10 @@ There are only a small number of dependencies. The service uses Hono and zod. Th
 
 ```sh
 cd packages/service
-VAULT_COLAB_MASTER_KEY="$(openssl rand -base64 32)" \
-VAULT_COLAB_ADMIN_PASSWORD='choose-one' \
-VAULT_COLAB_PUBLIC_HOST=localhost \
-VAULT_COLAB_DATA_DIR=./data \
+VAULT_COLLAB_MASTER_KEY="$(openssl rand -base64 32)" \
+VAULT_COLLAB_ADMIN_PASSWORD='choose-one' \
+VAULT_COLLAB_PUBLIC_HOST=localhost \
+VAULT_COLLAB_DATA_DIR=./data \
 PORT=8080 \
   npm start
 ```
@@ -75,9 +75,9 @@ These are the types of tests. All of them run on one machine and without a Git h
 
 `npm run spike:large -- <vault folder>` installs a separate test plugin, which measures large files on a device.
 
-**Local repos.** For a test, Git hosts without a setup are necessary. Thus the service can use a local bare repo as a remote: `POST /repos` with `auth_kind` `none` and a path on the host of the service as `url`, without a credential. The service accepts this only with `VAULT_COLAB_ALLOW_LOCAL_REMOTES=1`, which `npm run dev:server` and the tests set. The plugin offers it in **Connect this vault's repo** as *Local path, no credential (only for tests)*.
+**Local repos.** For a test, Git hosts without a setup are necessary. Thus the service can use a local bare repo as a remote: `POST /repos` with `auth_kind` `none` and a path on the host of the service as `url`, without a credential. The service accepts this only with `VAULT_COLLAB_ALLOW_LOCAL_REMOTES=1`, which `npm run dev:server` and the tests set. The plugin offers it in **Connect this vault's repo** as *Local path, no credential (only for tests)*.
 
-WARNING: Never set `VAULT_COLAB_ALLOW_LOCAL_REMOTES` in production. With it, all users can read all paths on the host as a repo.
+WARNING: Never set `VAULT_COLLAB_ALLOW_LOCAL_REMOTES` in production. With it, all users can read all paths on the host as a repo.
 
 **Code layout of the service.** The folders and files have these functions:
 
@@ -100,7 +100,7 @@ WARNING: Never set `VAULT_COLAB_ALLOW_LOCAL_REMOTES` in production. With it, all
     - `pages/` contains one component for each page: status, activity, accounts, invites, sessions, vaults, repos, shares, web pages, peers, password.
     - `ui.tsx` contains the setting rows, groups, forms, dropdowns, toggles and panels, and the button that asks before its action.
     - `setup.tsx` contains the setup link with its QR code and the welcome sheet. `api.ts` contains the requests.
-    - The page imports `@vault-colab/shared` for `parseSetupLink` and for the types of the answers. The routes that send the answers also use these types. The type of each request body comes from the schema of the service in `http/schemas.ts`.
+    - The page imports `@vault-collab/shared` for `parseSetupLink` and for the types of the answers. The routes that send the answers also use these types. The type of each request body comes from the schema of the service in `http/schemas.ts`.
     - The icons come from `lucide-preact`, each from its own module through `icons.ts`. The index of the package exports all its icons. With the index, esbuild parses them at each start and uses most of the memory of the container.
 - `admin-page.ts` bundles the page with esbuild into one script when the service starts. Thus there is no build step. If the page does not compile, the service stops. The service gives out the page, the style and the script, and never the source files. After the bundle is made, the code stops esbuild. If not, `buildSync` keeps a worker thread and the esbuild process, which use much memory while the service runs.
 - `viewer-page.ts` bundles the script of the viewer of web pages (`viewer/main.ts`) in the same way, and puts it into the page. The CSP permits only this script, by its hash. `viewer/` has its own `tsconfig.json`.
@@ -135,7 +135,7 @@ The tests start their services from one fixture, `test/service.ts`. Each `descri
     - `live/user.ts`: the colors of the live cursors
 - `sync/` and `live/` contain the engines, which do not use Obsidian.
 
-**Dialogs on every screen.** The dialogs and the settings tab are rows of `Setting` in Obsidian. `styles.css` contains the additional rules for them, with the class `vault-colab` as their scope (`SCOPE` in `modals/form.ts`).
+**Dialogs on every screen.** The dialogs and the settings tab are rows of `Setting` in Obsidian. `styles.css` contains the additional rules for them, with the class `vault-collab` as their scope (`SCOPE` in `modals/form.ts`).
 
 - Rows are directly in the dialog, and never in their own box. Obsidian removes the padding from the first row and the last row of a box. Rows that show and hide change one by one.
 - A row with a text area, a URL or three controls is `stacked`. Its controls go below its text at all widths.

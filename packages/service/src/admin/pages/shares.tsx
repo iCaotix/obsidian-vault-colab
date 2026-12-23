@@ -1,4 +1,4 @@
-import type { AdminShareInfo } from '@vault-colab/shared';
+import type { AdminShareInfo } from '@vault-collab/shared';
 import { when } from '../format.ts';
 import { Group, Items, Row, State } from '../ui.tsx';
 

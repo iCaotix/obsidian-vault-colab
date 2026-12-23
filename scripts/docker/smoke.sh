@@ -6,8 +6,8 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
-image=vault-colab:smoke
-name=vault-colab-smoke-$$
+image=vault-collab:smoke
+name=vault-collab-smoke-$$
 port=${SMOKE_PORT:-18787}
 base=http://127.0.0.1:$port
 
@@ -32,14 +32,14 @@ docker build -q -t "$image" . >/dev/null
 
 step 'start'
 # Only this test permits local remotes. Thus a bare repo in the container can
-# replace a Git host. Production never sets VAULT_COLAB_ALLOW_LOCAL_REMOTES.
+# replace a Git host. Production never sets VAULT_COLLAB_ALLOW_LOCAL_REMOTES.
 # The security options are the same as in compose.yaml.
 docker run -d --name "$name" -p "127.0.0.1:$port:8080" -v "$name:/data" \
   --read-only --tmpfs /tmp:size=64m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 \
-  -e VAULT_COLAB_MASTER_KEY="$(openssl rand -base64 32)" \
-  -e VAULT_COLAB_ADMIN_PASSWORD=smoke-admin-password \
-  -e VAULT_COLAB_PUBLIC_HOST=smoke.example \
-  -e VAULT_COLAB_ALLOW_LOCAL_REMOTES=1 \
+  -e VAULT_COLLAB_MASTER_KEY="$(openssl rand -base64 32)" \
+  -e VAULT_COLLAB_ADMIN_PASSWORD=smoke-admin-password \
+  -e VAULT_COLLAB_PUBLIC_HOST=smoke.example \
+  -e VAULT_COLLAB_ALLOW_LOCAL_REMOTES=1 \
   "$image" >/dev/null
 for _ in $(seq 1 50); do curl -fsS "$base/healthz" >/dev/null 2>&1 && break; sleep 0.2; done
 curl -fsS "$base/healthz" >/dev/null || fail 'healthz did not answer'
@@ -75,7 +75,7 @@ head=$(api POST "/mounts/$mount/changes" "$user" "{\"changes\":[{\"op\":\"create
 [[ "$(api GET "/mounts/$mount/tree" "$user" | json .head)" == "$head" ]] || fail 'tree head'
 [[ "$(api POST "/mounts/$mount/save" "$user" | json .saved)" == 1 ]] || fail 'save'
 log=$(docker exec "$name" git -C /data/remote.git log -1 --format='%an|%cn|%s' main)
-[[ "$log" == 'Smoke|Vault Colab|Initial import' ]] || fail "log: $log"
+[[ "$log" == 'Smoke|Vault Collab|Initial import' ]] || fail "log: $log"
 
 step 'live documents on the same port'
 out=$(node scripts/docker/live-client.ts "$base" "$user" "$mount" Hello.md) || fail "live: $out"
@@ -88,7 +88,7 @@ for _ in $(seq 1 25); do
 done
 [[ "$(docker exec "$name" git -C /data/remote.git show main:Hello.md)" == *'live from the container'* ]] \
   || fail 'the live edit is not saved'
-[[ "$(docker exec "$name" git -C /data/remote.git log -1 --format=%s main)" == 'smoke: saved 1 file via Vault Colab' ]] \
+[[ "$(docker exec "$name" git -C /data/remote.git log -1 --format=%s main)" == 'smoke: saved 1 file via Vault Collab' ]] \
   || fail 'there is no save of the live edit'
 
 step 'a web page, whose viewer the service bundles when it starts'
@@ -101,10 +101,10 @@ grep -qi "^content-security-policy: default-src 'none'; script-src 'sha256-" <<<
 docker exec "$name" test -s "/data/snapshots/$page" || fail 'the page is not in /data/snapshots'
 
 step 'database snapshot'
-docker exec "$name" test -s /data/backup/vault-colab.sqlite || fail 'there is no snapshot after the start'
+docker exec "$name" test -s /data/backup/vault-collab.sqlite || fail 'there is no snapshot after the start'
 docker exec "$name" node src/backup.ts | grep -q 'snapshot written' || fail 'backup command'
 users=$(docker exec "$name" node --input-type=module -e "import { DatabaseSync } from 'node:sqlite';
-  const db = new DatabaseSync('/data/backup/vault-colab.sqlite', { readOnly: true });
+  const db = new DatabaseSync('/data/backup/vault-collab.sqlite', { readOnly: true });
   console.log(db.prepare('SELECT COUNT(*) AS n FROM users').get().n);")
 [[ "$users" == 2 ]] || fail "snapshot has $users users"
 

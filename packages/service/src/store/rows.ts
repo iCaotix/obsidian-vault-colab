@@ -1,4 +1,4 @@
-import type { AutosaveMode, RepoState, ShareMode, ShareState } from '@vault-colab/shared';
+import type { AutosaveMode, RepoState, ShareMode, ShareState } from '@vault-collab/shared';
 
 // The rows of the database tables (docs/design/data-model.md).
 

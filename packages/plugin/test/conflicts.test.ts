@@ -1,4 +1,4 @@
-import { conflictPath, parseConflictPath } from '@vault-colab/shared';
+import { conflictPath, parseConflictPath } from '@vault-collab/shared';
 import { describe, expect, it } from 'vitest';
 import {
   bothOf,

@@ -1,4 +1,4 @@
-import type { MeResponse } from '@vault-colab/shared';
+import type { MeResponse } from '@vault-collab/shared';
 import { describe, expect, it } from 'vitest';
 import { folderMarkRule } from '../src/folder-marks.ts';
 import {

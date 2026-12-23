@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { SnapshotInfo } from '@vault-colab/shared';
+import type { SnapshotInfo } from '@vault-collab/shared';
 import { describe, expect, it } from 'vitest';
 import {
   escapeHtml,

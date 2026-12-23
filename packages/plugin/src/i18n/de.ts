@@ -7,7 +7,7 @@ export const de: Texts = {
   'device.default': 'Obsidian {kind}',
   'device.mobile': 'mobil',
   'device.desktop': 'Desktop',
-  'ribbon.save': 'Vault Colab: Speichern',
+  'ribbon.save': 'Vault Collab: Speichern',
   'command.save': 'Speichern',
   'command.syncNow': 'Jetzt synchronisieren',
   'command.showUnsaved': 'Ungespeicherte Änderungen anzeigen',
@@ -36,23 +36,23 @@ export const de: Texts = {
   'live.status': 'Live',
   'live.statusWith': 'Live mit {names}',
   'live.readOnly': ', schreibgeschützt',
-  'status.text': 'Vault Colab: {text}',
+  'status.text': 'Vault Collab: {text}',
   'status.paused': ' · pausiert',
   'status.pausedUntil': ' · pausiert bis {time}',
-  'status.loggedOut': 'Vault Colab: abgemeldet',
+  'status.loggedOut': 'Vault Collab: abgemeldet',
   'status.unsaved': ' · {n} ungespeichert',
   'status.held.one': ' · {n} Löschung wartet',
   'status.held.other': ' · {n} Löschungen warten',
-  'status.synced': 'Vault Colab: synchronisiert {time}{unsaved}{paused}',
-  'status.notSynced': 'Vault Colab: noch nicht synchronisiert{paused}',
+  'status.synced': 'Vault Collab: synchronisiert {time}{unsaved}{paused}',
+  'status.notSynced': 'Vault Collab: noch nicht synchronisiert{paused}',
   'pause.untilResumed':
-    'Vault Colab: Die automatische Synchronisierung ist pausiert, bis du sie fortsetzt. „Jetzt synchronisieren“ und „Speichern“ synchronisieren weiterhin.',
+    'Vault Collab: Die automatische Synchronisierung ist pausiert, bis du sie fortsetzt. „Jetzt synchronisieren“ und „Speichern“ synchronisieren weiterhin.',
   'pause.hour':
-    'Vault Colab: Die automatische Synchronisierung ist für eine Stunde pausiert. „Jetzt synchronisieren“ und „Speichern“ synchronisieren weiterhin.',
-  'pause.resumed': 'Vault Colab: Die automatische Synchronisierung ist wieder an.',
+    'Vault Collab: Die automatische Synchronisierung ist für eine Stunde pausiert. „Jetzt synchronisieren“ und „Speichern“ synchronisieren weiterhin.',
+  'pause.resumed': 'Vault Collab: Die automatische Synchronisierung ist wieder an.',
   'login.failedCreate': 'Das Konto konnte nicht angelegt werden: {error}',
   'login.failed': 'Anmeldung fehlgeschlagen: {error}',
-  'setup.badLink': 'Das ist kein Einrichtungslink von Vault Colab. Füge den ganzen Link vom Admin ein.',
+  'setup.badLink': 'Das ist kein Einrichtungslink von Vault Collab. Füge den ganzen Link vom Admin ein.',
   'setup.replaceLogin':
     'Dieses Gerät ist als {user} bei {url} angemeldet. Stattdessen mit dem Einrichtungslink anmelden?',
   'setup.logIn': 'Mit dem Link anmelden',
@@ -62,8 +62,8 @@ export const de: Texts = {
     'Dieser Obsidian-Vault synchronisiert einen Vault von {user} bei {url}. Für ein anderes Konto lege einen neuen Obsidian-Vault an und hol dir dafür einen neuen Einrichtungslink: Dieser ist verbraucht.',
   'setup.otherVault':
     'Der Einrichtungslink ist für einen anderen Vault, aber dieser Obsidian-Vault synchronisiert weiterhin {vault}. Für den anderen lege einen neuen Obsidian-Vault an und hol dir dafür einen neuen Einrichtungslink.',
-  'logout.done': 'Du bist bei Vault Colab abgemeldet.',
-  'need.login': 'Melde dich zuerst bei Vault Colab an.',
+  'logout.done': 'Du bist bei Vault Collab abgemeldet.',
+  'need.login': 'Melde dich zuerst bei Vault Collab an.',
   'invite.adminOnly': 'Nur der Admin kann Einladungen erstellen.',
   'invite.failed': 'Die Einladung konnte nicht erstellt werden: {error}',
   'addDevice.failed': 'Der Code für ein neues Gerät konnte nicht erstellt werden: {error}',
@@ -80,7 +80,7 @@ export const de: Texts = {
     'Das Repo ist verbunden, aber nicht verifiziert. Verifiziere es in den Einstellungen, sobald der Key eingetragen ist.',
   'repo.connectFailed': 'Das Repo konnte nicht verbunden werden: {error}',
   'repo.historyMismatch':
-    'Die Historie dieses Repos ist nicht die, die Vault Colab zuletzt synchronisiert hat: {error}. Übernimmst du sie, behandeln alle Geräte und alle geteilten Ordner den Unterschied als Änderungen auf dem Host: Dateien, die darin fehlen, werden bei der nächsten Synchronisierung gelöscht. Meist sollte zuerst die alte Historie auf den neuen Host gepusht werden. Repo so übernehmen, wie es ist?',
+    'Die Historie dieses Repos ist nicht die, die Vault Collab zuletzt synchronisiert hat: {error}. Übernimmst du sie, behandeln alle Geräte und alle geteilten Ordner den Unterschied als Änderungen auf dem Host: Dateien, die darin fehlen, werden bei der nächsten Synchronisierung gelöscht. Meist sollte zuerst die alte Historie auf den neuen Host gepusht werden. Repo so übernehmen, wie es ist?',
   'repo.takeAsIs': 'So übernehmen',
   'repo.staysUnverified':
     'Das Repo bleibt unverifiziert, und nichts wird damit synchronisiert, bis es verifiziert ist.',
@@ -117,12 +117,12 @@ export const de: Texts = {
     '{url} trennen? Der Dienst vergisst das Repo und seine Zugangsdaten, für alle Besitzer, und kein Vault synchronisiert mehr damit. Die Dateien bleiben auf den Geräten und das Repo auf seinem Host. Entferne dort auch den Deploy-Key oder Token.',
   'button.disconnect': 'Trennen',
   'repo.disconnected': 'Das Repo ist getrennt.',
-  'repo.sharedHint': ' Beende die Freigaben unter „Von dir geteilt“ in den Vault-Colab-Einstellungen.',
+  'repo.sharedHint': ' Beende die Freigaben unter „Von dir geteilt“ in den Vault-Collab-Einstellungen.',
   'repo.changeFailed': 'Das Repo konnte nicht geändert werden: {error}.{hint}',
   'repo.connectedAuto': 'Repo verbunden. Dieser Vault wird jetzt hochgeladen; „Speichern“ committet ihn.',
   'repo.connectedManual':
     'Repo verbunden. Lade diesen Vault mit „Jetzt synchronisieren“ hoch und committe ihn mit „Speichern“.',
-  'need.vault': 'Wähle zuerst in den Vault-Colab-Einstellungen, welcher Vault das ist.',
+  'need.vault': 'Wähle zuerst in den Vault-Collab-Einstellungen, welcher Vault das ist.',
   'share.onlyOwn': 'Nur Ordner aus deinem eigenen Repo können geteilt werden.',
   'share.done': '{path} mit {recipient} geteilt.',
   'share.syncFirst': 'Der Ordner ist noch nicht in deinem Repo. Synchronisiere zuerst, dann teile ihn.',
@@ -185,9 +185,9 @@ export const de: Texts = {
   'sync.running': 'synchronisiere…',
   'sync.vaultGone':
     'Der für dieses Gerät gewählte Vault existiert nicht mehr. Wähle in den Einstellungen einen anderen.',
-  'sync.unreachable': 'Vault Colab ist nicht erreichbar.',
+  'sync.unreachable': 'Vault Collab ist nicht erreichbar.',
   'sync.loggedOut':
-    'Dieses Gerät wurde bei Vault Colab abgemeldet. Melde dich wieder an oder öffne einen neuen Einrichtungslink vom Admin.',
+    'Dieses Gerät wurde bei Vault Collab abgemeldet. Melde dich wieder an oder öffne einen neuen Einrichtungslink vom Admin.',
   'sync.vaultLabel': 'Vault',
   'sync.runningMount': 'synchronisiere {label}…',
   'sync.sending': 'sende {file}, {percent} %',
@@ -195,7 +195,7 @@ export const de: Texts = {
   'sync.noLongerShared': '{label} ist nicht mehr mit dir geteilt.',
   'sync.mountError': '{label}: {error}',
   'sync.brokenShares':
-    'Geteilte Ordner fehlen in deinem Repo, daher sind ihre Empfänger pausiert:\n{list}\nStelle den Ordner wieder her, oder beende die Freigabe in den Vault-Colab-Einstellungen.',
+    'Geteilte Ordner fehlen in deinem Repo, daher sind ihre Empfänger pausiert:\n{list}\nStelle den Ordner wieder her, oder beende die Freigabe in den Vault-Collab-Einstellungen.',
   'sync.brokenShare': '{path} (mit {recipient})',
   'sync.configChanged':
     'Einstellungen oder Erweiterungen wurden auf einem anderen Gerät geändert. Obsidian liest die meisten davon nur beim Start.',
@@ -205,11 +205,11 @@ export const de: Texts = {
   'save.syncFailed':
     'Nicht gespeichert: Die Synchronisierung davor ist fehlgeschlagen. Versuche „Jetzt synchronisieren“, um zu sehen, warum.',
   'save.partial': 'Nicht alles wurde gespeichert:\n{errors}',
-  'save.done.one': 'Vault Colab: {n} Datei gespeichert.',
-  'save.done.other': 'Vault Colab: {n} Dateien gespeichert.',
-  'save.nothing': 'Vault Colab: nichts zu speichern.',
+  'save.done.one': 'Vault Collab: {n} Datei gespeichert.',
+  'save.done.other': 'Vault Collab: {n} Dateien gespeichert.',
+  'save.nothing': 'Vault Collab: nichts zu speichern.',
   'review.thisVault': 'Dieser Vault',
-  'review.listFailed': 'Vault Colab: Die ungespeicherten Änderungen konnten nicht aufgelistet werden: {error}',
+  'review.listFailed': 'Vault Collab: Die ungespeicherten Änderungen konnten nicht aufgelistet werden: {error}',
   'files.one': '{n} Datei',
   'files.other': '{n} Dateien',
   'review.andMore': ' und {n} weitere',
@@ -220,8 +220,8 @@ export const de: Texts = {
   'review.aFolder': 'ein Ordner',
   'review.notAllSaved': 'Nicht alles wurde gespeichert:\n{errors}',
   'review.notAllReverted': 'Nicht alles wurde zurückgesetzt:\n{errors}',
-  'review.reverted.one': 'Vault Colab: {n} Datei zurückgesetzt.',
-  'review.reverted.other': 'Vault Colab: {n} Dateien zurückgesetzt.',
+  'review.reverted.one': 'Vault Collab: {n} Datei zurückgesetzt.',
+  'review.reverted.other': 'Vault Collab: {n} Dateien zurückgesetzt.',
   'paused.shareBroken':
     '{label} ist pausiert: Der Ordner fehlt im Vault von {owner}. Deine Kopie bleibt, wie sie ist, bis er wieder da ist.',
   'paused.shareBrokenNoOwner':
@@ -234,7 +234,7 @@ export const de: Texts = {
   'report.pushed': '{n} gesendet',
   'report.merged': '{n} zusammengeführt',
   'report.deleted': '{n} gelöscht',
-  'report.summary': 'Vault Colab: {parts}.',
+  'report.summary': 'Vault Collab: {parts}.',
   'report.conflicts': 'Konflikte, beide Versionen behalten:\n{paths}\n„Konflikte anzeigen“ löst sie auf.',
   'report.replaced': 'Dieses Gerät hat die Einstellungen des Vaults statt seiner eigenen übernommen:\n{paths}',
   'report.skippedDevice': 'Übersprungen, größer als das Limit dieses Geräts von {mib} MiB:\n{paths}',
@@ -243,6 +243,8 @@ export const de: Texts = {
     'Nicht synchronisiert, weil sich die Namen nur in Groß- und Kleinschreibung unterscheiden, was macOS und Windows nicht auseinanderhalten. Benenne jeweils eine um. Liegen die Dateien schon im Git-Repo, benenne dort mit einem anderen Git-Client eine um:\n{paths}',
   'report.refusedPaths':
     'Nicht synchronisiert, weil diese Pfade nicht erlaubt sind (ein Ordner „..“ oder „.git“, oder ein Backslash):\n{paths}',
+  'oldPlugin.enabled':
+    'Das Plugin Vault Colab heißt jetzt Vault Collab. Deaktiviere das Plugin Vault Colab in den Einstellungen von Obsidian und starte Obsidian neu. Deinstalliere es erst, wenn Vault Collab dein Konto zeigt.',
   'state.damaged':
     'Die Synchronisierungsdaten dieses Geräts waren beschädigt. Die nächste Synchronisierung vergleicht alle Dateien neu. Es geht kein Text verloren, aber eine Notiz, die ein anderes Gerät gelöscht hat, kann zurückkommen.',
   'report.failed':
@@ -277,12 +279,12 @@ export const de: Texts = {
     'Löscht eine Synchronisierung eines Ordners auf diesem Gerät mehr Dateien als diese Zahl, sendet die Erweiterung die Löschungen nicht an die anderen Geräte. Sie fragt zuerst, und die automatische Synchronisierung hält bis zur Antwort an. Eine verschobene Datei ist keine Löschung.',
   'deletions.title': 'Diese Dateien auf allen Geräten löschen?',
   'deletions.intro.one':
-    'Dieses Gerät hat {n} Datei gelöscht. Vault Colab hat die Löschung nicht an die anderen Geräte gesendet. Die automatische Synchronisierung hält bis zu deiner Antwort an.',
+    'Dieses Gerät hat {n} Datei gelöscht. Vault Collab hat die Löschung nicht an die anderen Geräte gesendet. Die automatische Synchronisierung hält bis zu deiner Antwort an.',
   'deletions.intro.other':
-    'Dieses Gerät hat {n} Dateien gelöscht. Vault Colab hat die Löschungen nicht an die anderen Geräte gesendet. Die automatische Synchronisierung hält bis zu deiner Antwort an.',
+    'Dieses Gerät hat {n} Dateien gelöscht. Vault Collab hat die Löschungen nicht an die anderen Geräte gesendet. Die automatische Synchronisierung hält bis zu deiner Antwort an.',
   'deletions.emptyTitle': 'Der geteilte Ordner wäre leer',
   'deletions.emptyIntro':
-    'Dieses Gerät hat alle Dateien im geteilten Ordner {folder} gelöscht. Vault Colab hat diese Löschungen nicht gesendet, denn ein geteilter Ordner kann nicht leer sein. Stelle die Dateien wieder her oder beende die Freigabe. Die automatische Synchronisierung hält bis zu deiner Antwort an.',
+    'Dieses Gerät hat alle Dateien im geteilten Ordner {folder} gelöscht. Vault Collab hat diese Löschungen nicht gesendet, denn ein geteilter Ordner kann nicht leer sein. Stelle die Dateien wieder her oder beende die Freigabe. Die automatische Synchronisierung hält bis zu deiner Antwort an.',
   'deletions.more': '… und {n} weitere',
   'deletions.deleteAll': 'Alle löschen',
   'deletions.restoreAll': 'Alle wiederherstellen',
@@ -335,7 +337,7 @@ export const de: Texts = {
   'state.active': 'aktiv',
   'state.broken': 'pausiert, Ordner fehlt',
   'state.revoked': 'beendet',
-  'login.title': 'Bei Vault Colab anmelden',
+  'login.title': 'Bei Vault Collab anmelden',
   'login.serviceUrl': 'URL des Dienstes',
   'login.username': 'Benutzername',
   'login.password': 'Passwort',
@@ -352,7 +354,7 @@ export const de: Texts = {
   'invite.validUntil': 'Einmal verwendbar, gültig bis {time}. Der Code wird nur jetzt angezeigt.',
   'addDevice.title': 'Ein Gerät hinzufügen',
   'addDevice.intro':
-    'Scanne diesen Code mit der Kamera eines Telefons oder Tablets, auf dem Obsidian und Vault Colab installiert sind. Obsidian öffnet sich und meldet das Gerät als {user} an, ohne Passwort.',
+    'Scanne diesen Code mit der Kamera eines Telefons oder Tablets, auf dem Obsidian und Vault Collab installiert sind. Obsidian öffnet sich und meldet das Gerät als {user} an, ohne Passwort.',
   'addDevice.vault': 'Das Gerät synchronisiert dann den Vault {vault}, wie dieses.',
   'addDevice.noVault': 'Das Gerät fragt dann, welchen Vault es synchronisieren soll.',
   'addDevice.validUntil': 'Einmal verwendbar, bis {time}. Ein neuer Code macht diesen ungültig.',

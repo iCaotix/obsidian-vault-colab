@@ -1,4 +1,4 @@
-import { type SetupLinkInfo, setupLink } from '@vault-colab/shared';
+import { type SetupLinkInfo, setupLink } from '@vault-collab/shared';
 import qrcode from 'qrcode-generator';
 import { type Db, inDays } from './db.ts';
 import { randomToken, tokenHash } from './security.ts';

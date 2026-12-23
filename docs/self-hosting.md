@@ -24,8 +24,8 @@ These items are necessary:
 ### 1. Get the files
 
 ```sh
-git clone https://github.com/iCaotix/obsidian-vault-colab.git
-cd obsidian-vault-colab
+git clone https://github.com/iCaotix/obsidian-vault-collab.git
+cd obsidian-vault-collab
 cp .env.example .env
 chmod 600 .env
 ```
@@ -40,9 +40,9 @@ openssl rand -base64 32
 
 Then enter these values in `.env`:
 
-- `VAULT_COLAB_MASTER_KEY`: the output of the command.
-- `VAULT_COLAB_ADMIN_PASSWORD`: a long password, between the single quotes.
-- `VAULT_COLAB_PUBLIC_HOST`: the DNS name of the service.
+- `VAULT_COLLAB_MASTER_KEY`: the output of the command.
+- `VAULT_COLLAB_ADMIN_PASSWORD`: a long password, between the single quotes.
+- `VAULT_COLLAB_PUBLIC_HOST`: the DNS name of the service.
 
 CAUTION: Store the master key also in a different safe place, for example a password manager.
 It encrypts all the repo credentials. With a different key, the service cannot read them.
@@ -140,25 +140,25 @@ Without a reverse proxy, devices can connect directly through HTTP.
 WARNING: HTTP has no encryption. Passwords, session tokens and notes go through the network as
 plain text. Use this only in a network that you trust.
 
-1. In `.env`, remove `VAULT_COLAB_TRUST_PROXY`. Set the address of the server:
+1. In `.env`, remove `VAULT_COLLAB_TRUST_PROXY`. Set the address of the server:
 
    ```sh
-   VAULT_COLAB_PUBLIC_HOST=192.168.1.10
-   VAULT_COLAB_PUBLIC_URL=http://192.168.1.10:8080
+   VAULT_COLLAB_PUBLIC_HOST=192.168.1.10
+   VAULT_COLLAB_PUBLIC_URL=http://192.168.1.10:8080
    ```
 
 2. Make the file `compose.override.yaml` adjacent to `compose.yaml`:
 
    ```yaml
    services:
-     vault-colab:
+     vault-collab:
        ports: !override
          - 8080:8080
    ```
 
 3. Run `docker compose up -d --build`. The admin page is at `http://192.168.1.10:8080/admin`.
 
-If your Git host is also in the local network, set `VAULT_COLAB_PRIVATE_GIT_HOSTS`. If not, the
+If your Git host is also in the local network, set `VAULT_COLLAB_PRIVATE_GIT_HOSTS`. If not, the
 service rejects its address.
 
 Web pages also operate on HTTP. All persons on the network between a reader and the service can
@@ -177,11 +177,25 @@ docker compose up -d --build
 Also update the plugin on the devices. The plugin and the service are released together.
 [Upgrades](design/development.md#upgrades) tells you which versions you can skip.
 
+### From a version with the name Vault Colab
+
+The service gives the database and the working copies their new names when it starts. The names
+in the deployment are different. Thus do these steps, after a [backup](#backups):
+
+1. Stop the service with `docker compose down`, before `git pull`.
+2. In `.env` and `compose.override.yaml`, replace `VAULT_COLAB_` with `VAULT_COLLAB_` and the
+   service `vault-colab` with `vault-collab`. Also change the reverse proxy if it uses the name
+   of the container.
+3. Run the commands for an update.
+4. Update each peer at the same time. Until then, the shared folders between the two services
+   do not sync.
+5. Tell the users to [change the plugin](user-guide.md#changing-from-the-plugin-vault-colab).
+
 ## Backups
 
 Back up these two items, in different places:
 
-- **The database snapshot**, `/data/backup/vault-colab.sqlite`. Do not back up the live database,
+- **The database snapshot**, `/data/backup/vault-collab.sqlite`. Do not back up the live database,
   because a copy of it can be damaged.
 - **The master key.** Without the key, you cannot use a restored database.
 
@@ -189,8 +203,8 @@ The service writes the snapshot when it starts and then each hour. These command
 immediately and copy it to the server:
 
 ```sh
-docker compose exec vault-colab node src/backup.ts
-docker compose cp vault-colab:/data/backup/vault-colab.sqlite ./vault-colab.sqlite
+docker compose exec vault-collab node src/backup.ts
+docker compose cp vault-collab:/data/backup/vault-collab.sqlite ./vault-collab.sqlite
 ```
 
 A backup of `/data/snapshots` is not necessary. It contains the encrypted web pages. After a
@@ -198,15 +212,15 @@ restore, the service deletes the pages without a file, and the users can make th
 
 A backup of `/data/clones` is not necessary. This folder contains the working copy of each repo,
 with the changes that are synced but not saved. The service pushes the working copy to the host
-of the repo as `refs/vault-colab/work`, less than 5 minutes after a change.
+of the repo as `refs/vault-collab/work`, less than 5 minutes after a change.
 
 **Restore.** Put the same master key in `.env`. The commands replace the database of the service
 with the copy:
 
 ```sh
 docker compose down
-docker compose run --rm -T --entrypoint sh vault-colab \
-  -c 'rm -f /data/vault-colab.sqlite* && cat > /data/vault-colab.sqlite' < vault-colab.sqlite
+docker compose run --rm -T --entrypoint sh vault-collab \
+  -c 'rm -f /data/vault-collab.sqlite* && cat > /data/vault-collab.sqlite' < vault-collab.sqlite
 docker compose up -d
 ```
 
@@ -219,20 +233,20 @@ After a change in `.env`, run `docker compose up -d`.
 
 | Variable | Default | Function |
 | --- | --- | --- |
-| `VAULT_COLAB_MASTER_KEY` | none, necessary | Base64 of 32 random bytes |
-| `VAULT_COLAB_ADMIN_PASSWORD` | none | Makes `admin` when the database has no users |
-| `VAULT_COLAB_DATA_DIR` | `./data` | The folder for the SQLite database and the bare clones. With Docker Compose, it is always `/data`, which is the folder `data` adjacent to `compose.yaml` |
-| `VAULT_COLAB_PUBLIC_HOST` | `localhost` | The host in noreply addresses and in the email address of the committer |
-| `VAULT_COLAB_SERVER_NAME` | the public host | The name that peers use for this service, as in `jenny@jennys-server`. It contains lower-case letters, digits, dots and dashes. A domain is not necessary. You cannot change the name while the service has peers, because the service does not start with a new name (federation) |
-| `VAULT_COLAB_PUBLIC_URL` | `https://` and the public host. `http://localhost:<PORT>` for `localhost` | The address at which peers connect to this service: scheme, host and port, without a path (federation) |
-| `VAULT_COLAB_FETCH_INTERVAL_MS` | `60000` | The minimum time between fetches of one repo for reads. A save always fetches |
-| `VAULT_COLAB_WORK_BACKUP_MS` | `300000` | The maximum time after a change before the service pushes the working copy to the host of the repo as its backup. `0` stops this |
-| `VAULT_COLAB_AUTOSAVE_HOUR` | `3` | The hour of the automatic save at night, in the time zone of the service. It applies to repos with the setting for each night (the default). `off` stops it |
-| `VAULT_COLAB_BACKUP_INTERVAL_MS` | `3600000` | The time between database snapshots for backups. `0` stops them |
-| `VAULT_COLAB_MAX_FILE_MB` | `25` | The largest file that the service accepts, in MiB (1 to 2048). The plugin skips larger files and shows a notice. Large files stream to the disk and through git. Thus the memory of the service does not increase with this value. But each device has a full file in memory while it sends or verifies the file. Thus test a larger value with the phones and tablets that sync |
-| `VAULT_COLAB_MAX_PAGE_MB` | `50` | The largest web page, in MiB (1 to 2048). A device has the full page in memory while it makes the page |
-| `VAULT_COLAB_PAGE_QUOTA_MB` | `500` | All the web pages of one user together, in MiB. `0` stops web pages |
-| `VAULT_COLAB_TRUST_PROXY` | not set | Set this to `1` behind a reverse proxy, for example Caddy. The login limit for each client address then uses the last `X-Forwarded-For` entry |
-| `VAULT_COLAB_PRIVATE_GIT_HOSTS` | not set | Git hosts on private addresses that repos can use, for example a Gitea on the LAN. Enter host names, addresses or subnets with commas between them (`git.lan,192.168.1.0/24`). The service rejects all other private addresses as the host of a repo |
+| `VAULT_COLLAB_MASTER_KEY` | none, necessary | Base64 of 32 random bytes |
+| `VAULT_COLLAB_ADMIN_PASSWORD` | none | Makes `admin` when the database has no users |
+| `VAULT_COLLAB_DATA_DIR` | `./data` | The folder for the SQLite database and the bare clones. With Docker Compose, it is always `/data`, which is the folder `data` adjacent to `compose.yaml` |
+| `VAULT_COLLAB_PUBLIC_HOST` | `localhost` | The host in noreply addresses and in the email address of the committer |
+| `VAULT_COLLAB_SERVER_NAME` | the public host | The name that peers use for this service, as in `jenny@jennys-server`. It contains lower-case letters, digits, dots and dashes. A domain is not necessary. You cannot change the name while the service has peers, because the service does not start with a new name (federation) |
+| `VAULT_COLLAB_PUBLIC_URL` | `https://` and the public host. `http://localhost:<PORT>` for `localhost` | The address at which peers connect to this service: scheme, host and port, without a path (federation) |
+| `VAULT_COLLAB_FETCH_INTERVAL_MS` | `60000` | The minimum time between fetches of one repo for reads. A save always fetches |
+| `VAULT_COLLAB_WORK_BACKUP_MS` | `300000` | The maximum time after a change before the service pushes the working copy to the host of the repo as its backup. `0` stops this |
+| `VAULT_COLLAB_AUTOSAVE_HOUR` | `3` | The hour of the automatic save at night, in the time zone of the service. It applies to repos with the setting for each night (the default). `off` stops it |
+| `VAULT_COLLAB_BACKUP_INTERVAL_MS` | `3600000` | The time between database snapshots for backups. `0` stops them |
+| `VAULT_COLLAB_MAX_FILE_MB` | `25` | The largest file that the service accepts, in MiB (1 to 2048). The plugin skips larger files and shows a notice. Large files stream to the disk and through git. Thus the memory of the service does not increase with this value. But each device has a full file in memory while it sends or verifies the file. Thus test a larger value with the phones and tablets that sync |
+| `VAULT_COLLAB_MAX_PAGE_MB` | `50` | The largest web page, in MiB (1 to 2048). A device has the full page in memory while it makes the page |
+| `VAULT_COLLAB_PAGE_QUOTA_MB` | `500` | All the web pages of one user together, in MiB. `0` stops web pages |
+| `VAULT_COLLAB_TRUST_PROXY` | not set | Set this to `1` behind a reverse proxy, for example Caddy. The login limit for each client address then uses the last `X-Forwarded-For` entry |
+| `VAULT_COLLAB_PRIVATE_GIT_HOSTS` | not set | Git hosts on private addresses that repos can use, for example a Gitea on the LAN. Enter host names, addresses or subnets with commas between them (`git.lan,192.168.1.0/24`). The service rejects all other private addresses as the host of a repo |
 | `TZ` | UTC in the container | The time zone of the service, for example `Europe/Berlin` |
 | `PORT` | `8080` | The HTTP port. With Docker Compose, it is always `8080`. Change `ports` as an alternative |

@@ -8,7 +8,7 @@ import {
   type SaveRequest,
   type SetupRequest,
   type SnapshotRequest,
-} from '@vault-colab/shared';
+} from '@vault-collab/shared';
 import { z } from 'zod';
 
 // The request bodies that the service accepts (docs/design/api.md). The type of

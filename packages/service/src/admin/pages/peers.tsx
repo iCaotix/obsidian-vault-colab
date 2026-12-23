@@ -1,4 +1,4 @@
-import type { FederationAbout, PeerInfo, PeerInviteInfo } from '@vault-colab/shared';
+import type { FederationAbout, PeerInfo, PeerInviteInfo } from '@vault-collab/shared';
 import { useState } from 'preact/hooks';
 import type * as S from '../../http/schemas.ts';
 import { api, type Body } from '../api.ts';
@@ -73,7 +73,7 @@ export function PeersPage({ peers, about }: { peers: PeerInfo[]; about: Federati
         }
         desc={
           <>
-            Other Vault Colab services. Their users and the users of this service can share folders with each other.
+            Other Vault Collab services. Their users and the users of this service can share folders with each other.
             This service is <strong>{about.name}</strong>.
           </>
         }

@@ -28,7 +28,7 @@ export class HeldDeletionsModal extends FormModal<HeldAnswer> {
     this.contentEl.createEl('p', {
       text: emptied ? t('deletions.emptyIntro', { folder: emptied.folder }) : tn('deletions.intro', this.paths.length),
     });
-    const list = this.contentEl.createEl('ul', { cls: 'vault-colab-held-list' });
+    const list = this.contentEl.createEl('ul', { cls: 'vault-collab-held-list' });
     for (const path of [...this.paths].sort().slice(0, SHOWN)) list.createEl('li', { text: path });
     if (this.paths.length > SHOWN) list.createEl('li', { text: t('deletions.more', { n: this.paths.length - SHOWN }) });
 

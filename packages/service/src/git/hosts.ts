@@ -54,7 +54,7 @@ export function allowedHosts(entries: readonly string[] = []): AllowedHosts {
     } else if (/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(entry)) {
       allowed.names.add(entry);
     } else {
-      throw new Error(`VAULT_COLAB_PRIVATE_GIT_HOSTS: ${raw} is not a host name, an address or a subnet`);
+      throw new Error(`VAULT_COLLAB_PRIVATE_GIT_HOSTS: ${raw} is not a host name, an address or a subnet`);
     }
   }
   return allowed;
@@ -134,7 +134,7 @@ export async function privateHostProblem(
     const a = plain(address);
     if (!a || !PRIVATE.check(...a) || allowed.addresses.check(...a)) continue;
     const via = address === name ? '' : ` (${address})`;
-    return `${host}${via} is a private address. The admin can permit it in VAULT_COLAB_PRIVATE_GIT_HOSTS`;
+    return `${host}${via} is a private address. The admin can permit it in VAULT_COLLAB_PRIVATE_GIT_HOSTS`;
   }
   return null;
 }

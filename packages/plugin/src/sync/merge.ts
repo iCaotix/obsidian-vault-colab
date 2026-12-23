@@ -1,4 +1,4 @@
-import { extension, mergeCanvas, mergeClean } from '@vault-colab/shared';
+import { extension, mergeCanvas, mergeClean } from '@vault-collab/shared';
 
 // docs/design/sync.md, Conflict handling.
 

@@ -1,4 +1,4 @@
-import type { ChangeOp, MeResponse, ShareMode, TreeResponse } from '@vault-colab/shared';
+import type { ChangeOp, MeResponse, ShareMode, TreeResponse } from '@vault-collab/shared';
 import { describe, expect, it } from 'vitest';
 import { commitTo } from './outside.ts';
 import { b64, useService } from './service.ts';

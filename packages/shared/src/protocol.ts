@@ -109,12 +109,12 @@ export interface InviteResponse {
 
 /**
  * The Obsidian link action of a setup link (docs/design/accounts.md, Setup links):
- * `obsidian://vault-colab-setup?service=<url>&code=<code>`.
+ * `obsidian://vault-collab-setup?service=<url>&code=<code>`.
  */
-export const SETUP_ACTION = 'vault-colab-setup';
+export const SETUP_ACTION = 'vault-collab-setup';
 
 /** The plugin version, for the sessions list of the admin page. */
-export const CLIENT_VERSION_HEADER = 'x-vault-colab-version';
+export const CLIENT_VERSION_HEADER = 'x-vault-collab-version';
 
 export function setupLink(serviceUrl: string, code: string): string {
   return `obsidian://${SETUP_ACTION}?service=${encodeURIComponent(serviceUrl)}&code=${encodeURIComponent(code)}`;

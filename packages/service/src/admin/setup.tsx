@@ -1,10 +1,10 @@
-import type { SetupLinkInfo } from '@vault-colab/shared';
+import type { SetupLinkInfo } from '@vault-collab/shared';
 import { useEffect, useRef } from 'preact/hooks';
 import { when } from './format.ts';
 import { copy, Heading } from './ui.tsx';
 
 /** BRAT installs the plugin from this repo (docs/releasing.md). */
-const PLUGIN_REPO = 'iCaotix/obsidian-vault-colab';
+const PLUGIN_REPO = 'iCaotix/obsidian-vault-collab';
 
 /** It has an empty border of four modules, and is dark on white in all color schemes. */
 function Qr({ qr, px }: { qr: SetupLinkInfo['qr']; px: number }) {
@@ -49,7 +49,7 @@ export function SetupResult({ link, onClose }: { link: SetupLinkInfo; onClose: (
           <div class="setting-item-info">
             <div class="setting-item-name">Scan the code on a phone or tablet, or open the link on a computer</div>
             <div class="setting-item-description">
-              The Vault Colab plugin must be installed on the device. Obsidian then opens and logs the device in. This
+              The Vault Collab plugin must be installed on the device. Obsidian then opens and logs the device in. This
               is the only time that the link shows. It logs in one device, one time, until {when(link.expires_at)}.
             </div>
             <code>{link.link}</code>
@@ -72,7 +72,7 @@ export function SetupResult({ link, onClose }: { link: SetupLinkInfo; onClose: (
 export function WelcomeSheet({ link }: { link: SetupLinkInfo }) {
   return (
     <article id="sheet">
-      <h1>Vault Colab for {link.author_name}</h1>
+      <h1>Vault Collab for {link.author_name}</h1>
       <p>
         Your account on <strong>{link.service_url}</strong> is <strong>{link.username}</strong>. Your notes sync with
         the Git repo that your admin selected for you. The people with whom you share folders see only those folders.
@@ -85,11 +85,11 @@ export function WelcomeSheet({ link }: { link: SetupLinkInfo }) {
         <li>
           In the settings of Obsidian, under <em>Community plugins</em>, install and enable <strong>BRAT</strong>. In
           BRAT, click <em>Add beta plugin</em>, enter <code>{PLUGIN_REPO}</code>, and enable{' '}
-          <strong>Vault Colab</strong>.
+          <strong>Vault Collab</strong>.
         </li>
         <li>
           On a phone or tablet, scan this code with the camera. On a computer, open the link below. Obsidian opens and
-          logs the device in. If this does not occur, run <em>Vault Colab: Log in</em>, choose{' '}
+          logs the device in. If this does not occur, run <em>Vault Collab: Log in</em>, choose{' '}
           <em>I have a setup link</em>, and paste the link.
         </li>
       </ol>

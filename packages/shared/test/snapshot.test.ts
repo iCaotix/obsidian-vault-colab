@@ -20,7 +20,7 @@ describe('newSnapshotKey', () => {
 
 describe('snapshotLink', () => {
   it('puts the key after # and not in the path', () => {
-    expect(snapshotLink('https://colab.example/', 'abc', 'k-y_')).toBe('https://colab.example/s/abc#k-y_');
+    expect(snapshotLink('https://collab.example/', 'abc', 'k-y_')).toBe('https://collab.example/s/abc#k-y_');
   });
 });
 

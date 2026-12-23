@@ -1,5 +1,5 @@
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
-import type { LiveResponse } from '@vault-colab/shared';
+import type { LiveResponse } from '@vault-collab/shared';
 import { expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { DEFAULT_LIVE_LIMITS } from '../src/live.ts';

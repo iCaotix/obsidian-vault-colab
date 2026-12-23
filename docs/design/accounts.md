@@ -6,9 +6,9 @@ A user must have an invite to make an account. The service does not depend on on
 
 - **Invites:** the admin makes invites for one use. They expire after 7 days. The user of an invite makes the account with a username, a password, an author name and an author email. The deployment makes the first admin, with a password from the secrets of the deployment.
 - **Setup links:** the admin can also make the account, in the admin page. The admin enters the username, the author name and email, the admin role, and if necessary a first vault. This account has no password.
-  - The admin gets a setup link: `obsidian://vault-colab-setup?service=<service URL>&code=<code>`. The page shows it one time, with its QR code and a welcome sheet to print.
+  - The admin gets a setup link: `obsidian://vault-collab-setup?service=<service URL>&code=<code>`. The page shows it one time, with its QR code and a welcome sheet to print.
   - The code is 24 random bytes, stored as SHA-256. It is valid for one use and expires after 7 days, the same as an invite.
-  - The plugin registers the `vault-colab-setup` link. A user opens the link, or scans the QR code on a phone. The plugin then exchanges the code at `POST /setup` for a session of that device. If the link contains a vault, the device uses that vault and does not ask. If the link does not open Obsidian, the user pastes it in **Log in**, under *I have a setup link*.
+  - The plugin registers the `vault-collab-setup` link. A user opens the link, or scans the QR code on a phone. The plugin then exchanges the code at `POST /setup` for a session of that device. If the link contains a vault, the device uses that vault and does not ask. If the link does not open Obsidian, the user pastes it in **Log in**, under *I have a setup link*.
   - The link logs the device in for an account with a password and for one without.
   - The QR code comes from the service (`qrcode-generator`), and the page draws it as SVG. The login of the admin page also accepts a setup link.
 - **Setup links for more devices**. Each additional device gets its own setup link. It comes from **Add a device** in the plugin, or from **Manage** of the account in the admin page.
@@ -40,7 +40,7 @@ The admin page is at `/admin`. It is a web page that does not use Obsidian. Its 
 - **Password.** The admin changes their own password in the page. An account without a password sets its first one without a current password.
 - **Status.** This page shows how the service runs: the schema version, Node, the start time, the memory, the open live notes and sockets, and the event sockets. The memory is that of the process, and that of the container against its cgroup limit. The page also shows the age and the size of the last database snapshot, and the hour of the automatic save at night.
 - **The condition of each repo.** The repos table shows the unsaved files, the last fetch, the automatic save setting, and the last error of an automatic save.
-- **Plugin versions.** The plugin sends its version in the header `x-vault-colab-version` on each request. The sessions table shows it for each device. Thus the admin sees a device with an old plugin before a deployment that must have a newer one.
+- **Plugin versions.** The plugin sends its version in the header `x-vault-collab-version` on each request. The sessions table shows it for each device. Thus the admin sees a device with an old plugin before a deployment that must have a newer one.
 
 **Activity** is the audit log, with the newest entries first and 100 at a time. It contains these actions:
 
@@ -78,7 +78,7 @@ These are the security rules of the admin page:
 1. In the settings of the plugin, the user enters the clone URL and the branch. If necessary, they also select a vault that uses the repo as its root. The user becomes the first owner of the repo.
 2. **SSH (recommended):** the service makes an Ed25519 key pair for this repo and shows the public key. The owner adds it on their host as a deploy key with write access. Gitea, Forgejo, GitLab and GitHub all have deploy keys. On an SSH server, it is an entry in `authorized_keys`.
 3. **HTTPS (alternative):** the owner enters a username and a token. The service can do all that the token permits. Thus the plugin asks for a token that is limited to this repo.
-4. The service clones the repo and records the SSH key of the host. To make sure that there is write access, it pushes a probe ref `refs/vault-colab/probe` and deletes it again.
+4. The service clones the repo and records the SSH key of the host. To make sure that there is write access, it pushes a probe ref `refs/vault-collab/probe` and deletes it again.
 5. An empty repo is permitted. The first sync from a vault that uses it as its root becomes the `Initial import` commit.
 
 **Co-owners.** An owner can add a different user as an owner by username. Co-owners can use the repo as a vault root, share its folders and manage its credential. Their commits contain their own names. All owners have the same rights. Each of them can remove each other, also the owner who connected the repo.

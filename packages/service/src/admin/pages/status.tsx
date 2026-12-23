@@ -1,4 +1,4 @@
-import type { AdminStatus } from '@vault-colab/shared';
+import type { AdminStatus } from '@vault-collab/shared';
 import { ago, mib, size, when } from '../format.ts';
 import { Group, Items, Row, State, useApp, Warning } from '../ui.tsx';
 

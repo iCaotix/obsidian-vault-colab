@@ -11,6 +11,7 @@ documents in [docs/](docs/).
 - [P1 — Wrong today](#p1--wrong-today)
 - [P3 — Deployment](#p3--deployment)
 - [Features](#features)
+- [Housekeeping](#housekeeping)
 - [Federation](#federation)
 - [Parked](#parked)
 
@@ -70,8 +71,8 @@ The owner does the deployment from the deployment repo, which contains only the 
 - [ ] `! S` **Put the service on the public internet.** [On the public
       internet](docs/design/security.md#on-the-public-internet) contains the protections, the accepted
       risks and the necessary steps of the deployment. These steps remain, in this order:
-      1. In the deployment repo, select the host and set `vault_colab_proxied: true`. The role
-         then publishes no port, joins `ingress_net` and sets `VAULT_COLAB_TRUST_PROXY=1`. Its
+      1. In the deployment repo, select the host and set `vault_collab_proxied: true`. The role
+         then publishes no port, joins `ingress_net` and sets `VAULT_COLLAB_TRUST_PROXY=1`. Its
          container has the security options of `compose.yaml`. Add the Caddy vhost without
          `/admin` and the DNS name (`TODO.md` of the deployment repo).
       2. From outside, do a scan of the public name: TLS and HSTS, open ports, no access to
@@ -103,6 +104,13 @@ The owner does the deployment from the deployment repo, which contains only the 
       An Android phone and an iPad can push to a test server with a small Git client. The next
       step is a push to GitHub from the phone. The design, the results and the steps are in
       [docs/encryption-plan.md](docs/encryption-plan.md).
+
+## Housekeeping
+
+- [ ] `S` **Remove the code for the name Vault Colab**, when no service and no device uses it.
+      It is in the two files `old-name.ts` with their tests, in `git/repo.ts` (`OLD_WORK_REF`),
+      in `sync/contexts.ts` and in the text `oldPlugin.enabled`. Also remove its sections in the
+      user guide and in the guide for self-hosting. The text in `liveDocumentId` stays.
 
 ## Federation
 
@@ -317,7 +325,7 @@ These are the ideas:
   and uses the memory of one more piece.
 
 **Ideas from a review of web pages.** The limits of web pages stay environment variables
-(`VAULT_COLAB_MAX_PAGE_MB`, `VAULT_COLAB_PAGE_QUOTA_MB`), as all the limits of the service. A
+(`VAULT_COLLAB_MAX_PAGE_MB`, `VAULT_COLLAB_PAGE_QUOTA_MB`), as all the limits of the service. A
 page is not a new risk: only users with an account make pages, and a note with a large
 attachment uses the disk in the same way. These items make web pages more reliable or easier to
 operate:

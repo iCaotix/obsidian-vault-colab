@@ -1,4 +1,4 @@
-import type { AutosaveMode, RepoInfo, VaultInfo } from '@vault-colab/shared';
+import type { AutosaveMode, RepoInfo, VaultInfo } from '@vault-collab/shared';
 import { t, tn } from './i18n/index.ts';
 
 /**

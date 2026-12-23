@@ -1,4 +1,4 @@
-import type { AdminVaultInfo } from '@vault-colab/shared';
+import type { AdminVaultInfo } from '@vault-collab/shared';
 import type { Db } from '../db.ts';
 import type { VaultRow } from './rows.ts';
 

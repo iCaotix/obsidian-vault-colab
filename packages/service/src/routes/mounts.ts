@@ -11,7 +11,7 @@ import {
   type UnsavedFile,
   type UnsavedResponse,
   type UploadResponse,
-} from '@vault-colab/shared';
+} from '@vault-collab/shared';
 import { Hono } from 'hono';
 import { applyChanges } from '../domain/changes.ts';
 import { mountName, type ResolvedMount } from '../domain/mounts.ts';

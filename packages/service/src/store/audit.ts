@@ -1,4 +1,4 @@
-import type { AuditEntry } from '@vault-colab/shared';
+import type { AuditEntry } from '@vault-collab/shared';
 import { type Db, now } from '../db.ts';
 
 // The audit log (docs/design/accounts.md, Admin page). Entries contain names,

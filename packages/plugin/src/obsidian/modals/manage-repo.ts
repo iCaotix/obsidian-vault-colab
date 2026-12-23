@@ -4,7 +4,7 @@ import {
   ignoreProblems,
   NOT_LFS_TYPES,
   type RepoInfo,
-} from '@vault-colab/shared';
+} from '@vault-collab/shared';
 import { type App, Setting } from 'obsidian';
 import { sizeText, stateText, t } from '../../i18n/index.ts';
 import { copyButton, FormModal, stacked } from './form.ts';
@@ -61,7 +61,7 @@ export class ManageRepoModal extends FormModal<RepoAction> {
       .setName(t('repoDialog.location'))
       .setDesc(r.auth_kind === 'https' ? t('repoDialog.locationHttps') : t('repoDialog.locationDesc'))
       .addText((field) => {
-        field.inputEl.addClass('vault-colab-wide');
+        field.inputEl.addClass('vault-collab-wide');
         field.setValue(url).onChange((v) => (url = v.trim()));
       })
       .addText((field) => field.setValue(branch).onChange((v) => (branch = v.trim())))

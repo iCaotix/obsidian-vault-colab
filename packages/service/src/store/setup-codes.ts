@@ -1,4 +1,4 @@
-import type { AdminSetupLinkInfo } from '@vault-colab/shared';
+import type { AdminSetupLinkInfo } from '@vault-collab/shared';
 import { type Db, now } from '../db.ts';
 import type { SetupCodeRow } from './rows.ts';
 

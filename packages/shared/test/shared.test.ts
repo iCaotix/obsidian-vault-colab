@@ -213,17 +213,17 @@ describe('setup links', () => {
   const code = 'Abc_def-0123456789xyzXYZ';
 
   it('contain the service and the code, and the parser accepts the full link or only the code', () => {
-    const link = setupLink('https://colab.example.org:8443/', code);
-    expect(link).toBe(`obsidian://vault-colab-setup?service=https%3A%2F%2Fcolab.example.org%3A8443%2F&code=${code}`);
-    expect(parseSetupLink(link)).toEqual({ service: 'https://colab.example.org:8443/', code });
+    const link = setupLink('https://collab.example.org:8443/', code);
+    expect(link).toBe(`obsidian://vault-collab-setup?service=https%3A%2F%2Fcollab.example.org%3A8443%2F&code=${code}`);
+    expect(parseSetupLink(link)).toEqual({ service: 'https://collab.example.org:8443/', code });
     expect(parseSetupLink(`  ${code}\n`)).toEqual({ service: null, code });
   });
 
   it('reject all other text: other links, other actions, and codes that are too short or not valid', () => {
-    expect(parseSetupLink('https://colab.example.org/?code=Abc_def-0123456789')).toBeNull();
+    expect(parseSetupLink('https://collab.example.org/?code=Abc_def-0123456789')).toBeNull();
     expect(parseSetupLink(`obsidian://open?vault=x&code=${code}`)).toBeNull();
-    expect(parseSetupLink('obsidian://vault-colab-setup?service=x&code=short')).toBeNull();
-    expect(parseSetupLink('obsidian://vault-colab-setup?code=has%20a%20space%20in%20it%20yes')).toBeNull();
+    expect(parseSetupLink('obsidian://vault-collab-setup?service=x&code=short')).toBeNull();
+    expect(parseSetupLink('obsidian://vault-collab-setup?code=has%20a%20space%20in%20it%20yes')).toBeNull();
     expect(parseSetupLink('a code with spaces in it')).toBeNull();
   });
 });

@@ -61,7 +61,7 @@ const PEOPLE: Person[] = [
     service: federation ? BOBS.url : SERVICE,
     notes: {
       'Welcome.md':
-        "# Bob's vault\n\nAdd the folder that Alice shares with the command\n*Vault Colab: Add a folder shared with you*.\n",
+        "# Bob's vault\n\nAdd the folder that Alice shares with the command\n*Vault Collab: Add a folder shared with you*.\n",
     },
   },
 ];
@@ -70,7 +70,7 @@ const PEOPLE: Person[] = [
 const remote = (p: Person) =>
   containers ? `/data/remotes/${p.username}.git` : join(DEV, 'remotes', `${p.username}.git`);
 const vaultDir = (p: Person) => join(DEV, 'vaults', p.vault);
-const pluginDir = (p: Person) => join(vaultDir(p), '.obsidian/plugins/vault-colab');
+const pluginDir = (p: Person) => join(vaultDir(p), '.obsidian/plugins/vault-collab');
 
 function buildPlugin(): void {
   execFileSync('npm', ['run', 'build:plugin'], { cwd: ROOT, stdio: 'ignore' });
@@ -84,7 +84,7 @@ function installPlugin(p: Person): void {
 
 function createVault(p: Person): void {
   installPlugin(p);
-  writeFileSync(join(vaultDir(p), '.obsidian/community-plugins.json'), JSON.stringify(['vault-colab']));
+  writeFileSync(join(vaultDir(p), '.obsidian/community-plugins.json'), JSON.stringify(['vault-collab']));
   const data = join(pluginDir(p), 'data.json');
   if (!existsSync(data)) {
     writeFileSync(

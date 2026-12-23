@@ -1,5 +1,5 @@
 {
-  "name": "obsidian-vault-colab",
+  "name": "obsidian-vault-collab",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -14,8 +14,8 @@
     "typecheck": "tsc -p packages/shared && tsc -p packages/service && tsc -p packages/service/src/admin && tsc -p packages/service/src/viewer && tsc -p packages/plugin && tsc -p packages/plugin/tsconfig.test.json",
     "check": "biome check",
     "fix": "biome check --write",
-    "build:plugin": "npm run build -w @vault-colab/plugin",
-    "release:plugin": "npm run release -w @vault-colab/plugin",
+    "build:plugin": "npm run build -w @vault-collab/plugin",
+    "release:plugin": "npm run release -w @vault-collab/plugin",
     "dev:server": "scripts/dev/server.sh",
     "dev:federation": "scripts/dev/federation.sh",
     "dev:setup": "node scripts/dev/setup.ts",

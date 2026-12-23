@@ -1,4 +1,4 @@
-import { type MountInfo, normalizeFolderPath, type OwnedShareInfo, type ShareMode } from '@vault-colab/shared';
+import { type MountInfo, normalizeFolderPath, type OwnedShareInfo, type ShareMode } from '@vault-collab/shared';
 import type { z } from 'zod';
 import type { Db } from '../db.ts';
 import { badRequest, conflict, notFound } from '../errors.ts';

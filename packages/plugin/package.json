@@ -1,5 +1,5 @@
 {
-  "name": "@vault-colab/plugin",
+  "name": "@vault-collab/plugin",
   "version": "0.0.0",
   "private": true,
   "license": "AGPL-3.0-only",
@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@hocuspocus/provider": "4.9.0",
-    "@vault-colab/shared": "0.0.0",
+    "@vault-collab/shared": "0.0.0",
     "node-diff3": "4.0.0",
     "y-codemirror.next": "0.3.6",
     "y-protocols": "1.0.7",

@@ -1,4 +1,4 @@
-import type { AdminUserInfo } from '@vault-colab/shared';
+import type { AdminUserInfo } from '@vault-collab/shared';
 import { type Db, now } from '../db.ts';
 import type { UserRow } from './rows.ts';
 

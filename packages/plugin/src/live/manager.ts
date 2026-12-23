@@ -1,5 +1,5 @@
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
-import { LIVE_PATH, LIVE_TEXT, type LiveResponse, type ShareMode } from '@vault-colab/shared';
+import { LIVE_PATH, LIVE_TEXT, type LiveResponse, type ShareMode } from '@vault-collab/shared';
 import type { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 

@@ -1,4 +1,4 @@
-import type { SetupLinkInfo } from '@vault-colab/shared';
+import type { SetupLinkInfo } from '@vault-collab/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { b64, type Service, startService } from './service.ts';
 

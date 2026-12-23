@@ -1,4 +1,4 @@
-import type { AdminOverview, AdminStatus, AdminUserInfo, RepoInfo } from '@vault-colab/shared';
+import type { AdminOverview, AdminStatus, AdminUserInfo, RepoInfo } from '@vault-collab/shared';
 import { useState } from 'preact/hooks';
 import type * as S from '../../http/schemas.ts';
 import { ApiError, api, type Body } from '../api.ts';

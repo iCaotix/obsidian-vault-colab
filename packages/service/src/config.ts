@@ -55,38 +55,38 @@ export interface Config {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const dataDir = resolve(env.VAULT_COLAB_DATA_DIR ?? './data');
-  const keyB64 = env.VAULT_COLAB_MASTER_KEY;
-  if (!keyB64) throw new Error('VAULT_COLAB_MASTER_KEY is not set (base64 of 32 random bytes)');
+  const dataDir = resolve(env.VAULT_COLLAB_DATA_DIR ?? './data');
+  const keyB64 = env.VAULT_COLLAB_MASTER_KEY;
+  if (!keyB64) throw new Error('VAULT_COLLAB_MASTER_KEY is not set (base64 of 32 random bytes)');
   const masterKey = Buffer.from(keyB64, 'base64');
-  if (masterKey.length !== 32) throw new Error('VAULT_COLAB_MASTER_KEY must decode to 32 bytes');
+  if (masterKey.length !== 32) throw new Error('VAULT_COLLAB_MASTER_KEY must decode to 32 bytes');
   return {
     port: whole(env, 'PORT', 8080, 0, 65_535, 'a port from 0 to 65535'),
     dataDir,
-    dbFile: join(dataDir, 'vault-colab.sqlite'),
+    dbFile: join(dataDir, 'vault-collab.sqlite'),
     clonesDir: join(dataDir, 'clones'),
     masterKey,
-    publicHost: env.VAULT_COLAB_PUBLIC_HOST ?? 'localhost',
-    serverName: serverName(env.VAULT_COLAB_SERVER_NAME ?? env.VAULT_COLAB_PUBLIC_HOST ?? 'localhost'),
-    publicUrl: env.VAULT_COLAB_PUBLIC_URL ? publicUrl(env.VAULT_COLAB_PUBLIC_URL) : undefined,
-    adminPassword: env.VAULT_COLAB_ADMIN_PASSWORD ?? null,
-    allowLocalRemotes: env.VAULT_COLAB_ALLOW_LOCAL_REMOTES === '1',
-    privateGitHosts: privateGitHosts(env.VAULT_COLAB_PRIVATE_GIT_HOSTS),
-    fetchIntervalMs: whole(env, 'VAULT_COLAB_FETCH_INTERVAL_MS', 60_000, 0, MAX_TIMER_MS, MILLISECONDS),
-    workBackupMs: whole(env, 'VAULT_COLAB_WORK_BACKUP_MS', 300_000, 0, MAX_TIMER_MS, MILLISECONDS),
+    publicHost: env.VAULT_COLLAB_PUBLIC_HOST ?? 'localhost',
+    serverName: serverName(env.VAULT_COLLAB_SERVER_NAME ?? env.VAULT_COLLAB_PUBLIC_HOST ?? 'localhost'),
+    publicUrl: env.VAULT_COLLAB_PUBLIC_URL ? publicUrl(env.VAULT_COLLAB_PUBLIC_URL) : undefined,
+    adminPassword: env.VAULT_COLLAB_ADMIN_PASSWORD ?? null,
+    allowLocalRemotes: env.VAULT_COLLAB_ALLOW_LOCAL_REMOTES === '1',
+    privateGitHosts: privateGitHosts(env.VAULT_COLLAB_PRIVATE_GIT_HOSTS),
+    fetchIntervalMs: whole(env, 'VAULT_COLLAB_FETCH_INTERVAL_MS', 60_000, 0, MAX_TIMER_MS, MILLISECONDS),
+    workBackupMs: whole(env, 'VAULT_COLLAB_WORK_BACKUP_MS', 300_000, 0, MAX_TIMER_MS, MILLISECONDS),
     autosaveHour:
-      env.VAULT_COLAB_AUTOSAVE_HOUR === 'off'
+      env.VAULT_COLLAB_AUTOSAVE_HOUR === 'off'
         ? null
-        : whole(env, 'VAULT_COLAB_AUTOSAVE_HOUR', 3, 0, 23, 'an hour from 0 to 23, or off'),
+        : whole(env, 'VAULT_COLLAB_AUTOSAVE_HOUR', 3, 0, 23, 'an hour from 0 to 23, or off'),
     backupDir: join(dataDir, 'backup'),
-    backupIntervalMs: whole(env, 'VAULT_COLAB_BACKUP_INTERVAL_MS', 3_600_000, 0, MAX_TIMER_MS, MILLISECONDS),
-    trustProxy: env.VAULT_COLAB_TRUST_PROXY === '1',
+    backupIntervalMs: whole(env, 'VAULT_COLLAB_BACKUP_INTERVAL_MS', 3_600_000, 0, MAX_TIMER_MS, MILLISECONDS),
+    trustProxy: env.VAULT_COLLAB_TRUST_PROXY === '1',
     maxFileBytes:
-      whole(env, 'VAULT_COLAB_MAX_FILE_MB', 25, 1, 2048, 'an integer number of MiB from 1 to 2048') * 1024 * 1024,
+      whole(env, 'VAULT_COLLAB_MAX_FILE_MB', 25, 1, 2048, 'an integer number of MiB from 1 to 2048') * 1024 * 1024,
     maxSnapshotBytes:
-      whole(env, 'VAULT_COLAB_MAX_PAGE_MB', 50, 1, 2048, 'an integer number of MiB from 1 to 2048') * 1024 * 1024,
+      whole(env, 'VAULT_COLLAB_MAX_PAGE_MB', 50, 1, 2048, 'an integer number of MiB from 1 to 2048') * 1024 * 1024,
     snapshotQuotaBytes:
-      whole(env, 'VAULT_COLAB_PAGE_QUOTA_MB', 500, 0, 1_048_576, 'an integer number of MiB from 0 to 1048576') *
+      whole(env, 'VAULT_COLLAB_PAGE_QUOTA_MB', 500, 0, 1_048_576, 'an integer number of MiB from 0 to 1048576') *
       1024 *
       1024,
     accessLog: true,
@@ -104,7 +104,7 @@ function serverName(raw: string): string {
   const name = raw.toLowerCase();
   if (!SERVER_NAME.test(name)) {
     throw new Error(
-      'VAULT_COLAB_SERVER_NAME must be lower-case letters, digits, dots and dashes, for example jennys-server',
+      'VAULT_COLLAB_SERVER_NAME must be lower-case letters, digits, dots and dashes, for example jennys-server',
     );
   }
   return name;
@@ -127,7 +127,7 @@ export function ownUrl(config: Pick<Config, 'publicUrl' | 'publicHost' | 'port'>
 
 function publicUrl(raw: string): string {
   const url = originOnly(raw);
-  if (!url) throw new Error('VAULT_COLAB_PUBLIC_URL must be http:// or https:// with a host and without a path');
+  if (!url) throw new Error('VAULT_COLLAB_PUBLIC_URL must be http:// or https:// with a host and without a path');
   return url;
 }
 

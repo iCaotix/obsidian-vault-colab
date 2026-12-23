@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs';
 import { readdir, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { isValidRelPath, ZERO_SHA } from '@vault-colab/shared';
+import { isValidRelPath, ZERO_SHA } from '@vault-collab/shared';
 import { type RepoAuth, withAuth } from './auth.ts';
 import { BIG_FILE_BYTES, GitError, git, gitStream } from './exec.ts';
 import type { LfsView } from './lfs.ts';
@@ -92,9 +92,12 @@ const FILE_MODES = new Set(['100644', '100755']);
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 
 /** The working copy (docs/design/working-copy.md). Its parent is the branch head on which it is based. */
-export const WORK_REF = 'refs/vault-colab/work';
+export const WORK_REF = 'refs/vault-collab/work';
 /** The working copy on the host at the last fetch: its backup. */
-export const HOST_WORK_REF = 'refs/vault-colab-host/work';
+export const HOST_WORK_REF = 'refs/vault-collab-host/work';
+/** The same two refs from a service with the name "Vault Colab". */
+const OLD_WORK_REF = 'refs/vault-colab/work';
+const OLD_HOST_WORK_REF = 'refs/vault-colab-host/work';
 
 /**
  * The service's bare clone of one repo. refs/remotes/origin/<branch> contains
@@ -142,13 +145,14 @@ export class BareRepo {
           '--prune',
           'origin',
           '+refs/heads/*:refs/remotes/origin/*',
+          '+refs/vault-collab/*:refs/vault-collab-host/*',
           '+refs/vault-colab/*:refs/vault-colab-host/*',
         ],
         { cwd: this.dir, env },
       ),
     );
     const head = await this.head();
-    await this.lfs?.afterFetch([head, await this.resolve(HOST_WORK_REF)]);
+    await this.lfs?.afterFetch([head, await this.backup()]);
     return head;
   }
 
@@ -160,6 +164,19 @@ export class BareRepo {
       if (e instanceof GitError && e.code === 1) return null;
       throw e;
     }
+  }
+
+  /** The backup of the working copy on the host, at the last fetch. */
+  async backup(): Promise<string | null> {
+    return (await this.resolve(HOST_WORK_REF)) ?? (await this.resolve(OLD_HOST_WORK_REF));
+  }
+
+  /** Gives the working copy its new name. The next backup does the same on the host. */
+  async adoptOldWork(): Promise<void> {
+    const old = await this.resolve(OLD_WORK_REF);
+    if (!old) return;
+    if (!(await this.resolve(WORK_REF))) await this.setRef(WORK_REF, old);
+    await this.setRef(OLD_WORK_REF, null);
   }
 
   async setRef(ref: string, commit: string | null): Promise<void> {
@@ -288,10 +305,13 @@ export class BareRepo {
    */
   async pushWork(commit: string): Promise<void> {
     await this.lfs?.beforePush(commit);
+    const old = await this.resolve(OLD_HOST_WORK_REF);
+    const refs = [`${commit}:${WORK_REF}`, ...(old ? [`:${OLD_WORK_REF}`] : [])];
     await withAuth(this.auth, (env) =>
-      git(['push', '--porcelain', '--quiet', '--force', 'origin', `${commit}:${WORK_REF}`], { cwd: this.dir, env }),
+      git(['push', '--porcelain', '--quiet', '--force', 'origin', ...refs], { cwd: this.dir, env }),
     );
     await this.setRef(HOST_WORK_REF, commit);
+    if (old) await this.setRef(OLD_HOST_WORK_REF, null);
   }
 
   async head(): Promise<string | null> {
@@ -519,7 +539,7 @@ export class BareRepo {
 
   /** Makes a commit on `parent` without a working tree (docs/design/api.md, How the service commits, step 3). */
   async buildCommit(opts: BuildCommitOptions): Promise<string> {
-    const indexFile = join(this.dir, `vault-colab-index-${randomUUID()}`);
+    const indexFile = join(this.dir, `vault-collab-index-${randomUUID()}`);
     const env = { GIT_INDEX_FILE: indexFile };
     const from = opts.from === undefined ? opts.parent : opts.from;
     try {
@@ -596,8 +616,8 @@ export class BareRepo {
 
   private async emptyCommit(): Promise<string> {
     const tree = (await git(['mktree'], { cwd: this.dir, input: '' })).stdout.toString('utf8').trim();
-    const probe = { name: 'Vault Colab', email: 'probe@vault-colab.invalid' };
-    const { stdout } = await git(['commit-tree', tree, '-m', 'Vault Colab write probe'], {
+    const probe = { name: 'Vault Collab', email: 'probe@vault-collab.invalid' };
+    const { stdout } = await git(['commit-tree', tree, '-m', 'Vault Collab write probe'], {
       cwd: this.dir,
       env: {
         GIT_AUTHOR_NAME: probe.name,

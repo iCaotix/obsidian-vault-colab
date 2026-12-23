@@ -1,4 +1,4 @@
-import type { AdminSnapshotInfo, SnapshotInfo, SnapshotPieceResponse } from '@vault-colab/shared';
+import type { AdminSnapshotInfo, SnapshotInfo, SnapshotPieceResponse } from '@vault-collab/shared';
 import { Hono } from 'hono';
 import { snapshotLimits } from '../config.ts';
 import { notFound } from '../errors.ts';

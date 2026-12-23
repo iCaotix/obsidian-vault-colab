@@ -41,7 +41,7 @@ import {
   type UserInfo,
   type UsersResponse,
   type VaultInfo,
-} from '@vault-colab/shared';
+} from '@vault-collab/shared';
 import { t } from './i18n/index.ts';
 import type { PieceOptions, SyncApi } from './sync/types.ts';
 

@@ -1,4 +1,4 @@
-import { LIMITS, type UserInfo } from '@vault-colab/shared';
+import { LIMITS, type UserInfo } from '@vault-collab/shared';
 import type { Context, MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { z } from 'zod';

@@ -1,4 +1,4 @@
-import type { AdminInviteInfo } from '@vault-colab/shared';
+import type { AdminInviteInfo } from '@vault-collab/shared';
 import { type Db, now } from '../db.ts';
 import type { InviteRow } from './rows.ts';
 

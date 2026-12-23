@@ -10,7 +10,7 @@ import {
   type SessionInfo,
   type TreeResponse,
   type VaultInfo,
-} from '@vault-colab/shared';
+} from '@vault-collab/shared';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp, MAX_COMMIT_BODY_BYTES } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
@@ -117,7 +117,7 @@ describe('accounts', () => {
     ).toBe(401);
 
     const me = await s.ok<MeResponse>('anna', 'GET', '/me');
-    expect(me.user.author_email).toBe('anna@users.noreply.colab.example');
+    expect(me.user.author_email).toBe('anna@users.noreply.collab.example');
   });
 
   it('lists the users with whom a user can share: the other active accounts here, without their email addresses', async () => {
@@ -177,7 +177,7 @@ describe('repos, vaults and root mounts', () => {
     expect(await branchFile(marcelRemote, 'Inbox.md')).toBe('private\n');
     expect(
       (await git(['log', '-1', '--format=%an|%cn|%s', 'main'], { cwd: marcelRemote })).stdout.toString().trim(),
-    ).toBe('Marcel|Vault Colab|Initial import');
+    ).toBe('Marcel|Vault Collab|Initial import');
     expect((await s.ok<TreeResponse>('marcel', 'GET', `/mounts/${marcelRoot}/tree`)).unsaved).toEqual([]);
     expect(await s.save('marcel', marcelRoot)).toMatchObject({ saved: 0, commit: null });
 
@@ -378,15 +378,15 @@ describe('shares', () => {
       .toString()
       .trim();
     expect(log).toBe(
-      'Anna <anna@users.noreply.colab.example>|Vault Colab <noreply@colab.example>|anna: saved 2 files via Vault Colab\n\n' +
-        'Co-authored-by: Marcel <marcel@users.noreply.colab.example>',
+      'Anna <anna@users.noreply.collab.example>|Vault Collab <noreply@collab.example>|anna: saved 2 files via Vault Collab\n\n' +
+        'Co-authored-by: Marcel <marcel@users.noreply.collab.example>',
     );
     expect(await branchFile(marcelRemote, 'Projects/Trip/Packing.md')).toBe('- tent\n- stove\n- map\n');
     expect(await branchFile(marcelRemote, 'Inbox.md')).toBe('private\n');
     expect((await s.ok<TreeResponse>('marcel', 'GET', `/mounts/${marcelRoot}/tree`)).unsaved).toEqual(['Inbox.md']);
     expect(await s.save('marcel', marcelRoot)).toMatchObject({ saved: 1 });
     expect((await git(['log', '-1', '--format=%an|%s', 'main'], { cwd: marcelRemote })).stdout.toString().trim()).toBe(
-      'Marcel|marcel: saved 1 file via Vault Colab',
+      'Marcel|marcel: saved 1 file via Vault Collab',
     );
 
     // The old sha is out of date.
@@ -816,7 +816,7 @@ describe('repo management', () => {
       changes: [{ op: 'create', path: 'Shared/b.md', content: b64('b\n') }],
     });
     await s.save('marcel', mount);
-    expect(await subject()).toBe('marcel: saved 1 file via Vault Colab');
+    expect(await subject()).toBe('marcel: saved 1 file via Vault Collab');
 
     const step = 5 * 1024 ** 3;
     expect(
@@ -892,7 +892,7 @@ describe('repo management', () => {
     const refused = await s.call<{ error: string; message: string }>('marcel', 'POST', `/repos/${repo.id}/verify`);
     expect(refused.json).toEqual({
       error: 'private_host',
-      message: '192.168.1.50 is a private address. The admin can permit it in VAULT_COLAB_PRIVATE_GIT_HOSTS',
+      message: '192.168.1.50 is a private address. The admin can permit it in VAULT_COLLAB_PRIVATE_GIT_HOSTS',
     });
     expect((await s.ok<MeResponse>('marcel', 'GET', '/me')).repos.find((r) => r.id === repo.id)?.state).toBe(
       'unverified',
@@ -1175,26 +1175,26 @@ describe('file sizes', () => {
     expect([login.status, login.json.error]).toEqual([413, 'body_too_large']);
   });
 
-  it('uses the maximum from VAULT_COLAB_MAX_FILE_MB', () => {
-    const env = { VAULT_COLAB_MASTER_KEY: Buffer.alloc(32).toString('base64') };
+  it('uses the maximum from VAULT_COLLAB_MAX_FILE_MB', () => {
+    const env = { VAULT_COLLAB_MASTER_KEY: Buffer.alloc(32).toString('base64') };
     expect(loadConfig(env).maxFileBytes).toBe(25 * 1024 * 1024);
-    expect(loadConfig({ ...env, VAULT_COLAB_MAX_FILE_MB: '100' }).maxFileBytes).toBe(100 * 1024 * 1024);
+    expect(loadConfig({ ...env, VAULT_COLLAB_MAX_FILE_MB: '100' }).maxFileBytes).toBe(100 * 1024 * 1024);
     for (const bad of ['0', '1.5', 'lots', '4096']) {
-      expect(() => loadConfig({ ...env, VAULT_COLAB_MAX_FILE_MB: bad }), bad).toThrow(/VAULT_COLAB_MAX_FILE_MB/);
+      expect(() => loadConfig({ ...env, VAULT_COLLAB_MAX_FILE_MB: bad }), bad).toThrow(/VAULT_COLLAB_MAX_FILE_MB/);
     }
   });
 
   it('rejects a number setting that is not an integer in its range, and does not run with NaN', () => {
-    const env = { VAULT_COLAB_MASTER_KEY: Buffer.alloc(32).toString('base64') };
+    const env = { VAULT_COLLAB_MASTER_KEY: Buffer.alloc(32).toString('base64') };
     for (const name of [
       'PORT',
-      'VAULT_COLAB_FETCH_INTERVAL_MS',
-      'VAULT_COLAB_BACKUP_INTERVAL_MS',
-      'VAULT_COLAB_AUTOSAVE_HOUR',
+      'VAULT_COLLAB_FETCH_INTERVAL_MS',
+      'VAULT_COLLAB_BACKUP_INTERVAL_MS',
+      'VAULT_COLLAB_AUTOSAVE_HOUR',
     ]) {
       expect(() => loadConfig({ ...env, [name]: '5 min' }), name).toThrow(new RegExp(`^${name} must be`));
     }
-    expect(loadConfig({ ...env, PORT: '9000', VAULT_COLAB_AUTOSAVE_HOUR: 'off' })).toMatchObject({
+    expect(loadConfig({ ...env, PORT: '9000', VAULT_COLLAB_AUTOSAVE_HOUR: 'off' })).toMatchObject({
       port: 9000,
       autosaveHour: null,
     });

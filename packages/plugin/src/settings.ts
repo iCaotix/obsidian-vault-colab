@@ -94,7 +94,7 @@ export interface Secrets {
 }
 
 /** The keychain entry with the session tokens of this vault, as JSON. */
-export const TOKENS_SECRET = 'vault-colab-tokens';
+export const TOKENS_SECRET = 'vault-collab-tokens';
 
 interface Tokens {
   home: string | null;

@@ -41,7 +41,7 @@ The service applies all the access rules and is the only part that has the crede
 ## Trust boundaries
 
 - TLS ends at Caddy. The connections to Git hosts use SSH or HTTPS.
-- **Private hosts.** The host of a repo must not be a private address (loopback, private ranges, link-local, unique local). The admin can permit hosts in `VAULT_COLAB_PRIVATE_GIT_HOSTS`. Without this rule, an owner can make the service connect to hosts to which only the service has access, and read the error.
+- **Private hosts.** The host of a repo must not be a private address (loopback, private ranges, link-local, unique local). The admin can permit hosts in `VAULT_COLLAB_PRIVATE_GIT_HOSTS`. Without this rule, an owner can make the service connect to hosts to which only the service has access, and read the error.
   - When a user adds a repo or changes its URL, the service examines the text of the URL. A verify also examines all the addresses of the host name.
   - If an IPv6 address represents an IPv4 address, the rules for the IPv4 address apply.
   - Git does not follow HTTPS redirects.
@@ -54,11 +54,11 @@ The service applies all the access rules and is the only part that has the crede
   - The web pages (`/s/…`) permit 60 requests in one minute for each client address.
   - An IPv6 client counts by its /64 network, because one connection has that number of addresses or more.
   - Above a limit, the answer is `429 rate_limited` with `Retry-After`. The plugin waits and tries again. Thus a large first sync becomes slower, but does not stop.
-  - Behind Caddy, the client address is the last `X-Forwarded-For` entry (`VAULT_COLAB_TRUST_PROXY=1`). The buckets are in memory.
+  - Behind Caddy, the client address is the last `X-Forwarded-For` entry (`VAULT_COLLAB_TRUST_PROXY=1`). The buckets are in memory.
 - **Memory before a login.** The container has 256 MiB. Thus there is a limit on the data that a client can keep in the memory of the service before its login. Each client address can have 100 WebSockets, and 100 incomplete request bodies of 64 KiB or less. Each `/live` socket can send 256 KiB before the authentication of its first document. The limits are for each address. Thus many addresses together can use more than the memory. The container then starts again.
 - **Memory after a login.** For all the users together, the changes in progress use a maximum of two of the largest bodies. The plugin waits after the `429` and tries again.
 - **File transfers.** One user can have 6 downloads and 16 uploads at the same time, and all the users together 12 and 32. The downloads of web pages have their own limit: 6 for each client address, and 12 for all addresses together. Thus readers without an account cannot block the downloads of the users. Above that, the answer is `429`, and the plugin waits. A transfer without progress for 30 seconds ends (`http/transfers.ts`). The reason is that a phone that loses its network frequently does not close the connection. Its download then uses a git process and approximately 4 MiB without a time limit. Its upload prevents the next attempt for the same piece.
-- **Maximum file size:** `VAULT_COLAB_MAX_FILE_MB` sets it. The service never has a file larger than 1 MiB fully in memory ([Large files](large-files.md)). All its git processes have `core.bigFileThreshold` at 1 MiB. Thus git stores, packs and pushes such a file as a stream. Without this, git has the file in memory more than one time to look for deltas.
+- **Maximum file size:** `VAULT_COLLAB_MAX_FILE_MB` sets it. The service never has a file larger than 1 MiB fully in memory ([Large files](large-files.md)). All its git processes have `core.bigFileThreshold` at 1 MiB. Thus git stores, packs and pushes such a file as a stream. Without this, git has the file in memory more than one time to look for deltas.
 
   The devices control the maximum. The plugin has a file fully in memory while it hashes and sends it.
 - **Request bodies:** the limit is 64 KB. A commit has a limit of 8 MiB as base64 and 1 MiB for the JSON around it. A save and a revert have the same limit, because their list can contain 10,000 paths. An upload has the maximum file size as its limit. These larger limits apply only after the session check. Thus, for a client without a session, the service never buffers more than 64 KB. The service rejects a larger body with `413 body_too_large` when it passes the limit, or immediately if its `Content-Length` shows this (`bodyLimit` of Hono). For an upload, the service counts the bytes while it streams them to the disk (`413 file_too_large`). `bodyLimit` of Hono keeps a body without a `Content-Length` in memory to count it.
@@ -79,7 +79,7 @@ This section is about attacks by a person from outside, by a user with bad inten
 ### What the deployment has to do
 
 - Caddy must forward all paths except `/admin` and `/admin/*`. These must answer only from the LAN or a VPN. The plugin does not use them.
-- Set `VAULT_COLAB_TRUST_PROXY=1`. Only Caddy must have access to the port of the service. A client with direct access can set its own `X-Forwarded-For`, and then the limits for each address have no effect.
+- Set `VAULT_COLLAB_TRUST_PROXY=1`. Only Caddy must have access to the port of the service. A client with direct access can set its own `X-Forwarded-For`, and then the limits for each address have no effect.
 - Use the container options of `compose.yaml`: read-only, `/tmp` in memory, no capabilities, `no-new-privileges`, and a limit on the number of processes. The smoke test uses the same options.
 
 ### What is accepted

@@ -1,4 +1,4 @@
-import type { VaultInfo } from '@vault-colab/shared';
+import type { VaultInfo } from '@vault-collab/shared';
 
 // An Obsidian vault always syncs the same vault (docs/design/accounts.md,
 // Vaults). If a different vault syncs into the same folder, the notes of the

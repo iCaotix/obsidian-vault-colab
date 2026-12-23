@@ -15,7 +15,7 @@ Jenny logs in only at her own service. For a folder that Marcel shares with her,
 
 **Pieces.**
 
-- **Service names.** Each service has a name that its admin sets, `VAULT_COLAB_SERVER_NAME`. It contains lower-case letters, digits, dots and dashes, for example `jennys-server` or `notes.example.org`. It is not a domain, and a domain is not necessary. Thus a peering is possible between two containers, or between a server and a laptop on one LAN. The address of a remote user is `username@server-name`. The users of the same service use only their username.
+- **Service names.** Each service has a name that its admin sets, `VAULT_COLLAB_SERVER_NAME`. It contains lower-case letters, digits, dots and dashes, for example `jennys-server` or `notes.example.org`. It is not a domain, and a domain is not necessary. Thus a peering is possible between two containers, or between a server and a laptop on one LAN. The address of a remote user is `username@server-name`. The users of the same service use only their username.
 - **Peering.** An admin makes a peer invite on one service: its URL, its name, its public key and a code for one use. The other admin enters it. The two services exchange names and Ed25519 public keys. Each keeps a `peers` row with the URL, the name, the public key and the state.
     - A peering is rejected if the name of the peer is the name of the service or of an existing peer. The message shows the name. One admin must then first rename their service. The name of a service cannot change while it has peers, because it is part of the addresses.
     - The two sides can end a peering.
@@ -34,7 +34,7 @@ Jenny logs in only at her own service. For a folder that Marcel shares with her,
 
 **The protocol between services.** On the owning service, a remote user is a row in `users` with a reference to its peer (`peer_id`), no password, and a hidden vault for the share mounts. Local usernames cannot contain `@`. Thus the two types of name never conflict. All the code that uses user ids operates for remote users also.
 
-- **Signature.** The headers are `Vault-Colab-Peer` (the name of the sender), `Vault-Colab-Created` (Unix seconds) and `Vault-Colab-Signature` (Ed25519, base64url). The signature is over `receiver \n method \n path-and-query \n created \n sha256(body) hex`. This is a small scheme of this project, and not RFC 9421. Each request between peers must have the same result if it is sent again, because a person can copy a request that goes through plain HTTP.
+- **Signature.** The headers are `Vault-Collab-Peer` (the name of the sender), `Vault-Collab-Created` (Unix seconds) and `Vault-Collab-Signature` (Ed25519, base64url). The signature is over `receiver \n method \n path-and-query \n created \n sha256(body) hex`. This is a small scheme of this project, and not RFC 9421. Each request between peers must have the same result if it is sent again, because a person can copy a request that goes through plain HTTP.
 - **Without a stored key.** `GET /federation/v1/about` has no signature. The key in the body of `POST /federation/v1/peer` signs that request. `POST /federation/v1/session` has no signature, because the assertion is the proof.
 - **Assertion:** `base64url(json) + '.' + base64url(signature)`, with the fields `iss`, `aud`, `sub`, `iat`, `exp` and `jti`. Each `jti` is valid for one use (`assertion_uses`).
 - **Routes of a remote session.** `REMOTE_USER_ROUTES` in `app.ts` lists them. All the other routes answer `403`.

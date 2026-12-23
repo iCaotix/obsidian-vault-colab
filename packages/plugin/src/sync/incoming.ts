@@ -1,4 +1,4 @@
-import { gitBlobSha } from '@vault-colab/shared';
+import { gitBlobSha } from '@vault-collab/shared';
 import { FileError } from './files.ts';
 import type { FileStore, LocalFile } from './types.ts';
 

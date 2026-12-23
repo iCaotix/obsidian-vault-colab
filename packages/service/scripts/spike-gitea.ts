@@ -13,12 +13,12 @@ const user = need('GITEA_USER');
 const pass = need('GITEA_PASS');
 const url = `ssh://git@127.0.0.1:${sshPort}/${user}/vault.git`;
 const enc = new TextEncoder();
-const service = { name: 'Vault Colab', email: 'noreply@vault-colab.invalid' };
+const service = { name: 'Vault Collab', email: 'noreply@vault-collab.invalid' };
 
-const root = await mkdtemp(join(tmpdir(), 'vault-colab-spike-'));
+const root = await mkdtemp(join(tmpdir(), 'vault-collab-spike-'));
 try {
-  const key = await generateDeployKey('vault-colab spike');
-  await api('POST', `/repos/${user}/vault/keys`, { title: 'vault-colab', key: key.publicKey, read_only: false });
+  const key = await generateDeployKey('vault-collab spike');
+  await api('POST', `/repos/${user}/vault/keys`, { title: 'vault-collab', key: key.publicKey, read_only: false });
   step('the deploy key is registered');
 
   const target = parseSshTarget(url);
@@ -31,12 +31,12 @@ try {
   assert.equal(await svc.head(), null);
   step('cloned the empty repo through SSH');
 
-  await svc.probePush('refs/vault-colab/probe');
+  await svc.probePush('refs/vault-collab/probe');
   step('the probe push was successful and is removed');
 
   const h1 = await commitChanges(svc, {
     changes: [{ op: 'create', path: 'Projects/Trip/Packing.md', content: enc.encode('- tent\n') }],
-    author: { name: 'Marcel', email: 'marcel@users.noreply.vault-colab.invalid' },
+    author: { name: 'Marcel', email: 'marcel@users.noreply.vault-collab.invalid' },
     committer: service,
     message: 'Initial import',
   });
@@ -47,16 +47,16 @@ try {
   let attempts = 0;
   const h2 = await commitChanges(svc, {
     changes: [{ op: 'update', path: 'Projects/Trip/Packing.md', sha, content: enc.encode('- tent\n- stove\n') }],
-    author: { name: 'Anna', email: 'anna@users.noreply.vault-colab.invalid' },
+    author: { name: 'Anna', email: 'anna@users.noreply.vault-collab.invalid' },
     committer: service,
-    message: 'Anna: 1 file via Vault Colab',
+    message: 'Anna: 1 file via Vault Collab',
     beforePush: async (attempt) => {
       attempts = attempt;
       if (attempt === 1) {
         await commitChanges(other, {
           changes: [{ op: 'create', path: 'Inbox.md', content: enc.encode('race\n') }],
-          author: { name: 'Marcel', email: 'marcel@users.noreply.vault-colab.invalid' },
-          committer: { name: 'Marcel', email: 'marcel@users.noreply.vault-colab.invalid' },
+          author: { name: 'Marcel', email: 'marcel@users.noreply.vault-collab.invalid' },
+          committer: { name: 'Marcel', email: 'marcel@users.noreply.vault-collab.invalid' },
           message: 'pushed from a different client',
         });
       }
@@ -69,8 +69,8 @@ try {
     commit: { author: { name: string }; committer: { name: string } };
   };
   assert.equal(commit.commit.author.name, 'Anna');
-  assert.equal(commit.commit.committer.name, 'Vault Colab');
-  step('Gitea shows Anna as the author and Vault Colab as the committer');
+  assert.equal(commit.commit.committer.name, 'Vault Collab');
+  step('Gitea shows Anna as the author and Vault Collab as the committer');
 
   const bogus = knownHosts.replace(
     /ssh-ed25519 \S+/,

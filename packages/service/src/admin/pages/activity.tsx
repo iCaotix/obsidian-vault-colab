@@ -1,4 +1,4 @@
-import type { AuditEntry } from '@vault-colab/shared';
+import type { AuditEntry } from '@vault-collab/shared';
 import { useState } from 'preact/hooks';
 import { api } from '../api.ts';
 import { when } from '../format.ts';

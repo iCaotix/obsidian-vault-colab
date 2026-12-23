@@ -66,14 +66,14 @@ describe('ApiClient', () => {
 
   it('exchanges a setup code for a session, and sends no token of its own', async () => {
     const sent: HttpRequest[] = [];
-    const client = new ApiClient('https://colab.example/', null, async (req) => {
+    const client = new ApiClient('https://collab.example/', null, async (req) => {
       sent.push(req);
       return json(200, { token: 'new', user: { username: 'anna' }, vault_id: 3 });
     });
     expect((await client.setup('the-code', 'Phone')).vault_id).toBe(3);
     expect(sent).toEqual([
       expect.objectContaining({
-        url: 'https://colab.example/setup',
+        url: 'https://collab.example/setup',
         body: JSON.stringify({ code: 'the-code', device_name: 'Phone' }),
       }),
     ]);
@@ -82,13 +82,13 @@ describe('ApiClient', () => {
 
   it('asks for a setup link for a different device of the user, with its vault', async () => {
     const sent: HttpRequest[] = [];
-    const client = new ApiClient('https://colab.example', 'mine', async (req) => {
+    const client = new ApiClient('https://collab.example', 'mine', async (req) => {
       sent.push(req);
       return json(201, { id: 1, code: 'c', link: 'obsidian://x', vault: 'Notes' });
     });
     expect((await client.ownSetupLink(7)).vault).toBe('Notes');
     expect(sent[0]).toMatchObject({
-      url: 'https://colab.example/setup-links',
+      url: 'https://collab.example/setup-links',
       method: 'POST',
       body: JSON.stringify({ vault_id: 7 }),
       headers: expect.objectContaining({ authorization: 'Bearer mine' }),
@@ -108,8 +108,8 @@ describe('ApiClient', () => {
     } finally {
       ApiClient.version = null;
     }
-    expect(headers[0]).not.toHaveProperty('x-vault-colab-version');
-    expect(headers[1]!['x-vault-colab-version']).toBe('0.5.0');
+    expect(headers[0]).not.toHaveProperty('x-vault-collab-version');
+    expect(headers[1]!['x-vault-collab-version']).toBe('0.5.0');
   });
 
   it('stops after some attempts', async () => {
@@ -140,16 +140,16 @@ describe('toBase64', () => {
 
 describe('plainHttpWarning', () => {
   it('warns for plain HTTP to a different machine, also on the LAN, and gives no other warnings', () => {
-    for (const url of ['http://server.lan:8080', 'http://192.168.1.50', 'HTTP://colab.example.org/']) {
+    for (const url of ['http://server.lan:8080', 'http://192.168.1.50', 'HTTP://collab.example.org/']) {
       expect(plainHttpWarning(url)).toMatch(/Plain HTTP does not encrypt/);
     }
     for (const url of [
-      'https://colab.example.org',
+      'https://collab.example.org',
       'http://localhost:8787',
       'http://127.0.0.1:8787',
       'http://[::1]/',
       '',
-      'colab',
+      'collab',
     ]) {
       expect(plainHttpWarning(url)).toBeNull();
     }

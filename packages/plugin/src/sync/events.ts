@@ -1,4 +1,4 @@
-import { EVENTS_PATH, type EventMessage } from '@vault-colab/shared';
+import { EVENTS_PATH, type EventMessage } from '@vault-collab/shared';
 
 // One WebSocket to /events of the service while the device is logged in (design
 // doc: Events). This code does not use Obsidian, and the caller gives it the

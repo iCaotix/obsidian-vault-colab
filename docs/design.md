@@ -1,4 +1,4 @@
-# Obsidian Vault Colab: vault sharing on any Git host
+# Obsidian Vault Collab: vault sharing on any Git host
 
 This document is the entry point of the design. It contains the goals, the terms and the
 architecture. Each part has its own document:
@@ -23,17 +23,17 @@ This plan is not built: [encryption-plan.md](encryption-plan.md).
 
 ## Summary
 
-Obsidian Vault Colab keeps Obsidian vaults in Git repos. The owners select the host, for example Gitea, GitLab, GitHub or an SSH server. Users can share single folders with each other. The service must only have push access to each repo. One of the owners of the repo gives this access.
+Obsidian Vault Collab keeps Obsidian vaults in Git repos. The owners select the host, for example Gitea, GitLab, GitHub or an SSH server. Users can share single folders with each other. The service must only have push access to each repo. One of the owners of the repo gives this access.
 
 A recipient mounts a shared folder as a top-level folder in one of their vaults. They can read, edit, create and delete files in it. The service pushes their changes with the credential of the repo, with the recipient as the author. Only people with access to the repo on its host see that history.
 
 The system has three parts:
 
-- the Vault Colab service, where a user must have an invite to get an account
-- the Vault Colab plugin, which syncs automatically and has a **Save** command
+- the Vault Collab service, where a user must have an invite to get an account
+- the Vault Collab plugin, which syncs automatically and has a **Save** command
 - the Git hosts that the users already have
 
-The ID of the plugin is `vault-colab`. The rules for Obsidian community plugins do not permit "obsidian" in a plugin ID.
+The ID of the plugin is `vault-collab`. The rules for Obsidian community plugins do not permit "obsidian" in a plugin ID.
 
 ### Goals
 
@@ -78,13 +78,13 @@ Her `Trip/Packing.md` is then `Projects/Trip/Packing.md` in Marcel's repo. When 
 
 ## Architecture
 
-The plugin never connects to a Git host. It calls the Vault Colab service. The service makes sure that the user has access, uses its own clone of each vault repo, and pushes with the credential of that repo.
+The plugin never connects to a Git host. It calls the Vault Collab service. The service makes sure that the user has access, uses its own clone of each vault repo, and pushes with the credential of that repo.
 
 ```mermaid
 flowchart LR
   M["Marcel, owner<br/>Root mount at the vault root<br/>Shares Projects/Trip/"] -->|HTTPS| S
   A["Anna, recipient<br/>Root mount + mount Trip/<br/>Edits Trip/ in place"] -->|HTTPS| S
-  S["Vault Colab service<br/>Accounts and shares<br/>Examines each path<br/>Pushes as the owner,<br/>author = user who edits"]
+  S["Vault Collab service<br/>Accounts and shares<br/>Examines each path<br/>Pushes as the owner,<br/>author = user who edits"]
   S -->|as Marcel| RM
   S -->|as Anna| RA
   subgraph HA["Host A, for example Gitea"]
@@ -98,8 +98,8 @@ flowchart LR
 When Anna edits a file in `Trip/`, the commit goes to Marcel's repo. The service pushes it with Marcel's credential, with Anna as the author. Owners see the history on the host of their repo. Recipients never get the location of that host.
 
 - **Git hosts** contain the repos and their history. The service uses only the Git protocol and no host API. Thus Gitea, Forgejo, GitLab, GitHub and an SSH server are all possible.
-- **The Vault Colab service** (TypeScript on Node.js) contains accounts, invites, vaults, shares and repo credentials. It keeps a full bare clone of each connected repo, examines each path, and makes each commit with `git`. It shares the hash code and the path code with the plugin.
-- **The Vault Colab plugin** (TypeScript) scans the vault through the file-system adapter of Obsidian. Thus the scan includes hidden folders, for example `.obsidian/`. The plugin runs the three-way sync and writes conflict copies. It adds these commands:
+- **The Vault Collab service** (TypeScript on Node.js) contains accounts, invites, vaults, shares and repo credentials. It keeps a full bare clone of each connected repo, examines each path, and makes each commit with `git`. It shares the hash code and the path code with the plugin.
+- **The Vault Collab plugin** (TypeScript) scans the vault through the file-system adapter of Obsidian. Thus the scan includes hidden folders, for example `.obsidian/`. The plugin runs the three-way sync and writes conflict copies. It adds these commands:
   - **Log in** and **Log out**
   - **Save**, **Sync now** and **Show conflicts**
   - **Share folder…** (also in the menu of a folder), **Add a folder shared with you** and **Manage shares**

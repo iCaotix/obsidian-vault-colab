@@ -6,7 +6,7 @@ import type {
   ShareMode,
   ShareState,
   VaultInfo,
-} from '@vault-colab/shared';
+} from '@vault-collab/shared';
 
 // Shared folders in this vault (docs/design/accounts.md, Sharing a folder, and
 // sync.md).

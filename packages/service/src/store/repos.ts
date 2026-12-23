@@ -1,4 +1,4 @@
-import type { AutosaveMode, RepoState } from '@vault-colab/shared';
+import type { AutosaveMode, RepoState } from '@vault-collab/shared';
 import { type Db, now } from '../db.ts';
 import type { RepoRow } from './rows.ts';
 

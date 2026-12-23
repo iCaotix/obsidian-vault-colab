@@ -4,7 +4,7 @@
     "title": "The service is stopped while A edits; then it starts again",
     "expect": "The sync tells that the service is not reachable and changes nothing; after the restart the edit arrives on B",
     "verdict": "ok",
-    "observed": "sync while down: ok=false, notices=[\"Vault Colab ist nicht erreichbar.\",\"Vault Colab ist nicht erreichbar.\"], status=\"Vault Colab: nicht synchronisiert, siehe „Jetzt synchronisieren“\"; local files kept=true; after restart: A ok=true, B has both edits=true"
+    "observed": "sync while down: ok=false, notices=[\"Vault Collab ist nicht erreichbar.\",\"Vault Collab ist nicht erreichbar.\"], status=\"Vault Collab: nicht synchronisiert, siehe „Jetzt synchronisieren“\"; local files kept=true; after restart: A ok=true, B has both edits=true"
   },
   {
     "id": "X3",
@@ -53,7 +53,7 @@
     "title": "Alice (device A) and Bob (in the share) edit, then Alice saves",
     "expect": "One commit with Alice as the author and Bob as co-author; only saved changes are on the branch",
     "verdict": "surprise",
-    "observed": "on the branch before the save=true; save={\"head\":\"e62249493aadb0c6aa69ebd1409c8474b64a26f8\",\"saved\":0,\"commit\":null}; last commit=\"Alice <alice@example.invalid>|Vault Colab|Initial import|Co-authored-by: Bob <bob@example.invalid>\""
+    "observed": "on the branch before the save=true; save={\"head\":\"e62249493aadb0c6aa69ebd1409c8474b64a26f8\",\"saved\":0,\"commit\":null}; last commit=\"Alice <alice@example.invalid>|Vault Collab|Initial import|Co-authored-by: Bob <bob@example.invalid>\""
   },
   {
     "id": "X7",

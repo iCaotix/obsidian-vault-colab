@@ -366,7 +366,7 @@ CREATE UNIQUE INDEX mounts_name ON mounts (vault_id, name COLLATE NOCASE) WHERE 
 
 /**
  * The name of this service at its last start. Thus the service can reject a
- * change of VAULT_COLAB_SERVER_NAME while peers know the stored name.
+ * change of VAULT_COLLAB_SERVER_NAME while peers know the stored name.
  */
 const SCHEMA_V9 = `ALTER TABLE service_key ADD COLUMN name TEXT;`;
 

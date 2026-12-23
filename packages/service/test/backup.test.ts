@@ -9,7 +9,7 @@ import { Db } from '../src/db.ts';
 
 let root: string;
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'vault-colab-backup-'));
+  root = await mkdtemp(join(tmpdir(), 'vault-collab-backup-'));
 });
 afterAll(async () => {
   await rm(root, { recursive: true, force: true });

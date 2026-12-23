@@ -1,12 +1,12 @@
 // A test of large files in Obsidian on this device, primarily on a phone. It is
-// a plugin of its own and is not part of Vault Colab. run.ts in the same folder
+// a plugin of its own and is not part of Vault Collab. run.ts in the same folder
 // builds and installs it, and collects the results.
 //
-// Its large files are in the state folder of Vault Colab, which never syncs. If
+// Its large files are in the state folder of Vault Collab, which never syncs. If
 // a crash leaves them in a different folder of the vault, the next start sends
 // them and crashes Obsidian again.
 import { sha1 } from '@noble/hashes/legacy.js';
-import { gitBlobSha, toHex } from '@vault-colab/shared';
+import { gitBlobSha, toHex } from '@vault-collab/shared';
 import { apiVersion, type DataAdapter, Modal, Notice, Platform, Plugin, requestUrl, type TFile } from 'obsidian';
 import { closeOff, type Progress, report, runTests, type Store, type Test } from './runner.ts';
 
@@ -68,9 +68,9 @@ export default class LargeFilesSpike extends Plugin {
   }
 
   private async workFolder(): Promise<string> {
-    const vaultColab = `${this.app.vault.configDir}/plugins/vault-colab`;
-    const folder = (await this.adapter.exists(vaultColab))
-      ? `${vaultColab}/state/large-files-spike`
+    const vaultCollab = `${this.app.vault.configDir}/plugins/vault-collab`;
+    const folder = (await this.adapter.exists(vaultCollab))
+      ? `${vaultCollab}/state/large-files-spike`
       : `${this.manifest.dir}/work`;
     let path = '';
     for (const part of folder.split('/')) {
@@ -98,11 +98,11 @@ export default class LargeFilesSpike extends Plugin {
     return requestUrl({ url: `${SERVER}/${path}`, method: 'POST', body, contentType: 'application/octet-stream' });
   }
 
-  /** While Vault Colab syncs automatically, it sends the small files of this test to all the devices. */
-  private async vaultColabSyncs(): Promise<boolean> {
+  /** While Vault Collab syncs automatically, it sends the small files of this test to all the devices. */
+  private async vaultCollabSyncs(): Promise<boolean> {
     const plugins = (this.app as typeof this.app & { plugins?: { enabledPlugins?: Set<string> } }).plugins;
-    if (!plugins?.enabledPlugins?.has('vault-colab')) return false;
-    const file = `${this.app.vault.configDir}/plugins/vault-colab/data.json`;
+    if (!plugins?.enabledPlugins?.has('vault-collab')) return false;
+    const file = `${this.app.vault.configDir}/plugins/vault-collab/data.json`;
     if (!(await this.adapter.exists(file))) return false;
     const data = JSON.parse(await this.adapter.read(file)) as {
       autoSync?: boolean;
@@ -116,9 +116,9 @@ export default class LargeFilesSpike extends Plugin {
 
   private async run(with500: boolean): Promise<void> {
     if (this.busy) return;
-    if (await this.vaultColabSyncs()) {
+    if (await this.vaultCollabSyncs()) {
       new Notice(
-        'Large files test: first run "Vault Colab: Pause automatic sync until you resume it". The pause of one hour is not sufficient.',
+        'Large files test: first run "Vault Collab: Pause automatic sync until you resume it". The pause of one hour is not sufficient.',
         15_000,
       );
       return;

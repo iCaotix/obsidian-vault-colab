@@ -1,4 +1,4 @@
-import type { SetupLinkInfo } from '@vault-colab/shared';
+import type { SetupLinkInfo } from '@vault-collab/shared';
 import type { z } from 'zod';
 import type { Config } from '../config.ts';
 import { type Db, inDays, inMinutes, now } from '../db.ts';

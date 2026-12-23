@@ -25,7 +25,7 @@ const STYLE =
 
 const HEAD =
   '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
-  `<meta name="robots" content="noindex"><title>Vault Colab</title><style>${STYLE}</style>`;
+  `<meta name="robots" content="noindex"><title>Vault Collab</title><style>${STYLE}</style>`;
 
 /** The headers of all the answers on /s/…, also of a 410. */
 export function pageHeaders(csp: string): Record<string, string> {

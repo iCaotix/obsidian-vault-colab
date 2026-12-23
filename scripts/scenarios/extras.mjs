@@ -1,5 +1,5 @@
 // Tests for what the scenarios do not cover, after the Remotely Save protocol tests (X) and the
-// mobile size limit (M2), adapted to Vault Colab. A = Alice-A, B = Alice-B (two devices of alice),
+// mobile size limit (M2), adapted to Vault Collab. A = Alice-A, B = Alice-B (two devices of alice),
 // Bob = the recipient of Projects/Trip.
 //
 //   node scripts/scenarios/extras.mjs            # all
@@ -220,7 +220,7 @@ await scenario(
         return 0;
       }
     };
-    await A.eval(`app.plugins.plugins["vault-colab"].auto.host.sync(); return true;`);
+    await A.eval(`app.plugins.plugins["vault-collab"].auto.host.sync(); return true;`);
     let seen = 0;
     for (let t = 0; t < 30000; t += 20) {
       seen = sizeInUploads();

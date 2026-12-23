@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { SetupLinkInfo, SetupResponse } from '@vault-colab/shared';
+import type { SetupLinkInfo, SetupResponse } from '@vault-collab/shared';
 import jsqr from 'jsqr';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
@@ -77,8 +77,8 @@ describe('accounts that the admin makes', () => {
       vault: 'Travel',
     });
     expect(anna).toMatchObject({ username: 'anna', author_name: 'Anna Example', vault: 'Travel' });
-    expect(anna.service_url).toBe('https://colab.example');
-    expect(anna.link).toBe(`obsidian://vault-colab-setup?service=https%3A%2F%2Fcolab.example&code=${anna.code}`);
+    expect(anna.service_url).toBe('https://collab.example');
+    expect(anna.link).toBe(`obsidian://vault-collab-setup?service=https%3A%2F%2Fcollab.example&code=${anna.code}`);
     expect(decodeQr(anna.qr)).toBe(anna.link);
 
     for (const password of ['', 'anything-at-all']) expect((await s.login('anna', password)).status).toBe(401);
@@ -89,7 +89,7 @@ describe('accounts that the admin makes', () => {
     );
     expect(users.find((u) => u.username === 'anna')).toMatchObject({
       has_password: 0,
-      author_email: 'anna@users.noreply.colab.example',
+      author_email: 'anna@users.noreply.collab.example',
     });
     expect(users.find((u) => u.username === 'admin')?.has_password).toBe(1);
   });
@@ -159,7 +159,7 @@ describe('setup links for a device of the same user', () => {
     const vault = await s.ok<{ id: number }>('dana', 'POST', '/vaults', { name: 'Notes' });
     const before = Date.now();
     const link = await s.ok<SetupLinkInfo>('dana', 'POST', '/setup-links', { vault_id: vault.id });
-    expect(link).toMatchObject({ username: 'dana', vault: 'Notes', service_url: 'https://colab.example' });
+    expect(link).toMatchObject({ username: 'dana', vault: 'Notes', service_url: 'https://collab.example' });
     expect(decodeQr(link.qr)).toBe(link.link);
     const minutes = (Date.parse(link.expires_at) - before) / 60_000;
     expect(minutes).toBeGreaterThan(14.9);
@@ -253,8 +253,8 @@ describe('the setup endpoint', () => {
 
 describe('QR codes', () => {
   it('give the same text again when a decoder reads them, also for a long service URL', () => {
-    const long = `obsidian://vault-colab-setup?service=${encodeURIComponent(`https://${'notes.'.repeat(30)}example.org:8443`)}&code=${'A'.repeat(32)}`;
-    for (const text of ['obsidian://vault-colab-setup?service=x&code=y', long]) {
+    const long = `obsidian://vault-collab-setup?service=${encodeURIComponent(`https://${'notes.'.repeat(30)}example.org:8443`)}&code=${'A'.repeat(32)}`;
+    for (const text of ['obsidian://vault-collab-setup?service=x&code=y', long]) {
       expect(decodeQr(qrCode(text))).toBe(text);
     }
   });
@@ -266,7 +266,7 @@ describe('status', () => {
   it('keeps the plugin version that each device sends, and rejects a value that is not a version', async () => {
     const r = await s.login('admin', ADMIN_PASSWORD);
     const report = (version: string) =>
-      s.app.request('/me', { headers: { authorization: `Bearer ${r.json.token}`, 'x-vault-colab-version': version } });
+      s.app.request('/me', { headers: { authorization: `Bearer ${r.json.token}`, 'x-vault-collab-version': version } });
     await report('0.5.0');
     await report('<b>not a version</b>');
     const sessions = await s.ok<{ client_version: string | null; current: boolean }[]>(
@@ -293,7 +293,7 @@ describe('status', () => {
       repos: Record<string, unknown>[];
     }>('admin', 'GET', '/admin/status');
     expect(status.service).toMatchObject({
-      url: 'https://colab.example',
+      url: 'https://collab.example',
       schema_version: MIGRATIONS.length,
       node: process.version,
       connections: null,

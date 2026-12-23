@@ -1,4 +1,4 @@
-import type { RepoInfo } from '@vault-colab/shared';
+import type { RepoInfo } from '@vault-collab/shared';
 import { t } from './i18n/index.ts';
 
 // Alerts about a repo that each device shows one time (docs/design/sync.md,

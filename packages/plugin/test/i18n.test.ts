@@ -38,8 +38,8 @@ describe('t', () => {
     setLanguage('de');
     expect(t('share.done', { path: 'Trip', recipient: 'bob' })).toBe('Trip mit bob geteilt.');
     expect(t('share.done', { path: 'Trip' })).toBe('Trip mit {recipient} geteilt.');
-    expect(tn('save.done', 1)).toBe('Vault Colab: 1 Datei gespeichert.');
-    expect(tn('save.done', 3)).toBe('Vault Colab: 3 Dateien gespeichert.');
+    expect(tn('save.done', 1)).toBe('Vault Collab: 1 Datei gespeichert.');
+    expect(tn('save.done', 3)).toBe('Vault Collab: 3 Dateien gespeichert.');
     expect(stateText('broken')).toBe('pausiert, Ordner fehlt');
     expect(stateText('something new')).toBe('something new');
   });
