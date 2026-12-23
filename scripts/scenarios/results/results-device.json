@@ -74,14 +74,14 @@
     "title": "Both edit the same line of a note. B edits later, but A syncs first",
     "expect": "No text is lost: a merge or a conflict copy on both devices",
     "verdict": "ok",
-    "observed": "B wrote [\"T/C1/note.md\",\"T/C1/note (conflict 2026-12-23 02-11-25 alice).md\"]; note.md now=\"edit from A (older)\\n\" (same on B=true); files on B=[\"T/C1/note (conflict 2026-12-23 02-11-25 alice).md\",\"T/C1/note.md\"]; A's text kept=true, B's text kept=true; notices on B=[\"Konflikte, beide Versionen behalten:\\nT/C1/note (conflict 2026-12-23 02-11-25 alice).md\\n„Konflikte anzeigen“ löst sie auf.\",\"Konflikte, beide Versionen behalten:\\nT/C1/note (conflict 2026-12-23 02-11-25 alice).md\\n„Konflikte anzeigen“ löst sie auf.\"]; stable=true"
+    "observed": "B wrote [\"T/C1/note.md\",\"T/C1/note (conflict 2026-12-23 02-56-00 alice).md\"]; note.md now=\"edit from A (older)\\n\" (same on B=true); files on B=[\"T/C1/note (conflict 2026-12-23 02-56-00 alice).md\",\"T/C1/note.md\"]; A's text kept=true, B's text kept=true; notices on B=[\"Konflikte, beide Versionen behalten:\\nT/C1/note (conflict 2026-12-23 02-56-00 alice).md\\n„Konflikte anzeigen“ löst sie auf.\",\"Konflikte, beide Versionen behalten:\\nT/C1/note (conflict 2026-12-23 02-56-00 alice).md\\n„Konflikte anzeigen“ löst sie auf.\"]; stable=true"
   },
   {
     "id": "C2",
     "title": "Both edit the same line. B edits later and syncs first",
     "expect": "No text is lost",
     "verdict": "ok",
-    "observed": "A wrote [\"T/C2/note.md\",\"T/C2/note (conflict 2026-12-23 02-11-34 alice).md\"]; files on B=[\"T/C2/note (conflict 2026-12-23 02-11-34 alice).md\",\"T/C2/note.md\"]; A's text kept=true, B's text kept=true; stable=true"
+    "observed": "A wrote [\"T/C2/note.md\",\"T/C2/note (conflict 2026-12-23 02-56-10 alice).md\"]; files on B=[\"T/C2/note (conflict 2026-12-23 02-56-10 alice).md\",\"T/C2/note.md\"]; A's text kept=true, B's text kept=true; stable=true"
   },
   {
     "id": "C3",
@@ -109,28 +109,28 @@
     "title": "Both create a new note with the same name and different text",
     "expect": "Both texts kept (merge or conflict copy)",
     "verdict": "ok",
-    "observed": "files on B=[\"T/C6/same (conflict 2026-12-23 02-12-04 alice).md\",\"T/C6/same.md\"]; same.md=\"created on A first\\n\"; A's text kept=true, B's text kept=true; stable=true"
+    "observed": "files on B=[\"T/C6/same (conflict 2026-12-23 02-56-40 alice).md\",\"T/C6/same.md\"]; same.md=\"created on A first\\n\"; A's text kept=true, B's text kept=true; stable=true"
   },
   {
     "id": "C7",
     "title": "Same-size edits on both devices, synced at the same moment (3 tries)",
     "expect": "After more syncs, both devices have the same files and no text is lost",
     "verdict": "ok",
-    "observed": "diverged or lost in 0 of 3 tries: [{\"try\":1,\"A\":\"Value: BBBB\",\"B\":\"Value: BBBB\",\"copies\":1,\"bothKept\":true},{\"try\":2,\"A\":\"Value: BBBB\",\"B\":\"Value: BBBB\",\"copies\":1,\"bothKept\":true},{\"try\":3,\"A\":\"Value: BBBB\",\"B\":\"Value: BBBB\",\"copies\":1,\"bothKept\":true}]"
+    "observed": "diverged or lost in 0 of 3 tries: [{\"try\":1,\"A\":\"Value: AAAA\",\"B\":\"Value: AAAA\",\"copies\":1,\"bothKept\":true},{\"try\":2,\"A\":\"Value: BBBB\",\"B\":\"Value: BBBB\",\"copies\":1,\"bothKept\":true},{\"try\":3,\"A\":\"Value: AAAA\",\"B\":\"Value: AAAA\",\"copies\":1,\"bothKept\":true}]"
   },
   {
     "id": "C7b",
     "title": "Control for C7: edits of different size, synced at the same moment",
     "expect": "After more syncs, both devices have the same text, nothing lost",
     "verdict": "ok",
-    "observed": "A=\"Value: AAAA from A\\n\" B=\"Value: AAAA from A\\n\"; files=[\"T/C7b/race (conflict 2026-12-23 02-12-43 alice).md\",\"T/C7b/race.md\"]; both kept=true"
+    "observed": "A=\"Value: AAAA from A\\n\" B=\"Value: AAAA from A\\n\"; files=[\"T/C7b/race (conflict 2026-12-23 02-57-21 alice).md\",\"T/C7b/race.md\"]; both kept=true"
   },
   {
     "id": "R1",
     "title": "B loses its sync state (plugin reinstalled, state/ deleted); meanwhile A deletes and edits notes",
     "expect": "Deleted notes stay deleted; edits from A arrive on B",
     "verdict": "loss",
-    "observed": "state files cleared=2; B wrote [\"T/R1/edited-on-A.md\",\"T/R1/edited-on-A (conflict 2026-12-23 02-12-52 alice).md\"]; deleted note back on A=true; edited note on B=\"new from A\\n\"; conflict copies=[\"T/R1/edited-on-A (conflict 2026-12-23 02-12-52 alice).md\"]; other files written=0; notices=[\"Konflikte, beide Versionen behalten:\\nT/R1/edited-on-A (conflict 2026-12-23 02-12-52 alice).md\\n„Konflikte anzeigen“ löst sie auf.\"]"
+    "observed": "state files cleared=2; B wrote [\"T/R1/edited-on-A.md\",\"T/R1/edited-on-A (conflict 2026-12-23 02-57-31 alice).md\"]; deleted note back on A=true; edited note on B=\"new from A\\n\"; conflict copies=[\"T/R1/edited-on-A (conflict 2026-12-23 02-57-31 alice).md\"]; other files written=0; notices=[\"Konflikte, beide Versionen behalten:\\nT/R1/edited-on-A (conflict 2026-12-23 02-57-31 alice).md\\n„Konflikte anzeigen“ löst sie auf.\"]"
   },
   {
     "id": "R2",
@@ -158,7 +158,7 @@
     "title": "More than half of all notes change on A in one sync",
     "expect": "All changes arrive on B; nothing is lost (Vault Collab has no change protection)",
     "verdict": "ok",
-    "observed": "changed 40 of 89 files; A ok=true (848 ms); B ok=true, B has 40/40; notices=[]; stable=true"
+    "observed": "changed 40 of 89 files; A ok=true (817 ms); B ok=true, B has 40/40; notices=[]; stable=true"
   },
   {
     "id": "R6",
@@ -207,6 +207,6 @@
     "title": "Every file is deleted in the repo by another Git client (after a save)",
     "expect": "The devices upload their notes again, delete nothing locally, and keep syncing",
     "verdict": "surprise",
-    "observed": "files on A before=125, after=0, on B after=0; A ok=false notices=[\"Geteilte Ordner fehlen in deinem Repo, daher sind ihre Empfänger pausiert:\\nProjects/Trip/ (mit bob)\\nStelle den Ordner wieder her, oder beende die Freigabe in de\",\"Geteilte Ordner fehlen in deinem Repo, daher sind ihre Empfänger pausiert:\\nProjects/Trip/ (mit bob)\\nStelle den Ordner wieder her, oder beende die Freigabe in de\"]; B ok=false notices=[\"Geteilte Ordner fehlen in deinem Repo, daher sind ihre Empfänger pausiert:\\nProjects/Trip/ (mit bob)\\nStelle den Ordner wieder her, oder beende die Freigabe in de\",\"Geteilte Ordner fehlen in deinem Repo, daher sind ihre Empfänger pausiert:\\nProjects/Trip/ (mit bob)\\nStelle den Ordner wieder her, oder beende die Freigabe in de\"]; stable=true; after git revert of that commit: A has 125, B has 125, stable=true"
+    "observed": "files on A before=125, after=0, on B after=0; A ok=false notices=[\"Geteilte Ordner fehlen in deinem Repo, daher sind ihre Empfänger pausiert:\\nProjects/Trip/ (mit bob)\\nStelle den Ordner wieder her, oder beende die Freigabe in de\",\"Geteilte Ordner fehlen in deinem Repo, daher sind ihre Empfänger pausiert:\\nProjects/Trip/ (mit bob)\\nStelle den Ordner wieder her, oder beende die Freigabe in de\"]; B ok=false notices=[\"Geteilte Ordner fehlen in deinem Repo, daher sind ihre Empfänger pausiert:\\nProjects/Trip/ (mit bob)\\nStelle den Ordner wieder her, oder beende die Freigabe in de\"]; stable=true; after git revert of that commit: A has 125, B has 125, stable=true"
   }
 ]

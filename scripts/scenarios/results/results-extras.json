@@ -11,7 +11,7 @@
     "title": "Files of 24 MiB (below the 25 MiB limit of the service) and 30 MiB (above), with a small note in the same sync",
     "expect": "The 24 MiB file arrives intact; the 30 MiB file is skipped with a notice; the note arrives",
     "verdict": "ok",
-    "observed": "upload 1310 ms (rss 211 → 312 MiB), notices=[\"Übersprungen, größer als das Limit des Dienstes von 25 MiB:\\nX/X3/big-30.bin\",\"Übersprungen, größer als das Limit des Dienstes von 25 MiB:\\nX/X3/big-30.bin\"]; download 487 ms (rss 214 → 268 MiB); 24 MiB intact on B=true; 30 MiB on B=false, in working copy=false; note on B=true"
+    "observed": "upload 1345 ms (rss 209 → 309 MiB), notices=[\"Übersprungen, größer als das Limit des Dienstes von 25 MiB:\\nX/X3/big-30.bin\",\"Übersprungen, größer als das Limit des Dienstes von 25 MiB:\\nX/X3/big-30.bin\"]; download 491 ms (rss 214 → 266 MiB); 24 MiB intact on B=true; 30 MiB on B=false, in working copy=false; note on B=true"
   },
   {
     "id": "X4",
@@ -32,14 +32,14 @@
     "title": "Two conflicts in the same note on the same day, both by alice (copy names)",
     "expect": "Each conflict keeps its text in its own copy",
     "verdict": "ok",
-    "observed": "files=[\"X/X10/note (conflict 2026-12-23 02-11-37 alice).md\",\"X/X10/note (conflict 2026-12-23 02-11-44 alice).md\",\"X/X10/note.md\"]; texts=[\"B round 1\\n\",\"B round 2\\n\",\"A round 2\\n\"]; kept (A round 2, B round 1, B round 2)=[true,true,true]"
+    "observed": "files=[\"X/X10/note (conflict 2026-12-23 02-55-51 alice).md\",\"X/X10/note (conflict 2026-12-23 02-55-58 alice).md\",\"X/X10/note.md\"]; texts=[\"B round 1\\n\",\"B round 2\\n\",\"A round 2\\n\"]; kept (A round 2, B round 1, B round 2)=[true,true,true]"
   },
   {
     "id": "X13",
     "title": "A conflict, B removes the copy (as Show conflicts does), then a second conflict in the same note on the same day",
     "expect": "B gets a notice for each of the two conflict copies",
     "verdict": "ok",
-    "observed": "round 1: copies=[\"X/X13/note (conflict 2026-12-23 02-15-13 alice).md\"], notices on B=2; round 2: copies=[\"X/X13/note (conflict 2026-12-23 02-15-23 alice).md\"] (same name=false), notices on B=1"
+    "observed": "round 1: copies=[\"X/X13/note (conflict 2026-12-23 02-56-14 alice).md\"], notices on B=2; round 2: copies=[\"X/X13/note (conflict 2026-12-23 02-56-24 alice).md\"] (same name=false), notices on B=1"
   },
   {
     "id": "X8",
@@ -53,13 +53,13 @@
     "title": "Alice (device A) and Bob (in the share) edit, then Alice saves",
     "expect": "One commit with Alice as the author and Bob as co-author; only saved changes are on the branch",
     "verdict": "surprise",
-    "observed": "on the branch before the save=true; save={\"head\":\"e62249493aadb0c6aa69ebd1409c8474b64a26f8\",\"saved\":0,\"commit\":null}; last commit=\"Alice <alice@example.invalid>|Vault Collab|Initial import|Co-authored-by: Bob <bob@example.invalid>\""
+    "observed": "on the branch before the save=false; save={\"head\":\"6cde845bd00d720dccf64f03a93dcd06af2b4de6\",\"saved\":1,\"commit\":\"acb0799cfa907b45eee0c6bbd795b3aab7026488\"}; last commit=\"Bob <bob@example.invalid>|Vault Collab|alice: saved 1 file via Vault Collab|Co-authored-by: Alice <alice@example.invalid>\""
   },
   {
     "id": "X7",
     "title": "1,000 notes in 20 folders: first upload, first download, sync without changes, one change",
     "expect": "Comparable with the other backends",
     "verdict": "ok",
-    "observed": "indexed on A=1000; first upload 13.0 s (ok=true), first download 1.4 s (B has 1000); no change: A 0.4 s, B 0.4 s; one change 0.7 s"
+    "observed": "indexed on A=1000; first upload 13.5 s (ok=true), first download 1.5 s (B has 1000); no change: A 0.4 s, B 0.4 s; one change 0.7 s"
   }
 ]
