@@ -11,35 +11,35 @@
     "title": "Files of 24 MiB (below the 25 MiB limit of the service) and 30 MiB (above), with a small note in the same sync",
     "expect": "The 24 MiB file arrives intact; the 30 MiB file is skipped with a notice; the note arrives",
     "verdict": "ok",
-    "observed": "upload 1267 ms (rss 244 → 390 MiB), notices=[\"Übersprungen, größer als das Limit des Dienstes von 25 MiB:\\nX/X3/big-30.bin\"]; download 515 ms (rss 224 → 299 MiB); 24 MiB intact on B=true; 30 MiB on B=false, in working copy=false; note on B=true"
+    "observed": "upload 1286 ms (rss 206 → 351 MiB), notices=[\"Übersprungen, größer als das Limit des Dienstes von 25 MiB:\\nX/X3/big-30.bin\"]; download 504 ms (rss 188 → 264 MiB); 24 MiB intact on B=true; 30 MiB on B=false, in working copy=false; note on B=true"
   },
   {
     "id": "X4",
     "title": "A big new file (24 MiB): the upload is cut off (A reloads), B syncs, then A syncs again",
     "expect": "A keeps its file; in the end both have the same, complete file; the upload continues where it stopped",
     "verdict": "ok",
-    "observed": "bytes in uploads/ when cut=10043392, after the reload=16777216; file in working copy before resume=false; B's sync during: wrote [] → B missing; A's next sync ok=true → A complete; final A=complete, B=complete; stable=true"
+    "observed": "bytes in uploads/ when cut=8388608, after the reload=12582912; file in working copy before resume=false; B's sync during: wrote [] → B missing; A's next sync ok=true → A complete; final A=complete, B=complete; stable=true"
   },
   {
     "id": "M2",
     "title": "Device limit: B sets \"Largest file this device syncs\" to 1 MiB after a 2 MiB file was synced; then A changes that file and a small note",
     "expect": "B skips the large file with a notice and still gets the small note",
     "verdict": "ok",
-    "observed": "B's sync with the limit: ok=true, notices=[\"Übersprungen, größer als das Limit dieses Geräts von 1 MiB:\\nProjects/Trip/T/P9/big.bin\\nProjects/Trip/T/R6/big.bin\\nT/P9/big.bin\\nT/R6/big.bin\\nX/M2/two-mib.bin\"]; small note on B=\"v2\\n\"; next sync ok=true; after the limit is removed: ok=true, large file the same as on A=true"
+    "observed": "B's sync with the limit: ok=true, notices=[\"Übersprungen, größer als das Limit dieses Geräts von 1 MiB:\\nProjects/Trip/T/P9/big.bin\\nProjects/Trip/T/R6/big.bin\\nT/P9/big.bin\\nT/R6/big.bin\\nX/M2/two-mib.bin\",\"Übersprungen, größer als das Limit dieses Geräts von 1 MiB:\\nProjects/Trip/T/P9/big.bin\\nProjects/Trip/T/R6/big.bin\\nT/P9/big.bin\\nT/R6/big.bin\\nX/M2/two-mib.bin\"]; small note on B=\"v2\\n\"; next sync ok=true; after the limit is removed: ok=true, large file the same as on A=true"
   },
   {
     "id": "X10",
     "title": "Two conflicts in the same note on the same day, both by alice (copy names)",
     "expect": "Each conflict keeps its text in its own copy",
     "verdict": "ok",
-    "observed": "files=[\"X/X10/note (conflict 2026-12-19 alice 2).md\",\"X/X10/note (conflict 2026-12-19 alice).md\",\"X/X10/note.md\"]; texts=[\"B round 2\\n\",\"B round 1\\n\",\"A round 2\\n\"]; kept (A round 2, B round 1, B round 2)=[true,true,true]"
+    "observed": "files=[\"X/X10/note (conflict 2026-12-23 alice 2).md\",\"X/X10/note (conflict 2026-12-23 alice).md\",\"X/X10/note.md\"]; texts=[\"B round 2\\n\",\"B round 1\\n\",\"A round 2\\n\"]; kept (A round 2, B round 1, B round 2)=[true,true,true]"
   },
   {
     "id": "X13",
     "title": "A conflict, B removes the copy (as Show conflicts does), then a second conflict in the same note on the same day",
     "expect": "B gets a notice for each of the two conflict copies",
     "verdict": "ok",
-    "observed": "round 1: copies=[\"X/X13/note (conflict 2026-12-19 alice).md\"], notices on B=1; round 2: copies=[\"X/X13/note (conflict 2026-12-19 alice).md\"] (same name=true), notices on B=1"
+    "observed": "round 1: copies=[\"X/X13/note (conflict 2026-12-23 alice).md\"], notices on B=1; round 2: copies=[\"X/X13/note (conflict 2026-12-23 alice).md\"] (same name=true), notices on B=1"
   },
   {
     "id": "X8",
@@ -53,13 +53,13 @@
     "title": "Alice (device A) and Bob (in the share) edit, then Alice saves",
     "expect": "One commit with Alice as the author and Bob as co-author; only saved changes are on the branch",
     "verdict": "surprise",
-    "observed": "on the branch before the save=false; save={\"head\":\"36914b7e8fff5bcaed56fa975326d442e2b4466c\",\"saved\":1,\"commit\":\"b5cca15ba2b027a2f72dd63b2d521bcd79f6149a\"}; last commit=\"Bob <bob@example.invalid>|Vault Colab|alice: saved 1 file via Vault Colab|Co-authored-by: Alice <alice@example.invalid>\""
+    "observed": "on the branch before the save=false; save={\"head\":\"5d61fd412c49a52ab8eaec40d243f444e8c9486a\",\"saved\":1,\"commit\":\"bb185d71f1e9583ae02da583ab81a8e66e3df4e6\"}; last commit=\"Bob <bob@example.invalid>|Vault Colab|alice: saved 1 file via Vault Colab|Co-authored-by: Alice <alice@example.invalid>\""
   },
   {
     "id": "X7",
     "title": "1,000 notes in 20 folders: first upload, first download, sync without changes, one change",
     "expect": "Comparable with the other backends",
     "verdict": "ok",
-    "observed": "indexed on A=1000; first upload 12.5 s (ok=true), first download 1.6 s (B has 1000); no change: A 0.4 s, B 0.4 s; one change 0.7 s"
+    "observed": "indexed on A=1000; first upload 12.7 s (ok=true), first download 1.5 s (B has 1000); no change: A 0.4 s, B 0.4 s; one change 0.7 s"
   }
 ]

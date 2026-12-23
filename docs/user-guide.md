@@ -325,6 +325,14 @@ Git, works without a change. The maximum file size of the service also applies t
 **A file larger than the service's maximum.** The admin sets the maximum. The file stays in
 Git. The devices skip it and show a notice with the limit.
 
+**Two files with names that are different only in letter case.** For example, `README.md` and
+`Readme.md`. macOS and Windows cannot store the two files. The devices do not sync them and
+show a notice. All the other files sync. Rename or delete one of them with your Git client.
+
+**A push that the Git host does not accept.** For example, the branch is protected, or a file
+is larger than the limit of the host. **Save** then shows the reason of the host, and the
+changes stay unsaved.
+
 **The same file edited in Obsidian and in Git within a minute.** It is possible that the
 service did not see the commit before your edit came. Then the rules above apply, and you can
 get a conflict copy.
