@@ -27,7 +27,7 @@ const note = (path: string) => Object.assign(new TFile(), { path, extension: 'md
 /** `snapshots` is the list on the service. A test can change it. */
 function setup(o: { snapshots: OwnSnapshotInfo[]; settings?: Partial<Settings>; files?: TAbstractFile[] }) {
   const { snapshots } = o;
-  const net = { online: true };
+  const net = { online: true, knowsShares: true };
   const connected = () => {
     if (!net.online) throw new Error('offline');
   };
@@ -44,7 +44,7 @@ function setup(o: { snapshots: OwnSnapshotInfo[]; settings?: Partial<Settings>; 
       setSnapshotShare: async (id: string, value: SnapshotShare) => {
         connected();
         const found = snapshots.find((p) => p.id === id);
-        if (!found) throw new ApiError(404, { error: 'not_found' });
+        if (!found || !net.knowsShares) throw new ApiError(404, { error: 'not_found' });
         found.share = value;
       },
     },
@@ -124,10 +124,16 @@ describe('the devices of a user', () => {
     expect(core.settings.webPageRenames).toEqual([]);
   });
 
-  it('get a key that only one device had, and this device then forgets it', async () => {
+  it('get a key that only one device had, and this device forgets it only when the service has it', async () => {
     const snapshots = [page(null)];
     const entry = { key: 'k', service: 'https://a', username: 'alice', title: 'Rome', created_at: 't' };
-    const { commands, core, saved } = setup({ snapshots, settings: { webPages: { p: entry, deleted: entry } } });
+    const { commands, core, saved, net } = setup({ snapshots, settings: { webPages: { p: entry, deleted: entry } } });
+    // A service without this function answers 404.
+    net.knowsShares = false;
+    await core.refreshMe();
+    await settled();
+    expect(core.settings.webPages).toEqual({ p: entry });
+    net.knowsShares = true;
     await core.refreshMe();
     await settled();
     expect(snapshots[0]?.share).toEqual(share(null, null));

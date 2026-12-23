@@ -160,7 +160,7 @@ export class WebPageCommands {
   }
 
   canUpdate({ share }: OwnSnapshotInfo): boolean {
-    return share !== null && share.path !== null && share.vault_id === this.core.settings.vaultId;
+    return Boolean(share?.path) && share?.vault_id === this.core.settings.vaultId;
   }
 
   /** Returns false if the user cancels it, or after an error. */
@@ -214,15 +214,17 @@ export class WebPageCommands {
   private async sendKeys(): Promise<boolean> {
     const { serviceUrl: service, username, webPages } = this.core.settings;
     const { send, forget } = localWebPages(this.pages(), webPages, { service, username });
-    // The path of these pages is not known.
+    const sent: string[] = [];
     for (const id of send) {
       const { key, title } = webPages[id]!;
-      await this.setShare(id, { key, title, path: null, vault_id: null });
+      // The path of these pages is not known. This is the only copy of the key. Thus
+      // it stays here until the service has it, also after a 404.
+      if (await this.setShare(id, { key, title, path: null, vault_id: null })) sent.push(id);
     }
-    if (send.length + forget.length === 0) return false;
-    for (const id of [...send, ...forget]) delete webPages[id];
+    if (sent.length + forget.length === 0) return false;
+    for (const id of [...sent, ...forget]) delete webPages[id];
     await this.core.saveSettings();
-    return send.length > 0;
+    return sent.length > 0;
   }
 
   private async sendRenames(): Promise<boolean> {
@@ -237,12 +239,14 @@ export class WebPageCommands {
     return moved.length > 0;
   }
 
-  private async setShare(id: string, share: SnapshotShare): Promise<void> {
+  /** Returns false if the service does not find the page, for example because a different device deleted it. */
+  private async setShare(id: string, share: SnapshotShare): Promise<boolean> {
     try {
       await this.core.api.setSnapshotShare(id, share);
+      return true;
     } catch (e) {
-      // A different device deleted the page.
-      if (!(e instanceof ApiError && e.status === 404)) throw e;
+      if (e instanceof ApiError && e.status === 404) return false;
+      throw e;
     }
   }
 }
