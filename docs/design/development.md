@@ -135,6 +135,8 @@ The tests start their services from one fixture, `test/service.ts`. Each `descri
     - `live/user.ts`: the colors of the live cursors
 - `sync/` and `live/` contain the engines, which do not use Obsidian. `test/layers.test.ts` makes sure of this, also for the files that they import. Thus `api-error.ts` and `base64.ts` are separate from the client in `api.ts`.
 
+**Tests of the plugin.** The engines and the client run against the service in the same process. The parts in `obsidian/` run with a replacement for Obsidian (`test/obsidian-stub.ts`) and get their core from `test/parts.ts`. Their dialogs are mocks that give the answer of the user. Thus a test can make sure that the plugin asks before it deletes, reverts or disconnects. The dialogs themselves have no automatic tests. The [end-to-end test](../obsidian-test.md) includes them.
+
 **Dialogs on every screen.** The dialogs and the settings tab are rows of `Setting` in Obsidian. `styles.css` contains the additional rules for them, with the class `vault-collab` as their scope (`SCOPE` in `modals/form.ts`).
 
 - Rows are directly in the dialog, and never in their own box. Obsidian removes the padding from the first row and the last row of a box. Rows that show and hide change one by one.
