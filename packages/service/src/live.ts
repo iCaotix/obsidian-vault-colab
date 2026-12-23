@@ -422,6 +422,8 @@ export class LiveServer {
           // If there are live edits without a commit, they have priority over a deletion, as in Sync now.
           this.takeFromGit(name, document, doc, remote);
         });
+        // If the last editor left during this work, Hocuspocus did not close the document.
+        if (!doc.dirty) await this.hocuspocus.unloadDocument(document);
       } catch (e) {
         console.error(`live document ${doc.repoId}:${doc.path}: could not follow Git:`, e);
       }

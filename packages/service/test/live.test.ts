@@ -285,6 +285,31 @@ describe('live documents through the WebSocket, on the same port as the API', ()
     expect(await until(() => notes.text.toString() === 'a\nb\nfrom a sync\n')).toBe(true);
   });
 
+  it('close a document when its last editor leaves while the service reads a change from Git', async () => {
+    const path = 'Projects/Trip/Closed.md';
+    await s.ok('marcel', 'POST', `/mounts/${mounts.marcel}/changes`, {
+      changes: [{ op: 'create', path, content: b64('one\n') }],
+    });
+    const { id } = await liveId('anna', 'anna', 'Closed.md');
+    const note = connect(id, 'anna');
+    await note.synced;
+    const { load } = s.parts.live;
+    const spy = vi.spyOn(s.parts.live, 'load').mockImplementation(async (repoId, file) => {
+      if (file === path) {
+        note.leave();
+        await until(() => s.live!.hocuspocus.documents.get(id)?.getConnectionsCount() === 0);
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      return load(repoId, file);
+    });
+    await s.ok('marcel', 'POST', `/mounts/${mounts.marcel}/changes`, {
+      changes: [{ op: 'create', path: 'Projects/Trip/Other.md', content: b64('other\n') }],
+    });
+    const closed = await until(() => !s.live!.hocuspocus.documents.has(id));
+    spy.mockRestore();
+    expect(closed).toBe(true);
+  });
+
   it('apply a revert of the note, also of typed text in the working copy, and save none of it', async () => {
     await s.ok('marcel', 'POST', `/mounts/${mounts.marcel}/changes`, {
       changes: [{ op: 'create', path: 'Projects/Trip/Reverted.md', content: b64('one\n') }],
