@@ -45,10 +45,12 @@ export async function applyChanges(
     return content;
   };
   const toRepo = (mountPath: string) => mounts.toRepo(r, mountPath);
+  const dated = (ch: { mtime?: number }) => (ch.mtime === undefined ? {} : { mtime: ch.mtime });
   const changes: CheckedChange[] = ops.map((ch: ChangeOp): CheckedChange => {
-    if (ch.op === 'create') return { op: 'create', path: toRepo(ch.path), content: required(ch, ch.path) };
+    if (ch.op === 'create')
+      return { op: 'create', path: toRepo(ch.path), content: required(ch, ch.path), ...dated(ch) };
     if (ch.op === 'update') {
-      return { op: 'update', path: toRepo(ch.path), sha: ch.sha, content: required(ch, ch.path) };
+      return { op: 'update', path: toRepo(ch.path), sha: ch.sha, content: required(ch, ch.path), ...dated(ch) };
     }
     if (ch.op === 'delete') return { op: 'delete', path: toRepo(ch.path), sha: ch.sha };
     const rename: CheckedChange = {
@@ -56,6 +58,7 @@ export async function applyChanges(
       fromPath: toRepo(ch.from_path),
       path: toRepo(ch.path),
       sha: ch.sha,
+      ...dated(ch),
     };
     const content = contentOf(ch, ch.path);
     if (content) rename.content = content;

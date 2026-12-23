@@ -83,6 +83,12 @@ The service examines the repos each minute.
 
 **Data model.** The working copy and its copy on the host are refs in the clone, not columns. The table `work_changes` contains `repo_id`, `path` and `user_id`, which are together the primary key, and `bytes` and `changed_at`. Thus a clone is not only a cache. It contains the working copy, and the ref on the host is the backup of that copy.
 
+**Dates of the files.** Git stores no time for a file. Thus the service keeps the time of the last change of each file in the table `file_dates`, and sends it with the tree as `mtime`. A device writes a pulled file with this time. A list sorted by the modified time is then the same on all devices.
+
+- A device sends the time of its file with each change. A time in the future becomes the time of the service. If there is no time, for example from a live note or from a plugin of an older version, the time of the change applies.
+- A row contains the blob of the file, and applies only while the file has this blob. If there is no such row, for example after a push from a different Git client, the date is the author date of the newest commit that changed the file (`BareRepo.lastChanges`). For an unsaved version that the service made, for example a merge, it is the last `changed_at`.
+- A save does not change the date. Thus the notes of one automatic save keep their different dates.
+
 **Other rules.**
 
 - The rate limit for commit requests counts changes requests and saves.

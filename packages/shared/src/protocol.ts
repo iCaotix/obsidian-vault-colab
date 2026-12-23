@@ -346,6 +346,8 @@ export interface TreeFile {
   path: string;
   sha: string;
   size: number;
+  /** The time of the last change, in milliseconds. A service of an older version does not give it. */
+  mtime?: number;
 }
 
 export interface TreeResponse {
@@ -365,13 +367,14 @@ export interface TreeResponse {
  * `sha` is the blob that the client expects to replace. New content comes in one
  * of two fields: `content` is base64, and `blob` is the sha of a file that this
  * user uploaded to the repo (POST /mounts/{id}/blobs/{sha}). A rename has new
- * content only if the content changed.
+ * content only if the content changed. `mtime` is the time of the file on the
+ * device, in milliseconds.
  */
 export type ChangeOp =
-  | { op: 'create'; path: string; content?: string; blob?: string }
-  | { op: 'update'; path: string; sha: string; content?: string; blob?: string }
+  | { op: 'create'; path: string; content?: string; blob?: string; mtime?: number }
+  | { op: 'update'; path: string; sha: string; content?: string; blob?: string; mtime?: number }
   | { op: 'delete'; path: string; sha: string }
-  | { op: 'rename'; from_path: string; path: string; sha: string; content?: string; blob?: string };
+  | { op: 'rename'; from_path: string; path: string; sha: string; content?: string; blob?: string; mtime?: number };
 
 /** The next piece starts at `received`. */
 export interface PieceResponse {

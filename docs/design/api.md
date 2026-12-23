@@ -23,12 +23,12 @@ The plugin uses a JSON API. All the endpoints must have a session. The exception
 | `PATCH /shares/{id}`, `DELETE /shares/{id}` | repo owner or recipient | The owner changes `mode` or revokes the share. The recipient leaves it | none |
 | `POST /shares/{id}/mounts` | recipient | Mount into `{vault_id, name}` | `git ls-tree` of the root repo of the vault, to reject a name that is in use |
 | `PATCH /mounts/{id}`, `DELETE /mounts/{id}` | user of the vault | Rename a share mount, or remove it from this vault | none |
-| `GET /mounts/{id}/tree` | user of the vault | `{head, files:[{path, sha, size}]}`, with paths relative to the mount | `git fetch`, `git ls-tree -r -l <head> -- <path>` |
+| `GET /mounts/{id}/tree` | user of the vault | `{head, files:[{path, sha, size, mtime}]}`, with paths relative to the mount. `mtime` is the [time of the last change](working-copy.md) in milliseconds | `git fetch`, `git ls-tree -r -l <head> -- <path>` |
 | `GET /mounts/{id}/blob/{sha}` | user of the vault | The raw content as a stream, only if `sha` is in the current subtree of the mount. With `?offset=&length=`, only that part, with a maximum of 4 MiB | `git cat-file blob <sha>` |
 | `GET /mounts/{id}/blobs?shas=` | user of the vault | Many small files in one request ([Many files in one request](#many-files-in-one-request)) | `git cat-file --batch-check`, `git cat-file --batch` |
 | `POST /mounts/{id}/blobs/{sha}?size=&offset=` | user of the vault, `rw` for shares | A piece of a file that is too large for an inline change, as raw bytes: `{received}`, or `{sha, size}` after the last piece ([Large files](large-files.md)) | `git hash-object -w <file>` |
 | `GET /mounts/{id}/tree` also answers `unsaved` | | The paths of the mount that are different from the branch ([Working copy and Save](working-copy.md)) | |
-| `POST /mounts/{id}/changes` | user of the vault, `rw` for shares | Apply changes to the working copy. Returns its new `head` | see below, without the push |
+| `POST /mounts/{id}/changes` | user of the vault, `rw` for shares | Apply changes to the working copy, each with the `mtime` of the file on the device. Returns its new `head` | see below, without the push |
 | `POST /mounts/{id}/save` | user of the vault, `rw` for shares | Commit the unsaved changes of the mount to the branch: `{head, saved, commit}`. With `{paths}`, only those | fetch, build, `git push` |
 | `GET /mounts/{id}/unsaved` | user of the vault | The unsaved files of the mount, each with `{path, change, old_sha, new_sha, old_size, new_size, changed_by}` (Reviewing before a save). `same_content` marks a file that only moved into Git LFS or out of it | `git diff-tree` |
 | `POST /mounts/{id}/revert` | user of the vault, `rw` for shares | `{paths}`: change these unsaved files back to the version on the branch, for all devices: `{head, reverted}` | build the working copy |

@@ -2,10 +2,10 @@ import { type BareRepo, type Content, type Identity, type IndexChange, PushRejec
 
 /** The paths are repo paths. The sha is the blob that the client expects to replace. */
 export type CheckedChange =
-  | { op: 'create'; path: string; content: Content }
-  | { op: 'update'; path: string; sha: string; content: Content }
+  | { op: 'create'; path: string; content: Content; mtime?: number }
+  | { op: 'update'; path: string; sha: string; content: Content; mtime?: number }
   | { op: 'delete'; path: string; sha: string }
-  | { op: 'rename'; fromPath: string; path: string; sha: string; content?: Content };
+  | { op: 'rename'; fromPath: string; path: string; sha: string; content?: Content; mtime?: number };
 
 export class ConflictError extends Error {
   readonly paths: string[];

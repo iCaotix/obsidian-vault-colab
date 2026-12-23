@@ -7,7 +7,7 @@ Automatic sync, **Save** and **Sync now** all run the same sync. It does a three
 1. **Scan local.** List all the files in the folder of the mount through the file-system adapter of Obsidian (`app.vault.adapter.list`, recursively). The vault API hides folders with a dot, for example `.obsidian/`. For the root mount, skip the folders of share mounts, and `data.json` and `state/` of the plugin. Normalize each path to NFC. Hash each file as a Git blob, `sha1("blob <size>\0" + content)`. If the size and the mtime are the same as in the base, use the hash from the base.
 2. **Read remote.** `GET /mounts/{id}/tree` returns `head` and the remote hashes.
 3. **Classify.** Compare base B, local L and remote R for each path with the table below.
-4. **Pull.** Download the changed blobs and write them through the adapter. Update the base of each pulled file immediately. See **Files that change during a pull** below.
+4. **Pull.** Download the changed blobs and write them through the adapter, with the time of their last change ([Dates of the files](working-copy.md)). Files in the config folder get the time of the pull, because Obsidian finds a changed settings file by its time. Update the base of each pulled file immediately. See **Files that change during a pull** below.
 5. **Push.** Send all the local changes of this mount in one `POST /mounts/{id}/changes`. Each update, rename and deletion contains the expected remote `sha`.
 6. **On 409,** go back to step 2. The pulled files are already recorded. Thus a retry does only the remaining work. After three retries, stop and show a notice.
 7. **On success,** store the new `head`, and set the base of each pushed file to the pushed content.

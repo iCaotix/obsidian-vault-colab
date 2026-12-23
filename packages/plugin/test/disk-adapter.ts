@@ -4,12 +4,15 @@
 // Obsidian. Before you change it, do the same call in the real app. If you do
 // not, the tests can be successful for code that is incorrect in the app.
 import { constants, existsSync } from 'node:fs';
-import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { DataAdapter } from 'obsidian';
+import type { DataAdapter, DataWriteOptions } from 'obsidian';
 
 export function diskAdapter(root: string): DataAdapter {
   const abs = (p: string) => join(root, p === '/' ? '' : p);
+  const setTime = async (path: string, options?: DataWriteOptions) => {
+    if (options?.mtime) await utimes(abs(path), new Date(), new Date(options.mtime));
+  };
   const adapter = {
     async list(path: string) {
       const dir = path === '/' ? '' : path;
@@ -46,8 +49,9 @@ export function diskAdapter(root: string): DataAdapter {
     async write(path: string, data: string) {
       await writeFile(abs(path), data);
     },
-    async writeBinary(path: string, data: ArrayBuffer) {
+    async writeBinary(path: string, data: ArrayBuffer, options?: DataWriteOptions) {
       await writeFile(abs(path), new Uint8Array(data));
+      await setTime(path, options);
     },
     async mkdir(path: string) {
       await mkdir(abs(path));
@@ -79,8 +83,9 @@ export function diskAdapter(root: string): DataAdapter {
     async copy(from: string, to: string) {
       await copyFile(abs(from), abs(to), constants.COPYFILE_EXCL);
     },
-    async appendBinary(path: string, data: ArrayBuffer) {
+    async appendBinary(path: string, data: ArrayBuffer, options?: DataWriteOptions) {
       await appendFile(abs(path), new Uint8Array(data));
+      await setTime(path, options);
     },
   };
   return adapter as unknown as DataAdapter;

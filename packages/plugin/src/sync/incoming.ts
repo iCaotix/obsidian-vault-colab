@@ -41,9 +41,15 @@ export class Incoming {
 
   /**
    * Continues a download that stopped. The sha is the sha of the data on the disk.
-   * If the data is damaged, the code downloads it one more time.
+   * If the data is damaged, the code downloads it one more time. The file keeps
+   * the time `mtime` when it moves into the vault.
    */
-  async download(sha: string, size: number, get: (offset: number) => Promise<Uint8Array>): Promise<void> {
+  async download(
+    sha: string,
+    size: number,
+    get: (offset: number) => Promise<Uint8Array>,
+    mtime?: number,
+  ): Promise<void> {
     const file = this.file(sha);
     for (let attempt = 1; ; attempt++) {
       let have = (await this.fs.stat(file))?.size ?? 0;
@@ -51,7 +57,7 @@ export class Incoming {
         const piece = await get(have);
         if (piece.byteLength === 0 || have + piece.byteLength > size)
           throw new Error('the length of a piece is incorrect');
-        await this.fs.append(file, piece);
+        await this.fs.append(file, piece, mtime);
         have += piece.byteLength;
       }
       if (have === size && (await gitBlobSha(await this.fs.read(file))) === sha) return;

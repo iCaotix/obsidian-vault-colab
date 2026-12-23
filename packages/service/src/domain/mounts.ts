@@ -214,6 +214,15 @@ export class Mounts {
     return { repo, head, files, unsaved };
   }
 
+  /** The files of `tree`, each with the time of its last change. */
+  async dated(r: ResolvedMount, tree: Awaited<ReturnType<Mounts['tree']>>): Promise<TreeFile[]> {
+    if (!tree.head) return tree.files;
+    const files = tree.files.map((f) => ({ path: toRepoPath(r.prefix, f.path), sha: f.sha }));
+    const unsaved = new Set(tree.unsaved.map((p) => toRepoPath(r.prefix, p)));
+    const dates = await this.repos.dates(r.repo, tree.repo, tree.head, files, unsaved);
+    return tree.files.map((f, i) => ({ ...f, mtime: dates.get(files[i]!.path)! }));
+  }
+
   /**
    * For a read of blobs. While the cached tree of the mount is that of the last
    * known working copy, this uses no lock, no fetch and no Git. Thus a read does

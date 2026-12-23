@@ -39,6 +39,17 @@ export const changersOf = (db: Db, repoId: number) =>
     repoId,
   );
 
+/** The time of the last change of each unsaved path, in milliseconds. */
+export const changeTimes = (db: Db, repoId: number): Map<string, number> =>
+  new Map(
+    db
+      .all<{ path: string; at: string }>(
+        'SELECT path, max(changed_at) AS at FROM work_changes WHERE repo_id = ? GROUP BY path',
+        repoId,
+      )
+      .map((row): [string, number] => [row.path, Date.parse(row.at)]),
+  );
+
 export const changeBytes = (db: Db, repoId: number) =>
   db.all<{ path: string; user_id: number; bytes: number }>(
     'SELECT path, user_id, bytes FROM work_changes WHERE repo_id = ?',

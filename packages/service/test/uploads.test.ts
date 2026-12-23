@@ -77,6 +77,7 @@ describe('uploads', () => {
       path: 'Media/video.mp4',
       sha: sent.json.sha,
       size: data.length,
+      mtime: expect.any(Number),
     });
     const res = await fetch(`${s.url}/mounts/${root}/blob/${sent.json.sha}`, {
       headers: { authorization: `Bearer ${s.tokens.marcel}` },

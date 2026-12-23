@@ -18,10 +18,13 @@ export interface FileStore {
   list(folder: string, failed?: (path: string) => void): Promise<LocalFile[]>;
   stat(path: string): Promise<LocalFile | null>;
   read(path: string): Promise<Uint8Array>;
-  /** Makes the parent folders if necessary. Returns the stat of the file after the write. */
-  write(path: string, data: Uint8Array): Promise<LocalFile>;
+  /**
+   * Makes the parent folders if necessary. The file gets the time `mtime`, or the
+   * time of the write. Returns the stat of the file after the write.
+   */
+  write(path: string, data: Uint8Array, mtime?: number): Promise<LocalFile>;
   /** Makes the file if it does not exist. */
-  append(path: string, data: Uint8Array): Promise<void>;
+  append(path: string, data: Uint8Array, mtime?: number): Promise<void>;
   /** Rejects if there is a file at `to`. Returns the stat of the copy. */
   copy(from: string, to: string): Promise<LocalFile>;
   remove(path: string): Promise<void>;
@@ -94,6 +97,8 @@ export interface MountContext {
    * joins the vault accepts its settings and plugins.
    */
   vaultWinsOnFirstSync: (mountPath: string) => boolean;
+  /** Mount paths of files that get the time of their last change, and not the time of the pull. */
+  keepsDate: (mountPath: string) => boolean;
   /**
    * Mount paths of notes that are live now. The service commits them. Thus the
    * sync does not change the file or the base (docs/design/live-editing.md,

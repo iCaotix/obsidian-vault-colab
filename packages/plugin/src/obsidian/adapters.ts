@@ -1,4 +1,4 @@
-import { type DataAdapter, requestUrl } from 'obsidian';
+import { type DataAdapter, type DataWriteOptions, requestUrl } from 'obsidian';
 import type { HttpRequest, HttpResponse, Transport } from '../api.ts';
 import type { FileStore, LocalFile, MountState, StateStore } from '../sync/types.ts';
 
@@ -11,6 +11,8 @@ function parent(path: string): string {
 
 const toArrayBuffer = (data: Uint8Array): ArrayBuffer =>
   data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
+
+const dated = (mtime?: number): DataWriteOptions | undefined => (mtime === undefined ? undefined : { mtime });
 
 /**
  * Uses the DataAdapter of Obsidian and not the Vault API, because the Vault API
@@ -57,9 +59,9 @@ export class AdapterFiles implements FileStore {
     return new Uint8Array(await this.adapter.readBinary(path));
   }
 
-  async write(path: string, data: Uint8Array): Promise<LocalFile> {
+  async write(path: string, data: Uint8Array, mtime?: number): Promise<LocalFile> {
     await this.ensureFolder(parent(path));
-    await this.adapter.writeBinary(path, toArrayBuffer(data));
+    await this.adapter.writeBinary(path, toArrayBuffer(data), dated(mtime));
     const st = await this.stat(path);
     if (!st) throw new Error(`the write did not make ${path}`);
     return st;
@@ -81,9 +83,9 @@ export class AdapterFiles implements FileStore {
     if (!(await this.adapter.trashSystem(path))) await this.adapter.trashLocal(path);
   }
 
-  async append(path: string, data: Uint8Array): Promise<void> {
-    if (await this.adapter.exists(path)) await this.adapter.appendBinary(path, toArrayBuffer(data));
-    else await this.write(path, data);
+  async append(path: string, data: Uint8Array, mtime?: number): Promise<void> {
+    if (await this.adapter.exists(path)) await this.adapter.appendBinary(path, toArrayBuffer(data), dated(mtime));
+    else await this.write(path, data, mtime);
   }
 
   async copy(from: string, to: string): Promise<LocalFile> {

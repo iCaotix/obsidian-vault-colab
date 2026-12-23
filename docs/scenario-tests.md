@@ -106,12 +106,12 @@ goes through the share.
 | X7 | 1,000 notes in 20 folders: first upload, first download, sync without changes, one change |
 | X8 | Alice makes the share read-only. Bob edits and deletes. Then the share can be edited again |
 | X10 | Two conflicts in one note on the same day, both by alice: the names of the copies |
-| X12 | Alice and Bob edit one note. Then Alice saves: the author and the co-author |
+| X12 | Alice and Bob edit one note. Then Alice saves: the author and the co-author. In a new test world, first save one time. If not, the save also contains the sample notes of Alice |
 | X13 | A conflict. B removes the copy, as **Show conflicts** does. Then a second conflict in the same note on the same day |
 
 ## Results of the last run
 
-The plugin after 0.14.2, with the errors for each file, the second state file and the names in NFC, on 2026-12-23, on a Mac. The column *Remotely Save* shows the result of the same
+The plugin after 0.15.0, with the time in the name of a conflict copy and the dates of files, on 2026-12-23, on a Mac. The column *Remotely Save* shows the result of the same
 scenario with Remotely Save 0.5.25 and S3.
 
 | Test | Device | Share | Remotely Save | |
@@ -132,7 +132,7 @@ scenario with Remotely Save 0.5.25 and S3.
 | R6 | ok | ok | ok | A sync that stops completes later |
 | R7 | ok | ok | ok | A live note keeps the typed text and the remote change |
 | R8 | ok | ok | surprise | |
-| R9 | surprise | surprise | surprise | [V9](#findings) |
+| R9 | ok | ok | surprise | The note keeps the time of its last edit |
 | R10 | surprise | surprise | surprise | A moves the 3 deleted files into its trash |
 | R11 | ok | ok | ok | B holds all the deletions and asks. After **Restore all**, B gets all the files again |
 | R12 | surprise | surprise | surprise | [V7](#findings) |
@@ -143,11 +143,11 @@ scenario with Remotely Save 0.5.25 and S3.
 | X3 | ok | 24 MiB: complete on B. 30 MiB: skipped with a notice. The small note of the same sync arrives |
 | X4 | ok | The upload continues from `uploads/` after the reload. The file is not in the working copy before it is complete. B never gets a part of it |
 | M2 | ok | B skips the 2 MiB file with a notice and gets the small note. After the limit is removed, B gets the file |
-| X7 | ok | The first download takes 1.6 s: [Speed of the first download](#speed-of-the-first-download) |
+| X7 | ok | The first download takes 1.4 s: [Speed of the first download](#speed-of-the-first-download) |
 | X8 | ok | Read only: the 2 changes of Bob stay on his device, with a notice. After "can edit", they go to Alice |
-| X10 | ok | The copies `note (conflict 2026-12-23 alice).md` and `… alice 2).md`. The three texts stay |
+| X10 | ok | The names of the two copies are different in their time. The three texts stay |
 | X12 | **surprise** | Bob is the author and Alice the co-author: [V5](#author-and-co-authors-of-a-save) |
-| X13 | ok | The second copy has the name of the first copy. B gets a notice for each copy |
+| X13 | ok | The second copy has a new name. B gets a notice for each copy |
 
 **What is better than Remotely Save:** conflicts never lose text. The plugin compares contents,
 not times. Thus a lost sync state gives no conflicts (R2), and edits of the same size at the same
@@ -167,7 +167,7 @@ The worst first. The column *TODO* links to the item that corrects the finding.
 | V3 | **A device without sync state brings back a deleted note.** B lost `state/`, and A deleted a note. B uploaded its copy as a new file, so the note came back on A. The edited note got a conflict copy, so no text was lost. Remotely Save does the same | R1 | [Parked](../TODO.md#parked) |
 | V5 | **The author of a save can be the wrong person.** The service counts the full size of each upload, not the size of the change | X12 | [Parked](../TODO.md#parked) |
 | V7 | **A deletion by a different Git client goes to all devices.** This is the design. `git revert` of the commit restores the files. In the mode `share`, the share pauses, and Bob keeps his copy | R3, R12 | — |
-| V9 | **Empty folders do not sync, and a pulled file gets the time of the pull.** Git stores neither | P8, R9 | [Keep the dates of a file](../TODO.md#parked) |
+| V9 | **Empty folders do not sync.** Git does not store them | P8 | — |
 
 ## Speed of the first download
 
@@ -178,7 +178,7 @@ the fetch interval 0. The file is `probe-download-interval-0.txt` in
 
 | Measurement | Time |
 | --- | --- |
-| First download in the plugin (X7) | 1.6 s |
+| First download in the plugin (X7) | 1.4 s |
 | 1,000 files in groups of 100 (`GET /mounts/{id}/blobs`) | 0.2 s, 10 requests |
 | 1,000 blob requests, one at a time | 41.1 s, 13.1 ms each, with waits after a 429 |
 | Upload of 1,000 notes in 20 requests | 10.5 s |

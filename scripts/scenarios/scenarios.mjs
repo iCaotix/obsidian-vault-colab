@@ -724,7 +724,7 @@ await scenario(
     const b = (await B.stat('T/R9/old.md')).mtime;
     return {
       verdict: a === b ? 'ok' : 'surprise',
-      observed: `A mtime=${new Date(a).toISOString()}, B mtime=${new Date(b).toISOString()} (Git does not store times)`,
+      observed: `A mtime=${new Date(a).toISOString()}, B mtime=${new Date(b).toISOString()}`,
     };
   },
 );

@@ -141,6 +141,8 @@ export const BLOB_SHA = /^[0-9a-f]{40}$/;
 const content = {
   content: z.string().optional(),
   blob: z.string().regex(BLOB_SHA).optional(),
+  /** An incorrect time of a file is not a reason to reject its change. */
+  mtime: z.number().int().positive().optional().catch(undefined),
 };
 /** This is longer than the limit of all file systems. The path check (shared/paths.ts) does the other checks. */
 const changePath = z.string().max(4096);

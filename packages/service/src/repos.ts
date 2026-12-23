@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { RepoInfo, RepoLfsInfo, RepoState, UnsavedChanger } from '@vault-colab/shared';
+import { gitBlobSha, type RepoInfo, type RepoLfsInfo, type RepoState, type UnsavedChanger } from '@vault-colab/shared';
 import type { Config } from './config.ts';
 import { type Db, now } from './db.ts';
 import { errorText, HttpError } from './errors.ts';
@@ -23,12 +23,20 @@ import { parseSshTarget, scanHostKeys } from './git/ssh.ts';
 import { currentWork, followBranch, revert, save, stage, unsavedChanges, type WorkCopy } from './git/work.ts';
 import { lfsAttributes, RepoLfs, withLfsTypes } from './lfs.ts';
 import { decryptSecret } from './security.ts';
+import { type FileDate, fileDate, fileDates, forgetFileDate, setFileDate } from './store/file-dates.ts';
 import { resetLfsUploads } from './store/lfs.ts';
 import { ownerNames } from './store/owners.ts';
 import { clearRepoDetail, repoById, setHostKey, setKnownHead, setRepoDetail, setRepoState } from './store/repos.ts';
 import type { RepoRow } from './store/rows.ts';
 import { userById } from './store/users.ts';
-import { changeBytes, changedMost, changersOf, forgetChanges, recordChange } from './store/work-changes.ts';
+import {
+  changeBytes,
+  changedMost,
+  changersOf,
+  changeTimes,
+  forgetChanges,
+  recordChange,
+} from './store/work-changes.ts';
 import { WorkBackups } from './work-backups.ts';
 
 export /** The file that tells which paths go to Git LFS. */
@@ -401,7 +409,13 @@ export class RepoManager {
   ): Promise<string> {
     const work = await stage(repo, await this.work(row, repo, await repo.head()), changes, this.ident);
     const at = now();
+    const dates = await this.datesOf(row.id, changes, Date.parse(at));
     this.db.tx(() => {
+      for (const c of changes) {
+        if (c.op === 'delete') forgetFileDate(this.db, row.id, c.path);
+        if (c.op === 'rename') forgetFileDate(this.db, row.id, c.fromPath);
+      }
+      for (const date of dates) setFileDate(this.db, row.id, date);
       for (const c of changes) {
         const sent = 'content' in c && c.content ? contentSize(c.content) : 1;
         const people = typeof by === 'number' ? new Map([[by, sent]]) : by;
@@ -413,6 +427,59 @@ export class RepoManager {
     this.noteWork(row.id, work.commit, opts.live);
     this.backups.schedule(row.id);
     return work.commit!;
+  }
+
+  /** The clock of a device can be incorrect. Thus no date is after `now`. */
+  private async datesOf(repoId: number, changes: readonly CheckedChange[], now: number): Promise<FileDate[]> {
+    const dates: FileDate[] = [];
+    for (const c of changes) {
+      if (c.op === 'delete') continue;
+      const { content, path } = c;
+      const sha = !content ? c.op === 'rename' && c.sha : 'sha' in content ? content.sha : await gitBlobSha(content);
+      // The content did not change, for example when a file moves into Git LFS.
+      if (!sha || (c.op === 'update' && sha === c.sha)) continue;
+      const moved = c.op === 'rename' && !content ? fileDate(this.db, repoId, c.fromPath) : undefined;
+      dates.push({ path, sha, mtime: Math.min(c.mtime ?? (moved?.sha === sha ? moved.mtime : now), now) });
+    }
+    return dates;
+  }
+
+  /**
+   * The time of the last change of each file, in milliseconds, by its repo path
+   * (docs/design/working-copy.md, Dates of the files). `head` is the commit of
+   * the working copy with these files. Without the lock.
+   */
+  async dates(
+    row: RepoRow,
+    repo: BareRepo,
+    head: string,
+    files: readonly { path: string; sha: string }[],
+    unsaved: ReadonlySet<string>,
+  ): Promise<Map<string, number>> {
+    const dates = new Map<string, number>();
+    const known = fileDates(this.db, row.id);
+    const missing = new Map<string, string>();
+    for (const { path, sha } of files) {
+      // Git can have two forms of one name in Unicode. The first one gives the date.
+      if (dates.has(path) || missing.has(path)) continue;
+      const date = known.get(path);
+      if (date?.sha === sha) dates.set(path, date.mtime);
+      else missing.set(path, sha);
+    }
+    if (missing.size === 0) return dates;
+    const saved = [...missing.keys()].filter((path) => !unsaved.has(path));
+    const commits = await repo.lastChanges(head, saved);
+    const changed = changeTimes(this.db, row.id);
+    const latest = Date.now();
+    this.db.tx(() => {
+      for (const [path, sha] of missing) {
+        // The service made this version, for example a merge, or no commit has the path.
+        const mtime = Math.min(commits.get(path) ?? changed.get(path) ?? latest, latest);
+        dates.set(path, mtime);
+        setFileDate(this.db, row.id, { path, sha, mtime });
+      }
+    });
+    return dates;
   }
 
   /** Git LFS of the working copy (docs/design/git-lfs.md), without the lock. Null when the repo does not use it. */

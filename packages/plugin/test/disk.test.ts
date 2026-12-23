@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -217,6 +217,36 @@ describe('the plugin file layer on disk', () => {
     for (const id of await readdir(join(laptop.dir, PLUGIN_DIR, 'state/incoming'))) {
       expect(await readdir(join(laptop.dir, PLUGIN_DIR, 'state/incoming', id))).toEqual([]);
     }
+  });
+
+  it('gives a pulled file the time of its last change, but not in the config folder', async () => {
+    const laptop = new DiskVault('alice', join(root, 'vaults', 'alice-dates'));
+    await mkdir(laptop.dir, { recursive: true });
+    laptop.api.token = alice.api.token;
+    laptop.vaultId = alice.vaultId;
+    await laptop.sync();
+    const time = async (v: DiskVault, path: string) => Math.floor((await stat(join(v.dir, path))).mtimeMs);
+    const old = new Date('2020-01-02T03:04:05.678Z');
+    const [note, film, config] = ['Dates/note.md', 'Dates/film.mp4', '.obsidian/hotkeys.json'] as const;
+    await alice.put(note, 'one\n');
+    await writeFile(join(alice.dir, film), randomBytes(5 * 1024 * 1024));
+    await alice.put(config, '{}');
+    for (const path of [note, film, config]) await utimes(join(alice.dir, path), old, old);
+    const start = Date.now() - 1000;
+    await alice.sync();
+    await laptop.sync();
+    expect(await time(laptop, note)).toBe(old.getTime());
+    expect(await time(laptop, film)).toBe(old.getTime());
+    // Obsidian finds a changed settings file by its time.
+    expect(await time(laptop, config)).toBeGreaterThan(start);
+    expect((await laptop.sync())[0]).toMatchObject({ pushed: 0, pulled: 0 });
+
+    // An edit of the same size on the pulled file goes back.
+    await laptop.put(note, 'two\n');
+    expect((await laptop.sync())[0]).toMatchObject({ pushed: 1 });
+    await alice.sync();
+    expect(await alice.text(note)).toBe('two\n');
+    expect(await time(alice, note)).toBe(await time(laptop, note));
   });
 
   describe('folders that a sync made empty', () => {

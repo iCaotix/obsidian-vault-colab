@@ -75,6 +75,16 @@ function emptyResult(): MountResult {
   };
 }
 
+/** The time for a pulled file. Without a value, it gets the time of the write. */
+const dateOf = (m: MountContext, path: string, rem: TreeFile): number | undefined =>
+  m.keepsDate(path) ? rem.mtime : undefined;
+
+/** The change with the time of the file on this device. The system can give a time with a fraction. */
+function withDate({ op, base }: PlannedPush): ChangeOp {
+  const mtime = Math.floor(base[op.path]?.mtime ?? 0);
+  return op.op === 'delete' || mtime <= 0 ? op : { ...op, mtime };
+}
+
 /** The answers of the service that pause a mount. The sync does not change local files. */
 const PAUSES = new Set<string>(['share_broken', 'branch_missing']);
 const pauseOf = (e: unknown): PauseReason | null =>
@@ -544,10 +554,11 @@ export class SyncEngine {
   private async fetch(m: MountContext, path: string, rem: TreeFile): Promise<Uint8Array | null> {
     const { sha, size } = rem;
     if (!isLarge(m, size)) return (this.groups.get(m) ?? new BlobGroups(this.api, m.id, [])).blob(sha);
-    await this.incoming(m).download(sha, size, (offset) => {
+    const get = (offset: number) => {
       m.progress?.({ direction: 'receive', vaultPath: m.folder + path, done: offset, size });
       return this.api.blobPart(m.id, sha, offset, Math.min(m.limits.pieceBytes, size - offset));
-    });
+    };
+    await this.incoming(m).download(sha, size, get, dateOf(m, path, rem));
     return null;
   }
 
@@ -565,7 +576,7 @@ export class SyncEngine {
     const check = () => this.mustBeUnchanged(vaultPath, loc);
     if (content) {
       await check();
-      const write = () => this.fs.write(vaultPath, content);
+      const write = () => this.fs.write(vaultPath, content, dateOf(m, path, rem));
       const stat = await (loc ? write() : this.create(vaultPath, write));
       st.files[path] = { sha: rem.sha, size: stat.size, mtime: stat.mtime };
       await this.keepBase(m, path, rem.sha, async () => content);
@@ -652,7 +663,7 @@ export class SyncEngine {
     let bytes = 0;
     const flush = async () => {
       if (chunk.length === 0) return;
-      const { head } = await this.api.changes(m.id, { changes: chunk.map((p) => p.op) });
+      const { head } = await this.api.changes(m.id, { changes: chunk.map(withDate) });
       for (const p of chunk) {
         for (const [path, entry] of Object.entries(p.base)) {
           if (entry) st.files[path] = entry;

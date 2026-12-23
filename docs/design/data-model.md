@@ -89,6 +89,17 @@ The service never uses an id again. All the tables with ids that the API gives o
 | `repo_id`, `user_id` | integer | Together the primary key: many users for each repo, many repos for each user |
 | `added_by` | integer | References `users` |
 
+## file_dates
+
+The time of the last change of each file ([Working copy and Save](working-copy.md)). `repo_id` and `path` are together the primary key.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `repo_id` | integer | References `repos` |
+| `path` | text | Repo path |
+| `sha` | text | The blob of the file at that time. The row applies only to this blob |
+| `mtime` | integer | In milliseconds |
+
 ## lfs_blobs
 
 Git LFS ([Git LFS per repo](git-lfs.md)). A pointer blob in a tree of the repo, and the content of its object. Trees, diffs and blob reads show the content in place of the pointer.

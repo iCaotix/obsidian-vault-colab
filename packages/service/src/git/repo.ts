@@ -233,6 +233,38 @@ export class BareRepo {
     return renames;
   }
 
+  /**
+   * The author date of the newest commit that changed each path, in milliseconds.
+   * The paths are in NFC. Git stops when all of them have a date. A path that no
+   * commit changed is not in the map.
+   */
+  async lastChanges(commit: string, paths: Iterable<string>): Promise<Map<string, number>> {
+    const dates = new Map<string, number>();
+    const open = new Set(paths);
+    if (open.size === 0) return dates;
+    // A merge gives only the files that are different from all its parents.
+    const log = gitStream(['log', '-z', '-c', '--name-only', '--no-renames', '--format=%x02%at', commit], {
+      cwd: this.dir,
+    });
+    let date = 0;
+    let rest = '';
+    // Each commit: "\x02<seconds>\0", then "\n" and its paths, each with "\0".
+    for await (const chunk of log.setEncoding('utf8') as AsyncIterable<string>) {
+      const parts = (rest + chunk).split('\0');
+      rest = parts.pop()!;
+      for (const part of parts) {
+        if (part.startsWith('\x02')) {
+          date = Number(part.slice(1)) * 1000;
+          continue;
+        }
+        const path = part.replace(/^\n/, '').normalize('NFC');
+        if (open.delete(path)) dates.set(path, date);
+      }
+      if (open.size === 0) break;
+    }
+    return dates;
+  }
+
   async commitTree(tree: string, parent: string | null, message: string, author: Identity, committer: Identity) {
     const args = ['commit-tree', tree];
     if (parent) args.push('-p', parent);

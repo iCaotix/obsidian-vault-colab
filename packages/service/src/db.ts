@@ -437,6 +437,16 @@ CREATE TABLE lfs_blobs (
 );
 CREATE UNIQUE INDEX lfs_blobs_content ON lfs_blobs (repo_id, content_sha);`;
 
+/** The time of the last change of each file, in milliseconds (docs/design/working-copy.md, Dates of the files). */
+const SCHEMA_V18 = `
+CREATE TABLE file_dates (
+  repo_id INTEGER NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
+  path TEXT NOT NULL,
+  sha TEXT NOT NULL,
+  mtime INTEGER NOT NULL,
+  PRIMARY KEY (repo_id, path)
+);`;
+
 interface Migration {
   sql: string;
   /** Makes new tables for tables that other tables reference. Run it with foreign keys off, and then examine them. */
@@ -465,6 +475,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { sql: SCHEMA_V15 },
   { sql: SCHEMA_V16 },
   { sql: SCHEMA_V17 },
+  { sql: SCHEMA_V18 },
 ];
 
 export type Row = Record<string, SQLInputValue>;

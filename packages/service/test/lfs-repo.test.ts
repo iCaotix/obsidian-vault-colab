@@ -71,7 +71,7 @@ describe('a repo with Git LFS', () => {
   it('shows the content of a pointer in the tree and in a blob read, also in a group', async () => {
     const { files } = await tree();
     const pic = files.find((f) => f.path === 'pic.png')!;
-    expect(pic).toEqual({ path: 'pic.png', sha: gitSha(picture), size: picture.length });
+    expect(pic).toEqual({ path: 'pic.png', sha: gitSha(picture), size: picture.length, mtime: expect.any(Number) });
     expect(await blob(pic.sha)).toEqual(picture);
     const res = await s.app.request(`/mounts/${mount}/blobs?shas=${pic.sha}`, {
       headers: { authorization: `Bearer ${s.tokens.marcel}` },
@@ -140,7 +140,12 @@ describe('a repo with Git LFS', () => {
     await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
       changes: [{ op: 'create', path: 'big.png', blob: sha }],
     });
-    expect((await tree()).files.find((f) => f.path === 'big.png')).toEqual({ path: 'big.png', sha, size: big.length });
+    expect((await tree()).files.find((f) => f.path === 'big.png')).toEqual({
+      path: 'big.png',
+      sha,
+      size: big.length,
+      mtime: expect.any(Number),
+    });
     await s.save('marcel', mount);
     expect(parsePointer((await onHost('big.png'))!)).toEqual({ oid: oidOf(big), size: big.length });
     expect(host.objects.get(oidOf(big))?.length).toBe(big.length);
@@ -196,7 +201,7 @@ describe('a repo with Git LFS', () => {
     await git(['-c', 'user.name=O', '-c', 'user.email=o@x', 'commit', '--quiet', '-m', 'other'], { cwd: work });
     await git(['push', '--quiet', 'origin', 'main'], { cwd: work });
     const f = (await tree()).files.find((x) => x.path === 'other.png')!;
-    expect(f).toEqual({ path: 'other.png', sha: gitSha(other), size: other.length });
+    expect(f).toEqual({ path: 'other.png', sha: gitSha(other), size: other.length, mtime: expect.any(Number) });
     expect(await blob(f.sha)).toEqual(other);
   });
 });

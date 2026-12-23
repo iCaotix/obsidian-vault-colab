@@ -7,15 +7,20 @@ const person = { GIT_AUTHOR_NAME: 'O', GIT_AUTHOR_EMAIL: 'o@x', GIT_COMMITTER_NA
 /**
  * Makes a commit on `ref` in a bare repo, without a checkout. Thus the paths can
  * be different only in letter case or in their form of Unicode, which the disk of
- * a Mac cannot hold. Null deletes a file. Returns the commit.
+ * a Mac cannot hold. Null deletes a file. `authorDate` is in milliseconds. Returns the commit.
  */
 export async function commitTo(
   repo: string,
   ref: string,
   files: Iterable<readonly [path: string, text: string | null]>,
   parent = ref,
+  authorDate = Date.now(),
 ): Promise<string> {
-  const env = { ...person, GIT_INDEX_FILE: join(repo, `test-index-${randomUUID()}`) };
+  const env = {
+    ...person,
+    GIT_AUTHOR_DATE: new Date(authorDate).toISOString(),
+    GIT_INDEX_FILE: join(repo, `test-index-${randomUUID()}`),
+  };
   const run = async (args: string[], input?: string) =>
     (await git(args, { cwd: repo, env, ...(input === undefined ? {} : { input }) })).stdout.toString().trim();
   await run(['read-tree', parent]);

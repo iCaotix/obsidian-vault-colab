@@ -63,7 +63,9 @@ export function mountRoutes(deps: Deps) {
 
   r.get('/mounts/:id/tree', async (c) => {
     const r = mounts.resolve(param(c, 'id'), c.get('user').id);
-    const { head, files, unsaved } = await mounts.tree(r);
+    const tree = await mounts.tree(r);
+    const { head, unsaved } = tree;
+    const files = await mounts.dated(r, tree);
     // The sync of the owner also finds a missing folder, for example after a push from a different Git client.
     if (!r.share) await mounts.refreshShares(r.repo);
     const ignore = mountIgnore(r.repo.ignore, r.prefix);

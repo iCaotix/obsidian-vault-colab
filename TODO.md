@@ -262,12 +262,6 @@ These are the ideas:
   - It tells the time for each step.
   - The user can export it. A user of Remotely Save thought that the plugin deleted notes, but
     the cause was their own script.
-- **Keep the dates of a file**. A pulled file gets the time of the pull. Thus a list sorted by
-  the modified time mixes old notes of other users with the notes of today.
-
-  Solution: write the file with the time of its last change, which `DataWriteOptions` of Obsidian
-  accept. The service must send this time with the tree. It comes from the change, or from the
-  commit for a saved file. Remotely Save writes files in this way.
 - **Commands for the command line of Obsidian**. `registerCliHandler` adds the commands of a
   plugin: status, sync now, save with a message, unsaved files and conflicts. They are for
   scripts and for the [test procedure](docs/obsidian-test.md), which is manual now.

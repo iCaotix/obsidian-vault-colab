@@ -12,8 +12,8 @@ export class MemoryFiles implements FileStore {
   /** The paths that went to the trash, in their sequence. */
   readonly trashed: string[] = [];
 
-  set(path: string, text: string): void {
-    this.files.set(path, { data: new TextEncoder().encode(text), mtime: clock++ });
+  set(path: string, text: string, mtime = clock++): void {
+    this.files.set(path, { data: new TextEncoder().encode(text), mtime });
   }
 
   text(path: string): string | undefined {
@@ -42,8 +42,8 @@ export class MemoryFiles implements FileStore {
     return f.data;
   }
 
-  async write(path: string, data: Uint8Array): Promise<LocalFile> {
-    const f = { data: new Uint8Array(data), mtime: clock++ };
+  async write(path: string, data: Uint8Array, mtime = clock++): Promise<LocalFile> {
+    const f = { data: new Uint8Array(data), mtime };
     this.files.set(path, f);
     return { path, size: data.byteLength, mtime: f.mtime };
   }
@@ -57,8 +57,8 @@ export class MemoryFiles implements FileStore {
     this.trashed.push(path);
   }
 
-  async append(path: string, data: Uint8Array): Promise<void> {
-    await this.write(path, Buffer.concat([this.files.get(path)?.data ?? new Uint8Array(), data]));
+  async append(path: string, data: Uint8Array, mtime?: number): Promise<void> {
+    await this.write(path, Buffer.concat([this.files.get(path)?.data ?? new Uint8Array(), data]), mtime);
   }
 
   async copy(from: string, to: string): Promise<LocalFile> {
