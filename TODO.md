@@ -129,7 +129,19 @@ Do this work after P2.
 
 | Item | Type | Size | Work |
 | --- | --- | --- | --- |
+| [End the sessions at peers when one device is ended](#end-the-sessions-at-peers-when-one-device-is-ended) | Problem | `S` | Implementation |
 | [Sealed repos: hide the notes from the operator of the service](#sealed-repos-hide-the-notes-from-the-operator-of-the-service) | Feature | `! L` | Testing by human, decision, implementation |
+
+### End the sessions at peers when one device is ended
+
+A user can end the session of one device with **Logged-in devices**, for example of a lost phone.
+The admin can do the same in the admin page. The service then does not tell the peers. Thus the
+lost device keeps the folders from peers, because a session in use is extended. A new password
+ends these sessions.
+
+**Solution:** write the rows into `session_ends` in the transaction that ends the session, as for a
+new password ([Federation](docs/design/federation.md)). The peers then end all the sessions of the
+user. The devices that are still logged in get new ones.
 
 ### Sealed repos: hide the notes from the operator of the service
 
