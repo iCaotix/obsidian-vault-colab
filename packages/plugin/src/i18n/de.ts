@@ -186,6 +186,10 @@ export const de: Texts = {
   'sync.vaultGone':
     'Der für dieses Gerät gewählte Vault existiert nicht mehr. Wähle in den Einstellungen einen anderen.',
   'sync.unreachable': 'Vault Collab ist nicht erreichbar.',
+  'version.client':
+    'Das Plugin auf diesem Gerät ist zu alt für den Dienst. Aktualisiere das Plugin Vault Collab. Bis dahin wird nichts synchronisiert.',
+  'version.service':
+    'Der Dienst ist zu alt für das Plugin auf diesem Gerät. Die Person, die ihn betreibt, muss ihn aktualisieren. Bis dahin wird nichts synchronisiert.',
   'sync.loggedOut':
     'Dieses Gerät wurde bei Vault Collab abgemeldet. Melde dich wieder an oder öffne einen neuen Einrichtungslink vom Admin.',
   'sync.vaultLabel': 'Vault',

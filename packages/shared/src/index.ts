@@ -7,3 +7,4 @@ export * from './paths.ts';
 export * from './protocol.ts';
 export * from './snapshot.ts';
 export * from './text.ts';
+export * from './version.ts';

@@ -101,7 +101,7 @@ export class WebPageCommands {
     id: string,
   ): Promise<string | { target: TFile | TFolder; key: string; info: SnapshotInfo; me: MeResponse }> {
     const me = await this.core.refreshMe();
-    if (!me) return t(this.core.settings.token ? 'sync.unreachable' : 'need.login');
+    if (!me) return this.core.settings.token ? this.core.unreachableText : t('need.login');
     const info = me.snapshots.find((p) => p.id === id);
     if (!info?.share?.path) return t('webPage.gone');
     const { path, key } = info.share;

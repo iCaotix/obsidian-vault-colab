@@ -1,3 +1,4 @@
+import { PROTOCOL, PROTOCOL_HEADER, protocolHeader } from '@vault-collab/shared';
 import type { z } from 'zod';
 
 // The token is in sessionStorage. Thus it goes away with the tab.
@@ -49,7 +50,7 @@ export function onSessionEnd(handler: (message: string) => void): void {
 
 /** A 401 ends the session. Other errors throw an ApiError. */
 export async function api<T = void>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { [PROTOCOL_HEADER]: protocolHeader(PROTOCOL) };
   if (token) headers.authorization = `Bearer ${token}`;
   if (body !== undefined) headers['content-type'] = 'application/json';
   const res = await fetch(path, { method, headers, body: body === undefined ? null : JSON.stringify(body) });

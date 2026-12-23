@@ -14,5 +14,8 @@ can install and update the plugin with [BRAT](https://github.com/TfTHacker/obsid
 
 `npm run release:plugin` builds the same files locally, in `packages/plugin/dist/`.
 
+Before a release that changes the messages between the plugin, the service and the peers, read
+[Upgrades](design/development.md#upgrades). It tells when to increase the protocol version.
+
 Before a release that changes the sync, the working copy or the shares, run the
 [scenario tests](scenario-tests.md) and compare the results with the last run.

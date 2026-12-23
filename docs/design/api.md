@@ -43,6 +43,17 @@ The plugin uses a JSON API. All the endpoints must have a session. The exception
 
 Root mounts and share mounts have ids from the same table. Thus all sync calls have the same form.
 
+## Versions
+
+The plugin, the admin page and the services send the version of the protocol in the header `x-vault-collab-protocol`, with each request and each answer. An example is `3/2`: the sender has version 3, and can operate with version 2 or newer on the other side. A side without the header has version 1.
+
+- The service examines the version before the session. If the two sides cannot operate together, the answer is `426 protocol_version`. Its field `outdated` gives the side that must be updated, `client` or `service`.
+- The plugin also examines each answer, because an older service possibly does not know the version that the plugin needs. The sync then stops before it changes a file, and a notice tells which side to update. For a folder from a peer, only the sync of that folder stops.
+- A service does the same with the requests and the answers of its peers ([Federation](federation.md)).
+- The routes for browsers and for the health check have no such check: the files of the admin page, `/s/…` and `/healthz`.
+
+`PROTOCOL` in `packages/shared/src/version.ts` contains the version of this repo, and [Upgrades](development.md#upgrades) tells when to increase it.
+
 ## Commit request
 
 ```json

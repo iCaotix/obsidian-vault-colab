@@ -1,5 +1,12 @@
 import { createHash } from 'node:crypto';
-import type { FederationAbout } from '@vault-collab/shared';
+import {
+  type FederationAbout,
+  outdatedSide,
+  PROTOCOL,
+  PROTOCOL_HEADER,
+  parseProtocol,
+  protocolHeader,
+} from '@vault-collab/shared';
 import type { Context, MiddlewareHandler } from 'hono';
 import type { Db } from '../db.ts';
 import { HttpError } from '../errors.ts';
@@ -191,11 +198,16 @@ async function limitedText(res: Response): Promise<string> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-async function send<T>(who: string, url: URL, init: RequestInit): Promise<T> {
+async function send<T>(who: string, url: URL, init: RequestInit & { headers?: Record<string, string> }): Promise<T> {
   let res: Response;
   let text: string;
   try {
-    res = await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(PEER_TIMEOUT_MS) });
+    res = await fetch(url, {
+      ...init,
+      headers: { ...init.headers, [PROTOCOL_HEADER]: protocolHeader(PROTOCOL) },
+      redirect: 'error',
+      signal: AbortSignal.timeout(PEER_TIMEOUT_MS),
+    });
     text = await limitedText(res);
   } catch (err) {
     const why = err instanceof Error ? (err.cause instanceof Error ? err.cause.message : err.message) : String(err);
@@ -216,6 +228,11 @@ async function send<T>(who: string, url: URL, init: RequestInit): Promise<T> {
       `${who} answered ${res.status}${typeof message === 'string' ? `: ${message}` : ''}`.slice(0, 500),
       { peer_status: res.status, peer_error: typeof error === 'string' ? error : null },
     );
+  }
+  const side = outdatedSide(PROTOCOL, parseProtocol(res.headers.get(PROTOCOL_HEADER)));
+  if (side) {
+    const [old, other] = side === 'other' ? [who, 'this service'] : ['this service', who];
+    throw new HttpError(502, 'peer_protocol', `${old} is too old for ${other} and must be updated`);
   }
   return parsed as T;
 }

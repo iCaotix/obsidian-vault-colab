@@ -7,6 +7,8 @@ export class ApiError extends Error {
   readonly paths: string[];
   /** For `upload_offset`: the position where the next piece starts. */
   readonly received: number | null;
+  /** For `protocol_version`: the side that must be updated. */
+  readonly outdated: 'client' | 'service' | null;
 
   constructor(status: number, body: ErrorResponse | null) {
     super(body?.message ?? body?.error ?? `HTTP ${status}`);
@@ -15,5 +17,6 @@ export class ApiError extends Error {
     this.code = body?.error ?? `http_${status}`;
     this.paths = body?.paths ?? [];
     this.received = body?.received ?? null;
+    this.outdated = body?.outdated ?? null;
   }
 }

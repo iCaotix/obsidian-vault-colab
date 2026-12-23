@@ -10,6 +10,33 @@ const json = (status: number, body: unknown): HttpResponse => ({
 });
 
 describe('ApiClient', () => {
+  it('accepts no answer of a service that is too old, and gives the side that the service names', async () => {
+    let answer: HttpResponse = json(200, { head: null, files: [] });
+    let sent: HttpRequest | null = null;
+    const client = new ApiClient('http://x', 't', async (req) => {
+      sent = req;
+      return answer;
+    });
+    client.protocol = { version: 3, oldest: 2 };
+    const outdated = () =>
+      client.tree(1).then(
+        () => null,
+        (e: ApiError) => [e.status, e.outdated],
+      );
+    // A service from before the header.
+    expect(await outdated()).toEqual([426, 'service']);
+    expect(sent!.headers['x-vault-collab-protocol']).toBe('3/2');
+    answer.headers = { 'x-vault-collab-protocol': '2/1' };
+    expect(await outdated()).toBeNull();
+    answer.headers = { 'x-vault-collab-protocol': '5/4' };
+    expect(await outdated()).toEqual([426, 'client']);
+    // The error page of a proxy tells nothing about the version of the service.
+    answer = json(502, null);
+    expect(await outdated()).toEqual([502, null]);
+    answer = json(426, { error: 'protocol_version', outdated: 'client' });
+    expect(await outdated()).toEqual([426, 'client']);
+  });
+
   it('waits after a 429 for the time that the service gives, then tries again', async () => {
     const answers = [json(429, { error: 'rate_limited', retry_after: 2 }), json(429, { error: 'rate_limited' })];
     const waits: number[] = [];

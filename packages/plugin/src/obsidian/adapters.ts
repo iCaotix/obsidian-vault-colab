@@ -260,5 +260,6 @@ export const obsidianTransport: Transport = async (req: HttpRequest): Promise<Ht
     params.contentType = 'application/octet-stream';
   }
   const res = await requestUrl(params);
-  return { status: res.status, bytes: new Uint8Array(res.arrayBuffer) };
+  const headers = Object.fromEntries(Object.entries(res.headers).map(([name, value]) => [name.toLowerCase(), value]));
+  return { status: res.status, bytes: new Uint8Array(res.arrayBuffer), headers };
 };

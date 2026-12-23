@@ -12,6 +12,7 @@ import { defaultIgnore, type IgnoreMatcher, ignoreMatcher } from '../sync/ignore
 // this object and only the other parts that it calls.
 
 export function message(e: unknown): string {
+  if (e instanceof ApiError && e.outdated) return t(e.outdated === 'client' ? 'version.client' : 'version.service');
   return e instanceof Error ? e.message : String(e);
 }
 
@@ -25,6 +26,8 @@ export class Core {
   readonly pluginDir: string;
   /** The last /me answer, for use between syncs. */
   me: MeResponse | null = null;
+  /** The versions of the plugin and the service cannot operate together. From the last /me request. */
+  private versionError: ApiError | null = null;
   private readonly store: (settings: Settings) => Promise<void>;
   private ignoredCache: { text: string; match: IgnoreMatcher } | null = null;
   private readonly meListeners = new Set<() => void>();
@@ -85,7 +88,9 @@ export class Core {
   async refreshMe(): Promise<MeResponse | null> {
     try {
       this.me = await this.api.me();
+      this.versionError = null;
     } catch (e) {
+      this.versionError = e instanceof ApiError && e.outdated ? e : null;
       if (e instanceof ApiError && e.status === 401) await this.forgetSession();
       return null;
     }
@@ -123,10 +128,15 @@ export class Core {
     this.forgetListeners.add(listener);
   }
 
+  /** After refreshMe returned null for a device that is logged in. */
+  get unreachableText(): string {
+    return this.versionError ? message(this.versionError) : t('sync.unreachable');
+  }
+
   /** For commands: a new /me answer. If the result is null, a notice tells why. */
   async requireMe(): Promise<MeResponse | null> {
     const me = this.settings.token ? await this.refreshMe() : null;
-    if (!me) new Notice(t(this.settings.token ? 'sync.unreachable' : 'need.login'));
+    if (!me) new Notice(this.settings.token ? this.unreachableText : t('need.login'));
     return me;
   }
 

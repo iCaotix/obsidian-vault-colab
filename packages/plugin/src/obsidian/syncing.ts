@@ -90,8 +90,8 @@ export class Syncing {
       const vault = me && core.currentVault();
       if (!me || !vault) {
         // There was no answer, or the answer ended the session of this device (refreshMe deleted it).
-        const why = me ? 'sync.vaultGone' : core.settings.token ? 'sync.unreachable' : 'sync.loggedOut';
-        this.notify(quiet, t(why));
+        const noMe = () => (core.settings.token ? core.unreachableText : t('sync.loggedOut'));
+        this.notify(quiet, me ? t('sync.vaultGone') : noMe());
         return null;
       }
       // Renames that occur during this run are after these.

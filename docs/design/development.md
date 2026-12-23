@@ -146,7 +146,14 @@ The tests start their services from one fixture, `test/service.ts`. Each `descri
 
 ## Upgrades
 
-The plugin and the service are released together, and the protocol between them has no fields for other versions. Update the service first, then the plugin on the devices. Update peers at the same time.
+The plugin and the service are released together. Update the service first, then the plugin on the devices. The versions of a device, a service and its peers can be different, if their [protocol versions](api.md#versions) can operate together. If not, the sync stops and tells which side to update.
+
+A change of the protocol can increase one or the two numbers of `PROTOCOL` in `packages/shared/src/version.ts`:
+
+- **`version`:** the other side must know that this side has a new function or a new field.
+- **`oldest`:** also set it to the new version if a side with an older version loses data, shows incorrect data or gets errors. All the devices, services and peers with an older version then stop until their update. Thus do this only if there is no other solution.
+
+A new field that an older side ignores without a bad effect changes neither of the two.
 
 When the service starts, it changes a database of an older schema version to its own version (`SCHEMA_VERSION` and `MIGRATIONS` in `db.ts`), in one transaction. If there is no migration for the version, or the version is newer, it stops and does not change the database.
 

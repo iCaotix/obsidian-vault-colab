@@ -1,6 +1,14 @@
 import { join } from 'node:path';
 import { getConnInfo } from '@hono/node-server/conninfo';
-import { CLIENT_VERSION_HEADER, PathError } from '@vault-collab/shared';
+import {
+  CLIENT_VERSION_HEADER,
+  outdatedSide,
+  PathError,
+  PROTOCOL,
+  PROTOCOL_HEADER,
+  parseProtocol,
+  protocolHeader,
+} from '@vault-collab/shared';
 import { type Context, Hono } from 'hono';
 import { logger } from 'hono/logger';
 import { secureHeaders } from 'hono/secure-headers';
@@ -104,6 +112,8 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
     app.use('*', (c, next) => (c.req.path === '/healthz' ? next() : log(c, next)));
   }
 
+  const protocol = () => config.protocol ?? PROTOCOL;
+
   // --- cache -------------------------------------------------------------------
 
   // A client must not store the answers of the service. requestUrl of Obsidian
@@ -114,6 +124,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   app.use('*', async (c, next) => {
     await next();
     if (!c.res.headers.has('cache-control')) c.res.headers.set('cache-control', 'no-store');
+    c.res.headers.set(PROTOCOL_HEADER, protocolHeader(protocol()));
   });
 
   // --- rate limits (docs/design/security.md, Trust boundaries) ----------------
@@ -220,7 +231,6 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   // --- without a session -------------------------------------------------------
 
   app.get('/healthz', (c) => c.json({ ok: true }));
-  app.route('/federation/v1', federationRoutes(federation));
 
   // The admin page is static files that do not require a session. The page logs
   // in through /login, and only an admin gets access.
@@ -253,8 +263,26 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   // Browsers ask for it automatically. Without this route, the answer is 401.
   app.get('/favicon.ico', (c) => c.body(null, 204));
 
-  app.route('/', publicAccountRoutes(deps));
   app.route('/', pageRoutes(deps, pagesByAddress, clientAddress));
+
+  // docs/design/api.md, Versions. The routes above are for browsers, which send
+  // no version. All the others are for the plugin, the admin page and the peers.
+  app.use('*', async (c, next) => {
+    const own = protocol();
+    const theirs = parseProtocol(c.req.header(PROTOCOL_HEADER));
+    const side = outdatedSide(own, theirs);
+    if (side) {
+      const [message, outdated] =
+        side === 'other'
+          ? [`the client has version ${theirs.version} of the protocol. This service needs ${own.oldest}`, 'client']
+          : [`this service has version ${own.version} of the protocol. The client needs ${theirs.oldest}`, 'service'];
+      throw new HttpError(426, 'protocol_version', message, { outdated });
+    }
+    await next();
+  });
+
+  app.route('/federation/v1', federationRoutes(federation));
+  app.route('/', publicAccountRoutes(deps));
 
   // --- the session -------------------------------------------------------------
 

@@ -1,4 +1,5 @@
 import { join, resolve } from 'node:path';
+import type { ProtocolRange } from '@vault-collab/shared';
 import { SERVER_NAME } from './federation/identity.ts';
 import { allowedHosts } from './git/hosts.ts';
 import type { RateLimits } from './ratelimit.ts';
@@ -50,6 +51,8 @@ export interface Config {
   accessLog?: boolean;
   /** Values that replace the default limits. Tests use small values. */
   rateLimits?: Partial<RateLimits>;
+  /** It replaces the version of the protocol. Only for tests. */
+  protocol?: ProtocolRange;
   /** The maximum time without progress in the transfer of a file (http/transfers.ts). Tests use a shorter time. */
   stallMs?: number;
 }

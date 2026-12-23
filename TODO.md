@@ -378,7 +378,6 @@ rules apply: use the ideas, never the code.
 | Item | Area | Type | Size | Work |
 | --- | --- | --- | --- | --- |
 | [Use the plugin with other people before new features](#use-the-plugin-with-other-people-before-new-features) | Architecture | Test | `M?` | Decision, testing by human |
-| [Add a version to the protocol](#add-a-version-to-the-protocol) | Architecture | Problem | `M?` | Implementation |
 | [Separate the Git work from the service](#separate-the-git-work-from-the-service) | Architecture | Feature | `! L?` | Decision, implementation |
 | [Use one rule for conflicts in open and closed notes](#use-one-rule-for-conflicts-in-open-and-closed-notes) | Architecture | Problem | `! M?` | Decision, implementation |
 | [Protect API keys and plugin code in .obsidian](#protect-api-keys-and-plugin-code-in-obsidian) | Architecture | Problem | `! M?` | Decision, implementation |
@@ -421,8 +420,7 @@ keeps as little content as possible, and can run on a different server than Git.
 If not, remove [sealed repos](#sealed-repos-hide-the-notes-from-the-operator-of-the-service) and
 [the separate Git part](#separate-the-git-work-from-the-service) from this file.
 
-**Sequence:** first [add a version to the protocol](#add-a-version-to-the-protocol). Then make
-the main decision before more features, because the sealed repos depend on it.
+Make this decision before more features, because the sealed repos depend on it.
 
 **What stays:**
 
@@ -443,16 +441,6 @@ service is not [on the public internet](#put-the-service-on-the-public-internet)
 Their problems then set the priorities.
 
 **Decision:** do new features wait until the end of this test?
-
-### Add a version to the protocol
-
-The plugin and the service must have the same version, and peers must update at the same time.
-This is not reliable when a peer has a different admin, or when BRAT updates a device before
-the service.
-
-**Solution:** the plugin and the service tell each other the versions and the functions that
-they support, and services do the same with their peers. If two versions cannot operate
-together, the sync stops with a clear message and changes no files.
 
 ### Separate the Git work from the service
 

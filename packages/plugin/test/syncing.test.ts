@@ -59,6 +59,21 @@ const offline = () => {
 };
 
 describe('a sync of the vault', () => {
+  it('changes no files when the versions cannot operate together, and tells what to update', async () => {
+    let outdated: 'client' | 'service' = 'client';
+    const me = async () => {
+      throw new ApiError(426, { error: 'protocol_version', outdated });
+    };
+    const { core, syncing, runs } = setup(undefined, { api: { me } });
+    expect(await syncing.sync(false)).toBeNull();
+    outdated = 'service';
+    expect(await core.requireMe()).toBeNull();
+    expect(runs).toEqual([]);
+    expect(core.settings.token).toBe('t');
+    expect(shown[0]).toMatch(/^The plugin on this device is too old/);
+    expect(shown[1]).toMatch(/^The service is too old/);
+  });
+
   it('syncs the repo first, then the shared folders, and returns the paths that it wrote', async () => {
     const { syncing, runs, lines, held } = setup((m) => ({
       changedLocally: [`${m.folder}a.md`],

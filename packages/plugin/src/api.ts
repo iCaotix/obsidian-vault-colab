@@ -18,9 +18,14 @@ import {
   type MountInfo,
   type OwnedShareInfo,
   type OwnSetupLinkRequest,
+  outdatedSide,
   type PeerAssertion,
   type PeerUsersResponse,
   type PieceResponse,
+  PROTOCOL,
+  PROTOCOL_HEADER,
+  parseProtocol,
+  protocolHeader,
   type RegisterRequest,
   type RepoInfo,
   type RevertRequest,
@@ -58,6 +63,8 @@ export interface HttpRequest {
 export interface HttpResponse {
   status: number;
   bytes: Uint8Array;
+  /** The names are in lower case. */
+  headers?: Record<string, string>;
 }
 
 /** In the plugin, this is requestUrl of Obsidian. In tests, it is the service app itself. */
@@ -85,6 +92,8 @@ export class ApiClient implements SyncApi {
    * when the service ended it. It then sends the request one more time.
    */
   renew: (() => Promise<string>) | null = null;
+  /** Only a test changes it. */
+  protocol = PROTOCOL;
   private readonly transport: Transport;
   private readonly wait: (ms: number) => Promise<void>;
 
@@ -98,7 +107,7 @@ export class ApiClient implements SyncApi {
   /** A Uint8Array body goes as raw bytes, and all other bodies go as JSON. */
   private async request(method: string, path: string, body?: unknown): Promise<HttpResponse> {
     if (!this.token && this.renew) this.token = await this.renew();
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { [PROTOCOL_HEADER]: protocolHeader(this.protocol) };
     if (this.token) headers.authorization = `Bearer ${this.token}`;
     if (ApiClient.version) headers[CLIENT_VERSION_HEADER] = ApiClient.version;
     const req: HttpRequest = { method, url: `${this.baseUrl}${path}`, headers };
@@ -112,7 +121,10 @@ export class ApiClient implements SyncApi {
     let renewed = false;
     for (let attempt = 0; ; attempt++) {
       const res = await this.transport(req);
-      if (res.status < 400) return res;
+      if (res.status < 400) {
+        this.checkProtocol(res);
+        return res;
+      }
       if (res.status === 401 && this.renew && !renewed) {
         renewed = true;
         this.token = await this.renew();
@@ -132,6 +144,18 @@ export class ApiClient implements SyncApi {
       }
       throw new ApiError(res.status, parsed);
     }
+  }
+
+  /**
+   * The service rejects a plugin that is too old. This is for the opposite: a
+   * service from before the version that this plugin needs. Thus no answer of
+   * such a service changes a file.
+   */
+  private checkProtocol(res: HttpResponse): void {
+    const side = outdatedSide(this.protocol, parseProtocol(res.headers?.[PROTOCOL_HEADER]));
+    if (!side) return;
+    const outdated = side === 'own' ? 'client' : 'service';
+    throw new ApiError(426, { error: 'protocol_version', message: `the ${outdated} is too old`, outdated });
   }
 
   private async json<T>(method: string, path: string, body?: unknown): Promise<T> {

@@ -174,7 +174,8 @@ git pull
 docker compose up -d --build
 ```
 
-Also update the plugin on the devices. The plugin and the service are released together.
+Also update the plugin on the devices. The plugin and the service are released together. If a
+plugin and the service are too different, the device stops its sync and tells which one to update.
 [Upgrades](design/development.md#upgrades) tells you how the versions operate together.
 
 ## Backups

@@ -500,6 +500,8 @@ export interface ErrorResponse {
   retry_after?: number;
   /** For `upload_offset`: the position at which the next piece starts. */
   received?: number;
+  /** For `protocol_version`: the side that must be updated. */
+  outdated?: 'client' | 'service';
 }
 
 // --- federation -------------------------------------------------------------

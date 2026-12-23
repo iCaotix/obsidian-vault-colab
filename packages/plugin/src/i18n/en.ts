@@ -174,6 +174,10 @@ export const en = {
   'sync.running': 'syncing…',
   'sync.vaultGone': 'The vault of this device does not exist. Choose a different vault in the settings.',
   'sync.unreachable': 'Cannot reach Vault Collab.',
+  'version.client':
+    'The plugin on this device is too old for the service. Update the Vault Collab plugin. Until then, nothing syncs.',
+  'version.service':
+    'The service is too old for the plugin on this device. The person who runs it must update it. Until then, nothing syncs.',
   'sync.loggedOut': 'This device is logged out of Vault Collab. Log in again, or open a new setup link from the admin.',
   'sync.vaultLabel': 'vault',
   'sync.runningMount': 'syncing {label}…',
