@@ -494,7 +494,7 @@ export const de: Texts = {
   'command.shareWebPage': 'Aktuelle Notiz als Webseite teilen',
   'webPage.title': 'Als Webseite teilen',
   'webPage.intro':
-    'Alle mit dem Link können eine Kopie von {name} lesen, so wie es jetzt aussieht, mit deinem Theme. Spätere Änderungen sind nicht auf der Seite. Die Seite ist verschlüsselt, und der Schlüssel ist nur im Link.',
+    'Alle mit dem Link können eine Kopie von {name} lesen, so wie es jetzt aussieht, mit deinem Theme. Spätere Änderungen sind erst auf der Seite, wenn du sie aktualisierst. Die Seite ist verschlüsselt, und der Schlüssel ist nur im Link.',
   'webPage.operator':
     'Der Betreiber des Dienstes sieht, dass du eine Seite erstellt hast, ihre Größe, und wann jemand sie öffnet. Lesen kann er die Seite nicht.',
   'webPage.plainHttp':
@@ -513,6 +513,10 @@ export const de: Texts = {
   'webPage.missing.one': '{n} Bild oder Schrift kann nicht gelesen werden. Es fehlt auf der Seite.',
   'webPage.missing.other': '{n} Bilder oder Schriften können nicht gelesen werden. Sie fehlen auf der Seite.',
   'webPage.ready': 'Alle mit diesem Link können die Seite lesen.',
+  'webPage.updateTitle': 'Webseite aktualisieren',
+  'webPage.updated': 'Die Seite hinter diesem Link hat jetzt den aktuellen Inhalt.',
+  'webPage.gone': 'Diese Webseite ist nicht mehr auf dem Dienst.',
+  'webPage.sourceGone': 'Aktualisieren der Webseite nicht möglich: {path} ist nicht mehr in diesem Vault.',
   'webPage.until': 'Der Dienst löscht sie am {time}.',
   'webPage.forever': 'Der Dienst behält sie, bis du sie löschst.',
   'webPage.failed': 'Teilen als Webseite nicht möglich: {error}',
@@ -531,7 +535,9 @@ export const de: Texts = {
   'webPages.otherDevice': 'Auf einem anderen Gerät erstellt',
   'webPages.noKey': 'Nur das Gerät, das die Seite erstellt hat, hat ihren Link.',
   'webPages.made': '{size}, erstellt am {time}',
+  'webPages.updated': 'aktualisiert am {time}',
   'webPages.until': 'gelöscht am {time}',
   'webPages.forever': 'nie gelöscht',
+  'webPages.update': 'Aktualisieren',
   'webPages.delete': 'Löschen',
 };

@@ -206,6 +206,115 @@ describe('web pages', () => {
   });
 });
 
+describe('the update of a web page', () => {
+  const s = useService({ people: ['anna', 'bob'], config: { snapshotQuotaBytes: 12 * MIB } });
+  const bytesOf = async (id: string) => new Uint8Array(await (await s.app.request(`/s/${id}/data`)).arrayBuffer());
+  const pages = async (who: string) => (await s.ok<MeResponse>(who, 'GET', '/me')).snapshots;
+  const startUpdate = (id: string, size: number, who = 'anna') =>
+    s.call<SnapshotInfo & { error: string }>(who, 'POST', `/snapshots/${id}/update`, { size_bytes: size });
+
+  it('replaces the content behind the same link after its last piece, and keeps the time of deletion', async () => {
+    const key = newSnapshotKey();
+    const id = await upload(s, 'anna', await sealSnapshot('<p>old</p>', key));
+    const [before] = await pages('anna');
+    expect(before?.updated_at).toBeNull();
+    const file = random(LIMITS.pieceBytes + 1000);
+    const update = await startUpdate(id, file.byteLength);
+    expect(update.status).toBe(201);
+    expect(update.json.id).not.toBe(id);
+
+    expect((await send(s, 'anna', update.json.id, 0, file.subarray(0, LIMITS.pieceBytes))).status).toBe(200);
+    expect(await openSnapshot(await bytesOf(id), key)).toBe('<p>old</p>');
+    expect(await pages('anna')).toEqual([before]);
+    expect((await s.app.request(`/s/${update.json.id}/data`)).status).toBe(410);
+
+    const last = await send(s, 'anna', update.json.id, LIMITS.pieceBytes, file.subarray(LIMITS.pieceBytes));
+    expect(await last.json()).toEqual({ received: file.byteLength });
+    expect(await bytesOf(id)).toEqual(file);
+    const after = await pages('anna');
+    expect(after).toEqual([{ ...before, size_bytes: file.byteLength, updated_at: expect.any(String) }]);
+    expect((await s.app.request(`/s/${update.json.id}/data`)).status).toBe(410);
+    expect(await readdir(join(s.root, 'snapshots'))).toEqual([id]);
+
+    // The answer to the last piece was lost. The device sends the piece again and gets the correct position.
+    const again = await send(s, 'anna', update.json.id, LIMITS.pieceBytes, file.subarray(LIMITS.pieceBytes));
+    expect(again.status).toBe(409);
+    expect(await again.json()).toMatchObject({ error: 'upload_offset', received: file.byteLength });
+    expect((await send(s, 'bob', update.json.id, 0, file.subarray(0, 10))).status).toBe(404);
+    await s.ok('anna', 'DELETE', `/snapshots/${id}`);
+  });
+
+  it('is only for the user of a complete page', async () => {
+    const id = await upload(s, 'anna', random(100));
+    expect((await startUpdate(id, 10, 'bob')).status).toBe(404);
+    expect((await startUpdate('AAAAAAAAAAAAAAAAAAAAAA', 10)).status).toBe(404);
+    expect((await startUpdate(id, 0)).status).toBe(400);
+    const unfinished = await s.ok<SnapshotInfo>('anna', 'POST', '/snapshots', { size_bytes: 10, expires_days: 1 });
+    expect((await startUpdate(unfinished.id, 10)).status).toBe(404);
+    const update = await startUpdate(id, 10);
+    expect((await startUpdate(update.json.id, 10)).status).toBe(404);
+    await s.ok('anna', 'DELETE', `/snapshots/${unfinished.id}`);
+    await s.ok('anna', 'DELETE', `/snapshots/${id}`);
+  });
+
+  it('counts in the quota in place of the old content', async () => {
+    const id = await upload(s, 'bob', random(8 * MIB));
+    expect((await startUpdate(id, 13 * MIB, 'bob')).json.error).toBe('snapshot_quota');
+    const update = await startUpdate(id, 10 * MIB, 'bob');
+    expect(update.status).toBe(201);
+    // The update in progress counts for other pages.
+    const other = await s.call<{ error: string }>('bob', 'POST', '/snapshots', { size_bytes: MIB, expires_days: 1 });
+    expect(other.json.error).toBe('snapshot_quota');
+    await s.ok('bob', 'DELETE', `/snapshots/${update.json.id}`);
+    expect(await bytesOf(id)).toHaveLength(8 * MIB);
+    await s.ok('bob', 'DELETE', `/snapshots/${id}`);
+  });
+
+  it('stops when a newer update starts or the page is deleted, and leaves no file', async () => {
+    const id = await upload(s, 'anna', random(100));
+    const file = random(20);
+    const first = (await startUpdate(id, 20)).json.id;
+    expect((await send(s, 'anna', first, 0, file.subarray(0, 10))).status).toBe(200);
+    const second = (await startUpdate(id, 20)).json.id;
+    expect((await send(s, 'anna', first, 10, file.subarray(10))).status).toBe(404);
+    expect((await send(s, 'anna', second, 0, file.subarray(0, 10))).status).toBe(200);
+    expect((await readdir(join(s.root, 'snapshots'))).sort()).toEqual([id, second].sort());
+
+    await s.ok('anna', 'DELETE', `/snapshots/${id}`);
+    expect((await send(s, 'anna', second, 10, file.subarray(10))).status).toBe(404);
+    await s.parts.snapshots.sweep();
+    expect(await readdir(join(s.root, 'snapshots'))).toEqual([]);
+  });
+
+  it('gives each reader the full old file or the full new file', async () => {
+    const files = Array.from({ length: 12 }, (_, i) => random(MIB + i * 1000));
+    const id = await upload(s, 'anna', files[0]!);
+    const sizes = new Set(files.map((f) => f.byteLength));
+    let done = false;
+    const readers = Array.from({ length: 4 }, async () => {
+      let views = 0;
+      while (!done) {
+        const found = await s.parts.snapshots.open(id);
+        expect(found).not.toBeNull();
+        expect(sizes.has(found!.size)).toBe(true);
+        const content = await found!.handle.readFile();
+        await found!.handle.close();
+        expect(files.some((f) => content.equals(f))).toBe(true);
+        expect(await s.parts.snapshots.readable(id)).toBe(true);
+        views++;
+      }
+      return views;
+    });
+    for (const file of files.slice(1)) {
+      const update = await startUpdate(id, file.byteLength);
+      expect((await send(s, 'anna', update.json.id, 0, file)).status).toBe(200);
+    }
+    done = true;
+    for (const views of await Promise.all(readers)) expect(views).toBeGreaterThan(0);
+    expect(await bytesOf(id)).toEqual(files.at(-1));
+  });
+});
+
 describe('web pages without a session', () => {
   const s = useService({
     people: ['anna'],

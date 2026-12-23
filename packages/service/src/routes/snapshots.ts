@@ -29,6 +29,15 @@ export function snapshotRoutes(deps: Deps) {
     return c.json(created satisfies SnapshotInfo, 201);
   });
 
+  // The pieces go to the id of the answer.
+  r.post('/snapshots/:id/update', async (c) => {
+    const user = c.get('user');
+    const b = await body(c, S.SnapshotUpdateBody);
+    const update = await snapshots.update(c.req.param('id'), user.id, b.size_bytes, snapshotLimits(config));
+    audit.record(user.username, 'page.updated', null, mib(b.size_bytes));
+    return c.json(update satisfies SnapshotInfo, 201);
+  });
+
   r.post('/snapshots/:id/data', async (c) => {
     const user = c.get('user');
     const { offset } = query(c, S.SnapshotPiece);
@@ -50,7 +59,7 @@ export function snapshotRoutes(deps: Deps) {
   r.delete('/snapshots/:id', async (c) => {
     const user = c.get('user');
     if (!(await snapshots.delete(c.req.param('id'), user.id))) throw notFound();
-    audit.record(user.username, 'page.deleted');
+    audit.record(user.username, 'page.deleted', user.username);
     return c.body(null, 204);
   });
 

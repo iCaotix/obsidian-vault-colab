@@ -40,6 +40,12 @@ describe('uploadSnapshot', () => {
       const data = await s.app.request(`/s/${page.id}/data`);
       expect(await openSnapshot(new Uint8Array(await data.arrayBuffer()), key)).toBe(html);
 
+      // An update that is smaller, behind the same link and with the same key.
+      await client.updateSnapshot(page.id, await sealSnapshot('<p>new</p>', key), (n) => sent.push(n));
+      const updated = await s.app.request(`/s/${page.id}/data`);
+      expect(await openSnapshot(new Uint8Array(await updated.arrayBuffer()), key)).toBe('<p>new</p>');
+      expect((await client.me()).snapshots.map((p) => [p.id, p.expires_at])).toEqual([[page.id, page.expires_at]]);
+
       await client.deleteSnapshot(page.id);
       expect((await s.app.request(`/s/${page.id}/data`)).status).toBe(410);
       await expect(client.deleteSnapshot(page.id)).rejects.toThrow(ApiError);

@@ -148,6 +148,6 @@ The tests start their services from one fixture, `test/service.ts`. Each `descri
 
 The plugin and the service are released together, and the protocol between them has no fields for other versions. Update the service first, then the plugin on the devices. Update peers at the same time.
 
-The service opens only a database with its own schema version (`SCHEMA_VERSION` in `db.ts`). With a different version, it stops when it starts and does not change the database. There are no migrations.
+When the service starts, it changes a database of an older schema version to its own version (`SCHEMA_VERSION` and `MIGRATIONS` in `db.ts`), in one transaction. If there is no migration for the version, or the version is newer, it stops and does not change the database.
 
 A change of the schema increases `SCHEMA_VERSION` and adds a migration from the version before it. The same rule applies to the state of the plugin (`data.json` and its state folder): if a change makes the state of the version before it incorrect, the change also converts that state.

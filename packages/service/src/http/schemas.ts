@@ -8,6 +8,7 @@ import {
   type SaveRequest,
   type SetupRequest,
   type SnapshotRequest,
+  type SnapshotUpdateRequest,
 } from '@vault-collab/shared';
 import { z } from 'zod';
 
@@ -177,4 +178,7 @@ export const SnapshotBody = z.object({
   size_bytes: z.number().int().min(1),
   expires_days: z.number().int().min(1).max(3660).nullable(),
 }) satisfies z.ZodType<SnapshotRequest>;
+export const SnapshotUpdateBody = z.object({
+  size_bytes: z.number().int().min(1),
+}) satisfies z.ZodType<SnapshotUpdateRequest>;
 export const SnapshotPiece = z.object({ offset: whole });

@@ -383,7 +383,6 @@ rules apply: use the ideas, never the code.
 | [Send a message for a mention](#send-a-message-for-a-mention) | Shares and people | Feature | `M` | Implementation |
 | [Show who is in a note, before you open it](#show-who-is-in-a-note-before-you-open-it) | Shares and people | Feature | `S` | Implementation |
 | [Ask for edit access](#ask-for-edit-access) | Shares and people | Feature | `S` | Implementation |
-| [Update a web page behind its link](#update-a-web-page-behind-its-link) | Web pages | Feature | `S` | Implementation |
 | [Verify the encrypted file of a web page at its upload](#verify-the-encrypted-file-of-a-web-page-at-its-upload) | Web pages | Problem | `S?` | Implementation |
 | [Show the limits of web pages in the admin page](#show-the-limits-of-web-pages-in-the-admin-page) | Web pages | Feature | `S?` | Implementation |
 | [Add a limit for the web pages of all the users together](#add-a-limit-for-the-web-pages-of-all-the-users-together) | Web pages | Feature | `S?` | Implementation |
@@ -543,15 +542,6 @@ folders, can show them for the notes of a mount.
 A recipient with *Read only* clicks **Ask for edit access**, and the owner gets a notice with
 **Permit**. In a small group, a message to the owner is sufficient. Thus this has the lowest
 priority.
-
-### Update a web page behind its link
-
-Now a new version of the notes needs a new link, and the user must send it again.
-
-**Solution:** **Update** in the list of web pages renders the same note or folder again,
-encrypts it with the same key and a new IV, and replaces the file when the upload is complete.
-The page stays a fixed snapshot, because it changes only when the user asks. Only the device
-with the key can do this. It must also record the path of the note.
 
 ### Verify the encrypted file of a web page at its upload
 

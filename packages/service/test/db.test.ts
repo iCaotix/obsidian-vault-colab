@@ -39,8 +39,47 @@ describe('the database', () => {
     db.close();
   });
 
-  it('is rejected if it has a different schema version, and does not change', () => {
-    for (const version of [SCHEMA_VERSION - 1, SCHEMA_VERSION + 1]) {
+  /** Without the comments and the spaces, and with the columns in one sequence. */
+  const tables = (db: Db) =>
+    db
+      .all<{ name: string }>("SELECT name FROM sqlite_master WHERE type IN ('table', 'index') ORDER BY name")
+      .map(({ name }) => ({
+        name,
+        columns: db.all('SELECT name, type, "notnull", dflt_value, pk FROM pragma_table_info(?) ORDER BY name', name),
+        references: db.all('SELECT "table", "from", "to", on_delete FROM pragma_foreign_key_list(?) ORDER BY 2', name),
+        indexes: db.all('SELECT name, "unique", partial FROM pragma_index_list(?) ORDER BY name', name),
+      }));
+
+  it('gets the current schema from version 18, and keeps its rows', () => {
+    const file = join(root, 'version-18.sqlite');
+    const old = filled(file);
+    old.raw.exec(`
+      DROP TABLE snapshots;
+      CREATE TABLE snapshots (
+        id TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        size_bytes INTEGER NOT NULL,
+        received_bytes INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        expires_at TEXT
+      );
+      CREATE INDEX snapshots_user ON snapshots (user_id);
+      INSERT INTO snapshots VALUES ('page', 1, 10, 10, 't', NULL);
+      PRAGMA user_version = 18;
+    `);
+    old.close();
+    const db = new Db(file);
+    expect(db.schemaVersion()).toBe(SCHEMA_VERSION);
+    const fresh = new Db(':memory:');
+    expect(tables(db)).toEqual(tables(fresh));
+    expect(db.get('SELECT * FROM snapshots')).toMatchObject({ id: 'page', received_bytes: 10, updated_at: null });
+    expect(db.get('SELECT COUNT(*) AS n FROM mounts')).toEqual({ n: 2 });
+    fresh.close();
+    db.close();
+  });
+
+  it('is rejected if there is no migration from its schema version, and does not change', () => {
+    for (const version of [17, SCHEMA_VERSION + 1]) {
       const file = join(root, `version-${version}.sqlite`);
       const db = filled(file);
       db.raw.exec(`PRAGMA user_version = ${version}`);

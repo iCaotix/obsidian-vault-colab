@@ -4,7 +4,7 @@ A user shares a **fixed snapshot** of a note or a folder through a link. Each pe
 link can open it in a browser, also without an account. The page looks as the notes look in the
 user's Obsidian, with the theme and the CSS snippets of that vault.
 
-- The snapshot never changes. A new version of the notes needs a new link.
+- The snapshot changes only when the user clicks **Update**. The link stays the same.
 - The service deletes the snapshot after one day, one week or one month, or never. The user can
   delete it earlier.
 - The operator of the service cannot read the snapshot. Thus this function agrees with
@@ -61,7 +61,14 @@ sequenceDiagram
 2. The device renders the notes and makes one HTML document. If an embed puts a note from
    outside the note or folder into the page, the dialog lists these notes and asks first.
 3. The device encrypts and uploads the document. The dialog shows the link with **Copy link**.
-4. **Web pages** in the settings lists the user's pages, with **Copy link** and **Delete**.
+4. **Web pages** in the settings lists the user's pages, with **Copy link**, **Update** and
+   **Delete**.
+
+**Update** renders the same note or folder again, encrypts it with the same key and a new IV, and
+replaces the file on the service. Only the device that made the page can do this, because it has
+the key and the path. The path follows a rename in Obsidian on that device. If a different device
+renamed the note, the sync deletes the old file. **Update** then tells that the note is not there.
+The time of deletion does not change.
 
 Only notes of the user's own repo can become a web page. A recipient of a shared folder can copy
 its notes, but the owner possibly does not expect a web page of them.
@@ -158,10 +165,10 @@ DOM. Thus the tests can run it in jsdom.
   [`@noble/ciphers`](https://github.com/paulmillr/noble-ciphers) in its script.
 - **The key** has 256 random bits, as base64url. It is only in the link, after `#`. Browsers do not
   send that part to the service, and it is not in the access logs or the `Referer`.
-- **Keys stay on the device that made the page**, in `webPages` of `data.json`, with the title and
-  the login. `data.json` never syncs. The list in the settings comes from `/me`. Thus each device of
+- **Keys stay on the device that made the page**, in `webPages` of `data.json`, with the title, the
+  path and the login. `data.json` never syncs. The list in the settings comes from `/me`. Thus each device of
   the user sees all the pages, and can delete them, but only the device that made a page can copy
-  its link. The service has no title, because the title can tell what the notes contain.
+  its link or update it. The service has no title, because the title can tell what the notes contain.
   The plugin forgets the key of a page that is not in `/me` anymore, but not in the first minutes
   after its upload, because an earlier `/me` answer can come after the upload.
 
@@ -174,6 +181,7 @@ The encrypted files are in `snapshots/` in the data folder, with the id as the n
 | --- | --- | --- |
 | `POST /snapshots` | users of this service | `{size_bytes, expires_days}`, `expires_days` from 1 to 3660 or null for never. Returns the `SnapshotInfo` with its `id` (128 random bits, base64url). `413 snapshot_too_large`, `409 snapshot_quota`, `403 pages_off` |
 | `POST /snapshots/{id}/data?offset=` | the user of the page | A piece of the encrypted file, as raw bytes, with a maximum of 4 MiB: `{received}`. A piece that does not start at `received` gives `409 upload_offset` with the correct position, as for [large files](large-files.md). The page is readable after its last piece |
+| `POST /snapshots/{id}/update` | the user of the page | `{size_bytes}`. Returns a `SnapshotInfo` with a different `id`, only for the pieces. After the last piece, the page has the new content. `404` if the page is not complete, and the errors of `POST /snapshots` |
 | `DELETE /snapshots/{id}` | the user of the page | Delete it immediately |
 | `GET /me` | all users | Also `snapshots`, the complete pages of the user, and `max_snapshot_bytes` and `snapshot_quota_bytes` in `limits` |
 | `GET /admin/snapshots`, `DELETE /admin/snapshots/{id}` | admin | All the pages with their user, size and dates, never the content. Delete one |
@@ -194,11 +202,17 @@ The encrypted files are in `snapshots/` in the data folder, with the id as the n
   example of a deleted account), and the rows with bytes but without a file. If it cannot remove a
   file, it continues with the others and logs the error. A delete of the user or of the admin
   removes the row first. Thus the page is gone also if its file stays until the next sweep.
+- **Updates.** An update is a row with the id of its page in `replaces`. The page keeps its old file
+  until the last piece of the update is here. Then the service changes the row and renames the file
+  in one step. Thus a reader gets the full old file or the full new file. A new update stops the
+  update of the same page that is in progress. In the quota, an update counts in place of the old
+  file. If the answer to the last piece is lost, the device asks again and gets the end of the file
+  as the position.
 - **Pieces** go to their position in the file, not to its end. Thus the bytes of a piece that failed
   and that stayed in the file do not change the next piece.
 - **Backups** do not contain the pages. A restored database thus has rows without files, and the
   next sweep deletes them. The user can make a page again.
-- The audit log records `page.created` and `page.deleted`.
+- The audit log records `page.created`, `page.updated` and `page.deleted`.
 - The admin page has the page **Web pages**, with the user, the size, the dates and **Delete**.
 
 ## The viewer page
@@ -236,7 +250,7 @@ the admin page.
 - `service/test/viewer-decrypt.test.ts`: `@noble/ciphers` opens a page that WebCrypto sealed, and
   refuses an incorrect key and each changed byte.
 - `service/test/web-pages.test.ts`: the routes, the pieces, the limits, the deletion by the user,
-  the admin and the sweep, the headers and the sandbox of the viewer page, and the rate limit. Also
+  the admin and the sweep, the update also while persons read the page, the headers and the sandbox of the viewer page, and the rate limit. Also
   hostile clients and odd timing, through HTTP: addresses that are not valid, files that are
   missing, that are a folder, or that become longer or shorter during a download, clients that go
   away or stop reading, pieces that are cut off, that stall or that are not valid, two devices that
@@ -245,15 +259,16 @@ the admin page.
   and free all download slots.
 - `plugin/test/web-page.test.ts` (jsdom): the removal of unsafe parts, the unfolded callouts, the
   blocks, the document and its navigation, and the list in the settings.
-  `plugin/test/web-pages.test.ts`: the upload in pieces through the service, and after a lost
-  answer.
+  `plugin/test/web-pages.test.ts`: the upload and the update in pieces through the service, and the
+  upload after a lost answer. `plugin/test/web-page-commands.test.ts`: why an update is not
+  possible, and the renames.
 - **A hostile page in Chrome.** A page with a `<script>`, an event attribute, an external picture,
   CSS with external addresses, a stylesheet link, a frame, an object, a meta refresh and a form. A
   local server recorded all requests. In the viewer, no script ran, the meta refresh did not run,
   and the server got no request. A click on **Log in** sent nothing. A link that opens in the frame
   was blocked. A link with `target="_blank"` opened in a new tab. An anchor link scrolled in the
   frame and did not load the viewer again.
-- **In Obsidian**, the steps W1 to W4 in [the end-to-end test](../obsidian-test.md#web-pages).
+- **In Obsidian**, the steps W1 to W5 in [the end-to-end test](../obsidian-test.md#web-pages).
 - **A large folder, a font and the output of a plugin**, in Obsidian on the Mac and in Chrome. A
   folder of 200 notes with properties, callouts, tables, math and code took approximately 24
   seconds to render, encrypt and upload. The document had 2.5 MiB, and the encrypted file 0.5 MiB.

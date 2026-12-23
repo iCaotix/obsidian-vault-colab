@@ -233,6 +233,7 @@ export default class VaultCollabPlugin extends Plugin {
       this.app.vault.on('rename', (file, oldPath) => {
         this.live.renamed(oldPath);
         void shares.renamed(file, oldPath);
+        void webPages.renamed(file, oldPath);
       }),
     );
     this.addSettingTab(

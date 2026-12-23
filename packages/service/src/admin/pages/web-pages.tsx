@@ -15,7 +15,7 @@ export function WebPagesPage({ pages }: { pages: AdminSnapshotInfo[] }) {
             key={p.id}
             name={p.username}
             desc={[
-              dots(size(p.size_bytes), `made ${when(p.created_at)}`),
+              dots(size(p.size_bytes), `made ${when(p.created_at)}`, p.updated_at && `updated ${when(p.updated_at)}`),
               p.expires_at ? `deleted on ${when(p.expires_at)}` : 'never deleted',
             ]}
           >

@@ -35,6 +35,7 @@ import {
   type SnapshotInfo,
   type SnapshotPieceResponse,
   type SnapshotRequest,
+  type SnapshotUpdateRequest,
   type TreeResponse,
   type UnsavedResponse,
   type UploadResponse,
@@ -393,20 +394,31 @@ export class ApiClient implements SyncApi {
     expiresDays: number | null,
     progress?: (sent: number) => void,
   ): Promise<SnapshotInfo> {
-    const size = sealed.byteLength;
     const page = await this.json<SnapshotInfo>('POST', '/snapshots', {
-      size_bytes: size,
+      size_bytes: sealed.byteLength,
       expires_days: expiresDays,
     } satisfies SnapshotRequest);
+    await this.sendSnapshot(page.id, sealed, progress);
+    return page;
+  }
+
+  /** The page has its old content until the last piece is at the service. */
+  async updateSnapshot(id: string, sealed: Uint8Array, progress?: (sent: number) => void): Promise<void> {
+    const update = await this.json<SnapshotInfo>('POST', `/snapshots/${encodeURIComponent(id)}/update`, {
+      size_bytes: sealed.byteLength,
+    } satisfies SnapshotUpdateRequest);
+    await this.sendSnapshot(update.id, sealed, progress);
+  }
+
+  private async sendSnapshot(id: string, sealed: Uint8Array, progress?: (sent: number) => void): Promise<void> {
+    const size = sealed.byteLength;
     await this.inPieces(async (offset) => {
       if (offset >= size) return null;
       progress?.(offset);
       const piece = sealed.subarray(offset, offset + LIMITS.pieceBytes);
-      return (await this.json<SnapshotPieceResponse>('POST', `/snapshots/${page.id}/data?offset=${offset}`, piece))
-        .received;
+      return (await this.json<SnapshotPieceResponse>('POST', `/snapshots/${id}/data?offset=${offset}`, piece)).received;
     });
     progress?.(size);
-    return page;
   }
 
   deleteSnapshot(id: string): Promise<void> {

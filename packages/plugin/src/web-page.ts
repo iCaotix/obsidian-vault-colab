@@ -12,6 +12,8 @@ export interface WebPageEntry {
   username: string;
   title: string;
   created_at: string;
+  /** The vault path of the note or the folder. An entry without it cannot be updated. */
+  path?: string;
 }
 
 /** One note of the page, after its rendering. */
@@ -212,6 +214,16 @@ export function webPageRows(
   local: Readonly<Record<string, WebPageEntry>>,
 ): WebPageRow[] {
   return pages.map((page) => ({ page, local: local[page.id] ?? null }));
+}
+
+/**
+ * The entries follow a rename of their note or folder. Obsidian also reports
+ * each file and folder below a renamed folder. Returns false if no entry changed.
+ */
+export function moveWebPages(local: Record<string, WebPageEntry>, from: string, to: string): boolean {
+  const moved = Object.values(local).filter((e) => e.path === from);
+  for (const entry of moved) entry.path = to;
+  return moved.length > 0;
 }
 
 /**

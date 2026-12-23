@@ -4,7 +4,7 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
  * `PRAGMA user_version` of the database. Increase it with each change of the
  * schema (docs/design/development.md, Upgrades).
  */
-export const SCHEMA_VERSION = 18;
+export const SCHEMA_VERSION = 19;
 
 /**
  * The schema (docs/design/data-model.md). The database never uses an id again
@@ -204,7 +204,10 @@ CREATE TABLE snapshots (
   size_bytes INTEGER NOT NULL,
   received_bytes INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
-  expires_at TEXT
+  expires_at TEXT,
+  updated_at TEXT,
+  -- An update in progress: the page that gets the file of this row after its last piece.
+  replaces TEXT REFERENCES snapshots(id) ON DELETE CASCADE
 );
 CREATE INDEX snapshots_user ON snapshots (user_id);
 
@@ -271,6 +274,14 @@ CREATE TABLE audit_log (
 CREATE INDEX audit_log_at ON audit_log (at);
 `;
 
+/** By the version before it. The result has the same tables as SCHEMA. */
+const MIGRATIONS: Record<number, string> = {
+  18: `
+ALTER TABLE snapshots ADD COLUMN updated_at TEXT;
+ALTER TABLE snapshots ADD COLUMN replaces TEXT REFERENCES snapshots(id) ON DELETE CASCADE;
+`,
+};
+
 export type Row = Record<string, SQLInputValue>;
 
 export class Db {
@@ -282,11 +293,22 @@ export class Db {
     if (this.schemaVersion() === 0) {
       this.tx(() => this.raw.exec(`${SCHEMA} PRAGMA user_version = ${SCHEMA_VERSION};`));
     }
+    this.migrate();
     const version = this.schemaVersion();
     if (version !== SCHEMA_VERSION) {
       this.raw.close();
       throw new Error(`${file} has schema version ${version}, and this service uses version ${SCHEMA_VERSION}`);
     }
+  }
+
+  /** All the migrations or none. Without a migration for its version, the database does not change. */
+  private migrate(): void {
+    const from = this.schemaVersion();
+    if (from >= SCHEMA_VERSION || MIGRATIONS[from] === undefined) return;
+    this.tx(() => {
+      for (let version = from; version < SCHEMA_VERSION; version++) this.raw.exec(MIGRATIONS[version]!);
+      this.raw.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+    });
   }
 
   schemaVersion(): number {

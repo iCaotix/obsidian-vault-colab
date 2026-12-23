@@ -206,16 +206,17 @@ your reading view, with your theme and your CSS snippets.
 
 Things to know:
 
-- **The page does not change.** Later edits of your notes are not on it. For a new version,
-  make a new page.
+- **The page changes only when you update it.** Later edits of your notes are not on it. Click
+  **Update** under *Web pages* in the settings of the plugin. The page then shows the notes as
+  they are now. The link and the time of deletion stay the same.
 - **Anyone with the link can read the page**, and can keep a copy of it. Send the link only to
   persons who can read the notes.
 - **The service cannot read the page.** The page is encrypted, and the key is only in the
   link. The operator of the service can see that you made a page, its size, and when a person
   opens it.
 - **Only this device has the link.** The settings of the plugin list all your web pages under
-  *Web pages*, on each of your devices. Only the device that made a page has **Copy link**.
-  Each device can **Delete** a page. After that, the link does not work.
+  *Web pages*, on each of your devices. Only the device that made a page has **Copy link**
+  and **Update**. Each device can **Delete** a page. After that, the link does not work.
 - **Only your own notes.** You cannot make a web page of a folder that a person shares with
   you.
 - The page has no scripts. A folded callout is open, and a link to a note that is not in the

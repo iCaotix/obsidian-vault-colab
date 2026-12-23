@@ -378,6 +378,7 @@ export class VaultCollabSettingTab extends PluginSettingTab {
   private webPage(row: Setting, { page, local }: WebPageRow): void {
     const link = local ? this.parts.webPages.link(page.id) : null;
     if (link) row.addButton((b) => copyButton(b, t('button.copyLink'), () => link));
+    if (link && local?.path) row.addButton(button(t('webPages.update'), () => this.parts.webPages.update(page.id)));
     row.addButton(button(t('webPages.delete'), () => this.parts.webPages.delete(page), 'delete'));
   }
 
@@ -390,14 +391,15 @@ export class VaultCollabSettingTab extends PluginSettingTab {
 }
 
 function webPageText({ page, local }: WebPageRow): string {
-  const made = t('webPages.made', {
-    size: sizeText(page.size_bytes),
-    time: new Date(page.created_at).toLocaleString(),
-  });
-  const until = page.expires_at
-    ? t('webPages.until', { time: new Date(page.expires_at).toLocaleString() })
-    : t('webPages.forever');
-  return local ? `${made}, ${until}` : `${made}, ${until}. ${t('webPages.noKey')}`;
+  const parts = [
+    t('webPages.made', { size: sizeText(page.size_bytes), time: new Date(page.created_at).toLocaleString() }),
+  ];
+  if (page.updated_at) parts.push(t('webPages.updated', { time: new Date(page.updated_at).toLocaleString() }));
+  parts.push(
+    page.expires_at ? t('webPages.until', { time: new Date(page.expires_at).toLocaleString() }) : t('webPages.forever'),
+  );
+  const text = parts.join(', ');
+  return local ? text : `${text}. ${t('webPages.noKey')}`;
 }
 
 const folderText = (s: IncomingShare) =>

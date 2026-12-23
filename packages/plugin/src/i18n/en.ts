@@ -486,7 +486,7 @@ export const en = {
   'command.shareWebPage': 'Share the current note as a web page',
   'webPage.title': 'Share as web page',
   'webPage.intro':
-    'Anyone with the link can read a copy of {name} as it looks now, with your theme. Later changes are not in the page. The page is encrypted, and the key is only in the link.',
+    'Anyone with the link can read a copy of {name} as it looks now, with your theme. Later changes are not in the page until you update it. The page is encrypted, and the key is only in the link.',
   'webPage.operator':
     'The operator of the service can see that you made a page, its size, and when someone opens it. The operator cannot read the page.',
   'webPage.plainHttp':
@@ -505,6 +505,10 @@ export const en = {
   'webPage.missing.one': '{n} picture or font cannot be read. It is not in the page.',
   'webPage.missing.other': '{n} pictures or fonts cannot be read. They are not in the page.',
   'webPage.ready': 'Anyone with this link can read the page.',
+  'webPage.updateTitle': 'Update web page',
+  'webPage.updated': 'The page behind this link now has the current content.',
+  'webPage.gone': 'This web page is not on the service now.',
+  'webPage.sourceGone': 'Cannot update the web page: {path} is not in this vault now.',
   'webPage.until': 'The service deletes it on {time}.',
   'webPage.forever': 'The service keeps it until you delete it.',
   'webPage.failed': 'Cannot share as a web page: {error}',
@@ -521,7 +525,9 @@ export const en = {
   'webPages.otherDevice': 'Made on a different device',
   'webPages.noKey': 'Only the device that made the page has its link.',
   'webPages.made': '{size}, made on {time}',
+  'webPages.updated': 'updated on {time}',
   'webPages.until': 'deleted on {time}',
   'webPages.forever': 'never deleted',
+  'webPages.update': 'Update',
   'webPages.delete': 'Delete',
 } as const;

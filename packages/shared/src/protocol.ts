@@ -320,6 +320,8 @@ export interface SnapshotInfo {
   id: string;
   size_bytes: number;
   created_at: string;
+  /** The time of the last update. Null for a page that was never updated. */
+  updated_at: string | null;
   /** Null for never. */
   expires_at: string | null;
 }
@@ -329,6 +331,14 @@ export interface SnapshotRequest {
   size_bytes: number;
   /** Null for never. */
   expires_days: number | null;
+}
+
+/**
+ * POST /snapshots/{id}/update. The answer has its own id, only for the pieces.
+ * After the last piece, the page with the first id has the new content.
+ */
+export interface SnapshotUpdateRequest {
+  size_bytes: number;
 }
 
 /** POST /snapshots/{id}/data?offset=. The snapshot is complete when `received` is its size. */

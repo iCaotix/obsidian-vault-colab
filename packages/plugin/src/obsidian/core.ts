@@ -1,4 +1,4 @@
-import type { MeResponse, VaultInfo } from '@vault-collab/shared';
+import { isInFolder, type MeResponse, type VaultInfo } from '@vault-collab/shared';
 import { type App, Notice } from 'obsidian';
 import type { ApiClient } from '../api.ts';
 import { ApiError } from '../api-error.ts';
@@ -58,6 +58,11 @@ export class Core {
     const text = this.ignoreText;
     if (this.ignoredCache?.text !== text) this.ignoredCache = { text, match: ignoreMatcher(text) };
     return this.ignoredCache.match(path);
+  }
+
+  /** The sync state, for example a large download before it goes to its path, and the old file that it replaces. */
+  inState(path: string): boolean {
+    return isInFolder(`${this.pluginDir}/state`, path);
   }
 
   currentVault(): VaultInfo | null {

@@ -6,6 +6,7 @@ import {
   expandCallouts,
   isAppSheet,
   isInternetUrl,
+  moveWebPages,
   type PageNote,
   pageBody,
   pageDocument,
@@ -228,6 +229,7 @@ describe('the list of web pages', () => {
     id,
     size_bytes: 10,
     created_at: '2026-12-01T00:00:00Z',
+    updated_at: null,
     expires_at: null,
   });
   const entry = (created_at: string, service = 'https://a', username = 'anna'): WebPageEntry => ({
@@ -245,6 +247,14 @@ describe('the list of web pages', () => {
       ['a', 'T'],
       ['b', null],
     ]);
+  });
+
+  it('follows the rename of a note or a folder', () => {
+    const at = (path?: string) => ({ ...entry('2026-12-01T00:00:00Z'), ...(path && { path }) });
+    const local = { a: at('Trip/Rome.md'), b: at('Trip/Rome.md'), folder: at('Trip'), old: at() };
+    expect(moveWebPages(local, 'Trip/Rome.md', 'Trip/Roma.md')).toBe(true);
+    expect(Object.values(local).map((e) => e.path)).toEqual(['Trip/Roma.md', 'Trip/Roma.md', 'Trip', undefined]);
+    expect(moveWebPages(local, 'Trip/Rome.md', 'x.md')).toBe(false);
   });
 
   it('forgets the keys of deleted pages of this login, but not of a new page or of a different login', () => {

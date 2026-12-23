@@ -16,9 +16,13 @@ export interface WebPageDialog {
 
 const DAY_TEXT = { 1: 'webPage.day', 7: 'webPage.week', 30: 'webPage.month' } as const;
 
-/** docs/design/web-pages.md, How it works. */
+/**
+ * docs/design/web-pages.md, How it works. For an update there is nothing to
+ * select. Thus the dialog starts immediately and shows only the progress.
+ */
 export class WebPageModal extends Modal implements WebPageDialog {
   private readonly name: string;
+  private readonly isUpdate: boolean;
   /** The service URL is plain HTTP, not on localhost. */
   private readonly plainHttp: boolean;
   private readonly run: (days: number | null, dialog: WebPageDialog) => Promise<void>;
@@ -30,18 +34,23 @@ export class WebPageModal extends Modal implements WebPageDialog {
   constructor(
     app: App,
     name: string,
-    plainHttp: boolean,
+    kind: { update: boolean; plainHttp: boolean },
     run: (days: number | null, dialog: WebPageDialog) => Promise<void>,
   ) {
     super(app);
     this.modalEl.addClass(SCOPE);
     this.name = name;
-    this.plainHttp = plainHttp;
+    this.isUpdate = kind.update;
+    this.plainHttp = kind.plainHttp;
     this.run = run;
   }
 
   override onOpen(): void {
-    this.titleEl.setText(t('webPage.title'));
+    this.titleEl.setText(t(this.isUpdate ? 'webPage.updateTitle' : 'webPage.title'));
+    if (this.isUpdate) {
+      this.start();
+      return;
+    }
     const c = this.contentEl;
     c.createEl('p', { text: t('webPage.intro', { name: this.name }) });
     c.createEl('p', { text: t('webPage.operator'), cls: 'setting-item-description' });
@@ -56,17 +65,13 @@ export class WebPageModal extends Modal implements WebPageDialog {
           this.days = v === 'null' ? null : Number(v);
         });
       });
-    new Setting(c).addButton(
-      button(
-        t('webPage.create'),
-        () => {
-          this.contentEl.empty();
-          this.statusEl = this.contentEl.createEl('p');
-          void this.run(this.days, this);
-        },
-        'main',
-      ),
-    );
+    new Setting(c).addButton(button(t('webPage.create'), () => this.start(), 'main'));
+  }
+
+  private start(): void {
+    this.contentEl.empty();
+    this.statusEl = this.contentEl.createEl('p');
+    void this.run(this.days, this);
   }
 
   status(text: string): void {
@@ -107,7 +112,7 @@ export class WebPageModal extends Modal implements WebPageDialog {
   done(link: string, expiresAt: string | null, missing: number): void {
     const c = this.contentEl;
     c.empty();
-    c.createEl('p', { text: t('webPage.ready') });
+    c.createEl('p', { text: t(this.isUpdate ? 'webPage.updated' : 'webPage.ready') });
     c.createEl('pre', { text: link, cls: 'vault-collab-code' });
     c.createEl('p', {
       text: expiresAt ? t('webPage.until', { time: new Date(expiresAt).toLocaleString() }) : t('webPage.forever'),

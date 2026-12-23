@@ -4,22 +4,41 @@ import type { SnapshotRow } from './rows.ts';
 // Web pages (docs/design/web-pages.md). `now` is an ISO time: snapshots.ts can
 // use a clock of its own in tests.
 
-export const insertSnapshot = (db: Db, r: Omit<SnapshotRow, 'received_bytes'>): void =>
+export const insertSnapshot = (db: Db, r: Omit<SnapshotRow, 'received_bytes' | 'updated_at'>): void =>
   void db.run(
-    'INSERT INTO snapshots (id, user_id, size_bytes, received_bytes, created_at, expires_at) VALUES (?, ?, ?, 0, ?, ?)',
+    `INSERT INTO snapshots (id, user_id, size_bytes, received_bytes, created_at, expires_at, replaces)
+     VALUES (?, ?, ?, 0, ?, ?, ?)`,
     r.id,
     r.user_id,
     r.size_bytes,
     r.created_at,
     r.expires_at,
+    r.replaces,
   );
 
 export const snapshotById = (db: Db, id: string): SnapshotRow | undefined =>
   db.get<SnapshotRow>('SELECT * FROM snapshots WHERE id = ?', id);
 
-/** Also of the unfinished snapshots. */
-export const snapshotBytesOf = (db: Db, userId: number): number =>
-  db.get<{ n: number | null }>('SELECT SUM(size_bytes) AS n FROM snapshots WHERE user_id = ?', userId)?.n ?? 0;
+/** Also of the unfinished snapshots. `except` is the id of a snapshot that does not count. */
+export const snapshotBytesOf = (db: Db, userId: number, except: string | null = null): number =>
+  db.get<{ n: number | null }>(
+    'SELECT SUM(size_bytes) AS n FROM snapshots WHERE user_id = ? AND id IS NOT ?',
+    userId,
+    except,
+  )?.n ?? 0;
+
+/** The updates in progress of a snapshot. */
+export const snapshotUpdateIds = (db: Db, id: string): string[] =>
+  db.all<{ id: string }>('SELECT id FROM snapshots WHERE replaces = ?', id).map((r) => r.id);
+
+export const setSnapshotUpdated = (db: Db, id: string, size: number, at: string): void =>
+  void db.run(
+    'UPDATE snapshots SET size_bytes = ?, received_bytes = ?, updated_at = ? WHERE id = ?',
+    size,
+    size,
+    at,
+    id,
+  );
 
 export const setSnapshotReceived = (db: Db, id: string, bytes: number): void =>
   void db.run('UPDATE snapshots SET received_bytes = ? WHERE id = ?', bytes, id);

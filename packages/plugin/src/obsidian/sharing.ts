@@ -1,4 +1,4 @@
-import { isInFolder, type MountInfo, type OwnedShareInfo, type ShareMode } from '@vault-collab/shared';
+import type { MountInfo, OwnedShareInfo, ShareMode } from '@vault-collab/shared';
 import { type Menu, Notice, type TAbstractFile, TFolder } from 'obsidian';
 import { ApiError } from '../api-error.ts';
 import { t } from '../i18n/index.ts';
@@ -184,10 +184,7 @@ export class ShareCommands {
 
   /** docs/design/sync.md, Rules for edge cases, the rename rows. */
   async renamed(file: TAbstractFile, oldPath: string): Promise<void> {
-    // The plugin's own files: a large download that goes to its path, and the
-    // old file that it replaces (sync/incoming.ts).
-    const state = `${this.core.pluginDir}/state`;
-    if (isInFolder(state, file.path) || isInFolder(state, oldPath)) return;
+    if (this.core.inState(file.path) || this.core.inState(oldPath)) return;
     const action = renameAction(
       this.core.currentVault(),
       this.core.me?.shares_owned ?? [],

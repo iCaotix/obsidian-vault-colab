@@ -179,7 +179,8 @@ The encrypted [web pages](web-pages.md). The service has no key and no title.
 | `id` | text | Primary key, 128 random bits as base64url. The name of the file in `snapshots/` |
 | `user_id` | integer | References `users`. Indexed |
 | `size_bytes`, `received_bytes` | integer | The size of the file, and the bytes that came. A page is readable when the two are the same |
-| `created_at`, `expires_at` | timestamp | `expires_at` is empty for a page that is never deleted |
+| `created_at`, `updated_at`, `expires_at` | timestamp | `updated_at` is empty for a page without an update. `expires_at` is empty for a page that is never deleted |
+| `replaces` | text | For an update in progress: the page that gets this file. References `snapshots` |
 
 **Clones.** There is one full bare clone for each repo, with all the history and all the blobs. It is at `clones/<repo id>.git` in the data directory of the service. An upload from a device ([Large files](large-files.md)) is in `uploads/` there only during the transfer. The encrypted web pages are in `snapshots/` ([Web pages](web-pages.md)). The service makes that folder empty when it starts. Each clone also contains the working copy of its repo, with the changes that are synced but not saved ([Working copy and Save](working-copy.md)). The backup of the working copy is a ref on the host of the repo. If a clone is lost, the service fetches it again, with that ref.
 
