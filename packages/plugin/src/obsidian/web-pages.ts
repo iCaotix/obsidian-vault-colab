@@ -1,7 +1,8 @@
 import { newSnapshotKey, type SnapshotInfo, sealSnapshot, snapshotLink } from '@vault-collab/shared';
 import { type Menu, Notice, type TAbstractFile, TFile, TFolder } from 'obsidian';
-import { ApiError, plainHttpWarning } from '../api.ts';
+import { ApiError } from '../api-error.ts';
 import { sizeText, t } from '../i18n/index.ts';
+import { plainHttpWarning } from '../plain-http.ts';
 import { shareableRoot } from '../shares.ts';
 import { staleWebPages, type WebPageRow, webPageRows } from '../web-page.ts';
 import { type Core, message } from './core.ts';

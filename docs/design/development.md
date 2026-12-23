@@ -124,16 +124,16 @@ The tests start their services from one fixture, `test/service.ts`. Each `descri
 
   Each part gets the core and only the other parts that it calls. `obsidian/modals/` contains one file for each dialog.
 - Texts and decisions that do not use Obsidian are functions with tests:
-    - `sync/report.ts`: the sync report, and the texts for a pause and for lost push access
+    - `sync-report.ts`: the sync report, and the texts for a pause and for lost push access
     - `status.ts`: the line in the status bar
     - `alerts.ts`: the alerts for the size and the history
     - `review.ts`: the confirmation of a revert
     - `shares.ts`: the share status of a folder, the effect of a rename, and the recipients that the share dialog suggests
     - `folder-marks.ts`: the marks in the file explorer
     - `web-page.ts`: the HTML document of a web page, the removal of unsafe parts, and the list of web pages. It uses the DOM, and its tests run in jsdom. `web-page-css.ts` is the base CSS of a web page
-    - `repos.ts`: the managed repo and its automatic saves
+    - `repos.ts`: the managed repo, its automatic saves, and the file types for Git LFS
     - `live/user.ts`: the colors of the live cursors
-- `sync/` and `live/` contain the engines, which do not use Obsidian.
+- `sync/` and `live/` contain the engines, which do not use Obsidian. `test/layers.test.ts` makes sure of this, also for the files that they import. Thus `api-error.ts` and `base64.ts` are separate from the client in `api.ts`.
 
 **Dialogs on every screen.** The dialogs and the settings tab are rows of `Setting` in Obsidian. `styles.css` contains the additional rules for them, with the class `vault-collab` as their scope (`SCOPE` in `modals/form.ts`).
 

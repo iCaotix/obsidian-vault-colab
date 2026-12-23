@@ -1,4 +1,4 @@
-import { ApiError } from '../api.ts';
+import { ApiError } from '../api-error.ts';
 
 /**
  * Each person has one color, which is the same on all devices. The color is in

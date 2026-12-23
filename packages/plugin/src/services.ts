@@ -6,7 +6,8 @@ import type {
   SaveRequest,
   VaultInfo,
 } from '@vault-collab/shared';
-import { ApiClient, ApiError, type Transport } from './api.ts';
+import { ApiClient, type Transport } from './api.ts';
+import { ApiError } from './api-error.ts';
 import type { PieceOptions, SyncApi } from './sync/types.ts';
 
 // Federation on the device (docs/design/federation.md). The files of a mount of

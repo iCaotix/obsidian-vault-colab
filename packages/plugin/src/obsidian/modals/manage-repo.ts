@@ -1,12 +1,7 @@
-import {
-  type AutosaveMode,
-  DEFAULT_LFS_TYPES,
-  ignoreProblems,
-  NOT_LFS_TYPES,
-  type RepoInfo,
-} from '@vault-collab/shared';
+import { type AutosaveMode, DEFAULT_LFS_TYPES, ignoreProblems, type RepoInfo } from '@vault-collab/shared';
 import { type App, Setting } from 'obsidian';
 import { sizeText, stateText, t } from '../../i18n/index.ts';
+import { lfsTypes } from '../../repos.ts';
 import { button, copyButton, FormModal, stacked } from './form.ts';
 
 export type RepoAction =
@@ -22,16 +17,6 @@ export type RepoAction =
   | { kind: 'add-owner'; username: string }
   | { kind: 'remove-owner'; username: string }
   | { kind: 'disconnect' };
-
-/** The extensions in a field, separated by spaces or commas, without a dot. */
-export function lfsTypes(text: string): { types: string[]; refused: string[] } {
-  const words = text
-    .split(/[\s,]+/)
-    .map((w) => w.replace(/^\*?\./, '').toLowerCase())
-    .filter(Boolean);
-  const refused = words.filter((w) => !/^[a-z0-9]{1,16}$/.test(w) || (NOT_LFS_TYPES as readonly string[]).includes(w));
-  return { types: [...new Set(words.filter((w) => !refused.includes(w)))].sort(), refused };
-}
 
 export class ManageRepoModal extends FormModal<RepoAction> {
   private readonly repo: RepoInfo;

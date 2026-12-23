@@ -1,7 +1,8 @@
 import { LIMITS, newSnapshotKey, openSnapshot, sealSnapshot } from '@vault-collab/shared';
 import { describe, expect, it } from 'vitest';
 import { startService } from '../../service/test/service.ts';
-import { ApiClient, ApiError, type HttpResponse, type Transport } from '../src/api.ts';
+import { ApiClient, type HttpResponse, type Transport } from '../src/api.ts';
+import { ApiError } from '../src/api-error.ts';
 
 // docs/design/web-pages.md: the plugin's side of the upload.
 

@@ -9,7 +9,7 @@ import {
   TFile,
   TFolder,
 } from 'obsidian';
-import { toBase64 } from '../api.ts';
+import { toBase64 } from '../base64.ts';
 import {
   expandCallouts,
   isAppSheet,

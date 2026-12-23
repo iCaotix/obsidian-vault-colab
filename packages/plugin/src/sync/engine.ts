@@ -10,7 +10,8 @@ import {
   type SyncAction,
   type TreeFile,
 } from '@vault-collab/shared';
-import { ApiError, toBase64 } from '../api.ts';
+import { ApiError } from '../api-error.ts';
+import { toBase64 } from '../base64.ts';
 import { BlobGroups } from './batch.ts';
 import { FileError, withFileErrors } from './files.ts';
 import { Incoming } from './incoming.ts';

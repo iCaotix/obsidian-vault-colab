@@ -1,6 +1,7 @@
 import type { MeResponse, VaultInfo } from '@vault-collab/shared';
 import { type App, Notice } from 'obsidian';
-import { type ApiClient, ApiError } from '../api.ts';
+import type { ApiClient } from '../api.ts';
+import { ApiError } from '../api-error.ts';
 import { t } from '../i18n/index.ts';
 import type { Services } from '../services.ts';
 import type { Settings } from '../settings.ts';

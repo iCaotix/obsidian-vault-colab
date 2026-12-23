@@ -1,7 +1,7 @@
 import { parseSetupLink } from '@vault-collab/shared';
 import { type App, Setting } from 'obsidian';
-import { plainHttpWarning } from '../../api.ts';
 import { t } from '../../i18n/index.ts';
+import { plainHttpWarning } from '../../plain-http.ts';
 import { FormModal, stacked } from './form.ts';
 
 export interface LoginInput {

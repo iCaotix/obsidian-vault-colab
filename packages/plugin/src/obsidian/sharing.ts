@@ -1,6 +1,6 @@
 import { isInFolder, type MountInfo, type OwnedShareInfo, type ShareMode } from '@vault-collab/shared';
 import { type Menu, Notice, type TAbstractFile, TFolder } from 'obsidian';
-import { ApiError } from '../api.ts';
+import { ApiError } from '../api-error.ts';
 import { t } from '../i18n/index.ts';
 import {
   type FolderSharing,

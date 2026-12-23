@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError } from '../src/api.ts';
+import { ApiError } from '../src/api-error.ts';
 import { hslToHex, liveRefused, liveUser } from '../src/live/user.ts';
 
 describe('liveUser', () => {

@@ -1,5 +1,4 @@
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { stripVTControlCharacters } from 'node:util';
 import {
   decodeBlobBatch,
@@ -14,7 +13,6 @@ import {
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp, MAX_COMMIT_BODY_BYTES } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
-import { Db } from '../src/db.ts';
 import { git } from '../src/git/exec.ts';
 import { BareRepo } from '../src/git/repo.ts';
 import { decryptSecret } from '../src/security.ts';

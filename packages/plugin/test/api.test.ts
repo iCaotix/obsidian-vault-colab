@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ApiClient, ApiError, type HttpRequest, type HttpResponse, plainHttpWarning, toBase64 } from '../src/api.ts';
+import { ApiClient, type HttpRequest, type HttpResponse } from '../src/api.ts';
+import { ApiError } from '../src/api-error.ts';
+import { toBase64 } from '../src/base64.ts';
+import { plainHttpWarning } from '../src/plain-http.ts';
 
 const json = (status: number, body: unknown): HttpResponse => ({
   status,

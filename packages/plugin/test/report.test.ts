@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setLanguage } from '../src/i18n/index.ts';
-import { brokenSharesText, deviceLimits, pausedText, syncReport } from '../src/sync/report.ts';
+import { brokenSharesText, deviceLimits, pausedText, syncReport } from '../src/sync-report.ts';
 import { mount, owned, result } from './fixtures.ts';
 
 beforeEach(() => setLanguage('en'));

@@ -1,6 +1,6 @@
 import { type MeResponse, type MountInfo, type OwnedShareInfo, syncLimits } from '@vault-collab/shared';
-import { type TextKey, t, tn } from '../i18n/index.ts';
-import type { MountResult, PauseReason } from './types.ts';
+import { type TextKey, t, tn } from './i18n/index.ts';
+import type { MountResult, PauseReason } from './sync/types.ts';
 
 // The messages of a sync to the user. Automatic sync shows only new messages, and
 // each message one time. Sync now also shows the summary.

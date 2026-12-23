@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setLanguage } from '../src/i18n/index.ts';
-import { lfsTypes } from '../src/obsidian/modals/manage-repo.ts';
-import { autosaveNotice, idleMinutes, managedRepo, sizeStepBytes } from '../src/repos.ts';
+import { autosaveNotice, idleMinutes, lfsTypes, managedRepo, sizeStepBytes } from '../src/repos.ts';
 import { mount, repo, vault } from './fixtures.ts';
 
 beforeEach(() => setLanguage('en'));

@@ -42,7 +42,7 @@ import {
   type UsersResponse,
   type VaultInfo,
 } from '@vault-collab/shared';
-import { t } from './i18n/index.ts';
+import { ApiError } from './api-error.ts';
 import type { PieceOptions, SyncApi } from './sync/types.ts';
 
 export interface HttpRequest {
@@ -60,23 +60,6 @@ export interface HttpResponse {
 
 /** In the plugin, this is requestUrl of Obsidian. In tests, it is the service app itself. */
 export type Transport = (request: HttpRequest) => Promise<HttpResponse>;
-
-export class ApiError extends Error {
-  readonly status: number;
-  readonly code: string;
-  readonly paths: string[];
-  /** For `upload_offset`: the position where the next piece starts. */
-  readonly received: number | null;
-
-  constructor(status: number, body: ErrorResponse | null) {
-    super(body?.message ?? body?.error ?? `HTTP ${status}`);
-    this.name = 'ApiError';
-    this.status = status;
-    this.code = body?.error ?? `http_${status}`;
-    this.paths = body?.paths ?? [];
-    this.received = body?.received ?? null;
-  }
-}
 
 const decoder = new TextDecoder();
 
@@ -435,36 +418,4 @@ export class ApiClient implements SyncApi {
   live(mountId: number, path: string): Promise<LiveResponse> {
     return this.json('POST', `/mounts/${mountId}/live`, { path } satisfies LiveRequest);
   }
-}
-
-/**
- * A warning for a service URL that sends the password and the session token
- * without encryption. The plugin does not reject the URL, because a user can
- * select plain HTTP for a service on their own LAN.
- */
-export function plainHttpWarning(url: string): string | null {
-  let parsed: URL;
-  try {
-    parsed = new URL(url.trim());
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== 'http:') return null;
-  if (['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)) return null;
-  return t('http.warning');
-}
-
-/** Not all runtimes have this method. */
-type NativeBase64 = Uint8Array & { toBase64?: () => string };
-
-/** Base64 without Buffer, which Obsidian mobile does not have. */
-export function toBase64(bytes: Uint8Array): string {
-  const native = (bytes as NativeBase64).toBase64;
-  if (native) return native.call(bytes);
-  let binary = '';
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(binary);
 }
