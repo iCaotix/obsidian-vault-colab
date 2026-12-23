@@ -23,6 +23,17 @@ export interface LiveUser {
   colorLight?: string;
 }
 
+/** A short key for a text, to compare it without a second copy of the text. */
+function textKey(text: string): string {
+  let [a, b] = [0xdeadbeef, 0x41c6ce57];
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  return `${text.length}:${a >>> 0}:${b >>> 0}`;
+}
+
 /** All the editors that show the note share it. */
 export class LiveNote {
   readonly id: string;
@@ -38,6 +49,8 @@ export class LiveNote {
    * base for the text that the user types without a connection.
    */
   synced = '';
+  /** The keys of the later texts of this device, until the service has all its changes. */
+  private readonly sent = new Set<string>();
   private readonly listeners = new Set<(note: LiveNote) => void>();
 
   constructor(id: string, path: string, mode: ShareMode, provider: (note: LiveNote) => HocuspocusProvider) {
@@ -45,6 +58,25 @@ export class LiveNote {
     this.path = path;
     this.mode = mode;
     this.provider = provider(this);
+  }
+
+  /** `confirmed`: the service has all the changes of this device. */
+  track(confirmed: boolean): void {
+    const text = this.text.toString();
+    if (confirmed) {
+      this.synced = text;
+      this.sent.clear();
+    } else this.sent.add(textKey(text));
+  }
+
+  /**
+   * The base for the text of this device after a lost connection. `live` is the
+   * text of the new document. Possibly the service received some of the changes
+   * and could not confirm them. Then `live` is an earlier text of this device,
+   * and not an edit of a different user.
+   */
+  baseFor(live: string): string {
+    return this.sent.has(textKey(live)) ? live : this.synced;
   }
 
   get awareness(): Awareness {
@@ -78,6 +110,8 @@ export interface LiveManagerOptions {
   user: () => LiveUser;
   live: (mountId: number, path: string) => Promise<LiveResponse>;
   ended?: (note: LiveNote, reason: EndReason) => void;
+  /** The note now shows a different version, and the live text is in a conflict copy with the name `copy`. */
+  conflict?: (note: LiveNote, copy: string) => void;
   /** Runs when the mode of a note changes, or the group of people in it. */
   changed?: (note: LiveNote) => void;
 }
@@ -198,7 +232,7 @@ export class LiveManager {
               settled = true;
               clearTimeout(timer);
               // The document contains only the text of the service. The provider confirms this later.
-              n.synced = n.text.toString();
+              n.track(true);
               this.ready.set(id, n);
               resolve(n);
             },
@@ -210,7 +244,7 @@ export class LiveManager {
       );
       const timer = setTimeout(() => fail('offline'), SYNC_TIMEOUT_MS);
       const track = () => {
-        if (!note.ended && note.provider.unsyncedChanges === 0) note.synced = note.text.toString();
+        if (!note.ended) note.track(note.provider.unsyncedChanges === 0);
       };
       // The provider counts an edit in its own listener for `update`, which is
       // before this one. `afterTransaction` comes before `update`. There, an edit
@@ -225,7 +259,7 @@ export class LiveManager {
 
   /** The stateless messages of the service (LiveNotice in the service). */
   private notice(note: LiveNote, payload: string): void {
-    let message: { event?: string; mode?: ShareMode };
+    let message: { event?: string; mode?: ShareMode; copy?: string };
     try {
       message = JSON.parse(payload) as typeof message;
     } catch {
@@ -233,6 +267,7 @@ export class LiveManager {
     }
     if (message.event === 'gone') this.end(note, 'gone');
     else if (message.event === 'revoked') this.end(note, 'revoked');
+    else if (message.event === 'conflict' && message.copy) this.opts.conflict?.(note, message.copy);
     else if (message.event === 'mode' && message.mode) {
       note.mode = message.mode;
       note.changed();

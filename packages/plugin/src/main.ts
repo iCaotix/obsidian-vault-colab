@@ -73,7 +73,7 @@ export default class VaultCollabPlugin extends Plugin {
     this.registerDomEvent(statusEl, 'click', (e) => this.status.menu(e));
     this.register(() => this.status.stop());
 
-    this.live = new LiveNotes(core, state, this.addStatusBarItem());
+    this.live = new LiveNotes(core, state, this.addStatusBarItem(), () => this.auto.now());
     this.registerEditorExtension(this.live.editorExtension());
     this.registerEvent(this.app.workspace.on('active-leaf-change', () => this.live.render()));
 

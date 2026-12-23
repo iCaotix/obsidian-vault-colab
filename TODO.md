@@ -379,7 +379,6 @@ rules apply: use the ideas, never the code.
 | --- | --- | --- | --- | --- |
 | [Use the plugin with other people before new features](#use-the-plugin-with-other-people-before-new-features) | Architecture | Test | `M?` | Decision, testing by human |
 | [Separate the Git work from the service](#separate-the-git-work-from-the-service) | Architecture | Feature | `! L?` | Decision, implementation |
-| [Use one rule for conflicts in open and closed notes](#use-one-rule-for-conflicts-in-open-and-closed-notes) | Architecture | Problem | `! M?` | Decision, implementation |
 | [Protect API keys and plugin code in .obsidian](#protect-api-keys-and-plugin-code-in-obsidian) | Architecture | Problem | `! M?` | Decision, implementation |
 | [Test the sync with random operations](#test-the-sync-with-random-operations) | Sync | Test | `S?` | Implementation |
 | [Show the progress of a long sync](#show-the-progress-of-a-long-sync) | Sync | Feature | `S?` | Implementation |
@@ -461,15 +460,6 @@ open device of an owner.
 
 **Decision:** the [main decision](#changes-to-the-architecture). If the answer is yes, does this
 replace the Git client on the devices in the plan?
-
-### Use one rule for conflicts in open and closed notes
-
-If two users change the same line, the result depends on the state of the note. An open note
-keeps the two lines. A closed note gets a conflict copy.
-
-**Solution:** the live editing and the sync use the same rule.
-
-**Decision:** which result is correct, the two lines or a conflict copy?
 
 ### Protect API keys and plugin code in .obsidian
 

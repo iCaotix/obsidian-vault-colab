@@ -72,6 +72,7 @@ editable. A note is live while it is open in an editor. The status bar shows thi
 | L4 | Alice | In **Manage shares**, set Bob to *Read only*, then to *Can edit* | The status of Bob shows `read only`, and his editor accepts no input. Then he can edit again |
 | L5 | Bob | Open `Trip/Route.md` in the same tab | The tab follows the file. Route is live, and Packing does not change |
 | L6 | — | Stop the service (Ctrl+C in terminal 1). Bob types a line. Start the service again | In less than one minute, the two vaults are live again. The line of Bob is in the two windows. After **Save**, it is in the repo one time |
+| L6a | — | Stop the service. Alice and Bob each change the same line to a different text. Start the service again | One version is in the note in the two vaults, and the other version is in a conflict copy. A notice tells this. The note is live again in less than one minute |
 | L7 | the two vaults | Use **Sync now** while the note is live, then **Save** | There is no conflict copy, and there is one commit of the note |
 
 ## Other commands

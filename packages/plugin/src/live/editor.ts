@@ -25,6 +25,11 @@ export interface LiveEditorHost {
    * its live state, or at the last Sync now. Null when there is none.
    */
   baseText(path: string): Promise<string | null>;
+  /**
+   * The editor shows a text that cannot go into the live note. A sync must make
+   * the file and the note the same. Until then, the editor tries again.
+   */
+  syncFirst(path: string): void;
   /** At the end of the live state of a note. `text` is the base for later edits. */
   rememberBase(path: string, text: string): Promise<void>;
   /** Call `listener` when the app or the network comes back. Returns a function that stops this. */
@@ -86,8 +91,10 @@ export function liveEditor(host: LiveEditorHost): Extension {
     private readonly stopRename: (() => void) | null;
     private attempts = 0;
     private destroyed = false;
-    /** After a lost connection: the last text that the service received fully. It is the base for the later changes. */
-    private synced: string | null = null;
+    /** After a lost connection: the ended note, which has the base for the later changes. */
+    private lost: LiveNote | null = null;
+    /** The note waits for a sync, because its text cannot go into the live note. */
+    private waits = false;
 
     constructor(view: EditorView) {
       this.view = view;
@@ -115,7 +122,8 @@ export function liveEditor(host: LiveEditorHost): Extension {
       this.unbind();
       this.path = path;
       this.attempts = 0;
-      this.synced = null;
+      this.lost = null;
+      this.waits = false;
       if (path) void this.bind(path);
     }
 
@@ -137,20 +145,21 @@ export function liveEditor(host: LiveEditorHost): Extension {
       if (this.view.state.doc.toString() !== note.text.toString()) {
         // A note that is new on this device and is not in Git has no common text. All its text is from this device.
         const base =
-          this.synced ?? (await host.baseText(path).catch(() => null)) ?? (note.text.length === 0 ? '' : null);
+          this.lost?.baseFor(note.text.toString()) ??
+          (await host.baseText(path).catch(() => null)) ??
+          (note.text.length === 0 ? '' : null);
         if (this.destroyed || generation !== this.generation || note.ended) {
           host.release(note);
           return;
         }
         const local = this.view.state.doc.toString();
         if (local !== note.text.toString()) {
-          // A read-only share accepts no edits. The note does not change, and
-          // Sync now keeps the edits as a conflict copy.
-          if (note.mode === 'ro' || base === null) {
-            host.release(note);
+          // A read-only share accepts no edits.
+          const merged = note.mode === 'ro' || base === null ? null : bringIn(note.text, base, local);
+          if (merged === null) {
+            this.waitForSync(path, note);
             return;
           }
-          const merged = bringIn(note.text, base, local);
           const changes = textEdits(local, merged).map((e) => ({
             from: e.index,
             to: e.index + e.remove,
@@ -159,7 +168,8 @@ export function liveEditor(host: LiveEditorHost): Extension {
           this.view.dispatch({ changes, annotations: Transaction.addToHistory.of(false) });
         }
       }
-      this.synced = null;
+      this.lost = null;
+      this.waits = false;
       this.note = note;
       this.attempts = 0;
       this.view.dispatch({ effects: compartment.reconfigure(liveExtensions(host, note)) });
@@ -167,7 +177,7 @@ export function liveEditor(host: LiveEditorHost): Extension {
       this.stopListening = note.onChange((n) => {
         if (n.ended) {
           const offline = n.ended === 'offline';
-          if (offline) this.synced = n.synced;
+          if (offline) this.lost = n;
           this.unbind();
           if (offline && this.path === path) this.scheduleRetry(path);
         } else if (n.mode !== mode) {
@@ -175,6 +185,20 @@ export function liveEditor(host: LiveEditorHost): Extension {
           this.view.dispatch({ effects: compartment.reconfigure(liveExtensions(host, n)) });
         }
       });
+    }
+
+    /**
+     * The sync has the rules for conflicts, and makes a conflict copy if it is
+     * necessary. After that, the text of the file goes into the live note.
+     */
+    private waitForSync(path: string, note: LiveNote): void {
+      host.release(note);
+      // The sync records a newer base.
+      this.lost = null;
+      if (!this.waits) this.attempts = 0;
+      this.waits = true;
+      host.syncFirst(path);
+      this.scheduleRetry(path);
     }
 
     private unbind(): void {

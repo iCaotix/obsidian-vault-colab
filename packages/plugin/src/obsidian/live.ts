@@ -9,6 +9,7 @@ import { liveRefused, liveUser } from '../live/user.ts';
 import { liveStatusText } from '../status.ts';
 import type { AdapterState } from './adapters.ts';
 import type { Core } from './core.ts';
+import { saveEditors } from './open-tabs.ts';
 
 // Live co-editing in Obsidian (docs/design/live-editing.md). The status of the
 // active note is in the status bar, or on a phone in the header of the note.
@@ -18,15 +19,17 @@ export class LiveNotes {
   private readonly state: AdapterState;
   private readonly el: HTMLElement;
   private readonly managers: LiveManagers;
+  private readonly syncSoon: () => void;
   /** A live note gets its new name immediately after a rename. */
   private readonly renameListeners = new Set<(from: string) => void>();
   /** Mobile: an icon in the header of the active note while it is live. A tap shows who else is in the note. */
   private action: { view: MarkdownView; el: HTMLElement; text: string } | null = null;
 
-  constructor(core: Core, state: AdapterState, el: HTMLElement) {
+  constructor(core: Core, state: AdapterState, el: HTMLElement, syncSoon: () => void) {
     this.core = core;
     this.state = state;
     this.el = el;
+    this.syncSoon = syncSoon;
     const remote = (service: string) => core.settings.remoteSessions[service];
     // '' is the key of the home service, and its name is the key of a peer.
     this.managers = new LiveManagers(
@@ -40,6 +43,7 @@ export class LiveNotes {
           live: (mountId, path) => core.services.live(mountId, path),
           ended: (note, reason) => this.ended(note, reason),
           changed: () => this.render(),
+          conflict: (note, copy) => new Notice(t('live.conflict', { path: note.path, copy }), 15_000),
         }),
     );
     core.onForget(() => this.managers.closeAll());
@@ -56,6 +60,7 @@ export class LiveNotes {
         this.render();
       },
       baseText: (path) => this.baseText(path),
+      syncFirst: (path) => void this.syncFirst(path),
       rememberBase: (path, text) => this.rememberBase(path, text),
       onWake: (listener) => this.managers.onWake(listener),
       onRename: (listener) => {
@@ -119,6 +124,12 @@ export class LiveNotes {
     } catch {
       return null;
     }
+  }
+
+  /** The sync reads the file. Thus the text of the editors must be in the file. */
+  private async syncFirst(path: string): Promise<void> {
+    await saveEditors(this.core.app, [path]).catch(() => undefined);
+    this.syncSoon();
   }
 
   private async rememberBase(path: string, text: string): Promise<void> {

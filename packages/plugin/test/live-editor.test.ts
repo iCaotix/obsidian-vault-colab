@@ -36,6 +36,8 @@ const released: string[] = [];
 const remembered: [string, string][] = [];
 const wakers = new Set<() => void>();
 const renamers = new Set<(from: string) => void>();
+/** The notes that wait for a sync. */
+const toSync: string[] = [];
 let base: string | null = null;
 
 const host: LiveEditorHost = {
@@ -43,6 +45,7 @@ const host: LiveEditorHost = {
   acquire: async (path) => notes.get(path) ?? null,
   release: (note) => void released.push(note.path),
   baseText: async () => base,
+  syncFirst: (path) => void toSync.push(path),
   rememberBase: async (path, text) => void remembered.push([path, text]),
   onWake: (listener) => {
     wakers.add(listener);
@@ -75,6 +78,7 @@ afterEach(() => {
   remembered.length = 0;
   wakers.clear();
   renamers.clear();
+  toSync.length = 0;
   file = 'Trip.md';
   base = null;
 });
@@ -113,16 +117,17 @@ describe('the live editor binding', () => {
   });
 
   it('adds edits from outside the live note before the binding, against the base', async () => {
-    const { note, others } = liveNote('Trip.md', 'a\nb\nlive\n');
+    const { note, others } = liveNote('Trip.md', 'a\nb\nc\nlive\n');
     notes.set('Trip.md', note);
-    base = 'a\nb\n';
-    const v = editor('a\nb, edited offline\n');
+    base = 'a\nb\nc\n';
+    const v = editor('a, edited offline\nb\nc\n');
     await settle();
-    expect(v.state.doc.toString()).toBe('a\nb, edited offline\nlive\n');
-    expect(others.toString()).toBe('a\nb, edited offline\nlive\n');
+    expect(v.state.doc.toString()).toBe('a, edited offline\nb\nc\nlive\n');
+    expect(others.toString()).toBe('a, edited offline\nb\nc\nlive\n');
     // The binding is complete. Typed text goes live.
     type(v, 0, '# ');
-    expect(others.toString()).toBe('# a\nb, edited offline\nlive\n');
+    expect(others.toString()).toBe('# a, edited offline\nb\nc\nlive\n');
+    expect(toSync).toEqual([]);
   });
 
   it('does not change a note with a different text when there is no base for a merge', async () => {
@@ -133,6 +138,28 @@ describe('the live editor binding', () => {
     expect(v.state.doc.toString()).toBe('mine\n');
     expect(others.toString()).toBe('from the others\n');
     expect(released).toEqual(['Trip.md']);
+    expect(toSync).toEqual(['Trip.md']);
+  });
+
+  it('leaves edits of the same line to the sync, and is live again when the file is the same', async () => {
+    const { note, others } = liveNote('Trip.md', 'tent\nstove, gas\n');
+    notes.set('Trip.md', note);
+    base = 'tent\nstove\n';
+    const v = editor('tent\nstove, petrol\n');
+    await settle();
+    expect(v.state.doc.toString()).toBe('tent\nstove, petrol\n');
+    expect(others.toString()).toBe('tent\nstove, gas\n');
+    expect(toSync).toEqual(['Trip.md']);
+
+    // The sync wrote the other version into the file, and the local version into a conflict copy.
+    base = 'tent\nstove, gas\n';
+    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: base } });
+    others.insert(others.length, 'live meanwhile\n');
+    await settle(2_200);
+    expect(v.state.doc.toString()).toBe('tent\nstove, gas\nlive meanwhile\n');
+    type(v, 0, '# ');
+    expect(others.toString()).toBe('# tent\nstove, gas\nlive meanwhile\n');
+    expect(toSync).toEqual(['Trip.md']);
   });
 
   it('makes a read-only note not editable, and then editable again', async () => {
@@ -168,22 +195,22 @@ describe('the live editor binding', () => {
   });
 
   it('after a lost connection, binds a new note and adds the text that the user typed at that time', async () => {
-    const { note, others } = liveNote('Trip.md', 'one\n');
+    const { note, others } = liveNote('Trip.md', 'one\ntwo\n');
     notes.set('Trip.md', note);
-    const v = editor('one\n');
+    const v = editor('one\ntwo\n');
     await settle();
     note.ended = 'offline';
     note.changed();
-    type(v, v.state.doc.length, 'typed offline\n');
-    expect(others.toString()).toBe('one\n');
+    type(v, 0, 'typed offline\n');
+    expect(others.toString()).toBe('one\ntwo\n');
 
     // The service made the note again, and a different user typed in it.
-    const fresh = liveNote('Trip.md', 'one\nlive meanwhile\n');
+    const fresh = liveNote('Trip.md', 'one\ntwo\nlive meanwhile\n');
     notes.set('Trip.md', fresh.note);
     await settle(2_200);
-    expect(v.state.doc.toString()).toBe('one\ntyped offline\nlive meanwhile\n');
-    expect(fresh.others.toString()).toBe('one\ntyped offline\nlive meanwhile\n');
-    expect(others.toString()).toBe('one\n');
+    expect(v.state.doc.toString()).toBe('typed offline\none\ntwo\nlive meanwhile\n');
+    expect(fresh.others.toString()).toBe('typed offline\none\ntwo\nlive meanwhile\n');
+    expect(others.toString()).toBe('one\ntwo\n');
   });
 
   it('binds again immediately when the app is active again, and does not wait for the retry', async () => {

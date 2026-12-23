@@ -1,10 +1,10 @@
-import { rebaseText, textEdits } from '@vault-collab/shared';
+import { mergeClean, textEdits } from '@vault-collab/shared';
 import type * as Y from 'yjs';
 
 // Offline edits (docs/design/live-editing.md). The text of a note on the device
 // can be different from its live document. The changes after the last common
 // base go into the document as edits of this device, line by line. Where the
-// two sides changed the same lines, the two versions stay.
+// two sides changed the same lines, the sync makes a conflict copy.
 
 /** `text` must contain `from`. */
 function applyText(text: Y.Text, from: string, to: string): void {
@@ -21,11 +21,12 @@ function applyText(text: Y.Text, from: string, to: string): void {
 /**
  * `base` is the last text that the two sides had in common. The document then
  * contains the returned text, and the caller must put the same text in the
- * editor.
+ * editor. If the two sides changed the same lines, the result is null, and the
+ * document does not change.
  */
-export function bringIn(text: Y.Text, base: string, local: string): string {
+export function bringIn(text: Y.Text, base: string, local: string): string | null {
   const live = text.toString();
-  const merged = rebaseText(base, local, live);
-  applyText(text, live, merged);
+  const merged = mergeClean(base, local, live);
+  if (merged !== null) applyText(text, live, merged);
   return merged;
 }

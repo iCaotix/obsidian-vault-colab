@@ -7,7 +7,6 @@ import {
   ItemView,
   Notice,
   parseYaml,
-  TextFileView,
   TFile,
   type ViewStateResult,
   type WorkspaceLeaf,
@@ -31,6 +30,7 @@ import { sizeText, t, tn } from '../i18n/index.ts';
 import { imageType, textOf } from '../review.ts';
 import { isStructured, parses } from '../sync/merge.ts';
 import { type Core, message } from './core.ts';
+import { saveEditors } from './open-tabs.ts';
 
 // The view that resolves a conflict (docs/design/sync.md, Conflict handling).
 // conflicts.ts calculates the result.
@@ -293,7 +293,7 @@ export class ConflictView extends ItemView {
   private async resolve(c: Conflict): Promise<void> {
     const { vault, fileManager } = this.app;
     // The text that the user typed in the last two seconds is in the editor, but not in the file.
-    await this.saveEditors([c.originalPath, c.copy.path]);
+    await saveEditors(this.app, [c.originalPath, c.copy.path]);
     const now = vault.getAbstractFileByPath(c.copy.path) === c.copy ? await this.read(c.copy) : null;
     const same =
       now &&
@@ -329,14 +329,6 @@ export class ConflictView extends ItemView {
       await vault.modifyBinary(c.original, await vault.readBinary(c.copy));
     }
     await fileManager.trashFile(c.copy);
-  }
-
-  private async saveEditors(paths: readonly string[]): Promise<void> {
-    const views: TextFileView[] = [];
-    this.app.workspace.iterateAllLeaves(({ view }) => {
-      if (view instanceof TextFileView && view.file && paths.includes(view.file.path)) views.push(view);
-    });
-    for (const view of views) await view.save();
   }
 
   // ---------------------------------------------------------------- Drawing

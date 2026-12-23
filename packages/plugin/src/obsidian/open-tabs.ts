@@ -1,4 +1,4 @@
-import { type App, FileView, type TFile, type WorkspaceLeaf } from 'obsidian';
+import { type App, FileView, TextFileView, type TFile, type WorkspaceLeaf } from 'obsidian';
 
 // A large download replaces a file with two moves (sync/incoming.ts). Obsidian
 // sees that the old file goes away, and empties the tabs that show it.
@@ -48,4 +48,13 @@ function isOpen(app: App, leaf: WorkspaceLeaf): boolean {
     if (l === leaf) found = true;
   });
   return found;
+}
+
+/** Writes the text of the open editors into the files. Obsidian does this some seconds after an edit. */
+export async function saveEditors(app: App, paths: readonly string[]): Promise<void> {
+  const views: TextFileView[] = [];
+  app.workspace.iterateAllLeaves(({ view }) => {
+    if (view instanceof TextFileView && view.file && paths.includes(view.file.path)) views.push(view);
+  });
+  for (const view of views) await view.save();
 }

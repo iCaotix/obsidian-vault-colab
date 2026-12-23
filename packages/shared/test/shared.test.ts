@@ -11,7 +11,6 @@ import {
   PathError,
   parseConflictPath,
   parseSetupLink,
-  rebaseText,
   setupLink,
   textEdits,
   toHex,
@@ -158,37 +157,6 @@ describe('classify', () => {
     [null, null, null, 'none'],
   ] as const)('base %s, local %s, remote %s -> %s', (base, local, remote, action) => {
     expect(classify(base, local, remote)).toBe(action);
-  });
-});
-
-describe('rebaseText', () => {
-  it('accepts changes to different lines from the two sides', () => {
-    expect(rebaseText('a\nb\nc\n', 'A\nb\nc\n', 'a\nb\nC\n')).toBe('A\nb\nC\n');
-  });
-
-  it('keeps the two versions of a line that the two sides changed, with the local version first', () => {
-    expect(rebaseText('a\nb\nc\n', 'a\nlocal\nc\n', 'a\nremote\nc\n')).toBe('a\nlocal\nremote\nc\n');
-  });
-
-  it('keeps only one copy of a line that the two sides added at the same position', () => {
-    const base = '# Route\nNorth.\n';
-    const live = '# Route\nNorth.\nThen inland. (Alice)\n';
-    const device = '# Route\nNorth.\nThen inland. (Alice)\nAfter the restart. (Bob)\n';
-    expect(rebaseText(base, device, live)).toBe(device);
-    expect(rebaseText('a\nb\n', 'a\nX\nb\n', 'a\nX\nY\nb\n')).toBe('a\nX\nY\nb\n');
-  });
-
-  it('does not add a base line again if one side changed it, adjacent to a line that the other side added', () => {
-    expect(rebaseText('a\nb\n', 'a\nb, edited\n', 'a\nb\nlive\n')).toBe('a\nb, edited\nlive\n');
-    expect(rebaseText('a\nb\n', 'a\nlive\nb\n', 'a\nb, edited\n')).toBe('a\nlive\nb, edited\n');
-  });
-
-  it('gives an edit of a line priority over its deletion', () => {
-    expect(rebaseText('a\nx\nb\n', 'a\nb\n', 'a\nx, edited\nb\n')).toBe('a\nx, edited\nb\n');
-  });
-
-  it('keeps a local line without a newline apart from the remote line', () => {
-    expect(rebaseText('a\nb', 'a\nlocal', 'a\nremote')).toBe('a\nlocal\nremote');
   });
 });
 

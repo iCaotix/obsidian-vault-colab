@@ -30,6 +30,8 @@ export const en = {
   'menu.resolveConflict': 'Resolve conflict',
   'live.gone': 'A user or device renamed or deleted {path}. It is no longer live.',
   'live.revoked': '{path} is no longer live, because you no longer have access to it.',
+  'live.conflict':
+    'In {path}, two versions changed the same lines. The version that was live is in {copy}. Use Show conflicts to join the two.',
   'live.status': 'Live',
   'live.statusWith': 'Live with {names}',
   'live.readOnly': ', read only',

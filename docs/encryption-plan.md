@@ -358,7 +358,7 @@ before the next step. Steps 1 to 8 make the first release, for one person with m
   document. Thus it is not possible to use it here.
 - The first device makes the document from the file, and the service permits this only one time. If two
   devices do it, the text is there two times.
-- One of the connected devices writes the text into the working copy. `rebaseText` and `textEdits` are
+- One of the connected devices writes the text into the working copy. `mergeClean` and `textEdits` are
   already in the shared package.
 
 **11. A helper that is always on** (optional, `L`)

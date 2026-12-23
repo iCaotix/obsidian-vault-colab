@@ -33,6 +33,8 @@ export const de: Texts = {
   'menu.resolveConflict': 'Konflikt lösen',
   'live.gone': '{path} wurde anderswo umbenannt oder gelöscht. Die Notiz ist nicht mehr live.',
   'live.revoked': '{path} ist nicht mehr live: Du hast keinen Zugriff mehr darauf.',
+  'live.conflict':
+    'In {path} haben zwei Versionen dieselben Zeilen geändert. Die Version, die live war, steht in {copy}. Mit „Konflikte anzeigen“ führst du beide zusammen.',
   'live.status': 'Live',
   'live.statusWith': 'Live mit {names}',
   'live.readOnly': ', schreibgeschützt',

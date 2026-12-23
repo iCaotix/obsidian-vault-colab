@@ -285,6 +285,52 @@ describe('live documents through the WebSocket, on the same port as the API', ()
     expect(await until(() => notes.text.toString() === 'a\nb\nfrom a sync\n')).toBe(true);
   });
 
+  it('keep the live text in a conflict copy when Git changed the same lines, also text that comes during the write', async () => {
+    const path = 'Projects/Trip/Stove.md';
+    await s.ok('marcel', 'POST', `/mounts/${mounts.marcel}/changes`, {
+      changes: [{ op: 'create', path, content: b64('tent\nstove\n') }],
+    });
+    const { id } = await liveId('anna', 'anna', 'Stove.md');
+    const note = connect(id, 'anna');
+    await note.synced;
+    const notices: { event: string; copy?: string }[] = [];
+    note.provider.on('stateless', ({ payload }: { payload: string }) => notices.push(JSON.parse(payload)));
+    note.text.insert('tent\nstove'.length, ', gas');
+    await until(() => note.provider.unsyncedChanges === 0);
+
+    // Anna types while the service writes the copy.
+    const commit = s.parts.live.commit;
+    let failures = 1;
+    const spy = vi.spyOn(s.parts.live, 'commit').mockImplementation(async (...args) => {
+      const [, file, base] = args;
+      if (file.includes('(conflict') && base === null) {
+        note.text.insert('tent\nstove, gas'.length, ' or wood');
+        await until(() => note.provider.unsyncedChanges === 0);
+      } else if (file.includes('(conflict') && failures-- > 0) throw new Error('the disk is full');
+      return commit(...args);
+    });
+    const tree = () => s.ok<TreeResponse>('marcel', 'GET', `/mounts/${mounts.marcel}/tree`);
+    const { sha } = (await tree()).files.find((f) => f.path === path)!;
+    await s.ok('marcel', 'POST', `/mounts/${mounts.marcel}/changes`, {
+      changes: [{ op: 'update', path, sha, content: b64('tent\nstove, petrol\n') }],
+    });
+    expect(await until(() => note.text.toString() === 'tent\nstove, petrol\n')).toBe(true);
+    note.leave();
+    const copies = async () => (await tree()).files.filter((f) => f.path.startsWith('Projects/Trip/Stove (conflict'));
+    let text = '';
+    for (let i = 0; i < 50 && !text.includes('wood'); i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      const [copy] = await copies();
+      text = copy ? await inWork(copy.path) : '';
+    }
+    spy.mockRestore();
+    expect(text).toBe('tent\nstove, gas or wood\n');
+    expect(await copies()).toHaveLength(1);
+    expect((await copies())[0]!.path).toMatch(/ anna\)\.md$/);
+    expect(notices).toEqual([{ event: 'conflict', copy: (await copies())[0]!.path.split('/').pop() }]);
+    expect(await inWork(path)).toBe('tent\nstove, petrol\n');
+  });
+
   it('close a document when its last editor leaves while the service reads a change from Git', async () => {
     const path = 'Projects/Trip/Closed.md';
     await s.ok('marcel', 'POST', `/mounts/${mounts.marcel}/changes`, {

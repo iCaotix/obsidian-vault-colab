@@ -1,62 +1,17 @@
-import { diff3Merge, diffComm, diffIndices } from 'node-diff3';
+import { diff3Merge, diffIndices } from 'node-diff3';
 
-// Text changes for live documents (docs/design/live-editing.md), when Git
-// changed an open document or a device adds offline edits.
+// Merges and changes of text, for the sync, the working copy and the live
+// documents.
 
 /** Each line keeps its line ending. Thus a join gives the same text again. */
 function lines(text: string): string[] {
   return text === '' ? [] : text.split(/(?<=\n)/);
 }
 
-/** For each line of `side`: true when it is a line of `base`, false when the side added it. */
-function keptFromBase(base: readonly string[], side: readonly string[]): boolean[] {
-  const kept: boolean[] = [];
-  for (const part of diffComm(base, side)) {
-    if (part.common) kept.push(...part.common.map(() => true));
-    else kept.push(...part.buffer2.map(() => false));
-  }
-  return kept;
-}
-
-/**
- * Three-way merge, line by line, that keeps the text of all users. Where the two
- * sides changed the same lines, the result contains all the lines that one side
- * added, with the local lines first. If one side changed or deleted a base line,
- * the other side does not add it again.
- *
- * If the two sides added the same line, the result contains it one time. Thus a
- * device that received some live edits before it went offline does not add them a
- * second time.
- */
-export function rebaseText(base: string, local: string, remote: string): string {
-  const merged: string[] = [];
-  for (const region of diff3Merge(lines(local), lines(base), lines(remote), { excludeFalseConflicts: true })) {
-    if (region.ok) {
-      merged.push(...region.ok);
-      continue;
-    }
-    const { a, o, b } = region.conflict;
-    const [keptA, keptB] = [keptFromBase(o, a), keptFromBase(o, b)];
-    let [i, j] = [0, 0];
-    for (const part of diffComm(a, b)) {
-      if (part.common) {
-        merged.push(...part.common);
-        i += part.common.length;
-        j += part.common.length;
-        continue;
-      }
-      for (const line of part.buffer1) if (!keptA[i++]) merged.push(line);
-      for (const line of part.buffer2) if (!keptB[j++]) merged.push(line);
-    }
-  }
-  // Add a newline to a line that was the last line but is not the last line now.
-  return merged.map((line, i) => (i < merged.length - 1 && !line.endsWith('\n') ? `${line}\n` : line)).join('');
-}
-
 /**
  * Three-way merge, line by line. Null if the two sides changed the same lines.
- * For a working copy that follows a changed branch, an overlap becomes a
- * conflict copy (docs/design/working-copy.md).
+ * The two versions then become a file and its conflict copy
+ * (docs/design/sync.md, Conflict handling).
  */
 export function mergeClean(base: string, local: string, remote: string): string | null {
   const merged: string[] = [];

@@ -74,6 +74,7 @@ Text files merge automatically when the edits do not overlap. In all other condi
 
 - **Text files** (`.md`, `.txt`, `.canvas`, `.base`, `.csv`, `.css` and `.json`, in `sync/merge.ts`): a three-way line merge of B, L and R with a diff3 implementation (`node-diff3`). After a successful merge, the plugin writes the result locally and pushes it as an update with `sha` = R.
 - **Edits that overlap:** the remote version stays at the path. The local version becomes `<name> (conflict <date> <time> <user>).<ext>` in the same folder, for example `Plan (conflict 2026-11-21 14-32-05 anna).md`. The date and the time are those of the device, or those of the time zone of the service (`TZ`) for a copy that the service makes. If the name is longer than 255 bytes, it contains only the start of the first name. The plugin pushes the two files. Thus the other side also sees the conflict.
+- **Live notes** have the same rule ([Live co-editing](live-editing.md)).
 - **`.canvas`** merges card by card first (`mergeCanvas` in the shared package).
   - The arrays `nodes` and `edges` merge three-way by `id`, and each card merges field by field. Other top-level keys merge as one value.
   - If two people each add a card, the two cards stay. A line merge cannot do this. Obsidian writes one card on each line, and the two people change the comma on the line before their card.

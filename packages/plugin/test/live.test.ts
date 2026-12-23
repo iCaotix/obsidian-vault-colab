@@ -279,6 +279,21 @@ describe('offline edits', () => {
     phone.manager.release(again);
   });
 
+  it('do not count a part of the own text, which the service did not confirm, as an edit of a different user', async () => {
+    const note = await phone.manager.open(mounts.alice, 'List.md', 'List.md');
+    expect(await settled(note)).toBe(true);
+    const before = note.text.toString();
+    // The answers of the service do not come any more.
+    for (const word of ['only ', 'one ', 'line']) note.text.insert(note.text.length, word);
+    expect(note.synced).toBe(before);
+    expect(note.baseFor(`${before}only one `)).toBe(`${before}only one `);
+    expect(note.baseFor(`${before}only two `)).toBe(before);
+    expect(await settled(note)).toBe(true);
+    expect(note.synced).toBe(`${before}only one line`);
+    expect(note.baseFor(`${before}only one `)).toBe(`${before}only one line`);
+    phone.manager.release(note);
+  });
+
   it('keep an edit that was not confirmed when the user closed the note', async () => {
     const note = await phone.manager.open(mounts.alice, 'List.md', 'List.md');
     expect(await settled(note)).toBe(true);

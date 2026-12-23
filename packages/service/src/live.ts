@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { type Document, Hocuspocus, type LocalTransactionOrigin, type WebSocketLike } from '@hocuspocus/server';
-import { conflictPath, LIVE_PATH, LIVE_TEXT, rebaseText, type ShareMode, textEdits } from '@vault-collab/shared';
+import { conflictPath, LIVE_PATH, LIVE_TEXT, mergeClean, type ShareMode, textEdits } from '@vault-collab/shared';
 import nodeAdapter from 'crossws/adapters/node';
 import type { Db } from './db.ts';
 import { ConflictError } from './git/commit.ts';
@@ -89,9 +89,22 @@ export const DEFAULT_LIVE_LIMITS: LiveLimits = {
  * A stateless message to the editors of a document. `gone`: the file was renamed
  * or deleted in Git, and the document closes. `revoked`: this user has no access
  * to the document, and the connection closes. `mode`: the share is now
- * read-only, or editable again.
+ * read-only, or editable again. `conflict`: the document now shows the version
+ * from Git, and the live text is in a conflict copy with this file name.
  */
-export type LiveNotice = { event: 'gone' } | { event: 'revoked' } | { event: 'mode'; mode: ShareMode };
+export type LiveNotice =
+  | { event: 'gone' }
+  | { event: 'revoked' }
+  | { event: 'mode'; mode: ShareMode }
+  | { event: 'conflict'; copy: string };
+
+/** A conflict copy with the text of a document. `typed` is for the author. */
+interface ConflictCopy {
+  path: string;
+  sha: string;
+  text: string;
+  typed: ReadonlyMap<number, number>;
+}
 
 interface OpenDocument {
   repoId: number;
@@ -102,6 +115,8 @@ interface OpenDocument {
   typed: Map<number, number>;
   /** There are edits after the last time that the text agreed with its base. */
   dirty: boolean;
+  /** A conflict copy whose last text is not in the working copy yet. */
+  copy: ConflictCopy | null;
 }
 
 /** Edits from Git that the service makes. They do not cause a commit. */
@@ -243,7 +258,7 @@ export class LiveServer {
           throw e;
         }
         document.getText(LIVE_TEXT).insert(0, base.text);
-        const doc: OpenDocument = { repoId, path, base, typed: new Map(), dirty: false };
+        const doc: OpenDocument = { repoId, path, base, typed: new Map(), dirty: false, copy: null };
         this.open.set(documentName, doc);
         this.store.snapshot(documentName, base, document, doc.typed);
         return document;
@@ -351,6 +366,7 @@ export class LiveServer {
   private async commit(documentName: string, document: Document): Promise<void> {
     const doc = this.open.get(documentName);
     if (!doc) return;
+    await this.finishCopy(doc);
     for (let attempt = 0; attempt <= MAX_REBASES; attempt++) {
       const text = document.getText(LIVE_TEXT).toString();
       if (text === doc.base.text) {
@@ -374,7 +390,7 @@ export class LiveServer {
         return;
       } catch (e) {
         if (!(e instanceof ConflictError)) throw e;
-        this.takeFromGit(documentName, document, doc, await this.backend.load(doc.repoId, doc.path));
+        await this.takeFromGit(documentName, document, doc, await this.backend.load(doc.repoId, doc.path));
       }
     }
     throw new Error(`live document ${doc.repoId}:${doc.path} changed in Git at each attempt`);
@@ -420,18 +436,27 @@ export class LiveServer {
             return;
           }
           // If there are live edits without a commit, they have priority over a deletion, as in Sync now.
-          this.takeFromGit(name, document, doc, remote);
+          await this.takeFromGit(name, document, doc, remote);
         });
         // If the last editor left during this work, Hocuspocus did not close the document.
-        if (!doc.dirty) await this.hocuspocus.unloadDocument(document);
+        if (!doc.dirty && !doc.copy) await this.hocuspocus.unloadDocument(document);
       } catch (e) {
         console.error(`live document ${doc.repoId}:${doc.path}: could not follow Git:`, e);
       }
     }
   }
 
-  /** Keeps all the live edits. */
-  private takeFromGit(documentName: string, document: Document, doc: OpenDocument, remote: LiveBase): void {
+  /**
+   * Keeps all the live edits. If the two sides changed the same lines, the
+   * version from Git stays in the note, and the live text becomes a conflict
+   * copy, as in a sync (docs/design/sync.md, Conflict handling).
+   */
+  private async takeFromGit(
+    documentName: string,
+    document: Document,
+    doc: OpenDocument,
+    remote: LiveBase,
+  ): Promise<void> {
     if (remote.sha === null) {
       // The edit has priority over the deletion, as in Sync now.
       doc.base = remote;
@@ -439,16 +464,62 @@ export class LiveServer {
       return;
     }
     const ytext = document.getText(LIVE_TEXT);
+    const show = (text: string) =>
+      document.transact(() => {
+        for (const e of textEdits(ytext.toString(), text)) {
+          if (e.remove > 0) ytext.delete(e.index, e.remove);
+          if (e.insert !== '') ytext.insert(e.index, e.insert);
+        }
+      }, FROM_GIT);
     const current = ytext.toString();
-    const merged = rebaseText(doc.base.text, current, remote.text);
-    document.transact(() => {
-      for (const e of textEdits(current, merged)) {
-        if (e.remove > 0) ytext.delete(e.index, e.remove);
-        if (e.insert !== '') ytext.insert(e.index, e.insert);
-      }
-    }, FROM_GIT);
+    const merged = mergeClean(doc.base.text, current, remote.text);
+    if (merged !== null) show(merged);
+    else {
+      // The copy comes first. After an error, the text is still in the document.
+      const copy = await this.writeCopy(doc.repoId, doc.path, current, new Map(doc.typed));
+      // The users can type during the write.
+      const last = ytext.toString();
+      if (last !== current) doc.copy = { ...copy, text: last };
+      show(remote.text);
+      const name = copy.path.slice(copy.path.lastIndexOf('/') + 1);
+      document.broadcastStateless(JSON.stringify({ event: 'conflict', copy: name } satisfies LiveNotice));
+    }
     doc.base = remote;
     this.store.rebase(documentName, remote);
+    await this.finishCopy(doc);
+  }
+
+  /** The name contains the user who typed the most. */
+  private async writeCopy(
+    repoId: number,
+    path: string,
+    text: string,
+    typed: ReadonlyMap<number, number>,
+  ): Promise<ConflictCopy> {
+    const most = [...typed].sort((a, b) => b[1] - a[1])[0]?.[0];
+    const who = (most !== undefined && this.backend.username(most)) || 'live';
+    for (let attempt = 0; ; attempt++) {
+      const copy = conflictPath(path, who, new Date(), attempt);
+      try {
+        return { path: copy, sha: await this.backend.commit(repoId, copy, null, text, typed), text, typed };
+      } catch (e) {
+        if (!(e instanceof ConflictError) || attempt >= 20) throw e;
+      }
+    }
+  }
+
+  /** After an error, the next write of the document tries again. */
+  private async finishCopy(doc: OpenDocument): Promise<void> {
+    const copy = doc.copy;
+    if (!copy) return;
+    try {
+      await this.backend.commit(doc.repoId, copy.path, copy.sha, copy.text, copy.typed);
+    } catch (e) {
+      if (!(e instanceof ConflictError)) throw e;
+      // A user changed or deleted the copy at the same time.
+      await this.writeCopy(doc.repoId, doc.path, copy.text, copy.typed);
+    }
+    doc.copy = null;
   }
 
   /**
@@ -477,27 +548,12 @@ export class LiveServer {
     const file = this.backend.locate(documentId);
     if (!kept || !file) return this.store.clear(documentId);
     const typed = new Map(kept.typed);
-    const most = [...typed].sort((a, b) => b[1] - a[1])[0]?.[0];
-    if (kept.text !== kept.base.text && most !== undefined) {
+    if (kept.text !== kept.base.text && typed.size > 0) {
       const head = await this.backend.load(file.repoId, file.path);
       if (head.sha === kept.base.sha) {
         await this.backend.commit(file.repoId, file.path, head.sha, kept.text, typed);
       } else if (head.text !== kept.text) {
-        const who = this.backend.username(most) ?? 'live';
-        for (let attempt = 0; ; attempt++) {
-          try {
-            await this.backend.commit(
-              file.repoId,
-              conflictPath(file.path, who, new Date(), attempt),
-              null,
-              kept.text,
-              typed,
-            );
-            break;
-          } catch (e) {
-            if (!(e instanceof ConflictError) || attempt >= 20) throw e;
-          }
-        }
+        await this.writeCopy(file.repoId, file.path, kept.text, typed);
       }
     }
     this.store.clear(documentId);

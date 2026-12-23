@@ -257,12 +257,19 @@ commit, file by file:
 A conflict copy is a usual unsaved file. To join the two versions again, see [Resolving a
 conflict](#resolving-a-conflict).
 
-**Live notes** receive the commit live. All users who have the note open see the text change.
+**Live notes** receive the commit live. All users who have the note open see the text change. If the
+commit and the last live text changed the same lines, the version of the commit is in the note, and
+the live version is a conflict copy. A notice tells this.
 
 **Your next Save** puts its commit on the new commit. Vault Collab never pushes the branch with
 force.
 
 ## Resolving a conflict
+
+A conflict occurs when two versions of a file changed the same lines, for example on a phone
+without a connection and on a computer. One version stays in the file, and the other version
+becomes a conflict copy adjacent to it. This also applies to a note that is open: it is not live
+until the sync made the copy.
 
 Run **Show conflicts**, or click **Resolve conflict** in the menu of a conflict copy in the
 file explorer. The view shows the original and the copy side by side. On a phone, it shows one
