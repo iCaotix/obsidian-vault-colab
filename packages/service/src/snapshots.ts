@@ -125,6 +125,7 @@ export class Snapshots {
       expires_at: expires === null ? null : new Date(expires).toISOString(),
       updated_at: null,
       replaces,
+      received_at: null,
     };
     insertSnapshot(this.db, row);
     return info(row);
@@ -163,7 +164,7 @@ export class Snapshots {
         const bytes = await writePiece(file, received, body, Math.min(LIMITS.pieceBytes, row.size_bytes - received));
         if (bytes === 0) throw badRequest('the piece is empty');
         if (row.replaces !== null && received + bytes === row.size_bytes) this.finishUpdate(row, row.replaces);
-        else setSnapshotReceived(this.db, id, received + bytes);
+        else setSnapshotReceived(this.db, id, received + bytes, this.iso());
         return received + bytes;
       } catch (e) {
         // The next piece overwrites the bytes of this piece if this fails.
@@ -272,8 +273,8 @@ export class Snapshots {
   }
 
   /**
-   * Deletes expired snapshots, unfinished snapshots after the time of an
-   * upload, files without a row (for example of a deleted account), and rows
+   * Deletes expired snapshots, unfinished snapshots that got no piece in the
+   * time of an upload, files without a row (for example of a deleted account), and rows
    * with bytes but without a file. The backups do not contain the files. Thus a
    * restored database can have rows without files.
    */

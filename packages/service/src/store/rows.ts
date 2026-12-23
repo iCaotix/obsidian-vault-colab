@@ -49,6 +49,8 @@ export interface SnapshotRow {
   updated_at: string | null;
   /** For an update in progress: the id of the page that it updates. */
   replaces: string | null;
+  /** Null before the first piece. */
+  received_at: string | null;
 }
 
 export interface VaultRow {

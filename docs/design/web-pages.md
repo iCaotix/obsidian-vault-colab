@@ -198,7 +198,7 @@ The encrypted files are in `snapshots/` in the data folder, with the id as the n
   ([File transfers](security.md)). A download never sends more bytes than its `content-length`,
   also if the file changes.
 - **Deletion.** Every 10 minutes, and when the service starts, it deletes the pages whose time
-  ended, the unfinished pages after the time of an upload (1 hour), the files without a row (for
+  ended, the unfinished pages that got no piece for 1 hour, the files without a row (for
   example of a deleted account), and the rows with bytes but without a file. If it cannot remove a
   file, it continues with the others and logs the error. A delete of the user or of the admin
   removes the row first. Thus the page is gone also if its file stays until the next sweep.

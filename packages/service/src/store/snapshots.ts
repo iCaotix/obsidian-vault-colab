@@ -4,7 +4,7 @@ import type { SnapshotRow } from './rows.ts';
 // Web pages (docs/design/web-pages.md). `now` is an ISO time: snapshots.ts can
 // use a clock of its own in tests.
 
-export const insertSnapshot = (db: Db, r: Omit<SnapshotRow, 'received_bytes' | 'updated_at'>): void =>
+export const insertSnapshot = (db: Db, r: Omit<SnapshotRow, 'received_bytes' | 'updated_at' | 'received_at'>): void =>
   void db.run(
     `INSERT INTO snapshots (id, user_id, size_bytes, received_bytes, created_at, expires_at, replaces)
      VALUES (?, ?, ?, 0, ?, ?, ?)`,
@@ -47,8 +47,8 @@ export const setSnapshotUpdated = (db: Db, id: string, size: number, at: string)
     id,
   );
 
-export const setSnapshotReceived = (db: Db, id: string, bytes: number): void =>
-  void db.run('UPDATE snapshots SET received_bytes = ? WHERE id = ?', bytes, id);
+export const setSnapshotReceived = (db: Db, id: string, bytes: number, at: string): void =>
+  void db.run('UPDATE snapshots SET received_bytes = ?, received_at = ? WHERE id = ?', bytes, at, id);
 
 /** Complete and not expired. The newest is first. */
 export const completeSnapshots = (db: Db, now: string, userId: number | null): (SnapshotRow & { username: string })[] =>
@@ -63,11 +63,12 @@ export const completeSnapshots = (db: Db, now: string, userId: number | null): (
 
 export const deleteSnapshotRow = (db: Db, id: string): void => void db.run('DELETE FROM snapshots WHERE id = ?', id);
 
-/** Expired, or unfinished and made before `unfinishedBefore`. */
+/** Expired, or unfinished and without a new piece after `unfinishedBefore`. */
 export const staleSnapshotIds = (db: Db, now: string, unfinishedBefore: string): string[] =>
   db
     .all<{ id: string }>(
-      'SELECT id FROM snapshots WHERE expires_at <= ? OR (received_bytes < size_bytes AND created_at < ?)',
+      `SELECT id FROM snapshots
+       WHERE expires_at <= ? OR (received_bytes < size_bytes AND COALESCE(received_at, created_at) < ?)`,
       now,
       unfinishedBefore,
     )

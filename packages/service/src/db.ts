@@ -4,7 +4,7 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
  * `PRAGMA user_version` of the database. Increase it with each change of the
  * schema (docs/design/development.md, Upgrades).
  */
-export const SCHEMA_VERSION = 19;
+export const SCHEMA_VERSION = 20;
 
 /**
  * The schema (docs/design/data-model.md). The database never uses an id again
@@ -207,7 +207,9 @@ CREATE TABLE snapshots (
   expires_at TEXT,
   updated_at TEXT,
   -- An update in progress: the page that gets the file of this row after its last piece.
-  replaces TEXT REFERENCES snapshots(id) ON DELETE CASCADE
+  replaces TEXT REFERENCES snapshots(id) ON DELETE CASCADE,
+  -- The end of the last piece that came.
+  received_at TEXT
 );
 CREATE INDEX snapshots_user ON snapshots (user_id);
 
@@ -280,6 +282,7 @@ const MIGRATIONS: Record<number, string> = {
 ALTER TABLE snapshots ADD COLUMN updated_at TEXT;
 ALTER TABLE snapshots ADD COLUMN replaces TEXT REFERENCES snapshots(id) ON DELETE CASCADE;
 `,
+  19: 'ALTER TABLE snapshots ADD COLUMN received_at TEXT;',
 };
 
 export type Row = Record<string, SQLInputValue>;

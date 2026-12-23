@@ -388,7 +388,6 @@ rules apply: use the ideas, never the code.
 | [Set a different web page quota for one user](#set-a-different-web-page-quota-for-one-user) | Web pages | Feature | `M?` | Decision, implementation |
 | [Write fewer log entries for downloads that stall](#write-fewer-log-entries-for-downloads-that-stall) | Web pages | Problem | `S?` | Implementation |
 | [Set a maximum size of the document in the viewer](#set-a-maximum-size-of-the-document-in-the-viewer) | Web pages | Problem | `S?` | Implementation |
-| [Keep an unfinished web page while its pieces still come](#keep-an-unfinished-web-page-while-its-pieces-still-come) | Web pages | Problem | `S?` | Implementation |
 | [Store an upload without the lock of the repo](#store-an-upload-without-the-lock-of-the-repo) | Large files | Speed | `S?` | Implementation |
 | [Do not compress files that do not become smaller](#do-not-compress-files-that-do-not-become-smaller) | Large files | Speed | `S?` | Implementation |
 | [Ask for the next piece during the write of the current one](#ask-for-the-next-piece-during-the-write-of-the-current-one) | Large files | Speed | `S?` | Implementation |
@@ -587,13 +586,6 @@ A user can make a page whose gzip becomes many GiB. Its readers' browser tabs th
 service is not affected, because it never opens a page.
 
 **Solution:** `openSnapshot` stops at a maximum that comes from the page limit.
-
-### Keep an unfinished web page while its pieces still come
-
-The sweep deletes an unfinished page one hour after it was made, also when its upload still
-continues. This affects only a large page on a very slow connection.
-
-**Solution:** measure the time from the last piece.
 
 ### Store an upload without the lock of the repo
 

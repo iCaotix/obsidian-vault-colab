@@ -382,6 +382,22 @@ describe('Snapshots', () => {
       await pages.sweep();
       expect(await readdir(join(root, 'snapshots'))).toEqual([never.id]);
 
+      // An upload that takes longer than the time limit, with less than that time between its pieces.
+      const slow = pages.create(anna, 40, null, limits);
+      for (let offset = 0; offset < 40; offset += 10) {
+        t += UPLOAD_TTL_MS - 1000;
+        await pages.sweep();
+        expect(await pages.receive(slow.id, anna, offset, body())).toBe(offset + 10);
+      }
+      expect(await pages.readable(slow.id)).toBe(true);
+      const stopped = pages.create(anna, 20, null, limits);
+      t += UPLOAD_TTL_MS - 1000;
+      await pages.receive(stopped.id, anna, 0, body());
+      t += UPLOAD_TTL_MS + 1000;
+      await pages.sweep();
+      await expect(pages.receive(stopped.id, anna, 10, body())).rejects.toMatchObject({ status: 404 });
+      expect((await readdir(join(root, 'snapshots'))).sort()).toEqual([never.id, slow.id].sort());
+
       // A restored database without the files.
       await removeRoot(join(root, 'snapshots'));
       await pages.sweep();

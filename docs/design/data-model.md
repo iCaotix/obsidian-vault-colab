@@ -179,6 +179,7 @@ The encrypted [web pages](web-pages.md). The service has no key and no title.
 | `id` | text | Primary key, 128 random bits as base64url. The name of the file in `snapshots/` |
 | `user_id` | integer | References `users`. Indexed |
 | `size_bytes`, `received_bytes` | integer | The size of the file, and the bytes that came. A page is readable when the two are the same |
+| `received_at` | timestamp | The end of the last piece that came. Empty before the first piece. If an unfinished page gets no piece for 1 hour, the service deletes it |
 | `created_at`, `updated_at`, `expires_at` | timestamp | `updated_at` is empty for a page without an update. `expires_at` is empty for a page that is never deleted |
 | `replaces` | text | For an update in progress: the page that gets this file. References `snapshots` |
 
