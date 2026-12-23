@@ -54,6 +54,7 @@ describe('the database', () => {
     const file = join(root, 'version-18.sqlite');
     const old = filled(file);
     old.raw.exec(`
+      DROP TABLE session_ends;
       DROP TABLE snapshots;
       CREATE TABLE snapshots (
         id TEXT PRIMARY KEY,

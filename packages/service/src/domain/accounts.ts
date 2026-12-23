@@ -14,6 +14,7 @@ import { deleteOpenInvite, insertInvite, inviteByHash, markInviteUsed } from '..
 import { openOfferCountTo } from '../store/offers.ts';
 import { soleOwnedCount } from '../store/owners.ts';
 import type { UserRow } from '../store/rows.ts';
+import { insertSessionEnds } from '../store/session-ends.ts';
 import { deleteSession, deleteSessionsOf, sessionById } from '../store/sessions.ts';
 import {
   deleteOpenOwnSetupCodesOf,
@@ -205,6 +206,7 @@ export async function changeOwnAccount(
       deleteSessionsOf(p.db, user.id, sessionHash);
       // A link that the lost device made immediately before also cannot log it in again.
       deleteOpenOwnSetupCodesOf(p.db, user.id);
+      if (user.peer_id === null) insertSessionEnds(p.db, user.username);
     });
     if (user.peer_id === null) await endSessionsAtPeers(p.federation, user.username);
     p.audit.record(user.username, 'account.password_changed', user.username, 'all other sessions ended');
@@ -314,6 +316,7 @@ export async function newSetupLink(
       setPassword(p.db, target.id, '');
       deleteSessionsOf(p.db, target.id);
       deleteOpenSetupCodesOf(p.db, target.id);
+      insertSessionEnds(p.db, target.username);
     }
     return createSetupLink(p.db, p.federation.url, { userId: target.id, vaultId, createdBy: admin.id });
   });
@@ -336,11 +339,13 @@ export function revokeSetupLink(p: AccountParts, admin: UserRow, linkId: number)
 /** The sessions end here. For an account of this service, they also end at peers. */
 export async function disableAccount(p: AccountParts, admin: UserRow, userId: number): Promise<void> {
   if (userId === admin.id) throw conflict('cannot_disable_self');
-  p.db.tx(() => {
+  const disabled = p.db.tx(() => {
     setUserState(p.db, userId, 'disabled');
     deleteSessionsOf(p.db, userId);
+    const user = userById(p.db, userId);
+    if (user && user.peer_id === null) insertSessionEnds(p.db, user.username);
+    return user;
   });
-  const disabled = userById(p.db, userId);
   if (disabled && disabled.peer_id === null) await endSessionsAtPeers(p.federation, disabled.username);
   if (disabled) p.audit.record(admin.username, 'account.disabled', disabled.username);
 }

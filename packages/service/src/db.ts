@@ -4,7 +4,7 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
  * `PRAGMA user_version` of the database. Increase it with each change of the
  * schema (docs/design/development.md, Upgrades).
  */
-export const SCHEMA_VERSION = 20;
+export const SCHEMA_VERSION = 21;
 
 /**
  * The schema (docs/design/data-model.md). The database never uses an id again
@@ -246,6 +246,16 @@ CREATE TABLE peer_invites (
   peer_id INTEGER REFERENCES peers(id)
 );
 
+-- Peers that must still end the sessions of a user of this service. A name and
+-- not an id, because the account can be deleted before the peer answers.
+CREATE TABLE session_ends (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  peer_id INTEGER NOT NULL REFERENCES peers(id) ON DELETE CASCADE,
+  username TEXT NOT NULL COLLATE NOCASE,
+  created_at TEXT NOT NULL,
+  UNIQUE (peer_id, username)
+);
+
 CREATE TABLE remote_offers (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   peer_id INTEGER NOT NULL REFERENCES peers(id) ON DELETE CASCADE,
@@ -283,6 +293,15 @@ ALTER TABLE snapshots ADD COLUMN updated_at TEXT;
 ALTER TABLE snapshots ADD COLUMN replaces TEXT REFERENCES snapshots(id) ON DELETE CASCADE;
 `,
   19: 'ALTER TABLE snapshots ADD COLUMN received_at TEXT;',
+  20: `
+CREATE TABLE session_ends (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  peer_id INTEGER NOT NULL REFERENCES peers(id) ON DELETE CASCADE,
+  username TEXT NOT NULL COLLATE NOCASE,
+  created_at TEXT NOT NULL,
+  UNIQUE (peer_id, username)
+);
+`,
 };
 
 export type Row = Record<string, SQLInputValue>;

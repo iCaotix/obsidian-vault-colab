@@ -129,18 +129,7 @@ Do this work after P2.
 
 | Item | Type | Size | Work |
 | --- | --- | --- | --- |
-| [End sessions at a peer that had no connection](#end-sessions-at-a-peer-that-had-no-connection) | Problem | `S` | Implementation |
 | [Sealed repos: hide the notes from the operator of the service](#sealed-repos-hide-the-notes-from-the-operator-of-the-service) | Feature | `! L` | Testing by human, decision, implementation |
-
-### End sessions at a peer that had no connection
-
-A user's account can be disabled, or its login or password can change. The service then tells
-each peer one time to end the sessions of the user there. If a peer is off at that time, it
-never gets the message. A lost device then keeps the folders from that peer, because a session
-in use is extended.
-
-**Solution:** record the messages that a peer did not get, and send them again until the peer
-answers.
 
 ### Sealed repos: hide the notes from the operator of the service
 

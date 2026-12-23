@@ -15,6 +15,7 @@ import {
   peerInviteByHash,
 } from '../store/peers.ts';
 import type { PeerRow } from '../store/rows.ts';
+import { deleteSessionEndsOfPeer } from '../store/session-ends.ts';
 import { deletePeerUsersSessions } from '../store/sessions.ts';
 import { revokeSharesToPeer } from '../store/shares.ts';
 import { disablePeerUsers, userById } from '../store/users.ts';
@@ -179,6 +180,7 @@ export function endPeering(db: Db, peerId: number): void {
     deletePeerUsersSessions(db, peerId);
     disablePeerUsers(db, peerId);
     revokeOffersOfPeer(db, peerId);
+    deleteSessionEndsOfPeer(db, peerId);
   });
 }
 

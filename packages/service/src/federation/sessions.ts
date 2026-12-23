@@ -4,8 +4,9 @@ import { z } from 'zod';
 import { HttpError, notFound } from '../errors.ts';
 import { createSession } from '../session.ts';
 import { useAssertion } from '../store/federation.ts';
-import { activePeerById, activePeerByName, activePeers } from '../store/peers.ts';
+import { activePeerById, activePeerByName } from '../store/peers.ts';
 import type { PeerRow } from '../store/rows.ts';
+import { deleteSessionEnd, type SessionEnd, sessionEnds } from '../store/session-ends.ts';
 import { deleteSessionsOf } from '../store/sessions.ts';
 import { vaultNamed } from '../store/vaults.ts';
 import { signBytes, verifyBytes } from './identity.ts';
@@ -120,18 +121,37 @@ export function remoteUserDisabled(f: Federation, peer: PeerRow, username: strin
 }
 
 /**
- * At the home service: tells all the active peers to end the sessions of a user.
- * The service sends this one time and does not try again. A device that is still
- * logged in at the home service gets a new session at its next request. A device
- * without a home session cannot.
+ * At the home service: tells the active peers to end the sessions of a user. The
+ * caller wrote the entries (insertSessionEnds) in the transaction that changed
+ * the account. A device that is still logged in at the home service gets a new
+ * session at its next request. A device without a home session cannot.
  */
 export async function endSessionsAtPeers(f: Federation, username: string): Promise<void> {
-  const peers = activePeers(f.db);
-  await Promise.allSettled(
-    peers.map((p) =>
-      fetchPeer(f.identity, p, 'POST', `/federation/v1/users/${encodeURIComponent(username)}/disabled`).catch(
-        (e: unknown) => console.error(`could not tell ${p.name} to end the sessions of ${username}:`, e),
-      ),
-    ),
+  await sendSessionEnds(f, sessionEnds(f.db, username), (end, e) =>
+    console.error(`could not tell ${end.name} to end the sessions of ${username}, and tries again:`, e),
+  );
+}
+
+/** For the timer: the peers that did not answer before. */
+export const retrySessionEnds = (f: Federation): Promise<void> =>
+  sendSessionEnds(f, sessionEnds(f.db, null), () => undefined);
+
+async function sendSessionEnds(
+  f: Federation,
+  ends: SessionEnd[],
+  failed: (end: SessionEnd, e: unknown) => void,
+): Promise<void> {
+  await Promise.all(
+    ends.map(async (end) => {
+      try {
+        await fetchPeer(f.identity, end, 'POST', `/federation/v1/users/${encodeURIComponent(end.username)}/disabled`);
+      } catch (e) {
+        // The peer ended the peering, and thus the sessions, while this service did not get its message.
+        const ended = e instanceof HttpError && e.extra.peer_error === 'unknown_peer';
+        if (!ended) return failed(end, e);
+      }
+      // A newer entry for the same user has a different id, and stays.
+      deleteSessionEnd(f.db, end.id);
+    }),
   );
 }

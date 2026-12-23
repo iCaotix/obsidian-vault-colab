@@ -6,6 +6,7 @@ import { snapshot } from './backup.ts';
 import { loadConfig } from './config.ts';
 import { Db } from './db.ts';
 import { EventServer } from './events.ts';
+import { retrySessionEnds } from './federation/sessions.ts';
 import { LiveServer } from './live.ts';
 import { routeUpgrades, UPGRADE_LIMIT_PER_ADDRESS } from './upgrades.ts';
 
@@ -26,6 +27,7 @@ const {
   autosave,
   uploads,
   snapshots,
+  federation,
   live: liveBackend,
 } = createApp(db, config, {
   connections: () => (servers ? { live: servers.live.stats(), events: servers.events.stats() } : null),
@@ -58,6 +60,11 @@ setInterval(() => {
 const sweepPages = () => snapshots.sweep().catch((e: unknown) => console.error('could not remove old web pages:', e));
 void sweepPages();
 setInterval(sweepPages, 10 * 60_000).unref();
+// docs/design/federation.md, Messages.
+const tellPeers = () =>
+  retrySessionEnds(federation).catch((e: unknown) => console.error('could not tell the peers to end sessions:', e));
+void tellPeers();
+setInterval(tellPeers, 60_000).unref();
 // Working copies that changed after their last backup, before the service stopped.
 void repos.backups.all();
 

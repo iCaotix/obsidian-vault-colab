@@ -170,6 +170,17 @@ These tables protect the live documents against a [crash](live-editing.md).
 
 When a document is committed and closed, the service deletes its rows in these two tables.
 
+## session_ends
+
+The peers that must still end the sessions of a user of this service ([Federation](federation.md)). The service deletes a row when the peer answers.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | integer | Primary key. A newer message for the same peer and user gets a new id |
+| `peer_id` | integer | References `peers`. Unique together with `username` |
+| `username` | text | A name and not an id, because the account can be deleted before the peer answers |
+| `created_at` | timestamp | |
+
 ## snapshots
 
 The encrypted [web pages](web-pages.md). The service has no key and no title.

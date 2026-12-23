@@ -307,6 +307,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
     autosave,
     uploads,
     snapshots,
+    federation,
     live: liveBackend({ db, repos, mounts, config }, accessListeners),
   };
 }

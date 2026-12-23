@@ -8,8 +8,9 @@ import type {
   SaveResponse,
   TreeResponse,
 } from '@vault-collab/shared';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { serviceIdentity, signBytes } from '../src/federation/identity.ts';
+import { retrySessionEnds } from '../src/federation/sessions.ts';
 import { git } from '../src/git/exec.ts';
 import { type Answer, b64, federated, peer, type Service, useService } from './service.ts';
 
@@ -326,6 +327,93 @@ describe('sessions for remote users', () => {
     marcels.tokens.jenny = ((await session(await assertion())).json as FederationSession).token;
     expect((await marcels.call('jenny', 'GET', '/me')).status).toBe(200);
     await change('jenny-password-2', 'jenny-password');
+  });
+
+  describe('when the service that owns the share is off', () => {
+    const urlOf = () => jennys.db.get<{ url: string }>('SELECT url FROM peers WHERE id = ?', marcelsPeer)!.url;
+    const setUrl = (url: string) => jennys.db.run('UPDATE peers SET url = ? WHERE id = ?', url, marcelsPeer);
+    const waiting = () =>
+      jennys.db.all<{ username: string }>('SELECT username FROM session_ends WHERE peer_id = ?', marcelsPeer);
+    const retry = () => retrySessionEnds(jennys.parts.federation);
+    const openSession = async () => {
+      marcels.tokens.jenny = ((await session(await assertion())).json as FederationSession).token;
+    };
+    const atMarcels = async () => (await marcels.call('jenny', 'GET', '/me')).status;
+    /** No service listens on this port. */
+    const off = async (run: () => Promise<unknown>) => {
+      const url = urlOf();
+      setUrl('http://127.0.0.1:1');
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      await run();
+      expect(console.error).toHaveBeenCalled();
+      expect(await atMarcels()).toBe(200);
+      expect(waiting()).toEqual([{ username: 'jenny' }]);
+      await retry();
+      expect(waiting()).toHaveLength(1);
+      setUrl(url);
+    };
+    afterEach(() => vi.restoreAllMocks());
+
+    it('end after a new password, when that service answers again', async () => {
+      await openSession();
+      const change = (current: string, next: string) =>
+        jennys.ok('jenny', 'PATCH', '/me', { password: { current, new: next } });
+      await off(async () => {
+        await change('jenny-password', 'jenny-password-2');
+        await change('jenny-password-2', 'jenny-password');
+      });
+      await retry();
+      expect(await atMarcels()).toBe(401);
+      expect(waiting()).toEqual([]);
+      // The device that is logged in at home gets a new session, and a later retry does not end it.
+      await openSession();
+      await retry();
+      expect(await atMarcels()).toBe(200);
+    });
+
+    it('end after the admin resets the login or disables the account', async () => {
+      const id = jennys.db.get<{ id: number }>("SELECT id FROM users WHERE username = 'jenny'")!.id;
+      for (const action of ['setup-links', 'disable']) {
+        await openSession();
+        await off(() => jennys.ok('admin', 'POST', `/admin/users/${id}/${action}`, { reset: true }));
+        await retry();
+        expect(await atMarcels(), action).toBe(401);
+        expect(waiting()).toEqual([]);
+        if (action === 'disable') await jennys.ok('admin', 'POST', `/admin/users/${id}/enable`);
+        const link = await jennys.ok<{ code: string }>('admin', 'POST', `/admin/users/${id}/setup-links`);
+        const login = { code: link.code, device_name: 'phone' };
+        jennys.tokens.jenny = (await jennys.ok<{ token: string }>(null, 'POST', '/setup', login)).token;
+      }
+    });
+
+    it('keep no message to a peer that does not know this service, or whose peering ended here', async () => {
+      const { url } = marcels;
+      const add = (name: string) =>
+        jennys.db.run(
+          "INSERT INTO peers (name, url, public_key, created_at) VALUES (?, ?, 'k', '2026-12-01')",
+          name,
+          url,
+        ).id;
+      const entry = (peerId: number) =>
+        jennys.db.run("INSERT INTO session_ends (peer_id, username, created_at) VALUES (?, 'jenny', 't')", peerId);
+      const left = (peerId: number) =>
+        jennys.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM session_ends WHERE peer_id = ?', peerId)!.n;
+
+      // marcels-server ended the peering and does not know jennys-server any more.
+      entry(marcelsPeer);
+      marcels.db.run("UPDATE peers SET state = 'ended' WHERE name = 'jennys-server'");
+      await retry();
+      marcels.db.run("UPDATE peers SET state = 'active' WHERE name = 'jennys-server'");
+      expect(left(marcelsPeer)).toBe(0);
+
+      // A different error is not an answer: marcels-server rejects the signature for a different name.
+      const other = add('renamed-server');
+      entry(other);
+      await retry();
+      expect(left(other)).toBe(1);
+      await jennys.ok('admin', 'DELETE', `/admin/peers/${other}`);
+      expect(left(other)).toBe(0);
+    });
   });
 
   it('end with the last share to her', async () => {
