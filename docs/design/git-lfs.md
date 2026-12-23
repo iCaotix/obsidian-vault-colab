@@ -39,4 +39,4 @@ The service does not rewrite the history. The files stay in the commits that alr
 
 **Code.** `src/git/lfs.ts` has the pointers, the object store and the batch client. `src/lfs.ts` (`RepoLfs`) has the table and the work for one repo, and `BareRepo` uses it through `LfsView`. A commit decides the form of each path by the `.gitattributes` of its new tree. Thus a save of a new `.gitattributes` writes the pointers, and a file that leaves LFS gets a usual blob from its object file.
 
-**Tests.** The smart HTTP server of Git has no LFS. Thus `test/lfs-repo.test.ts` uses git-http-backend with a small LFS server on the same origin (`test/lfs-server.ts`). A test by hand with a Gitea in Docker did all the steps, with a token and with a deploy key (`git-lfs-authenticate`). GitHub remains (TODO.md).
+**Tests.** The smart HTTP server of Git has no LFS. Thus `test/lfs-repo.test.ts` uses git-http-backend with a small LFS server on the same origin (`test/lfs-server.ts`). A test by hand with a Gitea in Docker did all the steps, with a token and with a deploy key (`git-lfs-authenticate`). GitHub remains ([TODO](../../TODO.md#test-git-lfs-on-github)).

@@ -164,8 +164,8 @@ The worst first. The column *TODO* links to the item that corrects the finding.
 
 | # | What happens | Test | TODO |
 | --- | --- | --- | --- |
-| V3 | **A device without sync state brings back a deleted note.** B lost `state/`, and A deleted a note. B uploaded its copy as a new file, so the note came back on A. The edited note got a conflict copy, so no text was lost. Remotely Save does the same | R1 | [Parked](../TODO.md#parked) |
-| V5 | **The author of a save can be the wrong person.** The service counts the full size of each upload, not the size of the change | X12 | [Parked](../TODO.md#parked) |
+| V3 | **A device without sync state brings back a deleted note.** B lost `state/`, and A deleted a note. B uploaded its copy as a new file, so the note came back on A. The edited note got a conflict copy, so no text was lost. Remotely Save does the same | R1 | [Not planned](../TODO.md#not-planned) |
+| V5 | **The author of a save can be the wrong person.** The service counts the full size of each upload, not the size of the change | X12 | [Parked](../TODO.md#count-the-changed-bytes-for-the-author-of-a-save) |
 | V7 | **A deletion by a different Git client goes to all devices.** This is the design. `git revert` of the commit restores the files. In the mode `share`, the share pauses, and Bob keeps his copy | R3, R12 | — |
 | V9 | **Empty folders do not sync.** Git does not store them | P8 | — |
 
