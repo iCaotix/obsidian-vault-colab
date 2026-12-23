@@ -35,6 +35,7 @@ import {
   type SnapshotInfo,
   type SnapshotPieceResponse,
   type SnapshotRequest,
+  type SnapshotShare,
   type SnapshotUpdateRequest,
   type TreeResponse,
   type UnsavedResponse,
@@ -392,11 +393,13 @@ export class ApiClient implements SyncApi {
   async uploadSnapshot(
     sealed: Uint8Array,
     expiresDays: number | null,
+    share: SnapshotShare,
     progress?: (sent: number) => void,
   ): Promise<SnapshotInfo> {
     const page = await this.json<SnapshotInfo>('POST', '/snapshots', {
       size_bytes: sealed.byteLength,
       expires_days: expiresDays,
+      share,
     } satisfies SnapshotRequest);
     await this.sendSnapshot(page.id, sealed, progress);
     return page;
@@ -419,6 +422,11 @@ export class ApiClient implements SyncApi {
       return (await this.json<SnapshotPieceResponse>('POST', `/snapshots/${id}/data?offset=${offset}`, piece)).received;
     });
     progress?.(size);
+  }
+
+  /** The devices of the user get it with /me. */
+  setSnapshotShare(id: string, share: SnapshotShare): Promise<void> {
+    return this.json('PUT', `/snapshots/${encodeURIComponent(id)}/share`, share);
   }
 
   deleteSnapshot(id: string): Promise<void> {

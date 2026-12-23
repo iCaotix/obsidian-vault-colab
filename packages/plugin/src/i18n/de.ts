@@ -494,9 +494,9 @@ export const de: Texts = {
   'command.shareWebPage': 'Aktuelle Notiz als Webseite teilen',
   'webPage.title': 'Als Webseite teilen',
   'webPage.intro':
-    'Alle mit dem Link können eine Kopie von {name} lesen, so wie es jetzt aussieht, mit deinem Theme. Spätere Änderungen sind erst auf der Seite, wenn du sie aktualisierst. Die Seite ist verschlüsselt, und der Schlüssel ist nur im Link.',
+    'Alle mit dem Link können eine Kopie von {name} lesen, so wie es jetzt aussieht, mit deinem Theme. Spätere Änderungen sind erst auf der Seite, wenn du sie aktualisierst. Alle deine Geräte können den Link kopieren und die Seite aktualisieren oder löschen.',
   'webPage.operator':
-    'Der Betreiber des Dienstes sieht, dass du eine Seite erstellt hast, ihre Größe, und wann jemand sie öffnet. Lesen kann er die Seite nicht.',
+    'Der Dienst bewahrt den Link für deine Geräte auf. Der Betreiber des Dienstes kann die Seite deshalb lesen, wie auch die Notizen, die du synchronisierst. Er sieht auch, wann jemand sie öffnet.',
   'webPage.plainHttp':
     'Unverschlüsseltes HTTP: Alle im Netz zwischen Leser und Dienst können die Seite lesen. Nutze das nur im eigenen Netz.',
   'webPage.expires': 'Löschen nach',
@@ -533,7 +533,8 @@ export const de: Texts = {
   'settings.webPagesNone':
     'Keine. Um eine Notiz oder einen Ordner als Webseite zu teilen, nutze das Menü im Datei-Explorer.',
   'webPages.otherDevice': 'Auf einem anderen Gerät erstellt',
-  'webPages.noKey': 'Nur das Gerät, das die Seite erstellt hat, hat ihren Link.',
+  'webPages.noKey': 'Der Dienst bekommt den Link, wenn du Obsidian auf dem Gerät öffnest, das die Seite erstellt hat.',
+  'webPages.otherVault': 'aus dem Vault {vault}',
   'webPages.made': '{size}, erstellt am {time}',
   'webPages.updated': 'aktualisiert am {time}',
   'webPages.until': 'gelöscht am {time}',

@@ -10,7 +10,7 @@ folders with each other, and type in the same note at the same time.
 - **You decide when to commit.** **Save** makes one commit of all the changes.
 - **You can share one folder** with a person who has no access to your repo.
 - **You can share a note or a folder as a web page** with persons who have no account. The page
-  looks as your reading view, and the service cannot read it.
+  looks as your reading view, and a person needs the link to open it.
 
 The system has two parts: a service, which you run on your server, and a plugin for Obsidian.
 The person who runs the service can read all the connected vaults.

@@ -1,14 +1,22 @@
-import { type MeResponse, newSnapshotKey, type SnapshotInfo, sealSnapshot, snapshotLink } from '@vault-collab/shared';
+import {
+  type MeResponse,
+  newSnapshotKey,
+  type OwnSnapshotInfo,
+  type SnapshotInfo,
+  type SnapshotShare,
+  sealSnapshot,
+  snapshotLink,
+} from '@vault-collab/shared';
 import { type Menu, Notice, type TAbstractFile, TFile, TFolder } from 'obsidian';
 import { ApiError } from '../api-error.ts';
 import { sizeText, t } from '../i18n/index.ts';
 import { plainHttpWarning } from '../plain-http.ts';
 import { shareableRoot } from '../shares.ts';
-import { moveWebPages, staleWebPages, type WebPageRow, webPageRows } from '../web-page.ts';
+import { localWebPages, movedWebPages, webPageTitle } from '../web-page.ts';
 import { type Core, message } from './core.ts';
 import { confirm } from './modals/confirm.ts';
 import { type WebPageDialog, WebPageModal } from './modals/web-page.ts';
-import { notesIn, PageRenderer, type RenderedPage } from './render.ts';
+import { notesIn, PageRenderer } from './render.ts';
 
 // docs/design/web-pages.md: share a note or a folder as a web page, and the
 // list of web pages in the settings.
@@ -18,14 +26,16 @@ export const WEB_PAGE_ICON = 'globe';
 const shareable = (file: TAbstractFile): file is TFile | TFolder =>
   (file instanceof TFile && file.extension === 'md') || (file instanceof TFolder && !file.isRoot());
 
-const nameOf = (target: TFile | TFolder) => (target instanceof TFile ? target.basename : target.name);
-
 export class WebPageCommands {
   private readonly core: Core;
+  /** With automatic sync, before an update. Thus the page does not get an old version of the notes. */
+  private readonly bringUpToDate: () => Promise<void>;
+  private sending = false;
 
-  constructor(core: Core) {
+  constructor(core: Core, bringUpToDate: () => Promise<void>) {
     this.core = core;
-    core.onMe(() => void this.forgetStale());
+    this.bringUpToDate = bringUpToDate;
+    core.onMe(() => void this.sendToService());
   }
 
   fileMenu(menu: Menu, file: TAbstractFile): void {
@@ -47,79 +57,74 @@ export class WebPageCommands {
   async share(target: TFile | TFolder): Promise<void> {
     if (!this.core.requireVault()) return;
     const me = await this.core.requireMe();
-    if (!me || !this.canShare(target, me)) return;
-    const max = me.limits.max_snapshot_bytes;
-    const kind = { update: false, plainHttp: plainHttpWarning(this.core.settings.serviceUrl) !== null };
-    new WebPageModal(this.core.app, nameOf(target), kind, (days, dialog) =>
-      this.make(target, newSnapshotKey(), dialog, max, async (page, key, sealed, progress) => {
-        const info = await this.core.api.uploadSnapshot(sealed, days, progress);
-        this.core.settings.webPages[info.id] = {
-          key,
-          service: this.core.settings.serviceUrl,
-          username: this.core.settings.username,
-          title: page.title,
-          created_at: info.created_at,
-          path: target.path,
-        };
-        return info;
-      }),
-    ).open();
-  }
-
-  /** The same note or folder as it is now, behind the same link. Only the device that has the key can do this. */
-  async update(id: string): Promise<void> {
-    if (!this.core.requireVault()) return;
-    const me = await this.core.requireMe();
     if (!me) return;
-    const entry = this.core.settings.webPages[id];
-    const info = me.snapshots.find((p) => p.id === id);
-    if (!info || !entry?.path) {
-      new Notice(t('webPage.gone'));
+    const problem = this.problem(target, me);
+    if (problem) {
+      new Notice(problem);
       return;
     }
-    const target = this.core.app.vault.getAbstractFileByPath(entry.path);
-    if (!target || !shareable(target)) {
-      new Notice(t('webPage.sourceGone', { path: entry.path }));
-      return;
-    }
-    if (!this.canShare(target, me)) return;
-    const max = me.limits.max_snapshot_bytes;
-    new WebPageModal(this.core.app, nameOf(target), { update: true, plainHttp: false }, (_, dialog) =>
-      this.make(target, entry.key, dialog, max, async (page, _key, sealed, progress) => {
-        await this.core.api.updateSnapshot(id, sealed, progress);
-        entry.title = page.title;
-        return info;
-      }),
+    const kind = { update: false, plainHttp: plainHttpWarning(this.core.settings.serviceUrl) !== null };
+    const share: SnapshotShare = {
+      key: newSnapshotKey(),
+      title: webPageTitle(target.path),
+      path: target.path,
+      vault_id: this.core.settings.vaultId,
+    };
+    new WebPageModal(this.core.app, share.title, kind, (days, dialog) =>
+      this.make(target, share.key, dialog, me, (sealed, progress) =>
+        this.core.api.uploadSnapshot(sealed, days, share, progress),
+      ),
     ).open();
   }
 
-  /** If the result is false, a notice tells why. */
-  private canShare(target: TFile | TFolder, me: MeResponse): boolean {
-    const problem =
-      me.limits.snapshot_quota_bytes === 0
-        ? t('webPage.off')
-        : !shareableRoot(this.core.currentVault(), target.path)
-          ? t('webPage.onlyOwn')
-          : notesIn(target).length === 0
-            ? t('webPage.noNotes', { name: nameOf(target) })
-            : null;
-    if (problem) new Notice(problem);
-    return problem === null;
+  /** The same note or folder as it is now, behind the same link. Each device with the vault can do this. */
+  async update(page: OwnSnapshotInfo): Promise<void> {
+    if (!this.core.requireVault()) return;
+    new WebPageModal(this.core.app, page.share?.title ?? '', { update: true, plainHttp: false }, async (_, dialog) => {
+      dialog.status(t('sync.running'));
+      await this.bringUpToDate();
+      const found = await this.findForUpdate(page.id);
+      if (typeof found === 'string') {
+        dialog.fail(found);
+        return;
+      }
+      const { target, key, info, me } = found;
+      await this.make(target, key, dialog, me, async (sealed, progress) => {
+        await this.core.api.updateSnapshot(info.id, sealed, progress);
+        return info;
+      });
+    }).open();
   }
 
-  /** Renders, encrypts and uploads. The key stays on this device and in the link. */
+  /** The text tells why an update is not possible. */
+  async findForUpdate(
+    id: string,
+  ): Promise<string | { target: TFile | TFolder; key: string; info: SnapshotInfo; me: MeResponse }> {
+    const me = await this.core.refreshMe();
+    if (!me) return t(this.core.settings.token ? 'sync.unreachable' : 'need.login');
+    const info = me.snapshots.find((p) => p.id === id);
+    if (!info?.share?.path) return t('webPage.gone');
+    const { path, key } = info.share;
+    const target = this.core.app.vault.getAbstractFileByPath(path);
+    if (!target || !shareable(target)) return t('webPage.sourceGone', { path });
+    return this.problem(target, me) ?? { target, key, info, me };
+  }
+
+  private problem(target: TFile | TFolder, me: MeResponse): string | null {
+    if (me.limits.snapshot_quota_bytes === 0) return t('webPage.off');
+    if (!shareableRoot(this.core.currentVault(), target.path)) return t('webPage.onlyOwn');
+    return notesIn(target).length === 0 ? t('webPage.noNotes', { name: webPageTitle(target.path) }) : null;
+  }
+
+  /** Renders, encrypts and uploads. */
   private async make(
     target: TFile | TFolder,
     key: string,
     dialog: WebPageDialog,
-    max: number,
-    upload: (
-      page: RenderedPage,
-      key: string,
-      sealed: Uint8Array,
-      progress: (sent: number) => void,
-    ) => Promise<SnapshotInfo>,
+    me: MeResponse,
+    upload: (sealed: Uint8Array, progress: (sent: number) => void) => Promise<SnapshotInfo>,
   ): Promise<void> {
+    const max = me.limits.max_snapshot_bytes;
     try {
       const page = await new PageRenderer(this.core.app).render(target, (done, total) =>
         dialog.status(t('webPage.rendering', { done: Math.min(done + 1, total), total })),
@@ -131,40 +136,39 @@ export class WebPageCommands {
         dialog.fail(t('webPage.tooLarge', { size: sizeText(sealed.byteLength), max: sizeText(max) }));
         return;
       }
-      const info = await upload(page, key, sealed, (sent) =>
+      const info = await upload(sealed, (sent) =>
         dialog.status(t('webPage.uploading', { percent: Math.floor((sent * 100) / sealed.byteLength) })),
       );
-      await this.core.saveSettings();
       await this.core.refreshMe();
-      dialog.done(this.link(info.id)!, info.expires_at, page.missing.length);
+      dialog.done(this.linkTo(info.id, key), info.expires_at, page.missing.length);
     } catch (e) {
       dialog.fail(t('webPage.failed', { error: message(e) }));
     }
   }
 
-  /** Thus an update finds a note that got a new name or a new folder. */
-  async renamed(file: TAbstractFile, oldPath: string): Promise<void> {
-    if (this.core.inState(file.path) || this.core.inState(oldPath)) return;
-    if (moveWebPages(this.core.settings.webPages, oldPath, file.path)) await this.core.saveSettings();
+  private linkTo(id: string, key: string): string {
+    return snapshotLink(this.core.settings.serviceUrl, id, key);
   }
 
-  /** Null if a different device made the page. */
-  link(id: string): string | null {
-    const entry = this.core.settings.webPages[id];
-    return entry ? snapshotLink(entry.service, id, entry.key) : null;
+  /** Null if the service has no key for the page. */
+  link({ id, share }: OwnSnapshotInfo): string | null {
+    return share && this.linkTo(id, share.key);
   }
 
-  rows(): WebPageRow[] {
-    return webPageRows(this.core.me?.snapshots ?? [], this.core.settings.webPages);
+  pages(): OwnSnapshotInfo[] {
+    return this.core.me?.snapshots ?? [];
+  }
+
+  canUpdate({ share }: OwnSnapshotInfo): boolean {
+    return share !== null && share.path !== null && share.vault_id === this.core.settings.vaultId;
   }
 
   /** Returns false if the user cancels it, or after an error. */
-  async delete(page: SnapshotInfo): Promise<boolean> {
-    const title = this.core.settings.webPages[page.id]?.title;
-    const text = title ? t('webPage.deleteConfirm', { title }) : t('webPage.deleteConfirmOther');
+  async delete({ id, share }: OwnSnapshotInfo): Promise<boolean> {
+    const text = share ? t('webPage.deleteConfirm', { title: share.title }) : t('webPage.deleteConfirmOther');
     if (!(await confirm(this.core.app, text, t('webPages.delete'), { destructive: true }))) return false;
     try {
-      await this.core.api.deleteSnapshot(page.id);
+      await this.core.api.deleteSnapshot(id);
     } catch (e) {
       // It was deleted already, for example on a different device.
       if (!(e instanceof ApiError && e.status === 404)) {
@@ -172,21 +176,73 @@ export class WebPageCommands {
         return false;
       }
     }
-    delete this.core.settings.webPages[page.id];
-    await this.core.saveSettings();
     new Notice(t('webPage.deleted'));
     await this.core.refreshMe();
     return true;
   }
 
-  /** The keys of pages that the service deleted, or whose time ended. */
-  private async forgetStale(): Promise<void> {
-    const pages = this.core.me?.snapshots;
-    if (!pages) return;
-    const { serviceUrl: service, username, webPages } = this.core.settings;
-    const stale = staleWebPages(pages, webPages, { service, username }, Date.now());
-    if (stale.length === 0) return;
-    for (const id of stale) delete this.core.settings.webPages[id];
+  /** The other devices find the note at its new path. Without a connection, the rename waits for the next /me answer. */
+  async renamed(file: TAbstractFile, oldPath: string): Promise<void> {
+    if (this.core.inState(file.path) || this.core.inState(oldPath)) return;
+    const { settings, me } = this.core;
+    const hasPage =
+      me === null ||
+      me.snapshots.some((p) => p.share?.path === oldPath) ||
+      settings.webPageRenames.some(([, to]) => to === oldPath);
+    if (!settings.token || !hasPage) return;
+    settings.webPageRenames.push([oldPath, file.path]);
     await this.core.saveSettings();
+    if (me) await this.core.refreshMe();
+  }
+
+  /** After each /me answer: the renames, and the keys that are only on this device. */
+  private async sendToService(): Promise<void> {
+    if (this.sending) return;
+    this.sending = true;
+    let changed = false;
+    try {
+      changed = (await this.sendKeys()) || changed;
+      changed = (await this.sendRenames()) || changed;
+    } catch {
+      // There is no connection. The next /me answer starts this again.
+    } finally {
+      this.sending = false;
+    }
+    if (changed) await this.core.refreshMe();
+  }
+
+  private async sendKeys(): Promise<boolean> {
+    const { serviceUrl: service, username, webPages } = this.core.settings;
+    const { send, forget } = localWebPages(this.pages(), webPages, { service, username });
+    // The path of these pages is not known.
+    for (const id of send) {
+      const { key, title } = webPages[id]!;
+      await this.setShare(id, { key, title, path: null, vault_id: null });
+    }
+    if (send.length + forget.length === 0) return false;
+    for (const id of [...send, ...forget]) delete webPages[id];
+    await this.core.saveSettings();
+    return send.length > 0;
+  }
+
+  private async sendRenames(): Promise<boolean> {
+    const { settings } = this.core;
+    const renames = settings.webPageRenames.slice();
+    if (renames.length === 0) return false;
+    const moved = movedWebPages(this.pages(), renames, settings.vaultId);
+    for (const { id, share } of moved) await this.setShare(id, share);
+    // A rename during the requests is after these.
+    settings.webPageRenames = settings.webPageRenames.slice(renames.length);
+    await this.core.saveSettings();
+    return moved.length > 0;
+  }
+
+  private async setShare(id: string, share: SnapshotShare): Promise<void> {
+    try {
+      await this.core.api.setSnapshotShare(id, share);
+    } catch (e) {
+      // A different device deleted the page.
+      if (!(e instanceof ApiError && e.status === 404)) throw e;
+    }
   }
 }

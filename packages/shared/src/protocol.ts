@@ -310,12 +310,12 @@ export interface MeResponse {
   remote_offers: RemoteOfferInfo[];
   limits: ServiceLimits;
   /** The newest is first. */
-  snapshots: SnapshotInfo[];
+  snapshots: OwnSnapshotInfo[];
 }
 
 // --- web pages (docs/design/web-pages.md) --------------------------------------
 
-/** An encrypted snapshot of a note or a folder. The service has no key, and thus no title. */
+/** An encrypted snapshot of a note or a folder, without its title and its key. */
 export interface SnapshotInfo {
   id: string;
   size_bytes: number;
@@ -326,11 +326,28 @@ export interface SnapshotInfo {
   expires_at: string | null;
 }
 
+/** What the devices of the user need for the link and for an update. PUT /snapshots/{id}/share replaces it. */
+export interface SnapshotShare {
+  key: string;
+  title: string;
+  /** The vault path of the note or the folder. Null if it is not known. Then no device can update the page. */
+  path: string | null;
+  /** The vault of the path. Null also after the deletion of the vault. */
+  vault_id: number | null;
+}
+
+/** In /me, only for the user of the page. */
+export interface OwnSnapshotInfo extends SnapshotInfo {
+  /** Null if the service has no key for the page. */
+  share: SnapshotShare | null;
+}
+
 /** POST /snapshots. The device then sends the bytes in pieces to /snapshots/{id}/data. */
 export interface SnapshotRequest {
   size_bytes: number;
   /** Null for never. */
   expires_days: number | null;
+  share: SnapshotShare;
 }
 
 /**

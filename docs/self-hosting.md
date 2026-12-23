@@ -45,7 +45,7 @@ Then enter these values in `.env`:
 - `VAULT_COLLAB_PUBLIC_HOST`: the DNS name of the service.
 
 CAUTION: Store the master key also in a different safe place, for example a password manager.
-It encrypts all the repo credentials. With a different key, the service cannot read them.
+It encrypts all the repo credentials and the keys of the web pages. With a different key, the service cannot read them.
 
 You can add all the variables in [Settings](#settings) to `.env`.
 

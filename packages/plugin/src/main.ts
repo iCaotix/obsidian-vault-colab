@@ -163,7 +163,9 @@ export default class VaultCollabPlugin extends Plugin {
       forgetSynced: () => state.forget(),
     });
     const shares = new ShareCommands(core, () => syncing.syncNow());
-    const webPages = new WebPageCommands(core);
+    const webPages = new WebPageCommands(core, async () => {
+      if (settings.autoSync && !this.status.paused()) await syncing.sync(true);
+    });
     const marks = new FolderMarks(core);
     this.register(() => marks.remove());
 

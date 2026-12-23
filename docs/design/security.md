@@ -69,7 +69,7 @@ This section is about attacks by a person from outside, by a user with bad inten
 
 ### What holds
 
-- Without a session, a client has access only to the login, `/register`, `/setup`, the files of the admin page, `/healthz`, the federation routes and the web pages (`/s/…`). A web page is encrypted, and its key is only in the link. Its content runs no script and loads nothing from other hosts, also if its user has bad intentions ([The viewer page](web-pages.md#the-viewer-page)). All the requests of the admin page are only for an admin.
+- Without a session, a client has access only to the login, `/register`, `/setup`, the files of the admin page, `/healthz`, the federation routes and the web pages (`/s/…`). A web page is encrypted, and a client needs the key from the link. Its content runs no script and loads nothing from other hosts, also if its user has bad intentions ([The viewer page](web-pages.md#the-viewer-page)). All the requests of the admin page are only for an admin.
 - Passwords use Argon2id with the minimum profile of OWASP. The time of a login is the same for an unknown name, for an account without a password and for all others. Session tokens have 256 random bits. Invites and setup codes have 192. The database contains only their SHA-256, and the service finds them by it. A code is valid for one use.
 - After a new password, or after the end of a device's session, the setup links that the user made are also not valid. Thus a lost device cannot use a link to log in again.
 - The admin page runs only its own script (`default-src 'none'`). A different page cannot show it in a frame. It shows all values as text, and keeps its token in `sessionStorage`. The API sends no CORS headers.

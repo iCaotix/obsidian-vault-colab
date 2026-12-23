@@ -24,9 +24,14 @@ export function snapshotRoutes(deps: Deps) {
   r.post('/snapshots', async (c) => {
     const user = c.get('user');
     const b = await body(c, S.SnapshotBody);
-    const created = snapshots.create(user.id, b.size_bytes, b.expires_days, snapshotLimits(config));
+    const created = snapshots.create(user.id, b.size_bytes, b.expires_days, b.share, snapshotLimits(config));
     audit.record(user.username, 'page.created', null, `${mib(b.size_bytes)}, ${until(b.expires_days)}`);
     return c.json(created satisfies SnapshotInfo, 201);
+  });
+
+  r.put('/snapshots/:id/share', async (c) => {
+    snapshots.setShare(c.req.param('id'), c.get('user').id, await body(c, S.SnapshotShareBody));
+    return c.body(null, 204);
   });
 
   // The pieces go to the id of the answer.

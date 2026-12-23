@@ -486,9 +486,9 @@ export const en = {
   'command.shareWebPage': 'Share the current note as a web page',
   'webPage.title': 'Share as web page',
   'webPage.intro':
-    'Anyone with the link can read a copy of {name} as it looks now, with your theme. Later changes are not in the page until you update it. The page is encrypted, and the key is only in the link.',
+    'Anyone with the link can read a copy of {name} as it looks now, with your theme. Later changes are not in the page until you update it. All your devices can copy the link, and update or delete the page.',
   'webPage.operator':
-    'The operator of the service can see that you made a page, its size, and when someone opens it. The operator cannot read the page.',
+    'The service keeps the link for your devices. Thus the operator of the service can read the page, as the notes that you sync. The operator can also see when someone opens it.',
   'webPage.plainHttp':
     'Plain HTTP: all persons on the network between a reader and the service can read the page. Use this only on your own network.',
   'webPage.expires': 'Delete after',
@@ -523,7 +523,8 @@ export const en = {
   'settings.webPages': 'Web pages',
   'settings.webPagesNone': 'None. To share a note or a folder as a web page, use its menu in the file explorer.',
   'webPages.otherDevice': 'Made on a different device',
-  'webPages.noKey': 'Only the device that made the page has its link.',
+  'webPages.noKey': 'The service gets its link when you open Obsidian on the device that made the page.',
+  'webPages.otherVault': 'from the vault {vault}',
   'webPages.made': '{size}, made on {time}',
   'webPages.updated': 'updated on {time}',
   'webPages.until': 'deleted on {time}',

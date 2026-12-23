@@ -7,8 +7,9 @@ user's Obsidian, with the theme and the CSS snippets of that vault.
 - The snapshot changes only when the user clicks **Update**. The link stays the same.
 - The service deletes the snapshot after one day, one week or one month, or never. The user can
   delete it earlier.
-- The operator of the service cannot read the snapshot. Thus this function agrees with
-  [sealed repos](../encryption-plan.md).
+- All the devices of the user can copy the link, update the page and delete it. Thus the service
+  keeps the key, and the operator of the service can read the page, as the notes of a connected
+  repo.
 
 **Not included:**
 
@@ -22,7 +23,7 @@ user's Obsidian, with the theme and the CSS snippets of that vault.
 browser of the reader. Thus the output of community plugins, for example Dataview, is not on the
 page. A site has its own `publish.css`, and does not use the theme or the snippets of the vault.
 Obsidian can read the notes. Here, the device renders the page. Thus the page looks as the reading
-view, and includes the output of plugins. The service cannot read the page, and each link has its
+view, and includes the output of plugins. The file of a page is encrypted, and each link has its
 own date of deletion.
 
 **Contents**
@@ -46,7 +47,7 @@ sequenceDiagram
   participant B as Browser of a reader
   D->>D: Render the notes, collect the CSS and the pictures
   D->>D: Compress, and encrypt with a random key
-  D->>S: POST /snapshots {size, expires_days}
+  D->>S: POST /snapshots {size, expires_days, key, title, path}
   S-->>D: id
   D->>S: The encrypted bytes, in pieces
   D->>D: Link = https://service/s/{id}#{key}
@@ -65,10 +66,13 @@ sequenceDiagram
    **Delete**.
 
 **Update** renders the same note or folder again, encrypts it with the same key and a new IV, and
-replaces the file on the service. Only the device that made the page can do this, because it has
-the key and the path. The path follows a rename in Obsidian on that device. If a different device
-renamed the note, the sync deletes the old file. **Update** then tells that the note is not there.
-The time of deletion does not change.
+replaces the file on the service. Each device with the vault of the page can do this. With automatic
+sync, the device syncs first. Thus a device that was off for some days does not publish an old
+version. The time of deletion does not change.
+
+The path follows a rename in Obsidian. The device that renames the note or the folder sends the new
+path to the service, also later if it had no connection (`webPageRenames` in `data.json`). After a
+rename by a different Git client, **Update** tells that the note is not there.
 
 Only notes of the user's own repo can become a web page. A recipient of a shared folder can copy
 its notes, but the owner possibly does not expect a web page of them.
@@ -77,14 +81,14 @@ its notes, but the owner possibly does not expect a web page of them.
 
 The dialog tells this to the user.
 
+- **the content.** The service keeps the key of each page. The operator can already read all the
+  connected vaults ([Non-goals](../design.md#non-goals)). A page adds only the notes and pictures
+  that do not sync, for example those on the ignore list.
 - which user made a page, its size, and when it was made and when it is deleted
 - when a page is opened, and from which address
-- **the content, if the operator changes the viewer page.** The browser gets the code that
-  decrypts from the service. An operator who changes this code can get the key of each link that a
-  reader opens after the change. All encryption in web pages has this limit, for example PrivateBin
-  and Excalidraw.
-- **On plain HTTP, all persons on the network** between a reader and the service can also change
-  the viewer page, and thus read the page. The dialog then tells this.
+- **On plain HTTP, all persons on the network** between a reader and the service can change the
+  viewer page, and thus read the page. On the way between a device and the service, they can also
+  read the key. The dialog then tells this.
 
 ## Rendering on the device
 
@@ -163,14 +167,17 @@ DOM. Thus the tests can run it in jsdom.
   `CompressionStream`, which Node, Obsidian mobile and browsers have. A browser has WebCrypto only
   on HTTPS and on localhost. On plain HTTP, the viewer decrypts with
   [`@noble/ciphers`](https://github.com/paulmillr/noble-ciphers) in its script.
-- **The key** has 256 random bits, as base64url. It is only in the link, after `#`. Browsers do not
-  send that part to the service, and it is not in the access logs or the `Referer`.
-- **Keys stay on the device that made the page**, in `webPages` of `data.json`, with the title, the
-  path and the login. `data.json` never syncs. The list in the settings comes from `/me`. Thus each device of
-  the user sees all the pages, and can delete them, but only the device that made a page can copy
-  its link or update it. The service has no title, because the title can tell what the notes contain.
-  The plugin forgets the key of a page that is not in `/me` anymore, but not in the first minutes
-  after its upload, because an earlier `/me` answer can come after the upload.
+- **The key** has 256 random bits, as base64url. In the link, it is after `#`. Browsers do not send
+  that part to the service, and it is not in the access logs or the `Referer`.
+- **All the devices of the user have the key.** The service keeps the key, the title and the path of
+  each page, encrypted with the master key as the credentials of the repos, and the vault. `/me`
+  gives them only to the user of the page. The list of the admin does not contain them. The link
+  starts with the URL of the service on the device that copies it.
+- **What the encryption protects.** A person who finds an id, or who gets the files of `snapshots/`
+  or the database without the master key, cannot read a page. The operator has the master key.
+- **A key that only one device has** is in `webPages` of its `data.json`, and the service has no key
+  for the page. That device sends the key after its next `/me`, and then deletes it. The path of
+  such a page is not known. Thus it has no **Update**.
 
 ## The service
 
@@ -179,24 +186,24 @@ The encrypted files are in `snapshots/` in the data folder, with the id as the n
 
 | Method and path | Caller | Function |
 | --- | --- | --- |
-| `POST /snapshots` | users of this service | `{size_bytes, expires_days}`, `expires_days` from 1 to 3660 or null for never. Returns the `SnapshotInfo` with its `id` (128 random bits, base64url). `413 snapshot_too_large`, `409 snapshot_quota`, `403 pages_off` |
+| `POST /snapshots` | users of this service | `{size_bytes, expires_days, share}`, `expires_days` from 1 to 3660 or null for never. `share` is `{key, title, path, vault_id}`. Returns the `SnapshotInfo` with its `id` (128 random bits, base64url). `413 snapshot_too_large`, `409 snapshot_quota`, `403 pages_off` |
 | `POST /snapshots/{id}/data?offset=` | the user of the page | A piece of the encrypted file, as raw bytes, with a maximum of 4 MiB: `{received}`. A piece that does not start at `received` gives `409 upload_offset` with the correct position, as for [large files](large-files.md). The page is readable after its last piece |
 | `POST /snapshots/{id}/update` | the user of the page | `{size_bytes}`. Returns a `SnapshotInfo` with a different `id`, only for the pieces. After the last piece, the page has the new content. `404` if the page is not complete, and the errors of `POST /snapshots` |
+| `PUT /snapshots/{id}/share` | the user of the page | Replaces `{key, title, path, vault_id}`, for example after a rename. The vault must belong to the user |
 | `DELETE /snapshots/{id}` | the user of the page | Delete it immediately |
-| `GET /me` | all users | Also `snapshots`, the complete pages of the user, and `max_snapshot_bytes` and `snapshot_quota_bytes` in `limits` |
+| `GET /me` | all users | Also `snapshots`, the complete pages of the user with their `share`, and `max_snapshot_bytes` and `snapshot_quota_bytes` in `limits` |
 | `GET /admin/snapshots`, `DELETE /admin/snapshots/{id}` | admin | `{pages, usage}`: all the pages with their user, size and dates, never the content, and the bytes of each user that count in the quota. Delete one |
 | `GET /s/{id}` | all clients, no session | The viewer page. `410` with the same page if there is no complete page with this id, if its time ended, or if its file is not there with its full size. The script then shows the message. `/s/{id}/` goes to `/s/{id}` with `301`, because some apps add a slash to the end of a link |
 | `GET /s/{id}/data` | all clients, no session | The encrypted file. `410` as above |
 
-- **Limits.** One page can have `VAULT_COLLAB_MAX_PAGE_MB` (50 MiB by default). The pages of one user
-  together, also the unfinished ones, can have `VAULT_COLLAB_PAGE_QUOTA_MB` (500 MiB by default). `0`
-  turns off web pages. A
-  user can have 2 uploads of pages at the same time, and all users together 8. The routes without a
-  session permit 60 requests in one minute for each client address. One view is two requests. Their
-  downloads have their own limit: 6 at the same time for each client address, and 12 for all
-  addresses together. Thus readers cannot block the downloads of the users
-  ([File transfers](security.md)). A download never sends more bytes than its `content-length`,
-  also if the file changes.
+- **Limits.** One page can have `VAULT_COLLAB_MAX_PAGE_MB` (50 MiB by default). The pages of one
+  user together, also the unfinished ones, can have `VAULT_COLLAB_PAGE_QUOTA_MB` (500 MiB by
+  default). `0` turns off web pages. A user can have 2 uploads of pages at the same time, and all
+  users together 8. The routes without a session permit 60 requests in one minute for each client
+  address. One view is two requests. Their downloads have their own limit: 6 at the same time for
+  each client address, and 12 for all addresses together. Thus readers cannot block the downloads of
+  the users ([File transfers](security.md)). A download never sends more bytes than its
+  `content-length`, also if the file changes.
 - **Deletion.** Every 10 minutes, and when the service starts, it deletes the pages whose time
   ended, the unfinished pages that got no piece for 1 hour, the files without a row (for
   example of a deleted account), and the rows with bytes but without a file. If it cannot remove a
@@ -213,8 +220,8 @@ The encrypted files are in `snapshots/` in the data folder, with the id as the n
 - **Backups** do not contain the pages. A restored database thus has rows without files, and the
   next sweep deletes them. The user can make a page again.
 - The audit log records `page.created`, `page.updated` and `page.deleted`.
-- The admin page has the page **Web pages**. It shows the two limits, the part of the quota that each
-  user uses, and all the pages with the user, the size, the dates and **Delete**.
+- The admin page has the page **Web pages**. It shows the two limits, the part of the quota that
+  each user uses, and all the pages with the user, the size, the dates and **Delete**.
 
 ## The viewer page
 
@@ -231,7 +238,7 @@ the admin page.
 - **The content goes into an `<iframe sandbox>` as a `blob:` URL, without `allow-scripts`,
   `allow-same-origin` and `allow-forms`.** Not `srcdoc`: in a `srcdoc` frame, an anchor link, for
   example to a footnote, goes to the address of the viewer, and the frame loads the viewer again.
-  The service cannot examine the encrypted content. Thus the viewer must also be safe if the user
+  The service does not examine the content. Thus the viewer must also be safe if the user
   who made the page has bad intentions. In the frame, the content cannot run code on the domain of
   the service, cannot read its storage, and cannot send a form, for example a false login page.
   External links need `allow-popups` and `allow-popups-to-escape-sandbox`, and `target="_blank"`.
@@ -251,18 +258,18 @@ the admin page.
 - `service/test/viewer-decrypt.test.ts`: `@noble/ciphers` opens a page that WebCrypto sealed, and
   refuses an incorrect key and each changed byte.
 - `service/test/web-pages.test.ts`: the routes, the pieces, the limits, the deletion by the user,
-  the admin and the sweep, the update also while persons read the page, the headers and the sandbox of the viewer page, and the rate limit. Also
-  hostile clients and odd timing, through HTTP: addresses that are not valid, files that are
-  missing, that are a folder, or that become longer or shorter during a download, clients that go
-  away or stop reading, pieces that are cut off, that stall or that are not valid, two devices that
-  send the same piece, a delete during an upload, a sweep that cannot remove a file, and many
-  views, deletes and sweeps at the same time. The service must give no `5xx`, keep no file open,
-  and free all download slots.
+  the admin and the sweep, the update also while persons read the page, the key that only its user
+  gets, the headers and the sandbox of the viewer page, and the rate limit. Also hostile clients and
+  odd timing, through HTTP: addresses that are not valid, files that are missing, that are a folder,
+  or that become longer or shorter during a download, clients that go away or stop reading, pieces
+  that are cut off, that stall or that are not valid, two devices that send the same piece, a delete
+  during an upload, a sweep that cannot remove a file, and many views, deletes and sweeps at the
+  same time. The service must give no `5xx`, keep no file open, and free all download slots.
 - `plugin/test/web-page.test.ts` (jsdom): the removal of unsafe parts, the unfolded callouts, the
-  blocks, the document and its navigation, and the list in the settings.
+  blocks, the document and its navigation, the renames, and the keys that only one device has.
   `plugin/test/web-pages.test.ts`: the upload and the update in pieces through the service, and the
   upload after a lost answer. `plugin/test/web-page-commands.test.ts`: why an update is not
-  possible, and the renames.
+  possible, the renames without a connection, and a key that only one device has.
 - **A hostile page in Chrome.** A page with a `<script>`, an event attribute, an external picture,
   CSS with external addresses, a stylesheet link, a frame, an object, a meta refresh and a form. A
   local server recorded all requests. In the viewer, no script ran, the meta refresh did not run,
@@ -295,6 +302,8 @@ the admin page.
 | The key or a token in the path of the link | Access logs and the `Referer` then contain it |
 | Scripts in the snapshot | The content then runs code on the domain of the service |
 | One request for the full file | On phones and tablets, `requestUrl` uses all the memory if one request contains a large file |
+| The keys only on the device that made the page | The other devices of the user cannot copy the link or update the page |
+| Keys that the service cannot read, encrypted for each device | A new device must wait until a different device is on, and a lost last device loses all the links. The operator can read the connected vaults in any case. [Sealed repos](../encryption-plan.md) need this |
 | The keys in a file that syncs | The plugin's own files never sync, and a file in the vault goes to the Git repo and to the recipients of a shared folder |
-| The title on the service | The title can tell what the notes contain |
+| The titles in the list of the admin | A title can tell what the notes contain |
 | The rules of the CSS of Obsidian in the page | The CSS belongs to Obsidian, and a page is public for each person with the link. Our base CSS with the variables of the vault looks almost the same |

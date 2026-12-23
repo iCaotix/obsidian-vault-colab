@@ -211,12 +211,11 @@ Things to know:
   they are now. The link and the time of deletion stay the same.
 - **Anyone with the link can read the page**, and can keep a copy of it. Send the link only to
   persons who can read the notes.
-- **The service cannot read the page.** The page is encrypted, and the key is only in the
-  link. The operator of the service can see that you made a page, its size, and when a person
-  opens it.
-- **Only this device has the link.** The settings of the plugin list all your web pages under
-  *Web pages*, on each of your devices. Only the device that made a page has **Copy link**
-  and **Update**. Each device can **Delete** a page. After that, the link does not work.
+- **The operator of the service can read the page**, as all the notes that you sync. The operator can
+  also see when a person opens it. Other persons need the link.
+- **All your devices have the link.** The settings of the plugin list all your web pages under
+  *Web pages*. Each device can use **Copy link** and **Delete**. After **Delete**, the link does not
+  work. **Update** is on each device that syncs the vault of the page.
 - **Only your own notes.** You cannot make a web page of a folder that a person shares with
   you.
 - The page has no scripts. A folded callout is open, and a link to a note that is not in the

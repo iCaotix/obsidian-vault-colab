@@ -92,7 +92,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   const mounts = new Mounts(db, repos);
   const autosave = new Autosave(db, repos);
   const uploads = new Uploads(join(config.dataDir, 'uploads'), repos);
-  const snapshots = new Snapshots(db, join(config.dataDir, 'snapshots'));
+  const snapshots = new Snapshots(db, join(config.dataDir, 'snapshots'), config.masterKey);
 
   // --- access log --------------------------------------------------------------
 

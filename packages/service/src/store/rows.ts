@@ -51,6 +51,9 @@ export interface SnapshotRow {
   replaces: string | null;
   /** Null before the first piece. */
   received_at: string | null;
+  /** Null for an update in progress, and for a page without a key here. */
+  share_enc: Uint8Array | null;
+  vault_id: number | null;
 }
 
 export interface VaultRow {

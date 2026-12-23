@@ -1,10 +1,10 @@
-import type { SnapshotInfo } from '@vault-collab/shared';
+import type { OwnSnapshotInfo, SnapshotShare } from '@vault-collab/shared';
 
 // The HTML document of a web page (docs/design/web-pages.md, The bundle). This
 // part uses only the DOM, and not Obsidian. The renderer in
 // obsidian/render.ts gives it the rendered notes and the CSS.
 
-/** A web page that this device made. The key is only here and in the link. */
+/** A web page whose key is only on this device. The device gives the key to the service, and forgets it. */
 export interface WebPageEntry {
   key: string;
   /** The service URL and the username of the login that made it. */
@@ -12,8 +12,6 @@ export interface WebPageEntry {
   username: string;
   title: string;
   created_at: string;
-  /** The vault path of the note or the folder. An entry without it cannot be updated. */
-  path?: string;
 }
 
 /** One note of the page, after its rendering. */
@@ -202,50 +200,41 @@ export function pageDocument(o: {
   return `<!DOCTYPE html>\n<html ${o.htmlAttrs}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(o.title)}</title><style>${css}</style><style>${layoutCss(o.notes)}</style></head><body ${o.bodyAttrs}>${o.body}</body></html>\n`;
 }
 
-/** A row of the list of web pages: a page on the service, with the data of this device if it made the page. */
-export interface WebPageRow {
-  page: SnapshotInfo;
-  /** Null if a different device made it. Then there is no key here. */
-  local: WebPageEntry | null;
-}
-
-export function webPageRows(
-  pages: readonly SnapshotInfo[],
-  local: Readonly<Record<string, WebPageEntry>>,
-): WebPageRow[] {
-  return pages.map((page) => ({ page, local: local[page.id] ?? null }));
-}
-
 /**
- * The entries follow a rename of their note or folder. Obsidian also reports
- * each file and folder below a renamed folder. Returns false if no entry changed.
+ * The entries whose key goes to the service, and the entries that this device
+ * can forget: the service has their key, or the page of this login is deleted.
  */
-export function moveWebPages(local: Record<string, WebPageEntry>, from: string, to: string): boolean {
-  const moved = Object.values(local).filter((e) => e.path === from);
-  for (const entry of moved) entry.path = to;
-  return moved.length > 0;
-}
-
-/**
- * The entries of this login without a page on the service: deleted or expired.
- * An entry that is newer than `graceMs` stays, because a /me answer from before
- * its upload can come after it.
- */
-export function staleWebPages(
-  pages: readonly SnapshotInfo[],
+export function localWebPages(
+  pages: readonly OwnSnapshotInfo[],
   local: Readonly<Record<string, WebPageEntry>>,
   login: { service: string; username: string },
-  now: number,
-  graceMs = 10 * 60_000,
-): string[] {
-  const live = new Set(pages.map((p) => p.id));
-  return Object.entries(local)
-    .filter(
-      ([id, e]) =>
-        e.service === login.service &&
-        e.username === login.username &&
-        !live.has(id) &&
-        now - Date.parse(e.created_at) > graceMs,
-    )
-    .map(([id]) => id);
+): { send: string[]; forget: string[] } {
+  const byId = new Map(pages.map((p) => [p.id, p]));
+  const send: string[] = [];
+  const forget: string[] = [];
+  for (const [id, e] of Object.entries(local)) {
+    const page = byId.get(id);
+    if (page && !page.share) send.push(id);
+    else if (page || (e.service === login.service && e.username === login.username)) forget.push(id);
+  }
+  return { send, forget };
+}
+
+/** The title of a page: the name of its note or folder. */
+export const webPageTitle = (path: string): string => (path.split('/').pop() ?? path).replace(/\.md$/, '');
+
+/**
+ * The pages of a vault with a new path after `renames`, the oldest rename first.
+ * Obsidian also reports each file and folder below a renamed folder.
+ */
+export function movedWebPages(
+  pages: readonly OwnSnapshotInfo[],
+  renames: readonly (readonly [string, string])[],
+  vaultId: number | null,
+): { id: string; share: SnapshotShare }[] {
+  return pages.flatMap(({ id, share }) => {
+    if (!share || share.path === null || share.vault_id !== vaultId) return [];
+    const path = renames.reduce((at, [from, to]) => (at === from ? to : at), share.path);
+    return path === share.path ? [] : [{ id, share: { ...share, path, title: webPageTitle(path) } }];
+  });
 }

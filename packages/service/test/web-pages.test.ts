@@ -22,6 +22,7 @@ import {
   newSnapshotKey,
   openSnapshot,
   type SnapshotInfo,
+  type SnapshotShare,
   sealSnapshot,
 } from '@vault-collab/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -33,6 +34,7 @@ import { b64, removeRoot, type Service, until, useService } from './service.ts';
 // docs/design/web-pages.md.
 
 const MIB = 1024 * 1024;
+const SHARE: SnapshotShare = { key: newSnapshotKey(), title: 'Trip', path: null, vault_id: null };
 
 const send = (s: Service, who: string, id: string, offset: number, bytes: Uint8Array<ArrayBuffer>) =>
   s.app.request(`/snapshots/${id}/data?offset=${offset}`, {
@@ -51,6 +53,7 @@ async function upload(
   const { id } = await s.ok<SnapshotInfo>(who, 'POST', '/snapshots', {
     size_bytes: file.byteLength,
     expires_days: expiresDays,
+    share: SHARE,
   });
   for (let offset = 0; offset < file.byteLength; ) {
     const res = await send(s, who, id, offset, file.subarray(offset, offset + LIMITS.pieceBytes));
@@ -121,6 +124,7 @@ describe('web pages', () => {
     const { id } = await s.ok<SnapshotInfo>('anna', 'POST', '/snapshots', {
       size_bytes: file.byteLength,
       expires_days: 1,
+      share: SHARE,
     });
     expect((await s.app.request(`/s/${id}`)).status).toBe(410);
     const wrong = await send(s, 'anna', id, 10, file.subarray(10, 20));
@@ -147,25 +151,36 @@ describe('web pages', () => {
     const r = await s.call<{ error: string }>('bob', 'POST', '/snapshots', {
       size_bytes: 51 * MIB,
       expires_days: null,
+      share: SHARE,
     });
     expect(r.status).toBe(413);
     expect(r.json.error).toBe('snapshot_too_large');
     const sizes = [];
     for (let i = 0; i < 10; i++)
-      sizes.push((await s.call('bob', 'POST', '/snapshots', { size_bytes: 50 * MIB, expires_days: 1 })).status);
+      sizes.push(
+        (await s.call('bob', 'POST', '/snapshots', { size_bytes: 50 * MIB, expires_days: 1, share: SHARE })).status,
+      );
     expect(sizes).toEqual([201, 201, 201, 201, 201, 201, 201, 201, 201, 201]);
-    const full = await s.call<{ error: string }>('bob', 'POST', '/snapshots', { size_bytes: 1, expires_days: 1 });
+    const full = await s.call<{ error: string }>('bob', 'POST', '/snapshots', {
+      size_bytes: 1,
+      expires_days: 1,
+      share: SHARE,
+    });
     expect(full.status).toBe(409);
     expect(full.json.error).toBe('snapshot_quota');
   });
 
   it('reject bad requests, and requests without a session', async () => {
-    expect((await s.call(null, 'POST', '/snapshots', { size_bytes: 10, expires_days: 1 })).status).toBe(401);
+    expect((await s.call(null, 'POST', '/snapshots', { size_bytes: 10, expires_days: 1, share: SHARE })).status).toBe(
+      401,
+    );
     for (const body of [
-      { size_bytes: 0, expires_days: 1 },
-      { size_bytes: 10, expires_days: 0 },
-      { size_bytes: 10 },
-      { size_bytes: 1.5, expires_days: 1 },
+      { size_bytes: 0, expires_days: 1, share: SHARE },
+      { size_bytes: 10, expires_days: 0, share: SHARE },
+      { size_bytes: 10, share: SHARE },
+      { size_bytes: 10, expires_days: 1 },
+      { size_bytes: 10, expires_days: 1, share: { ...SHARE, key: 'short' } },
+      { size_bytes: 1.5, expires_days: 1, share: SHARE },
     ]) {
       expect((await s.call('anna', 'POST', '/snapshots', body)).status, JSON.stringify(body)).toBe(400);
     }
@@ -244,12 +259,50 @@ describe('the update of a web page', () => {
     await s.ok('anna', 'DELETE', `/snapshots/${id}`);
   });
 
+  it('gives the key, the title and the path only to the user of the page, and stores them encrypted', async () => {
+    const vault = await s.ok<{ id: number }>('anna', 'POST', '/vaults', { name: 'Notes' });
+    const share = { key: newSnapshotKey(), title: 'Secret plan', path: 'Trip/Secret plan.md', vault_id: vault.id };
+    const page = await s.ok<SnapshotInfo>('anna', 'POST', '/snapshots', { size_bytes: 5, expires_days: 1, share });
+    expect(page).not.toHaveProperty('share');
+    await send(s, 'anna', page.id, 0, random(5));
+    const shareOf = async () => (await pages('anna')).find((p) => p.id === page.id)?.share;
+    expect(await shareOf()).toEqual(share);
+    expect(JSON.stringify(await s.ok('admin', 'GET', '/admin/snapshots'))).not.toMatch(/Secret|share/);
+    const stored = s.db.get<{ share_enc: Uint8Array }>('SELECT share_enc FROM snapshots WHERE id = ?', page.id)!;
+    expect(Buffer.from(stored.share_enc).toString('latin1')).not.toMatch(/Secret|title/);
+
+    // An update keeps them, and a device can change them, for example after a rename.
+    const update = (await startUpdate(page.id, 3)).json.id;
+    await send(s, 'anna', update, 0, random(3));
+    expect(await shareOf()).toEqual(share);
+    const moved = { ...share, title: 'Plan', path: 'Plan.md' };
+    const put = (who: string, body: unknown) => s.call(who, 'PUT', `/snapshots/${page.id}/share`, body);
+    expect((await put('anna', moved)).status).toBe(204);
+    expect(await shareOf()).toEqual(moved);
+    expect((await put('bob', { ...moved, vault_id: null })).status).toBe(404);
+    const bobs = await s.ok<{ id: number }>('bob', 'POST', '/vaults', { name: 'Notes' });
+    expect((await put('anna', { ...moved, vault_id: bobs.id })).status).toBe(404);
+    expect((await put('anna', { ...moved, key: 'x' })).status).toBe(400);
+    expect(await shareOf()).toEqual(moved);
+
+    // Without its vault, or with a different master key, the page stays in the list.
+    await s.ok('anna', 'DELETE', `/vaults/${vault.id}`);
+    expect(await shareOf()).toEqual({ ...moved, vault_id: null });
+    s.db.run('UPDATE snapshots SET share_enc = ? WHERE id = ?', Buffer.alloc(60), page.id);
+    expect(await shareOf()).toBeNull();
+    await s.ok('anna', 'DELETE', `/snapshots/${page.id}`);
+  });
+
   it('is only for the user of a complete page', async () => {
     const id = await upload(s, 'anna', random(100));
     expect((await startUpdate(id, 10, 'bob')).status).toBe(404);
     expect((await startUpdate('AAAAAAAAAAAAAAAAAAAAAA', 10)).status).toBe(404);
     expect((await startUpdate(id, 0)).status).toBe(400);
-    const unfinished = await s.ok<SnapshotInfo>('anna', 'POST', '/snapshots', { size_bytes: 10, expires_days: 1 });
+    const unfinished = await s.ok<SnapshotInfo>('anna', 'POST', '/snapshots', {
+      size_bytes: 10,
+      expires_days: 1,
+      share: SHARE,
+    });
     expect((await startUpdate(unfinished.id, 10)).status).toBe(404);
     const update = await startUpdate(id, 10);
     expect((await startUpdate(update.json.id, 10)).status).toBe(404);
@@ -266,7 +319,11 @@ describe('the update of a web page', () => {
     expect((await s.ok<AdminSnapshots>('admin', 'GET', '/admin/snapshots')).usage).toEqual([
       { username: 'bob', bytes: 18 * MIB },
     ]);
-    const other = await s.call<{ error: string }>('bob', 'POST', '/snapshots', { size_bytes: MIB, expires_days: 1 });
+    const other = await s.call<{ error: string }>('bob', 'POST', '/snapshots', {
+      size_bytes: MIB,
+      expires_days: 1,
+      share: SHARE,
+    });
     expect(other.json.error).toBe('snapshot_quota');
     await s.ok('bob', 'DELETE', `/snapshots/${update.json.id}`);
     expect(await bytesOf(id)).toHaveLength(8 * MIB);
@@ -339,7 +396,11 @@ describe('web pages that the admin turned off', () => {
   const s = useService({ people: ['anna'], config: { snapshotQuotaBytes: 0 } });
 
   it('are rejected', async () => {
-    const r = await s.call<{ error: string }>('anna', 'POST', '/snapshots', { size_bytes: 1, expires_days: 1 });
+    const r = await s.call<{ error: string }>('anna', 'POST', '/snapshots', {
+      size_bytes: 1,
+      expires_days: 1,
+      share: SHARE,
+    });
     expect(r.status).toBe(403);
     expect(r.json.error).toBe('pages_off');
     expect((await s.ok<MeResponse>('anna', 'GET', '/me')).limits.snapshot_quota_bytes).toBe(0);
@@ -355,14 +416,14 @@ describe('Snapshots', () => {
         "INSERT INTO users (username, password_hash, author_name, author_email, created_at) VALUES ('anna', '', 'Anna', 'a@x', '2026-01-01')",
       ).id;
       let t = Date.parse('2026-12-01T00:00:00Z');
-      const pages = new Snapshots(db, join(root, 'snapshots'), () => t);
+      const pages = new Snapshots(db, join(root, 'snapshots'), Buffer.alloc(32, 7), () => t);
       const limits = { maxBytes: MIB, quotaBytes: 10 * MIB };
       const body = async function* () {
         yield new Uint8Array(10);
       };
-      const day = pages.create(anna, 10, 1, limits);
-      const never = pages.create(anna, 10, null, limits);
-      const unfinished = pages.create(anna, 10, null, limits);
+      const day = pages.create(anna, 10, 1, SHARE, limits);
+      const never = pages.create(anna, 10, null, SHARE, limits);
+      const unfinished = pages.create(anna, 10, null, SHARE, limits);
       expect(await pages.receive(day.id, anna, 0, body())).toBe(10);
       expect(await pages.receive(never.id, anna, 0, body())).toBe(10);
       await writeFile(join(root, 'snapshots', 'stray'), 'x');
@@ -383,14 +444,14 @@ describe('Snapshots', () => {
       expect(await readdir(join(root, 'snapshots'))).toEqual([never.id]);
 
       // An upload that takes longer than the time limit, with less than that time between its pieces.
-      const slow = pages.create(anna, 40, null, limits);
+      const slow = pages.create(anna, 40, null, SHARE, limits);
       for (let offset = 0; offset < 40; offset += 10) {
         t += UPLOAD_TTL_MS - 1000;
         await pages.sweep();
         expect(await pages.receive(slow.id, anna, offset, body())).toBe(offset + 10);
       }
       expect(await pages.readable(slow.id)).toBe(true);
-      const stopped = pages.create(anna, 20, null, limits);
+      const stopped = pages.create(anna, 20, null, SHARE, limits);
       t += UPLOAD_TTL_MS - 1000;
       await pages.receive(stopped.id, anna, 0, body());
       t += UPLOAD_TTL_MS + 1000;
@@ -575,6 +636,7 @@ describe('web pages with hostile clients and odd timing', () => {
     const { id } = await s.ok<SnapshotInfo>('anna', 'POST', '/snapshots', {
       size_bytes: file.byteLength,
       expires_days: 1,
+      share: SHARE,
     });
     const auth = `Authorization: Bearer ${s.tokens.anna}\r\n`;
     const post = (query: string, headers: string, body: Buffer | string = '') =>
@@ -610,7 +672,11 @@ describe('web pages with hostile clients and odd timing', () => {
 
   it('keep the file correct when the bytes of a failed piece stay in it', async () => {
     const file = random(20);
-    const { id } = await s.ok<SnapshotInfo>('anna', 'POST', '/snapshots', { size_bytes: 20, expires_days: 1 });
+    const { id } = await s.ok<SnapshotInfo>('anna', 'POST', '/snapshots', {
+      size_bytes: 20,
+      expires_days: 1,
+      share: SHARE,
+    });
     await piece(id, 0, file.subarray(0, 10));
     await appendFile(fileOf(id), 'xxxxx');
     expect(await (await piece(id, 10, file.subarray(10))).json()).toEqual({ received: 20 });
@@ -618,7 +684,11 @@ describe('web pages with hostile clients and odd timing', () => {
   });
 
   it('stop an upload when its page is deleted during a piece, and leave no file', async () => {
-    const { id } = await s.ok<SnapshotInfo>('anna', 'POST', '/snapshots', { size_bytes: 3 * MIB, expires_days: 1 });
+    const { id } = await s.ok<SnapshotInfo>('anna', 'POST', '/snapshots', {
+      size_bytes: 3 * MIB,
+      expires_days: 1,
+      share: SHARE,
+    });
     const c = connect(
       Buffer.concat([
         Buffer.from(

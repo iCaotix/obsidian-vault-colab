@@ -36,7 +36,7 @@ export function WebPagesPage({ pages, usage, limits }: AdminSnapshots & { limits
       </Group>
       <Group
         title="Web pages"
-        desc="Notes and folders that users share through a link. They are encrypted, and the service has no key. Thus this list has no titles."
+        desc="Notes and folders that users share through a link. The files are encrypted. This list does not show the titles, because they can tell what the notes contain."
       >
         <Items empty="There are no web pages.">
           {pages.map((p) => (

@@ -30,8 +30,9 @@ describe('uploadSnapshot', () => {
       const key = newSnapshotKey();
       const sealed = await sealSnapshot(html, key);
       expect(sealed.byteLength).toBeGreaterThan(LIMITS.pieceBytes);
+      const share = { key, title: 'Trip', path: 'Trip.md', vault_id: null };
       const sent: number[] = [];
-      const page = await client.uploadSnapshot(sealed, 30, (n) => sent.push(n));
+      const page = await client.uploadSnapshot(sealed, 30, share, (n) => sent.push(n));
       expect(sent).toEqual([0, LIMITS.pieceBytes, sealed.byteLength]);
       expect(Date.parse(page.expires_at!) - Date.parse(page.created_at)).toBe(30 * 86_400_000);
 
@@ -40,8 +41,18 @@ describe('uploadSnapshot', () => {
       const data = await s.app.request(`/s/${page.id}/data`);
       expect(await openSnapshot(new Uint8Array(await data.arrayBuffer()), key)).toBe(html);
 
+      // A different device of the user gets all that it needs for the link and an update.
+      const phone = new ApiClient(
+        'http://vault-collab.test',
+        await s.session('anna', 'anna-password', 'phone'),
+        transport,
+      );
+      expect((await phone.me()).snapshots[0]?.share).toEqual(share);
+      await phone.setSnapshotShare(page.id, { ...share, path: 'Italy.md' });
+      expect((await client.me()).snapshots[0]?.share?.path).toBe('Italy.md');
+
       // An update that is smaller, behind the same link and with the same key.
-      await client.updateSnapshot(page.id, await sealSnapshot('<p>new</p>', key), (n) => sent.push(n));
+      await phone.updateSnapshot(page.id, await sealSnapshot('<p>new</p>', key), (n) => sent.push(n));
       const updated = await s.app.request(`/s/${page.id}/data`);
       expect(await openSnapshot(new Uint8Array(await updated.arrayBuffer()), key)).toBe('<p>new</p>');
       expect((await client.me()).snapshots.map((p) => [p.id, p.expires_at])).toEqual([[page.id, page.expires_at]]);
@@ -73,7 +84,7 @@ describe('uploadSnapshot', () => {
       },
       async () => {},
     );
-    await client.uploadSnapshot(new Uint8Array(10), null);
+    await client.uploadSnapshot(new Uint8Array(10), null, { key: 'k', title: 'T', path: null, vault_id: null });
     expect(offsets).toEqual([0, 0]);
   });
 });

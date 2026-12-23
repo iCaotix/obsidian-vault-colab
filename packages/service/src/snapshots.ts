@@ -6,19 +6,23 @@ import {
   type AdminSnapshotInfo,
   type AdminSnapshots,
   LIMITS,
+  type OwnSnapshotInfo,
   SNAPSHOT_ID,
   type SnapshotInfo,
+  type SnapshotShare,
 } from '@vault-collab/shared';
 import type { Db } from './db.ts';
 import { badRequest, conflict, HttpError, notFound } from './errors.ts';
 import { KeyedMutex } from './git/commit.ts';
 import { mib } from './http/context.ts';
+import { decryptSecret, encryptSecret } from './security.ts';
 import type { SnapshotRow } from './store/rows.ts';
 import {
   completeSnapshots,
   deleteSnapshotRow,
   insertSnapshot,
   setSnapshotReceived,
+  setSnapshotShare,
   setSnapshotUpdated,
   snapshotById,
   snapshotBytesOf,
@@ -27,10 +31,11 @@ import {
   snapshotUsage,
   staleSnapshotIds,
 } from './store/snapshots.ts';
+import { vaultOf } from './store/vaults.ts';
 import { discard, UPLOAD_TTL_MS, writePiece } from './uploads.ts';
 
-// The encrypted files of web pages (docs/design/web-pages.md). The service
-// cannot read them. A device sends a file in pieces, as a large file
+// The encrypted files of web pages (docs/design/web-pages.md). The service keeps
+// their keys for the devices of the user, and never opens a file. A device sends a file in pieces, as a large file
 // (docs/design/large-files.md). A snapshot is readable only when all its bytes
 // are here.
 
@@ -50,15 +55,17 @@ const info = (r: SnapshotRow): SnapshotInfo => ({
 export class Snapshots {
   private readonly db: Db;
   readonly dir: string;
+  private readonly masterKey: Buffer;
   private readonly now: () => number;
   /** One piece of a snapshot at a time. */
   private readonly mutex = new KeyedMutex();
   /** The updates that are complete. A device that did not get the last answer asks again. */
   private readonly updated = new Map<string, { userId: number; size: number; until: number }>();
 
-  constructor(db: Db, dir: string, now: () => number = Date.now) {
+  constructor(db: Db, dir: string, masterKey: Buffer, now: () => number = Date.now) {
     this.db = db;
     this.dir = dir;
+    this.masterKey = masterKey;
     this.now = now;
   }
 
@@ -67,13 +74,49 @@ export class Snapshots {
   }
 
   /** A new snapshot without bytes. */
-  create(userId: number, size: number, expiresDays: number | null, limits: SnapshotLimits): SnapshotInfo {
+  create(
+    userId: number,
+    size: number,
+    expiresDays: number | null,
+    share: SnapshotShare,
+    limits: SnapshotLimits,
+  ): SnapshotInfo {
     return this.db.tx(() => {
+      this.checkVault(userId, share);
       this.checkLimits(userId, size, limits, null);
       // One time for the two values. Thus the end is exactly the number of days after the start.
       const at = this.now();
-      return this.insert(userId, size, at, expiresDays === null ? null : at + expiresDays * 86_400_000, null);
+      const expires = expiresDays === null ? null : at + expiresDays * 86_400_000;
+      return this.insert(userId, size, at, expires, { share });
     });
+  }
+
+  /** For a new path after a rename, and for a key that only one device had. */
+  setShare(id: string, userId: number, share: SnapshotShare): void {
+    this.db.tx(() => {
+      if (this.complete(id)?.user_id !== userId) throw notFound();
+      this.checkVault(userId, share);
+      setSnapshotShare(this.db, id, this.seal(share), share.vault_id);
+    });
+  }
+
+  private checkVault(userId: number, share: SnapshotShare): void {
+    if (share.vault_id !== null && !vaultOf(this.db, share.vault_id, userId)) throw notFound('vault_not_found');
+  }
+
+  private seal({ key, title, path }: SnapshotShare): Buffer {
+    return encryptSecret(this.masterKey, JSON.stringify({ key, title, path }));
+  }
+
+  /** With a different master key, the user keeps the list and can delete the page. */
+  private shareOf(row: SnapshotRow): SnapshotShare | null {
+    if (!row.share_enc) return null;
+    try {
+      const sealed = JSON.parse(decryptSecret(this.masterKey, row.share_enc)) as Omit<SnapshotShare, 'vault_id'>;
+      return { ...sealed, vault_id: row.vault_id };
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -89,7 +132,7 @@ export class Snapshots {
       for (const old of stopped) deleteSnapshotRow(this.db, old);
       this.checkLimits(userId, size, limits, id);
       const expires = page.expires_at === null ? null : Date.parse(page.expires_at);
-      return { stopped, made: this.insert(userId, size, this.now(), expires, id) };
+      return { stopped, made: this.insert(userId, size, this.now(), expires, { replaces: id }) };
     });
     for (const old of stopped) await this.removeFile(old);
     return made;
@@ -114,7 +157,7 @@ export class Snapshots {
     size: number,
     at: number,
     expires: number | null,
-    replaces: string | null,
+    of: { share: SnapshotShare } | { replaces: string },
   ): SnapshotInfo {
     const row: SnapshotRow = {
       id: randomBytes(16).toString('base64url'),
@@ -124,8 +167,10 @@ export class Snapshots {
       created_at: new Date(at).toISOString(),
       expires_at: expires === null ? null : new Date(expires).toISOString(),
       updated_at: null,
-      replaces,
+      replaces: 'replaces' in of ? of.replaces : null,
       received_at: null,
+      share_enc: 'share' in of ? this.seal(of.share) : null,
+      vault_id: 'share' in of ? of.share.vault_id : null,
     };
     insertSnapshot(this.db, row);
     return info(row);
@@ -195,8 +240,8 @@ export class Snapshots {
   }
 
   /** The complete snapshots of the user, the newest first. */
-  of(userId: number): SnapshotInfo[] {
-    return completeSnapshots(this.db, this.iso(), userId).map(info);
+  of(userId: number): OwnSnapshotInfo[] {
+    return completeSnapshots(this.db, this.iso(), userId).map((r) => ({ ...info(r), share: this.shareOf(r) }));
   }
 
   /** For the admin page. */

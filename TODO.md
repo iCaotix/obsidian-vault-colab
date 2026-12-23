@@ -532,7 +532,7 @@ priority.
 
 ### Verify the encrypted file of a web page at its upload
 
-The service cannot open a page, because it has no key. Thus a file that was damaged on the way
+The service does not decrypt a page. Thus a file that was damaged on the way
 or on the disk shows only to the reader, as "The link is not correct". The user who made the
 page does not know it. An upload of a large file has this check already: the service compares
 the Git sha at the last piece.

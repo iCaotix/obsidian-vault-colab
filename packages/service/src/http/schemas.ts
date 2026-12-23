@@ -7,7 +7,9 @@ import {
   type RevertRequest,
   type SaveRequest,
   type SetupRequest,
+  SNAPSHOT_KEY,
   type SnapshotRequest,
+  type SnapshotShare,
   type SnapshotUpdateRequest,
 } from '@vault-collab/shared';
 import { z } from 'zod';
@@ -174,9 +176,16 @@ export const BlobBatch = z.object({
 export const UploadPiece = z.object({ offset: whole, size: whole.pipe(z.number().min(1)) });
 
 /** docs/design/web-pages.md. */
+export const SnapshotShareBody = z.object({
+  key: z.string().regex(SNAPSHOT_KEY),
+  title: z.string().min(1).max(1000),
+  path: z.string().min(1).max(4000).nullable(),
+  vault_id: z.number().int().min(1).nullable(),
+}) satisfies z.ZodType<SnapshotShare>;
 export const SnapshotBody = z.object({
   size_bytes: z.number().int().min(1),
   expires_days: z.number().int().min(1).max(3660).nullable(),
+  share: SnapshotShareBody,
 }) satisfies z.ZodType<SnapshotRequest>;
 export const SnapshotUpdateBody = z.object({
   size_bytes: z.number().int().min(1),

@@ -240,7 +240,8 @@ export class AccountCommands {
       await this.parts.forgetSynced();
       settings.syncedVault = null;
     }
-    if (settings.vaultId !== id) Object.assign(settings, { vaultId: id, pendingRenames: [], liveBases: {} });
+    if (settings.vaultId !== id)
+      Object.assign(settings, { vaultId: id, pendingRenames: [], webPageRenames: [], liveBases: {} });
     await this.core.saveSettings();
   }
 

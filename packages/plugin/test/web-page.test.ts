@@ -1,22 +1,21 @@
 // @vitest-environment jsdom
-import type { SnapshotInfo } from '@vault-collab/shared';
+import type { OwnSnapshotInfo, SnapshotShare } from '@vault-collab/shared';
 import { describe, expect, it } from 'vitest';
 import {
   escapeHtml,
   expandCallouts,
   isAppSheet,
   isInternetUrl,
-  moveWebPages,
+  localWebPages,
+  movedWebPages,
   type PageNote,
   pageBody,
   pageDocument,
   rootAttributes,
   sanitize,
   splitSelectors,
-  staleWebPages,
   variablesRule,
   type WebPageEntry,
-  webPageRows,
   wrapBlocks,
 } from '../src/web-page.ts';
 import { BASE_CSS } from '../src/web-page-css.ts';
@@ -225,47 +224,65 @@ describe('the CSS of a page', () => {
 });
 
 describe('the list of web pages', () => {
-  const page = (id: string): SnapshotInfo => ({
+  const share = (path: string | null, vault_id: number | null = 5): SnapshotShare => ({
+    key: 'k',
+    title: 'T',
+    path,
+    vault_id,
+  });
+  const page = (id: string, own: SnapshotShare | null): OwnSnapshotInfo => ({
     id,
     size_bytes: 10,
     created_at: '2026-12-01T00:00:00Z',
     updated_at: null,
     expires_at: null,
+    share: own,
   });
-  const entry = (created_at: string, service = 'https://a', username = 'anna'): WebPageEntry => ({
+  const entry = (service = 'https://a', username = 'anna'): WebPageEntry => ({
     key: 'k',
     service,
     username,
     title: 'T',
-    created_at,
-  });
-  const login = { service: 'https://a', username: 'anna' };
-
-  it('shows the pages of the service, with the title and the key if this device made them', () => {
-    const rows = webPageRows([page('a'), page('b')], { a: entry('2026-12-01T00:00:00Z') });
-    expect(rows.map((r) => [r.page.id, r.local?.title ?? null])).toEqual([
-      ['a', 'T'],
-      ['b', null],
-    ]);
+    created_at: '2026-12-01T00:00:00Z',
   });
 
-  it('follows the rename of a note or a folder', () => {
-    const at = (path?: string) => ({ ...entry('2026-12-01T00:00:00Z'), ...(path && { path }) });
-    const local = { a: at('Trip/Rome.md'), b: at('Trip/Rome.md'), folder: at('Trip'), old: at() };
-    expect(moveWebPages(local, 'Trip/Rome.md', 'Trip/Roma.md')).toBe(true);
-    expect(Object.values(local).map((e) => e.path)).toEqual(['Trip/Roma.md', 'Trip/Roma.md', 'Trip', undefined]);
-    expect(moveWebPages(local, 'Trip/Rome.md', 'x.md')).toBe(false);
-  });
-
-  it('forgets the keys of deleted pages of this login, but not of a new page or of a different login', () => {
-    const now = Date.parse('2026-12-01T01:00:00Z');
+  it('sends the keys that only this device has, and forgets those of deleted pages, but not of a different login', () => {
     const local = {
-      live: entry('2026-12-01T00:00:00Z'),
-      deleted: entry('2026-12-01T00:00:00Z'),
-      fresh: entry('2026-12-01T00:58:00Z'),
-      otherService: entry('2026-12-01T00:00:00Z', 'https://b'),
-      otherUser: entry('2026-12-01T00:00:00Z', 'https://a', 'bob'),
+      here: entry(),
+      moved: entry('https://old-address'),
+      sent: entry(),
+      deleted: entry(),
+      otherService: entry('https://b'),
+      otherUser: entry('https://a', 'bob'),
     };
-    expect(staleWebPages([page('live')], local, login, now)).toEqual(['deleted']);
+    const pages = [page('here', null), page('moved', null), page('sent', share(null)), page('unknown', null)];
+    expect(localWebPages(pages, local, { service: 'https://a', username: 'anna' })).toEqual({
+      send: ['here', 'moved'],
+      forget: ['sent', 'deleted'],
+    });
+  });
+
+  it('follows the renames of notes and folders in the vault of the page', () => {
+    const pages = [
+      page('note', share('Trip/Rome.md')),
+      page('folder', share('Trip')),
+      page('otherVault', share('Trip/Rome.md', 6)),
+      page('noPath', share(null)),
+      page('noKey', null),
+    ];
+    const moved = movedWebPages(
+      pages,
+      [
+        ['Trip/Rome.md', 'Trip/Roma.md'],
+        ['Trip', 'Italy'],
+        ['Trip/Roma.md', 'Italy/Roma.md'],
+      ],
+      5,
+    );
+    expect(moved).toEqual([
+      { id: 'note', share: { key: 'k', title: 'Roma', path: 'Italy/Roma.md', vault_id: 5 } },
+      { id: 'folder', share: { key: 'k', title: 'Italy', path: 'Italy', vault_id: 5 } },
+    ]);
+    expect(movedWebPages(pages, [['x.md', 'y.md']], 5)).toEqual([]);
   });
 });

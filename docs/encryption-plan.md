@@ -115,6 +115,7 @@ selected, they can see if the same file was already there. Obsidian Sync has the
 | Renames in **Show unsaved changes** | Files with similar content | Only files with the same content |
 | A copy of the unsaved changes on the Git host | Yes | No. The devices have these files |
 | Git LFS ([Git LFS per repo](design/git-lfs.md)) | Yes | Not available |
+| The key of a [web page](design/web-pages.md) | The service has it | Encrypted with the key of the user |
 
 ## The design
 

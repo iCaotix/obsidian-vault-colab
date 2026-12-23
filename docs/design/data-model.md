@@ -183,7 +183,7 @@ The peers that must still end the sessions of a user of this service ([Federatio
 
 ## snapshots
 
-The encrypted [web pages](web-pages.md). The service has no key and no title.
+The encrypted [web pages](web-pages.md).
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -192,11 +192,13 @@ The encrypted [web pages](web-pages.md). The service has no key and no title.
 | `size_bytes`, `received_bytes` | integer | The size of the file, and the bytes that came. A page is readable when the two are the same |
 | `received_at` | timestamp | The end of the last piece that came. Empty before the first piece. If an unfinished page gets no piece for 1 hour, the service deletes it |
 | `created_at`, `updated_at`, `expires_at` | timestamp | `updated_at` is empty for a page without an update. `expires_at` is empty for a page that is never deleted |
+| `share_enc` | blob | The key, the title and the path as JSON, encrypted with the master key. Empty for an update in progress, and for a page whose key is only on a device |
+| `vault_id` | integer | The vault of the path. References `vaults`. Empty after the deletion of the vault |
 | `replaces` | text | For an update in progress: the page that gets this file. References `snapshots` |
 
 **Clones.** There is one full bare clone for each repo, with all the history and all the blobs. It is at `clones/<repo id>.git` in the data directory of the service. An upload from a device ([Large files](large-files.md)) is in `uploads/` there only during the transfer. The encrypted web pages are in `snapshots/` ([Web pages](web-pages.md)). The service makes that folder empty when it starts. Each clone also contains the working copy of its repo, with the changes that are synced but not saved ([Working copy and Save](working-copy.md)). The backup of the working copy is a ref on the host of the repo. If a clone is lost, the service fetches it again, with that ref.
 
-**Plugin state, for each device.** The plugin keeps its state in its own folder, `<config dir>/plugins/vault-collab/`. `data.json` contains the vault id, the vault that it synced, the keys of the web pages that this device made, and settings, for example the ignore list. The folder `state/` contains the sync state. These two do not sync. The session tokens of the home service and of the peers are in the keychain of Obsidian, as the entry `vault-collab-tokens`, and not in `data.json`. The code files of the plugin (`main.js`, `manifest.json`, `styles.css`) sync as all other files. `state/` contains:
+**Plugin state, for each device.** The plugin keeps its state in its own folder, `<config dir>/plugins/vault-collab/`. `data.json` contains the vault id, the vault that it synced, the renames of web pages that the service does not have yet, and settings, for example the ignore list. The folder `state/` contains the sync state. These two do not sync. The session tokens of the home service and of the peers are in the keychain of Obsidian, as the entry `vault-collab-tokens`, and not in `data.json`. The code files of the plugin (`main.js`, `manifest.json`, `styles.css`) sync as all other files. `state/` contains:
 
 - for each mount: the head commit at the last sync, and a map `path → {sha, size, mtime}`
 - for text files: a copy of the base content, thus merges operate offline

@@ -281,7 +281,11 @@ describe('the page Web pages', () => {
       ['anna', 4 * 1024 ** 2],
       ['bob', 2000],
     ] as const) {
-      await s.ok(who, 'POST', '/snapshots', { size_bytes: size, expires_days: 7 });
+      await s.ok(who, 'POST', '/snapshots', {
+        size_bytes: size,
+        expires_days: 7,
+        share: { key: 'k'.repeat(43), title: 'Trip', path: null, vault_id: null },
+      });
     }
     const page = await openPage(s);
     await page.logIn({ username: 'admin', password: ADMIN_PASSWORD });

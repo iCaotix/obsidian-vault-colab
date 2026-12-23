@@ -6,14 +6,16 @@ import type { SnapshotRow } from './rows.ts';
 
 export const insertSnapshot = (db: Db, r: Omit<SnapshotRow, 'received_bytes' | 'updated_at' | 'received_at'>): void =>
   void db.run(
-    `INSERT INTO snapshots (id, user_id, size_bytes, received_bytes, created_at, expires_at, replaces)
-     VALUES (?, ?, ?, 0, ?, ?, ?)`,
+    `INSERT INTO snapshots (id, user_id, size_bytes, received_bytes, created_at, expires_at, replaces, share_enc, vault_id)
+     VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?)`,
     r.id,
     r.user_id,
     r.size_bytes,
     r.created_at,
     r.expires_at,
     r.replaces,
+    r.share_enc,
+    r.vault_id,
   );
 
 export const snapshotById = (db: Db, id: string): SnapshotRow | undefined =>
@@ -37,6 +39,9 @@ export const snapshotUsage = (db: Db): { username: string; bytes: number }[] =>
 /** The updates in progress of a snapshot. */
 export const snapshotUpdateIds = (db: Db, id: string): string[] =>
   db.all<{ id: string }>('SELECT id FROM snapshots WHERE replaces = ?', id).map((r) => r.id);
+
+export const setSnapshotShare = (db: Db, id: string, shareEnc: Uint8Array, vaultId: number | null): void =>
+  void db.run('UPDATE snapshots SET share_enc = ?, vault_id = ? WHERE id = ?', shareEnc, vaultId, id);
 
 export const setSnapshotUpdated = (db: Db, id: string, size: number, at: string): void =>
   void db.run(

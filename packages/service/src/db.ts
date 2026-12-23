@@ -4,7 +4,7 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
  * `PRAGMA user_version` of the database. Increase it with each change of the
  * schema (docs/design/development.md, Upgrades).
  */
-export const SCHEMA_VERSION = 21;
+export const SCHEMA_VERSION = 22;
 
 /**
  * The schema (docs/design/data-model.md). The database never uses an id again
@@ -209,7 +209,10 @@ CREATE TABLE snapshots (
   -- An update in progress: the page that gets the file of this row after its last piece.
   replaces TEXT REFERENCES snapshots(id) ON DELETE CASCADE,
   -- The end of the last piece that came.
-  received_at TEXT
+  received_at TEXT,
+  -- The key, the title and the path as JSON, encrypted with the master key.
+  share_enc BLOB,
+  vault_id INTEGER REFERENCES vaults(id) ON DELETE SET NULL
 );
 CREATE INDEX snapshots_user ON snapshots (user_id);
 
@@ -301,6 +304,10 @@ CREATE TABLE session_ends (
   created_at TEXT NOT NULL,
   UNIQUE (peer_id, username)
 );
+`,
+  21: `
+ALTER TABLE snapshots ADD COLUMN share_enc BLOB;
+ALTER TABLE snapshots ADD COLUMN vault_id INTEGER REFERENCES vaults(id) ON DELETE SET NULL;
 `,
 };
 

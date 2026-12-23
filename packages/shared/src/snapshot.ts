@@ -1,6 +1,7 @@
 // The encrypted file of a web page (docs/design/web-pages.md, The bundle). The device
 // seals the HTML document, the service keeps the result, and the viewer opens it
-// with the key from the link. The service never has the key.
+// with the key from the link. The service keeps the key only for the devices of
+// the user (SnapshotShare), and does not open a page.
 //
 // File: MAGIC, VERSION, 12 bytes IV, then AES-256-GCM of the gzip of the UTF-8
 // document. MAGIC and VERSION are the additional data of GCM. Thus a change to
@@ -20,6 +21,9 @@ const KEY_BYTES = 32;
 
 /** The id that the service gives: 128 random bits as base64url. */
 export const SNAPSHOT_ID = /^[A-Za-z0-9_-]{22}$/;
+
+/** The key: 256 random bits as base64url. */
+export const SNAPSHOT_KEY = /^[A-Za-z0-9_-]{43}$/;
 
 export class SnapshotError extends Error {
   constructor(message: string) {

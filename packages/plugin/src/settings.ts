@@ -49,8 +49,10 @@ export interface Settings {
   ignore: string | null;
   /** By the name of the peer service (federation). They come from the home session, and never from a login. */
   remoteSessions: Record<string, RemoteSession>;
-  /** The web pages that this device made, by their id (docs/design/web-pages.md). Only here is their key. */
+  /** The web pages whose key is not on the service yet, by their id (docs/design/web-pages.md). */
   webPages: Record<string, WebPageEntry>;
+  /** Renames of notes and folders with a web page, as vault paths, until the service has them. */
+  webPageRenames: [string, string][];
 }
 
 /** Vault paths and folders, as the sync found them (MountResult). */
@@ -84,6 +86,7 @@ export function defaultSettings(isMobile: boolean): Settings {
     ignore: null,
     remoteSessions: {},
     webPages: {},
+    webPageRenames: [],
   };
 }
 

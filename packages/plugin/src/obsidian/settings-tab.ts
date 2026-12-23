@@ -1,4 +1,4 @@
-import type { OwnedShareInfo } from '@vault-collab/shared';
+import type { OwnedShareInfo, OwnSnapshotInfo } from '@vault-collab/shared';
 import {
   type App,
   Notice,
@@ -13,7 +13,6 @@ import type { Settings } from '../settings.ts';
 import { type IncomingShare, rootMount, sharedPath } from '../shares.ts';
 import { ignoreProblems } from '../sync/ignore.ts';
 import { lockedVault } from '../synced-vault.ts';
-import type { WebPageRow } from '../web-page.ts';
 import type { AccountCommands } from './account.ts';
 import { type Core, message } from './core.ts';
 import { button, copyButton, SCOPE, stacked } from './modals/form.ts';
@@ -84,7 +83,6 @@ export class VaultCollabSettingTab extends PluginSettingTab {
       this.core.me?.shares_owned,
       this.parts.shares.incoming(),
       this.core.me?.snapshots,
-      Object.keys(s.webPages),
     ]);
   }
 
@@ -203,10 +201,10 @@ export class VaultCollabSettingTab extends PluginSettingTab {
         heading: t('settings.webPages'),
         visible: loggedIn,
         emptyState: t('settings.webPagesNone'),
-        items: this.parts.webPages.rows().map((row) => ({
-          name: row.local?.title ?? t('webPages.otherDevice'),
-          desc: webPageText(row),
-          render: (setting) => this.webPage(setting, row),
+        items: this.parts.webPages.pages().map((page) => ({
+          name: page.share?.title ?? t('webPages.otherDevice'),
+          desc: webPageText(page, this.otherVault(page)),
+          render: (setting) => this.webPage(setting, page),
         })),
       },
       {
@@ -375,11 +373,18 @@ export class VaultCollabSettingTab extends PluginSettingTab {
       row.setDesc(t('settings.repoValue', { url: repo.url, state: stateText(share.state) }));
   }
 
-  private webPage(row: Setting, { page, local }: WebPageRow): void {
-    const link = local ? this.parts.webPages.link(page.id) : null;
+  private webPage(row: Setting, page: OwnSnapshotInfo): void {
+    const { webPages } = this.parts;
+    const link = webPages.link(page);
     if (link) row.addButton((b) => copyButton(b, t('button.copyLink'), () => link));
-    if (link && local?.path) row.addButton(button(t('webPages.update'), () => this.parts.webPages.update(page.id)));
-    row.addButton(button(t('webPages.delete'), () => this.parts.webPages.delete(page), 'delete'));
+    if (webPages.canUpdate(page)) row.addButton(button(t('webPages.update'), () => webPages.update(page)));
+    row.addButton(button(t('webPages.delete'), () => webPages.delete(page), 'delete'));
+  }
+
+  /** The name of the vault that the page comes from, if it is not the vault here. */
+  private otherVault({ share }: OwnSnapshotInfo): string | null {
+    if (!share || share.vault_id === this.core.settings.vaultId) return null;
+    return this.core.me?.vaults.find((v) => v.id === share.vault_id)?.name ?? null;
   }
 
   private sharedWithYou(row: Setting, share: IncomingShare): void {
@@ -390,7 +395,7 @@ export class VaultCollabSettingTab extends PluginSettingTab {
   }
 }
 
-function webPageText({ page, local }: WebPageRow): string {
+function webPageText(page: OwnSnapshotInfo, vault: string | null): string {
   const parts = [
     t('webPages.made', { size: sizeText(page.size_bytes), time: new Date(page.created_at).toLocaleString() }),
   ];
@@ -398,8 +403,9 @@ function webPageText({ page, local }: WebPageRow): string {
   parts.push(
     page.expires_at ? t('webPages.until', { time: new Date(page.expires_at).toLocaleString() }) : t('webPages.forever'),
   );
+  if (vault) parts.push(t('webPages.otherVault', { vault }));
   const text = parts.join(', ');
-  return local ? text : `${text}. ${t('webPages.noKey')}`;
+  return page.share ? text : `${text}. ${t('webPages.noKey')}`;
 }
 
 const folderText = (s: IncomingShare) =>

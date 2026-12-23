@@ -7,7 +7,7 @@ import { pageHeaders, viewerPage } from '../viewer-page.ts';
 
 // Web pages for persons without an account (docs/design/web-pages.md). These
 // routes need no session. The service gives the same viewer page for all
-// snapshots, and the encrypted file. The key is only in the browser.
+// snapshots, and the encrypted file. The routes here do not use the key.
 
 /**
  * Concurrent downloads, for each client address and for all addresses. These
