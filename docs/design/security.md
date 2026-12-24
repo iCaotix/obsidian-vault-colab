@@ -42,7 +42,7 @@ The service applies all the access rules and is the only part that has the crede
 
 - TLS ends at Caddy. The connections to Git hosts use SSH or HTTPS.
 - **Private hosts.** The host of a repo must not be a private address (loopback, private ranges, link-local, unique local). The admin can permit hosts in `VAULT_COLLAB_PRIVATE_GIT_HOSTS`. Without this rule, an owner can make the service connect to hosts to which only the service has access, and read the error.
-  - When a user adds a repo or changes its URL, the service examines the text of the URL. A verify also examines all the addresses of the host name.
+  - When a user adds a repo or changes its URL, the service examines the text of the URL. A verify also examines all the addresses of the host name. Thus it also rejects an address that is written as a number, for example `2130706433` or `0x7f.1`.
   - If an IPv6 address represents an IPv4 address, the rules for the IPv4 address apply.
   - Git does not follow HTTPS redirects.
   - There is no protection against a name that gets a different address after the verify.

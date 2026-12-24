@@ -834,6 +834,24 @@ describe('repo management', () => {
     await s.ok('marcel', 'DELETE', `/repos/${repo.id}`);
   });
 
+  // The resolver of the system reads such a host as an address, as ssh and git do.
+  it('rejects a Git host that is a private address written as a number', async () => {
+    for (const host of ['2130706433', '0x7f.1', '0x7f000001', '127.1']) {
+      const https = { url: `https://${host}/m/x.git`, auth_kind: 'https', username: 'marcel', token: 't' };
+      const direct = await s.call<{ error: string; message: string }>('marcel', 'POST', '/repos', https);
+      expect([direct.status, direct.json.error], host).toEqual([400, 'private_host']);
+      expect(direct.json.message).toContain('127.0.0.1');
+
+      for (const url of [`git@${host}:m/x.git`, `ssh://git@${host}/m/x.git`]) {
+        const repo = await s.ok<RepoInfo>('marcel', 'POST', '/repos', { url, auth_kind: 'ssh' });
+        const r = await s.call<{ error: string; message: string }>('marcel', 'POST', `/repos/${repo.id}/verify`);
+        expect([r.status, r.json.error], url).toEqual([400, 'private_host']);
+        expect(r.json.message).toContain('(127.0.0.1)');
+        await s.ok('marcel', 'DELETE', `/repos/${repo.id}`);
+      }
+    }
+  });
+
   it('accepts a new URL for a repo without a credential only while local remotes are permitted', async () => {
     const repo = await s.ok<RepoInfo>('marcel', 'POST', '/repos', {
       url: await s.newRemote('local-only'),

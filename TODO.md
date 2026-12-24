@@ -123,21 +123,7 @@ and not that the link is not correct.
 
 ## P3
 
-Do this work after P2.
-
-| Item | Type | Size | Work |
-| --- | --- | --- | --- |
-| [Test that a repo host as a number is rejected](#test-that-a-repo-host-as-a-number-is-rejected) | Test | `S` | Implementation |
-
-### Test that a repo host as a number is rejected
-
-`repoHost` and `privateHostProblem` reject a private address and a name that resolves to one
-(`src/git/hosts.ts`). A host written as one number (`2130706433`) or with a hex part (`0x7f.1`)
-is not an IP for `isIP`, so it goes to the resolver. `getaddrinfo` reads `2130706433` as
-`127.0.0.1`. Git reads it the same way. Thus the resolver gives the private address and the
-service rejects it. This is not proven, because the audit could not use the network. Add a test
-that connects a repo with such a host and makes sure that the answer rejects the private
-address, for SSH and for HTTPS.
+Do this work after P2. There is no open item now.
 
 ## Parked
 
