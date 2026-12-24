@@ -77,8 +77,8 @@ export function accountRoutes(deps: Deps) {
   });
 
   /** If it is the current session, this is a logout. */
-  r.delete('/sessions/:id', (c) => {
-    endSession(deps, c.get('user'), param(c, 'id'), 'own');
+  r.delete('/sessions/:id', async (c) => {
+    await endSession(deps, c.get('user'), param(c, 'id'), 'own');
     return c.body(null, 204);
   });
 

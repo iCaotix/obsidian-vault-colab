@@ -329,6 +329,31 @@ describe('sessions for remote users', () => {
     await change('jenny-password-2', 'jenny-password');
   });
 
+  it('end when she or the admin ends the session of one device, and start again for the other device', async () => {
+    const sessionsAt = (service: Service, who: string, path: string) =>
+      service.ok<{ id: number; device_name: string }[]>(who, 'GET', path);
+    for (const [who, path] of [
+      ['jenny', '/sessions'],
+      ['admin', '/admin/sessions'],
+    ] as const) {
+      await jennys.session('jenny', 'jenny-password', 'lost phone', 'lost');
+      marcels.tokens.lost = ((await session(await assertion('lost'))).json as FederationSession).token;
+      const lost = (await sessionsAt(jennys, who, path)).find((x) => x.device_name === 'lost phone')!;
+      await jennys.ok(who, 'DELETE', `${path}/${lost.id}`);
+      expect((await marcels.call('lost', 'GET', '/me')).status, who).toBe(401);
+      expect((await jennys.call('lost', 'POST', `/peers/${marcelsPeer}/assertion`)).status).toBe(401);
+      marcels.tokens.jenny = ((await session(await assertion())).json as FederationSession).token;
+      expect((await marcels.call('jenny', 'GET', '/me')).status).toBe(200);
+    }
+    // The admin of marcels-server ends her session there. This does not go to other peers.
+    const [there] = (await sessionsAt(marcels, 'admin', '/admin/sessions')).filter(
+      (x) => (x as { username?: string }).username === 'jenny@jennys-server',
+    );
+    await marcels.ok('admin', 'DELETE', `/admin/sessions/${there!.id}`);
+    expect(marcels.db.all('SELECT * FROM session_ends')).toEqual([]);
+    marcels.tokens.jenny = ((await session(await assertion())).json as FederationSession).token;
+  });
+
   describe('when the service that owns the share is off', () => {
     const urlOf = () => jennys.db.get<{ url: string }>('SELECT url FROM peers WHERE id = ?', marcelsPeer)!.url;
     const setUrl = (url: string) => jennys.db.run('UPDATE peers SET url = ? WHERE id = ?', url, marcelsPeer);
@@ -369,6 +394,17 @@ describe('sessions for remote users', () => {
       await openSession();
       await retry();
       expect(await atMarcels()).toBe(200);
+    });
+
+    it('end after the session of one device ended, when that service answers again', async () => {
+      await openSession();
+      await jennys.session('jenny', 'jenny-password', 'lost phone', 'lost');
+      const sessions = await jennys.ok<{ id: number; device_name: string }[]>('jenny', 'GET', '/sessions');
+      const lost = sessions.find((x) => x.device_name === 'lost phone')!;
+      await off(() => jennys.ok('jenny', 'DELETE', `/sessions/${lost.id}`));
+      await retry();
+      expect(await atMarcels()).toBe(401);
+      expect(waiting()).toEqual([]);
     });
 
     it('end after the admin resets the login or disables the account', async () => {

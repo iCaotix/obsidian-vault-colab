@@ -38,8 +38,8 @@ export function insertSession(db: Db, tokenHash: string, userId: number, deviceN
 }
 
 export const sessionById = (db: Db, id: number) =>
-  db.get<{ user_id: number; username: string; device_name: string }>(
-    'SELECT s.user_id, u.username, s.device_name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?',
+  db.get<{ user_id: number; username: string; peer_id: number | null; device_name: string }>(
+    'SELECT s.user_id, u.username, u.peer_id, s.device_name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?',
     id,
   );
 
@@ -61,9 +61,7 @@ export const sessionList = (db: Db) =>
     now(),
   );
 
-/** Returns false if there was no session. */
-export const deleteSession = (db: Db, id: number): boolean =>
-  db.run('DELETE FROM sessions WHERE id = ?', id).changes > 0;
+export const deleteSession = (db: Db, id: number): void => void db.run('DELETE FROM sessions WHERE id = ?', id);
 
 export const deleteSessionByHash = (db: Db, tokenHash: string): void =>
   void db.run('DELETE FROM sessions WHERE token_hash = ?', tokenHash);

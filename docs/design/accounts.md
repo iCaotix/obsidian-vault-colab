@@ -20,7 +20,7 @@ A user must have an invite to make an account. The service does not depend on on
 - **Login:** the command **Log in** asks for the service URL, the username and the password. It calls `POST /login` with a device name.
   - The service returns a session token. It is 32 random bytes, stored as SHA-256. It expires 90 days after its last use.
   - The plugin keeps the token in the keychain of Obsidian (`app.secretStorage`), for each vault and device. The token is encrypted if the system has that function. It is never in `data.json`. The plugin sends `Authorization: Bearer <token>` on each call.
-  - The command **Logged-in devices** lists the sessions of the user and can end one, for a lost device. Each login removes expired sessions.
+  - The command **Logged-in devices** lists the sessions of the user and can end one, for a lost device. The sessions at peers then also end ([Federation](federation.md)). Each login removes expired sessions.
   - A new login on a device, with a password or a setup link, ends the session that it replaces and its sessions at peers. Thus a token that the device no longer has does not stay valid.
   - If the session of a device was ended, the next sync shows this. It does not tell that there is no connection to the service.
 - **Author identity:** the name and the email go into each commit of the user, in all repos. The default email is `<username>@users.noreply.<service host>`. Thus a real address shows in the history of other users only if the user sets one.

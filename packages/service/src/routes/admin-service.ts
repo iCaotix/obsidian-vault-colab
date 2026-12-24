@@ -25,8 +25,8 @@ export function adminServiceRoutes(deps: Deps) {
     );
   });
 
-  r.delete('/admin/sessions/:id', (c) => {
-    endSession(deps, c.get('user'), param(c, 'id'), 'any');
+  r.delete('/admin/sessions/:id', async (c) => {
+    await endSession(deps, c.get('user'), param(c, 'id'), 'any');
     return c.body(null, 204);
   });
 

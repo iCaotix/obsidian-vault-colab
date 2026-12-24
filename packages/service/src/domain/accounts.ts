@@ -151,14 +151,27 @@ export function logInWithSetupLink(
   return { token: taken.token, user, vaultId: vault?.id ?? null };
 }
 
-/** With `own`, only a session of the actor. */
-export function endSession(p: AccountParts, actor: UserRow, sessionId: number, scope: 'own' | 'any'): void {
+/**
+ * With `own`, only a session of the actor. A peer does not know which of its
+ * sessions belongs to the device. Thus it ends all the sessions of the user, and
+ * the devices that are still logged in get new ones.
+ */
+export async function endSession(
+  p: AccountParts,
+  actor: UserRow,
+  sessionId: number,
+  scope: 'own' | 'any',
+): Promise<void> {
   const ended = sessionById(p.db, sessionId);
-  if (!ended || (scope === 'own' && ended.user_id !== actor.id) || !deleteSession(p.db, sessionId)) {
-    throw notFound();
-  }
-  // The device can have an open setup link, and that link can log it in again.
-  deleteOpenOwnSetupCodesOf(p.db, ended.user_id);
+  if (!ended || (scope === 'own' && ended.user_id !== actor.id)) throw notFound();
+  const atPeers = ended.peer_id === null;
+  p.db.tx(() => {
+    deleteSession(p.db, sessionId);
+    // The device can have an open setup link, and that link can log it in again.
+    deleteOpenOwnSetupCodesOf(p.db, ended.user_id);
+    if (atPeers) insertSessionEnds(p.db, ended.username);
+  });
+  if (atPeers) await endSessionsAtPeers(p.federation, ended.username);
   p.audit.record(actor.username, 'session.ended', ended.username, ended.device_name);
 }
 
