@@ -18,6 +18,14 @@ They apply as in Git, also with exceptions (`!`), sets of characters (`[a-z]`), 
 - **A new note in an ignored folder** cannot become live (`409 ignored`), because a live document makes the file in the repo.
 - **A restore** from the [history](history.md) can bring an ignored file back into the working copy. It is then a file that the working copy has, as after `git add -f`.
 
+## The limits
+
+The `.gitignore` files that apply in a mount have a maximum of 1,000 files and 256 KiB together. The folders of one check have a maximum of 5,000. The time and the memory of `git check-ignore` increase with these numbers, and the temporary folder is in the memory of the container.
+
+Above a limit, the answer is `409 gitignore_too_large`, and the sync of that mount stops with this message while the device has new files. The service does not examine only a part of the rules, because a file that must stay on the device then goes into the repo. To continue, make the `.gitignore` files smaller, or delete some of them, in a different Git client.
+
+One user can have 2 checks at the same time, and all the users together 4. Above that, the answer is `429`, and the plugin waits.
+
 ## How a device knows the ignored files
 
 The service examines the rules with `git check-ignore`. Thus there is no second implementation of the patterns.

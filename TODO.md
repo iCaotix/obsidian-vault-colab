@@ -55,34 +55,9 @@ Do this work first.
 
 | Item | Type | Size | Work |
 | --- | --- | --- | --- |
-| [Bound the memory of the gitignore check](#bound-the-memory-of-the-gitignore-check) | Problem | `S` | Implementation |
 | [Keep one user's large writes from blocking other users](#keep-one-users-large-writes-from-blocking-other-users) | Problem | `S` | Implementation |
 | [Test large files in pieces on the devices](#test-large-files-in-pieces-on-the-devices) | Test | `S` | Testing by human |
 | [Put the service on the public internet](#put-the-service-on-the-public-internet) | Deployment | `! S` | Setup and testing by human |
-
-### Bound the memory of the gitignore check
-
-`POST /mounts/:id/ignored` reads every `.gitignore` of the repo that applies to the mount fully
-into memory, with no limit on their number. `inEffect` keeps only files of 1 MiB or less
-(`src/domain/gitignore.ts:22`), but any number of them, and `ignored` then loads all of them at
-once with `readBlobs`, and makes a UTF-8 copy and an NFC copy of each
-(`src/domain/gitignore.ts:46`). `ignoredPaths` also writes each one into `/tmp`, which is a
-64 MiB tmpfs in the container (`src/git/gitignore.ts:20`). The tree read itself is safe:
-`version` only hashes the path and the sha of each file, and reads no content.
-
-About 40 files of 1 MiB end the service in the 256 MiB container, and it starts again. This is
-one request. The caller can be an owner, a recipient of a shared folder (the files are in the
-owner's repo, the recipient only reads), or a person with push access who writes the files
-directly. All the users lose their requests, live notes and events while the service restarts,
-and each sync repeats the request. This is contrary to [Memory after a
-login](docs/design/security.md#on-the-public-internet), which says that the changes in progress
-use a maximum of two of the largest bodies.
-
-- In `ignored`, cap the number of `.gitignore` files and their summed size. Above the cap,
-  answer that the rules are too large, or examine only the files up to the cap.
-- Read and release the files one at a time, so that the full content, its UTF-8 form and its
-  NFC form are never all in memory together.
-- Cap what goes into `/tmp` the same way.
 
 ### Keep one user's large writes from blocking other users
 

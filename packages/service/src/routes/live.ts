@@ -22,7 +22,7 @@ export function liveRoutes(deps: Deps) {
     if (path === null) throw badRequest(`${mountPath} is in a share mount`);
     if (ignoreMatcher(r.repo.ignore)(path)) throw conflict('ignored', `${mountPath} is on the ignore list of the repo`);
     // A live document makes the file in the repo.
-    if ((await gitignore.ignored(r, [mountPath])).length > 0) {
+    if ((await gitignore.ignored(r, user.id, [mountPath])).length > 0) {
       throw conflict('ignored', `a .gitignore of the repo ignores ${mountPath}`);
     }
     const id = liveDocumentId(config.masterKey, r.repo.id, path);

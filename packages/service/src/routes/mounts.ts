@@ -82,9 +82,10 @@ export function mountRoutes(deps: Deps) {
 
   // docs/design/gitignore.md.
   r.post('/mounts/:id/ignored', commitBody, async (c) => {
-    const r = mounts.resolve(param(c, 'id'), c.get('user').id);
+    const user = c.get('user');
+    const r = mounts.resolve(param(c, 'id'), user.id);
     const { paths } = await body(c, S.IgnoredBody);
-    return c.json({ paths: await gitignore.ignored(r, paths) } satisfies IgnoredResponse);
+    return c.json({ paths: await gitignore.ignored(r, user.id, paths) } satisfies IgnoredResponse);
   });
 
   r.get('/vaults/:id/heads', async (c) => {

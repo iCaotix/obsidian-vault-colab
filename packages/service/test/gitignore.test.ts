@@ -1,5 +1,6 @@
 import type { IgnoredResponse, TreeResponse } from '@vault-collab/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { git } from '../src/git/exec.ts';
 import { b64, useService } from './service.ts';
 
 // The .gitignore files of a repo (docs/design/gitignore.md).
@@ -80,5 +81,71 @@ describe('the .gitignore files of a repo', () => {
   it('accept the longest list of a request', async () => {
     const paths = Array.from({ length: 10_000 }, (_, i) => `Many/folder ${i % 50}/note ${i}.${i % 2 ? 'tmp' : 'md'}`);
     expect(await ignored('marcel', mount, ...paths)).toHaveLength(5000);
+  });
+
+  // docs/design/gitignore.md, The limits.
+  describe('above a limit', () => {
+    const refused = async (id: number, ...paths: string[]) => {
+      const r = await s.call<{ error: string }>('marcel', 'POST', `/mounts/${id}/ignored`, { paths });
+      return [r.status, r.json.error];
+    };
+    const tooLarge = [409, 'gitignore_too_large'];
+
+    it('are not examined, thus no ignored file goes out because of a missing rule', async () => {
+      const big = await s.vaultWithRepo('marcel', 'Big rules');
+      const text = `*.tmp\n${'#'.repeat(200 * 1024)}\n`;
+      await change('marcel', big.mount, { '.gitignore': text });
+      expect(await ignored('marcel', big.mount, 'x.tmp')).toEqual(['x.tmp']);
+      await change('marcel', big.mount, { 'Sub/.gitignore': text });
+      expect(await refused(big.mount, 'x.tmp')).toEqual(tooLarge);
+      const live = await s.call<{ error: string }>('marcel', 'POST', `/mounts/${big.mount}/live`, { path: 'New.md' });
+      expect([live.status, live.json.error]).toEqual(tooLarge);
+      // The files that the repo has continue to sync.
+      expect(await rules('marcel', big.mount)).not.toBeNull();
+      await change('marcel', big.mount, { 'a.md': 'a\n' });
+    });
+
+    it('are not examined if they are too many', async () => {
+      const many = await s.vaultWithRepo('marcel', 'Many rules');
+      const blob = await git(['hash-object', '-w', '--stdin'], { cwd: many.remote, input: '*.tmp\n' });
+      const sha = blob.stdout.toString().trim();
+      const env = { GIT_INDEX_FILE: `${many.remote}/many.index` };
+      const entries = Array.from({ length: 1001 }, (_, i) => `100644 ${sha}\t${i}/.gitignore\n`).join('');
+      await git(['update-index', '--index-info'], { cwd: many.remote, env, input: entries });
+      const tree = (await git(['write-tree'], { cwd: many.remote, env })).stdout.toString().trim();
+      const who = {
+        GIT_AUTHOR_NAME: 'x',
+        GIT_AUTHOR_EMAIL: 'x@x',
+        GIT_COMMITTER_NAME: 'x',
+        GIT_COMMITTER_EMAIL: 'x@x',
+      };
+      const commit = await git(['commit-tree', tree, '-m', 'many'], { cwd: many.remote, env: who });
+      await git(['update-ref', 'refs/heads/main', commit.stdout.toString().trim()], { cwd: many.remote });
+      expect(await refused(many.mount, 'x.tmp')).toEqual(tooLarge);
+    });
+
+    it('do not make a folder for each part of a long path', async () => {
+      const deep = Array.from({ length: 10 }, (_, i) => `${i}/${'d/'.repeat(1000)}.gitignore`);
+      expect(await refused(mount, ...deep)).toEqual(tooLarge);
+    });
+
+    it('wait for each other, thus many concurrent checks do not fill the memory', async () => {
+      const body = JSON.stringify({ paths: ['x.tmp'] });
+      // Without the length, the limit for the large bodies of a user applies first.
+      const headers = {
+        'content-type': 'application/json',
+        'content-length': String(body.length),
+        authorization: `Bearer ${s.tokens.marcel}`,
+      };
+      const check = async () => {
+        const res = await s.app.request(`/mounts/${mount}/ignored`, { method: 'POST', headers, body });
+        return res.status === 200 ? 'examined' : ((await res.json()) as { message: string }).message;
+      };
+      const answers = await Promise.all(Array.from({ length: 8 }, check));
+      const taken = answers.filter((a) => a === 'examined').length;
+      expect(taken).toBeGreaterThanOrEqual(2);
+      expect(answers.filter((a) => a === 'too many concurrent checks')).toHaveLength(8 - taken);
+      expect(await ignored('marcel', mount, 'x.tmp')).toEqual(['x.tmp']);
+    });
   });
 });
