@@ -11,14 +11,14 @@
     "title": "Files of 24 MiB (below the 25 MiB limit of the service) and 30 MiB (above), with a small note in the same sync",
     "expect": "The 24 MiB file arrives intact; the 30 MiB file is skipped with a notice; the note arrives",
     "verdict": "ok",
-    "observed": "upload 1231 ms (rss 211 → 320 MiB), notices=[\"Übersprungen, größer als das Limit des Dienstes von 25 MiB:\\nX/X3/big-30.bin\",\"Übersprungen, größer als das Limit des Dienstes von 25 MiB:\\nX/X3/big-30.bin\"]; download 472 ms (rss 215 → 269 MiB); 24 MiB intact on B=true; 30 MiB on B=false, in working copy=false; note on B=true"
+    "observed": "upload 1251 ms (rss 210 → 322 MiB), notices=[\"Übersprungen, größer als das Limit des Dienstes von 25 MiB:\\nX/X3/big-30.bin\",\"Übersprungen, größer als das Limit des Dienstes von 25 MiB:\\nX/X3/big-30.bin\"]; download 470 ms (rss 211 → 264 MiB); 24 MiB intact on B=true; 30 MiB on B=false, in working copy=false; note on B=true"
   },
   {
     "id": "X4",
     "title": "A big new file (24 MiB): the upload is cut off (A reloads), B syncs, then A syncs again",
     "expect": "A keeps its file; in the end both have the same, complete file; the upload continues where it stopped",
     "verdict": "ok",
-    "observed": "bytes in uploads/ when cut=8388608, after the reload=12582912; file in working copy before resume=false; B's sync during: wrote [] → B missing; A's next sync ok=true → A complete; final A=complete, B=complete; stable=true"
+    "observed": "bytes in uploads/ when cut=4194304, after the reload=8388608; file in working copy before resume=false; B's sync during: wrote [] → B missing; A's next sync ok=true → A complete; final A=complete, B=complete; stable=true"
   },
   {
     "id": "M2",
@@ -32,14 +32,14 @@
     "title": "Two conflicts in the same note on the same day, both by alice (copy names)",
     "expect": "Each conflict keeps its text in its own copy",
     "verdict": "ok",
-    "observed": "files=[\"X/X10/note (conflict 2026-12-23 16-12-46 alice).md\",\"X/X10/note (conflict 2026-12-23 16-12-53 alice).md\",\"X/X10/note.md\"]; texts=[\"B round 1\\n\",\"B round 2\\n\",\"A round 2\\n\"]; kept (A round 2, B round 1, B round 2)=[true,true,true]"
+    "observed": "files=[\"X/X10/note (conflict 2026-12-24 14-48-55 alice).md\",\"X/X10/note (conflict 2026-12-24 14-49-02 alice).md\",\"X/X10/note.md\"]; texts=[\"B round 1\\n\",\"B round 2\\n\",\"A round 2\\n\"]; kept (A round 2, B round 1, B round 2)=[true,true,true]"
   },
   {
     "id": "X13",
     "title": "A conflict, B removes the copy (as Show conflicts does), then a second conflict in the same note on the same day",
     "expect": "B gets a notice for each of the two conflict copies",
     "verdict": "ok",
-    "observed": "round 1: copies=[\"X/X13/note (conflict 2026-12-23 16-13-09 alice).md\"], notices on B=2; round 2: copies=[\"X/X13/note (conflict 2026-12-23 16-13-18 alice).md\"] (same name=false), notices on B=1"
+    "observed": "round 1: copies=[\"X/X13/note (conflict 2026-12-24 14-49-18 alice).md\"], notices on B=2; round 2: copies=[\"X/X13/note (conflict 2026-12-24 14-49-28 alice).md\"] (same name=false), notices on B=1"
   },
   {
     "id": "X8",
@@ -53,13 +53,13 @@
     "title": "Alice (device A) and Bob (in the share) edit, then Alice saves",
     "expect": "One commit with Alice as the author and Bob as co-author; only saved changes are on the branch",
     "verdict": "surprise",
-    "observed": "on the branch before the save=true; save={\"head\":\"96d807c7eea7ddb2ff217ba2f4fe13ebd413b2e5\",\"saved\":0,\"commit\":null}; last commit=\"Alice <alice@example.invalid>|Vault Collab|Initial import|Co-authored-by: Bob <bob@example.invalid>\""
+    "observed": "on the branch before the save=false; save={\"head\":\"8da30b9263465e33e7f6a0e674e6cfa2659c89a5\",\"saved\":1,\"commit\":\"9c71070a95f5b819b5b2987dce345c32250a4982\"}; last commit=\"Bob <bob@example.invalid>|Vault Collab|alice: saved 1 file via Vault Collab|Co-authored-by: Alice <alice@example.invalid>\""
   },
   {
     "id": "X7",
     "title": "1,000 notes in 20 folders: first upload, first download, sync without changes, one change",
     "expect": "Comparable with the other backends",
     "verdict": "ok",
-    "observed": "indexed on A=1000; first upload 12.8 s (ok=true), first download 1.4 s (B has 1000); no change: A 0.4 s, B 0.4 s; one change 0.6 s"
+    "observed": "indexed on A=1000; first upload 12.1 s (ok=true), first download 1.3 s (B has 1000); no change: A 0.4 s, B 0.4 s; one change 0.7 s"
   }
 ]
