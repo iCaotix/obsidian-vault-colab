@@ -54,8 +54,41 @@ Do this work first.
 
 | Item | Type | Size | Work |
 | --- | --- | --- | --- |
+| [Remove folders that contain only empty folders](#remove-folders-that-contain-only-empty-folders) | Problem | `! S` | Implementation |
 | [Test large files in pieces on the devices](#test-large-files-in-pieces-on-the-devices) | Test | `S` | Testing by human |
 | [Put the service on the public internet](#put-the-service-on-the-public-internet) | Deployment | `! S` | Setup and testing by human |
+
+### Remove folders that contain only empty folders
+
+When a sync deletes the last file in a folder, `removeEmptied` in `sync/engine.ts` also removes
+the folder. In these conditions, the folder incorrectly stays:
+
+- The folder has an empty subfolder on this device. If a different device changes only the
+  letter case of the folder name, for example from `notes` to `Notes`, the old folder stays here.
+  Where letter case has no effect, the next sync of this device then undoes the rename on all
+  devices.
+- This device deleted the last file, and a different device deleted the full folder. The sync
+  then only removes the base of the file (`drop-base`), and does not examine the folder.
+
+**Solution:**
+
+- A folder is empty if there are no files in it or in its subfolders. Only a `.DS_Store` has no
+  effect. Remove the deepest folders first, and list each folder again immediately before its
+  removal. `rmdir` is recursive, and thus a mistake here deletes notes.
+- Also run `removeEmptied` after `drop-base`. A folder that is already missing must not stop the
+  examination of its parent folders.
+- The folder stays if it contains a file that does not sync, for example an ignored file or a file
+  above the size limit. It also stays if a subfolder is excluded from the sync or cannot be
+  listed, or if the service has files in the folder.
+
+This changes the rule "A folder that was empty before stays" in [Sync](docs/design/sync.md) (Empty
+folders). An empty subfolder now goes away together with its parent folder. An empty folder still
+does not sync.
+
+**Check:** in `disk.test.ts`, change the test for folders that were empty before. Add tests for a
+rename of only the letter case with an empty subfolder, for a deletion on the two devices, and for
+each condition in which the folder stays. Then do the rename in the dev vaults, because the
+adapter of Obsidian can be different from the adapter of the tests.
 
 ### Test large files in pieces on the devices
 
