@@ -297,13 +297,13 @@ the admin page.
 
 | Alternative | Reason against it |
 | --- | --- |
-| The service renders the notes from its working copy | The service must read the notes. This is against the goal of sealed repos. It also does not look as in Obsidian of the user |
+| The service renders the notes from its working copy | The page does not look as in Obsidian of the user |
 | A snapshot that changes with the notes | The user wants to send a fixed state |
 | The key or a token in the path of the link | Access logs and the `Referer` then contain it |
 | Scripts in the snapshot | The content then runs code on the domain of the service |
 | One request for the full file | On phones and tablets, `requestUrl` uses all the memory if one request contains a large file |
 | The keys only on the device that made the page | The other devices of the user cannot copy the link or update the page |
-| Keys that the service cannot read, encrypted for each device | A new device must wait until a different device is on, and a lost last device loses all the links. The operator can read the connected vaults in any case. [Sealed repos](../encryption-plan.md) need this |
+| Keys that the service cannot read, encrypted for each device | A new device must wait until a different device is on, and a lost last device loses all the links. The operator can read the connected vaults in any case |
 | The keys in a file that syncs | The plugin's own files never sync, and a file in the vault goes to the Git repo and to the recipients of a shared folder |
 | The titles in the list of the admin | A title can tell what the notes contain |
 | The rules of the CSS of Obsidian in the page | The CSS belongs to Obsidian, and a page is public for each person with the link. Our base CSS with the variables of the vault looks almost the same |

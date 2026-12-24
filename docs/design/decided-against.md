@@ -2,6 +2,23 @@
 
 These functions are decided against. Do not suggest them again without a new reason. The [non-goals](../design.md#non-goals) of the system and the alternatives for [web pages](web-pages.md#decided-against) have their own lists.
 
+## Sealed repos
+
+**Considered and dropped:** an option that hides the notes of a repo from the person who runs the service. The service keeps only encrypted files. A device of an owner has the keys and the Git credential, and it commits and pushes to the Git host, where the files stay readable.
+
+The reasons against it:
+
+- Vault Collab is made for your own infrastructure. The person who runs the service is then the owner, or a person whom the users trust. Tell the users that this person can read their notes.
+- It removes functions. A save, also that of a recipient, waits until Obsidian is open on a device of an owner. There are no SSH keys, no Git LFS and no file history. Live editing needs a different server.
+- It is much new code: a Git client in the plugin, the keys of users and devices, their recovery, and signed states. A mistake there loses notes or shows them.
+- The Git host has the readable notes in any case.
+
+**Without new code,** run the service on a computer at home. A rented server then only forwards the encrypted connection, and TLS ends at home. Persons with their own service can share folders through [federation](federation.md).
+
+The same decision applies to a separate part for the Git work, with the credential and the readable text at the home of the owner. It was only necessary for sealed repos.
+
+The plan had a test of Git on the devices: a small Git client in the plugin can push from an Android phone and an iPad to a test server. The Git libraries for JavaScript closed Obsidian on the phone with a large vault. The history of this repo contains the full plan (`docs/encryption-plan.md`), and the branch `spikes/git-on-devices` contains the test.
+
 ## Sync and Git
 
 - A store for the content on the service, for example a change log, with Git only as an export. Git is the store, because the users own their content and it has an unlimited history.

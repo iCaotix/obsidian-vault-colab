@@ -21,8 +21,6 @@ architecture. Each part has its own document:
 | [decided-against.md](design/decided-against.md) | The functions that are decided against, with the reasons |
 | [development.md](design/development.md) | The packages, the commands, the tests, the code layout and upgrades |
 
-This plan is not built: [encryption-plan.md](encryption-plan.md).
-
 ## Summary
 
 Obsidian Vault Collab keeps Obsidian vaults in Git repos. The owners select the host, for example Gitea, GitLab, GitHub or an SSH server. Users can share single folders with each other. The service must only have push access to each repo. One of the owners of the repo gives this access.
@@ -66,7 +64,7 @@ The ID of the plugin is `vault-collab`. The rules for Obsidian community plugins
 - A login through an external identity provider, for example OIDC.
 - Signed commits.
 - Functions for one host: no host APIs, webhooks or pull requests. Git LFS is the only exception. Owners can select it for each repo ([Git LFS per repo](design/git-lfs.md)).
-- End-to-end encryption. The person who runs the service can read all the connected vaults. [encryption-plan.md](encryption-plan.md) contains a plan for repos that hide the notes from this person.
+- End-to-end encryption. The person who runs the service can read all the connected vaults. Repos that hide the notes from this person were considered and dropped ([Sealed repos](design/decided-against.md#sealed-repos)).
 
 [decided-against.md](design/decided-against.md) contains the smaller functions that are decided against.
 

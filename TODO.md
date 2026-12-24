@@ -123,26 +123,7 @@ and not that the link is not correct.
 
 ## P3
 
-Do this work after P2.
-
-| Item | Type | Size | Work |
-| --- | --- | --- | --- |
-| [Sealed repos: hide the notes from the operator of the service](#sealed-repos-hide-the-notes-from-the-operator-of-the-service) | Feature | `! L` | Testing by human, decision, implementation |
-
-### Sealed repos: hide the notes from the operator of the service
-
-The service keeps only encrypted files. A device of an owner commits and pushes to the Git
-host, where the files stay readable. This is an option for each repo. It is not necessary for
-persons who run their own service.
-
-An Android phone and an iPad can push to a test server with a small Git client. The next step
-is a push to GitHub from the phone. The design, the results and the steps are in
-[docs/encryption-plan.md](docs/encryption-plan.md).
-
-**Decision:** the [open questions](docs/encryption-plan.md#open-questions) of the plan. For
-example, do the owners of a repo share one token for the Git host, or does each owner enter
-their own? Also decide first if the Git work moves to a [separate
-part](#separate-the-git-work-from-the-service), because this changes most steps of the plan.
+Do this work after P2. There are no items now.
 
 ## Parked
 
@@ -253,7 +234,6 @@ These ideas come from other products and from reviews of the code. For other pro
 | Item | Area | Type | Size | Work |
 | --- | --- | --- | --- | --- |
 | [Use the plugin with other people before new features](#use-the-plugin-with-other-people-before-new-features) | Architecture | Test | `M?` | Decision, testing by human |
-| [Separate the Git work from the service](#separate-the-git-work-from-the-service) | Architecture | Feature | `! L?` | Decision, implementation |
 | [Protect API keys and plugin code in .obsidian](#protect-api-keys-and-plugin-code-in-obsidian) | Architecture | Problem | `! M?` | Decision, implementation |
 | [Show the progress of a long sync](#show-the-progress-of-a-long-sync) | Sync | Feature | `S?` | Implementation |
 | [Do not download a file that only moved](#do-not-download-a-file-that-only-moved) | Sync | Speed | `S?` | Implementation |
@@ -270,6 +250,7 @@ These ideas come from other products and from reviews of the code. For other pro
 | [Send a message for a mention](#send-a-message-for-a-mention) | Shares and people | Feature | `M` | Implementation |
 | [Show who is in a note, before you open it](#show-who-is-in-a-note-before-you-open-it) | Shares and people | Feature | `S` | Implementation |
 | [Ask for edit access](#ask-for-edit-access) | Shares and people | Feature | `S` | Implementation |
+| [Encrypt the text of live notes in the database](#encrypt-the-text-of-live-notes-in-the-database) | Service | Problem | `S?` | Implementation |
 | [Verify the encrypted file of a web page at its upload](#verify-the-encrypted-file-of-a-web-page-at-its-upload) | Web pages | Problem | `S?` | Implementation |
 | [Add a limit for the web pages of all the users together](#add-a-limit-for-the-web-pages-of-all-the-users-together) | Web pages | Feature | `S?` | Implementation |
 | [Set a different web page quota for one user](#set-a-different-web-page-quota-for-one-user) | Web pages | Feature | `M?` | Decision, implementation |
@@ -286,12 +267,6 @@ are not a reason to write the project again. The rules of the sync and their tes
 most valuable part, and they operate correctly. The [principles](docs/design.md#principles) and
 the scenario tests in Obsidian stay.
 
-**Main decision:** will a person ever run this service for people who do not trust that person?
-If not, remove [sealed repos](#sealed-repos-hide-the-notes-from-the-operator-of-the-service) and
-[the separate Git part](#separate-the-git-work-from-the-service) from this file.
-
-Make this decision before more features, because the sealed repos depend on it.
-
 ### Use the plugin with other people before new features
 
 Federation, Git LFS, web pages and the admin page are much more code than the sync engine. But
@@ -302,26 +277,6 @@ service is not [on the public internet](#put-the-service-on-the-public-internet)
 Their problems then set the priorities.
 
 **Decision:** do new features wait until the end of this test?
-
-### Separate the Git work from the service
-
-[Sealed repos](docs/encryption-plan.md) are difficult because one service has the notes, the
-merges and the Git credential.
-
-**Solution:** two parts:
-
-- **Hub:** the accounts, the shares, the access and the transfer between devices.
-- **Bridge:** the Git credential and the readable text. It fetches, merges and saves.
-
-Usually, the two parts run in one container. For a sealed repo, the bridge runs at the home of
-the owner. This is the optional step 11 of the plan, but as its base. Phones then need no Git
-client, SSH keys and Git LFS stay possible, and the save of a recipient does not wait for an
-open device of an owner.
-
-**Cost:** the owner of a sealed repo must have a computer at home that is always on.
-
-**Decision:** the [main decision](#changes-to-the-architecture). If the answer is yes, does this
-replace the Git client on the devices in the plan?
 
 ### Protect API keys and plugin code in .obsidian
 
@@ -484,6 +439,15 @@ folders, can show them for the notes of a mount.
 A recipient with *Read only* clicks **Ask for edit access**, and the owner gets a notice with
 **Permit**. In a small group, a message to the owner is sufficient. Thus this has the lowest
 priority.
+
+### Encrypt the text of live notes in the database
+
+The tables `live_state` and `live_updates` contain the text of live notes until the service writes
+it into the working copy ([Data model](docs/design/data-model.md#live_state-and-live_updates)).
+Thus the hourly snapshot of the database, and the backups of the server, can contain this text
+without encryption.
+
+**Solution:** encrypt these rows with the master key, as the credentials of repos.
 
 ### Verify the encrypted file of a web page at its upload
 
