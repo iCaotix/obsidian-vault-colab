@@ -17,8 +17,9 @@ This is the open work, sorted by priority. The design is in [docs/design.md](doc
 first to do. Parked and Ideas contain work that is not decided, and their sequence is not a
 priority. When a human decides to do such an item, move it to a priority.
 
-**Add an item.** Add a row to a table, and add the details below the table. The type, the size
-and the work are only in the table.
+**Add an item.** First examine the [functions that are decided
+against](docs/design/decided-against.md). Then add a row to a table, and add the details below
+the table. The type, the size and the work are only in the table.
 
 **Complete an item.** Delete its row and its details, and do not check it off. Move the parts
 that are still important to the documents in [docs/](docs/). If only the part of a human
@@ -103,8 +104,7 @@ files](docs/design/large-files.md)). These tests remain for a human:
   phone must have the old file or the new file, and the Mac must not lose the file.
 - Put a large file into a folder from a peer. The file must come.
 - After the [deployment](#put-the-service-on-the-public-internet), look at the time of the last
-  piece of 100 MiB on the iPad and the phone, against the deployed service. On desktop,
-  `requestUrl` waits at least 10 minutes for the answer to the last piece.
+  piece of 100 MiB on the iPad and the phone, against the deployed service.
 
 ### Put the service on the public internet
 
@@ -126,9 +126,20 @@ Do this work after P1.
 
 | Item | Type | Size | Work |
 | --- | --- | --- | --- |
+| [Use the .gitignore of a repo when it is connected](#use-the-gitignore-of-a-repo-when-it-is-connected) | Problem | `! S` | Implementation |
 | [Test federation between machines](#test-federation-between-machines) | Test | `M` | Testing by human |
 | [Test Git LFS on GitHub](#test-git-lfs-on-github) | Test | `S` | Testing by human |
 | [Test web pages on more devices and browsers](#test-web-pages-on-more-devices-and-browsers) | Test | `S` | Testing by human |
+
+### Use the .gitignore of a repo when it is connected
+
+No code reads this file. Thus the plugin uploads the files that it ignored, and the service
+commits them. A vault from Obsidian Git frequently has a `.gitignore`. It can contain
+`.obsidian/plugins`, where the `data.json` files can contain API keys.
+
+**Solution:** when a user connects a repo with a `.gitignore`, offer to put its patterns on the
+ignore list of the repo before the first upload. Also list the patterns that cannot be used,
+for example `!`.
 
 ### Test federation between machines
 
@@ -139,10 +150,8 @@ peer. The mechanism is in [docs/design/federation.md](docs/design/federation.md)
 
 ### Test Git LFS on GitHub
 
-The service and the plugin are built ([Git LFS per repo](docs/design/git-lfs.md)), and the
-tests use git-http-backend with a small LFS server. Steps 1, 2 and 4 are done on a Gitea in
-Docker, with a token and with a deploy key. These steps remain, on GitHub with a deploy key and
-with a fine-grained token:
+[Git LFS per repo](docs/design/git-lfs.md) is built, and has a test on a Gitea. These steps
+remain, on GitHub with a deploy key and with a fine-grained token:
 
 1. Set **Use Git LFS** to on in a vault with pictures, and save.
 2. Clone the repo with `git lfs` on this Mac. Make sure that you see the pictures.
@@ -163,6 +172,7 @@ Do this work after P2.
 | Item | Type | Size | Work |
 | --- | --- | --- | --- |
 | [End the sessions at peers when one device is ended](#end-the-sessions-at-peers-when-one-device-is-ended) | Problem | `S` | Implementation |
+| [Show the file history and restore files in Obsidian, for owners](#show-the-file-history-and-restore-files-in-obsidian-for-owners) | Feature | `L?` | Implementation |
 | [Sealed repos: hide the notes from the operator of the service](#sealed-repos-hide-the-notes-from-the-operator-of-the-service) | Feature | `! L` | Testing by human, decision, implementation |
 
 ### End the sessions at peers when one device is ended
@@ -175,6 +185,31 @@ ends these sessions.
 **Solution:** write the rows into `session_ends` in the transaction that ends the session, as for a
 new password ([Federation](docs/design/federation.md)). The peers then end all the sessions of the
 user. The devices that are still logged in get new ones.
+
+### Show the file history and restore files in Obsidian, for owners
+
+Sometimes a user must get a file back from Git, after a force push or after a deletion that was
+saved. The user guide tells them to use `git checkout`.
+
+**Solution:**
+
+- **File history** of the open note, with its commits, the author and the date, a diff against
+  the current version, and **Restore this version**
+- **Recently deleted files**
+- **Undo a save**, which reverts a commit
+
+A restored version is an unsaved change as all others. Thus it goes through the review and
+Save. This is only for owners, because a history for recipients is not a goal. The service must
+have the commits of a file for a root mount, and a blob at a commit.
+
+**Examples:**
+
+- The version history of Obsidian Sync has the versions on the left, the selected version on
+  the right, **Restore**, and a list of deleted files to restore some together.
+- Obsidian Git also shows the last author of each line adjacent to the text. This is only on
+  desktop, because it uses `git blame`. The service can run that for phones also.
+- In Notion, each person who can edit a page can see its history and restore a version. Here,
+  the history is already in Git, and only the view is missing.
 
 ### Sealed repos: hide the notes from the operator of the service
 
@@ -197,26 +232,14 @@ This is possible later work.
 
 | Item | Type | Size | Work |
 | --- | --- | --- | --- |
-| [Use the .gitignore of a repo when it is connected](#use-the-gitignore-of-a-repo-when-it-is-connected) | Problem | `! S` | Implementation |
 | [Show a preview before the first sync of a vault with notes](#show-a-preview-before-the-first-sync-of-a-vault-with-notes) | Problem | `M?` | Implementation |
 | [Count the changed bytes for the author of a save](#count-the-changed-bytes-for-the-author-of-a-save) | Problem | `S` | Implementation |
 | [Correct attachments and links across the edge of a share](#correct-attachments-and-links-across-the-edge-of-a-share) | Problem | `M?` | Implementation |
-| [Show the file history and restore files in Obsidian, for owners](#show-the-file-history-and-restore-files-in-obsidian-for-owners) | Feature | `L?` | Implementation |
 | [Show recent changes in a side pane](#show-recent-changes-in-a-side-pane) | Feature | `M?` | Implementation |
 | [Invite a person directly to a folder](#invite-a-person-directly-to-a-folder) | Feature | `M?` | Implementation |
 | [Share with a group](#share-with-a-group) | Feature | `L?` | Decision, implementation |
 | [Log in with a code from a different device](#log-in-with-a-code-from-a-different-device) | Feature | `M?` | Implementation |
 | [Log in with a passkey](#log-in-with-a-passkey) | Feature | `L?` | Implementation |
-
-### Use the .gitignore of a repo when it is connected
-
-No code reads this file. Thus the plugin uploads the files that it ignored, and the service
-commits them. A vault from Obsidian Git frequently has a `.gitignore`. It can contain
-`.obsidian/plugins`, where the `data.json` files can contain API keys.
-
-**Solution:** when a user connects a repo with a `.gitignore`, offer to put its patterns on the
-ignore list of the repo before the first upload. Also list the patterns that cannot be used,
-for example `!`.
 
 ### Show a preview before the first sync of a vault with notes
 
@@ -258,31 +281,6 @@ broken embed.
 An embed that contains only a name is correct when the two vaults have a file with that name
 (user guide: Pictures in a shared note). But it can be a different picture. Thus compare the
 content, and not only the name.
-
-### Show the file history and restore files in Obsidian, for owners
-
-Sometimes a user must get a file back from Git, after a force push or after a deletion that was
-saved. The user guide tells them to use `git checkout`.
-
-**Solution:**
-
-- **File history** of the open note, with its commits, the author and the date, a diff against
-  the current version, and **Restore this version**
-- **Recently deleted files**
-- **Undo a save**, which reverts a commit
-
-A restored version is an unsaved change as all others. Thus it goes through the review and
-Save. This is only for owners, because a history for recipients is not a goal. The service must
-have the commits of a file for a root mount, and a blob at a commit.
-
-**Examples:**
-
-- The version history of Obsidian Sync has the versions on the left, the selected version on
-  the right, **Restore**, and a list of deleted files to restore some together.
-- Obsidian Git also shows the last author of each line adjacent to the text. This is only on
-  desktop, because it uses `git blame`. The service can run that for phones also.
-- In Notion, each person who can edit a page can see its history and restore a version. Here,
-  the history is already in Git, and only the view is missing.
 
 ### Show recent changes in a side pane
 
@@ -329,84 +327,10 @@ Passkeys operate only in a browser on the domain of the service. The admin page 
 directly. The plugin opens a browser, and an `obsidian://` link brings the user back. This link
 contains a one-time code, never the session token.
 
-### Not planned
-
-These items are decided against. Do not suggest them again without a new reason.
-
-**An accepted problem.** A device without sync state, for example after a new installation of
-the plugin, uploads its copy of a note that a different device deleted. Thus the note comes
-back. Remotely Save does the same (finding V3 of the [scenario
-tests](docs/scenario-tests.md#findings)). A fix needs a record of deletions on the service.
-
-**A second accepted problem.** If the service loses a clone, it uses the backup of the working
-copy on the Git host, or the branch if there is no backup. The devices then also go back to that
-state, and lose the unsaved changes after it. The service does not own the content. Thus the
-last state in Git has priority.
-
-**Sync and Git**
-
-- a store for the content on the service, for example a change log, with Git only as an export.
-  Git is the store, because the users own their content and it has an unlimited history
-- a function that skips a file that crashed Obsidian
-- a conflict solution that selects the newer or the larger file, because it loses text
-- branches, staged files and amended commits
-- progress while the service saves after **Save**, and while a login runs after its dialog
-  closes. Now nothing shows until the notice
-- the status bar of Remotely Save on a phone, because users tell that it is broken
-
-**Work together**
-
-- live editing of canvases and bases
-- the list of the people who looked at a page, because it tells the owner what other people
-  read
-- a public page that changes with the notes. This is
-  [decided](docs/design/web-pages.md#decided-against)
-- messages by email or push while Obsidian is closed. The service has no mail server, and a
-  plugin cannot get a push message
-
-**Functions that Obsidian or other plugins have**
-
-- databases, forms and automations, because Obsidian has Bases and community plugins for them
-- synced blocks, backlinks and templates, because Obsidian has embeds, links and templates
-- an AI assistant. An agent can have its own account with one shared folder. The author of its
-  commits is then this account
-
-**Service**
-
-- an uptime probe of `/healthz`
-- a login through an identity provider (OIDC)
-
-**Settings**
-
-- a reload after settings or plugins changed on a different device
-- notices
-- the names of other users at their cursors
-- one folder for conflict copies
-- the users who can save
-- a template for commit messages
-- an end date for a share
-- live editing for each share
-- the lifetime of sessions and invites
-- a storage limit
-
-**Functions that use the internal API of Obsidian**, because each update can break them
-
-- the `raw` event of the vault for changes in `.obsidian/`
-- the status button on a phone
-- the function that keeps the phone on
-- backups into File recovery
-
 ## Ideas
 
-These ideas come from other products and from reviews of the code. For other products, these
-rules apply: use the ideas, never the code.
-
-- **Obsidian Sync:** the code of Obsidian is not open. The terms of Obsidian permit its
-  examination only for the development of non-commercial plugins. Use the public API.
-- **Remotely Save:** the sync code, in `pro/`, has the PolyForm Strict license.
-- **Obsidian Git:** it has the MIT license.
-- **Notion:** it keeps pages in its own database on its own servers. Here, notes are files in
-  Git. Thus only the functions for people who work together are applicable.
+These ideas come from other products and from reviews of the code. For other products, obey the
+[rules](docs/design/development.md#ideas-from-other-products).
 
 | Item | Area | Type | Size | Work |
 | --- | --- | --- | --- | --- |
@@ -441,26 +365,14 @@ rules apply: use the ideas, never the code.
 
 These ideas answer one question: what would be different in a new start of the project? They
 are not a reason to write the project again. The rules of the sync and their tests are the
-most valuable part, and they operate correctly.
-
-**The base of all the ideas:** the users own their content, and Git keeps it, with its full
-history and in its usual format. The service owns the accounts, the shares and the access. It
-keeps as little content as possible, and can run on a different server than Git.
+most valuable part, and they operate correctly. The [principles](docs/design.md#principles) and
+the scenario tests in Obsidian stay.
 
 **Main decision:** will a person ever run this service for people who do not trust that person?
 If not, remove [sealed repos](#sealed-repos-hide-the-notes-from-the-operator-of-the-service) and
 [the separate Git part](#separate-the-git-work-from-the-service) from this file.
 
 Make this decision before more features, because the sealed repos depend on it.
-
-**What stays:**
-
-- All Git hosts are possible. The credential never goes to a recipient, and the service never
-  pushes the branch with force.
-- A save is a decision of the user.
-- A conflict never loses text.
-- The path checks, the small number of dependencies, a sync engine that does not use Obsidian,
-  and the scenario tests in Obsidian.
 
 ### Use the plugin with other people before new features
 

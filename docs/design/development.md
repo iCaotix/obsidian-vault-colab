@@ -39,6 +39,15 @@ There are only a small number of dependencies. The service uses Hono and zod. Th
 - **The lock for each repo and the subtree cache** are some lines of code each. `async-mutex` has no lock for each key. `lru-cache` adds a dependency for a small map.
 - **Path checks** are the most important part of the access rules. They stay in our own code, where all the rules are visible and have tests.
 
+## Ideas from other products
+
+Use the ideas of other products, but never their code:
+
+- **Obsidian Sync:** the code of Obsidian is not open. The terms of Obsidian permit its examination only for the development of non-commercial plugins. Use the public API.
+- **Remotely Save:** the sync code, in `pro/`, has the PolyForm Strict license.
+- **Obsidian Git:** it has the MIT license.
+- **Notion:** it keeps pages in its own database on its own servers. Here, notes are files in Git. Thus only the functions for people who work together are applicable.
+
 ## Running the service from source
 
 ```sh

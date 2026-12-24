@@ -17,6 +17,7 @@ architecture. Each part has its own document:
 | [git-lfs.md](design/git-lfs.md) | Git LFS for each repo: pointers on the service, objects on the host |
 | [security.md](design/security.md) | Access rules, credentials, limits, and the public internet |
 | [deployment.md](design/deployment.md) | The container, backups and monitoring |
+| [decided-against.md](design/decided-against.md) | The functions that are decided against, with the reasons |
 | [development.md](design/development.md) | The packages, the commands, the tests, the code layout and upgrades |
 
 This plan is not built: [encryption-plan.md](encryption-plan.md).
@@ -34,6 +35,15 @@ The system has three parts:
 - the Git hosts that the users already have
 
 The ID of the plugin is `vault-collab`. The rules for Obsidian community plugins do not permit "obsidian" in a plugin ID.
+
+### Principles
+
+- The users own their content. Git keeps it, with its full history and in its usual format.
+- The service owns the accounts, the shares and the access. It keeps as little content as possible, and can run on a different server than Git.
+- All Git hosts are possible. The credential never goes to a recipient, and the service never pushes the branch with force.
+- A save is a decision of the user. The service saves automatically only the changes that no user saved ([Working copy and Save](design/working-copy.md)).
+- A conflict never loses text.
+- Our own code examines the paths, there are only a small number of dependencies, and the sync engine does not use Obsidian ([Development](design/development.md)).
 
 ### Goals
 
@@ -56,6 +66,8 @@ The ID of the plugin is `vault-collab`. The rules for Obsidian community plugins
 - Signed commits.
 - Functions for one host: no host APIs, webhooks or pull requests. Git LFS is the only exception. Owners can select it for each repo ([Git LFS per repo](design/git-lfs.md)).
 - End-to-end encryption. The person who runs the service can read all the connected vaults. [encryption-plan.md](encryption-plan.md) contains a plan for repos that hide the notes from this person.
+
+[decided-against.md](design/decided-against.md) contains the smaller functions that are decided against.
 
 ## Concepts
 

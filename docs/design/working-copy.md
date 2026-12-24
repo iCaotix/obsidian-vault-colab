@@ -67,7 +67,7 @@ In [Live co-editing](live-editing.md), the branch means the working copy. The ba
 
 - Each fetch also gets the copy on the host as `refs/vault-collab-host/work`. This shows if a backup is due.
 - This is the only ref that the service pushes with force, because each working copy replaces the last one. It never pushes the branch with force.
-- If a clone is lost, the service fetches it again together with this ref and uses the ref as the working copy. Thus, after a disk is lost, a maximum of 5 minutes of unsaved changes is lost.
+- If a clone is lost, the service fetches it again together with this ref and uses the ref as the working copy. If there is no such ref, it uses the branch. The devices then also go back to that state. Thus, after a disk is lost, a maximum of 5 minutes of unsaved changes is lost, or all of them without the ref. This is accepted: the service does not own the content, and thus the last state in Git has priority.
 - A new verify makes a new clone and moves the working copy of the old clone into it. After a new URL or a new branch, the clone stays and the repo is not verified. The unsaved changes stay in the clone until that verify. If the verify is not successful, the old clone also comes back. If the service stops during a verify, it puts the old clone back when it starts, before it accepts requests.
 - The probe push already uses a ref outside `refs/heads/`. The web pages of Git hosts do not list such refs. If a host rejects the ref, there is no copy of the working copy on the host, and `state_detail` tells this to the owners until a backup is successful.
 
