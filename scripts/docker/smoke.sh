@@ -92,7 +92,10 @@ done
   || fail 'there is no save of the live edit'
 
 step 'a web page, whose viewer the service bundles when it starts'
-page=$(api POST /snapshots "$user" '{"size_bytes":5,"expires_days":1}' | json .id)
+page_key=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')
+share="{\"key\":\"$page_key\",\"title\":\"Smoke\",\"path\":null,\"vault_id\":null}"
+created=$(api POST /snapshots "$user" "{\"size_bytes\":5,\"expires_days\":1,\"share\":$share}")
+page=$(json '.id ?? ""' <<<"$created") && [[ -n "$page" ]] || fail "POST /snapshots gave no id: $created"
 curl -fsS -X POST "$base/snapshots/$page/data?offset=0" -H "authorization: Bearer $user" \
   -H 'content-type: application/octet-stream' --data-binary 'VCSN!' >/dev/null || fail 'page upload'
 headers=$(curl -fsS -D - -o /dev/null "$base/s/$page") || fail 'viewer page'
