@@ -103,17 +103,37 @@ export class AdapterFiles implements FileStore {
     if (await this.adapter.exists(folder)) await this.adapter.rmdir(folder, true);
   }
 
-  async removeEmptyFolder(folder: string): Promise<boolean> {
+  async removeEmptyFolder(
+    folder: string,
+    excluded: (path: string) => boolean,
+  ): Promise<{ removed: string[]; gone: boolean }> {
+    const removed: string[] = [];
+    /** The subfolders, or null if the folder contains a file. */
+    const subfolders = async (dir: string): Promise<string[] | null> => {
+      const { files, folders } = await this.adapter.list(dir);
+      return files.some((f) => !f.endsWith('/.DS_Store')) ? null : folders.map(strip);
+    };
     try {
-      const { files, folders } = await this.adapter.list(folder);
-      if (folders.length > 0 || files.some((f) => !f.endsWith('/.DS_Store'))) return false;
-      // The folder is empty, but the recursive option is necessary. Without it,
-      // the desktop adapter of Obsidian does not remove folders.
-      await this.adapter.rmdir(folder, true);
-      return true;
+      if (!(await this.adapter.exists(folder))) return { removed, gone: true };
+      // Examine all the subfolders before the first one is removed.
+      const all = [folder];
+      for (const dir of all) {
+        const subs = await subfolders(dir);
+        if (!subs || subs.some(excluded)) return { removed, gone: false };
+        all.push(...subs);
+      }
+      for (const dir of all.reverse()) {
+        // A file can come after the first examination.
+        if ((await subfolders(dir))?.length !== 0) return { removed, gone: false };
+        // The folder is empty, but the recursive option is necessary. Without it,
+        // the desktop adapter of Obsidian does not remove folders.
+        await this.adapter.rmdir(dir, true);
+        removed.push(dir);
+      }
+      return { removed, gone: true };
     } catch {
       // An empty folder that stays is not a reason to stop a sync.
-      return false;
+      return { removed, gone: false };
     }
   }
 

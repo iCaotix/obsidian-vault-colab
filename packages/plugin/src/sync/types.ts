@@ -33,8 +33,13 @@ export interface FileStore {
   /** A folder or a file. Rejects if there is one at `to`. */
   rename(from: string, to: string): Promise<void>;
   removeFolder(folder: string): Promise<void>;
-  /** A .DS_Store file of Finder has no effect. Returns true if the folder was removed. */
-  removeEmptyFolder(folder: string): Promise<boolean>;
+  /**
+   * Removes a folder if there are no files in it or in its subfolders. A .DS_Store
+   * file of Finder has no effect. The folder stays if a subfolder is `excluded`, or
+   * if the device cannot list one. `removed` contains each removed folder. `gone`
+   * is true if the folder is not there now, also if it was missing before.
+   */
+  removeEmptyFolder(folder: string, excluded: (path: string) => boolean): Promise<{ removed: string[]; gone: boolean }>;
   exists(path: string): Promise<boolean>;
 }
 

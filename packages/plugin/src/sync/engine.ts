@@ -256,7 +256,7 @@ export class SyncEngine {
         if (replacing) action = 'pull';
         try {
           await this.apply(m, st, result, pushes, path, action, base, loc, rem, arriving);
-          if (action === 'delete-local') await this.removeEmptied(m, result, path, remote);
+          if (action === 'delete-local' || action === 'drop-base') await this.removeEmptied(m, result, path, remote);
           if (replacing && result.changedLocally.includes(m.folder + path)) result.replaced.push(m.folder + path);
         } catch (e) {
           if (e instanceof FileError) {
@@ -457,8 +457,8 @@ export class SyncEngine {
   }
 
   /**
-   * Remove the folders that a deletion made empty, up to the folder of the mount,
-   * which stays. This occurs immediately and not after the run. Where letter case
+   * Remove the folders that a deletion on the two sides made empty, up to the
+   * folder of the mount, which stays. This occurs immediately and not after the run. Where letter case
    * has no effect, a rename from `notes` to `Notes` must remove the old folder
    * before the new files come.
    */
@@ -471,8 +471,11 @@ export class SyncEngine {
     for (let end = path.lastIndexOf('/'); end > 0; end = path.lastIndexOf('/', end - 1)) {
       const folder = path.slice(0, end);
       for (const p of remote.keys()) if (p.startsWith(`${folder}/`)) return;
-      if (!(await this.fs.removeEmptyFolder(m.folder + folder))) return;
-      result.changedLocally.push(m.folder + folder);
+      // For a folder, a pattern of the ignore list can match only its files.
+      const excluded = (p: string) => m.exclude(p) || m.exclude(`${p}/x`);
+      const { removed, gone } = await this.fs.removeEmptyFolder(m.folder + folder, excluded);
+      result.changedLocally.push(...removed);
+      if (!gone) return;
     }
   }
 

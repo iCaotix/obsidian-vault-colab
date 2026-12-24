@@ -82,8 +82,8 @@ export class MemoryFiles implements FileStore {
   }
 
   /** Here, there are no empty folders, because a folder exists only through its files. */
-  async removeEmptyFolder(): Promise<boolean> {
-    return false;
+  async removeEmptyFolder(): Promise<{ removed: string[]; gone: boolean }> {
+    return { removed: [], gone: false };
   }
 
   async exists(path: string): Promise<boolean> {

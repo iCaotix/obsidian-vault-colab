@@ -10,8 +10,9 @@ import { Db } from '../../service/src/db.ts';
 import { git } from '../../service/src/git/exec.ts';
 import { ApiClient, type Transport } from '../src/api.ts';
 import { AdapterFiles, AdapterState } from '../src/obsidian/adapters.ts';
-import { mountContexts } from '../src/sync/contexts.ts';
+import { type ContextOptions, mountContexts } from '../src/sync/contexts.ts';
 import { SyncEngine } from '../src/sync/engine.ts';
+import { ignoreMatcher } from '../src/sync/ignore.ts';
 import { diskAdapter } from './disk-adapter.ts';
 
 // The file layer and the state layer of the plugin on the real disk, against the
@@ -47,7 +48,7 @@ class DiskVault {
     return existsSync(file) ? readFile(file, 'utf8') : null;
   }
 
-  async sync() {
+  async sync(options: Partial<ContextOptions> = {}) {
     const vault = (await this.api.me()).vaults.find((v) => v.id === this.vaultId)!;
     const results = [];
     for (const ctx of mountContexts(vault, {
@@ -55,6 +56,7 @@ class DiskVault {
       pluginDir: PLUGIN_DIR,
       username: this.username,
       renames: [],
+      ...options,
     })) {
       const r = await this.engine.syncMount(ctx);
       if (r.gone) await this.api.deleteMount(ctx.id);
@@ -281,17 +283,106 @@ describe('the plugin file layer on disk', () => {
       expect(r!.changedLocally).toEqual(expect.arrayContaining(['Old', 'Old/Sub', 'Old/Sub/Deep']));
     });
 
-    it('stay if they were empty before, or if they contain a file that does not sync', async () => {
-      await both('Left/Full/a.md', 'Kept/a.md');
-      await mkdir(at(laptop, 'Left/Empty'));
-      await laptop.put('Kept/.git/config', 'a repo of its own');
-      await rm(at(alice, 'Left'), { recursive: true });
-      await rm(at(alice, 'Kept'), { recursive: true });
+    /** Alice deletes the folder. The laptop syncs. */
+    async function deleted(folder: string, sync = () => laptop.sync()) {
+      await rm(at(alice, folder), { recursive: true });
       await alice.sync();
-      await laptop.sync();
-      expect(await folders(laptop, 'Left')).toEqual(['Empty']);
+      return (await sync())[0]!;
+    }
+
+    it('go away together with subfolders that were empty before', async () => {
+      await both('Left/Full/a.md');
+      await mkdir(at(laptop, 'Left/Empty/Deep'), { recursive: true });
+      await laptop.put('Left/Empty/.DS_Store', 'finder');
+      const r = await deleted('Left');
+      expect(existsSync(at(laptop, 'Left'))).toBe(false);
+      expect(r.changedLocally).toEqual(expect.arrayContaining(['Left', 'Left/Full', 'Left/Empty', 'Left/Empty/Deep']));
+    });
+
+    it('stay if the deletion was in a different folder', async () => {
+      await both('Other/a.md');
+      await mkdir(at(laptop, 'Alone/Empty'), { recursive: true });
+      await deleted('Other');
+      expect(await folders(laptop, 'Alone')).toEqual(['Empty']);
+    });
+
+    it('go away if the two devices deleted the last file', async () => {
+      await both('Twice/Sub/a.md', 'Missing/Sub/a.md');
+      await mkdir(at(laptop, 'Missing/Empty'));
+      await rm(at(laptop, 'Twice/Sub/a.md'));
+      // The folder of the file is missing here. The sync also examines its parent folder.
+      await rm(at(laptop, 'Missing/Sub'), { recursive: true });
+      await rm(at(alice, 'Missing'), { recursive: true });
+      const r = await deleted('Twice');
+      expect(r).toMatchObject({ pushed: 0, deletedLocally: 0 });
+      expect(existsSync(at(laptop, 'Twice'))).toBe(false);
+      expect(existsSync(at(laptop, 'Missing'))).toBe(false);
+    });
+
+    it('stay if a subfolder contains a file that does not sync', async () => {
+      await both('Kept/a.md', 'Big/a.md');
+      await mkdir(at(laptop, 'Kept/Empty'));
+      await laptop.put('Kept/.git/config', 'a repo of its own');
+      await laptop.put('Big/Sub/film.mp4', 'x'.repeat(200));
+      const small = () => laptop.sync({ deviceMaxFileBytes: 100 });
+      await rm(at(alice, 'Big'), { recursive: true });
+      await deleted('Kept', small);
       expect(await laptop.text('Kept/.git/config')).toBe('a repo of its own');
+      expect(await folders(laptop, 'Kept')).toEqual(expect.arrayContaining(['Empty', '.git']));
+      expect(await laptop.text('Big/Sub/film.mp4')).toHaveLength(200);
       expect(existsSync(at(laptop, 'Kept/a.md'))).toBe(false);
+      expect(existsSync(at(laptop, 'Big/a.md'))).toBe(false);
+      await rm(at(laptop, 'Big'), { recursive: true });
+    });
+
+    it('stay if a subfolder is excluded, or if the device cannot list it', async () => {
+      await both('Private/a.md', 'Locked/a.md');
+      await mkdir(at(laptop, 'Private/Drafts'));
+      await mkdir(at(laptop, 'Locked/Deep/Closed'), { recursive: true });
+      await chmod(at(laptop, 'Locked/Deep/Closed'), 0);
+      try {
+        await rm(at(alice, 'Locked'), { recursive: true });
+        await deleted('Private', () => laptop.sync({ ignored: ignoreMatcher('Private/Drafts/') }));
+        expect(await folders(laptop, 'Private')).toEqual(['Drafts']);
+        expect(await folders(laptop, 'Locked/Deep')).toEqual(['Closed']);
+      } finally {
+        await chmod(at(laptop, 'Locked/Deep/Closed'), 0o755);
+      }
+    });
+
+    it('stay if the service has files in the folder', async () => {
+      await both('Served/a.md', 'Served/Sub/film.mp4');
+      await rm(at(laptop, 'Served/Sub/film.mp4'));
+      await alice.put('Served/Sub/film.mp4', 'x'.repeat(200));
+      await rm(at(alice, 'Served/a.md'));
+      await alice.sync();
+      // The file is above the limit of this device. Thus only the service has it.
+      const [r] = await laptop.sync({ deviceMaxFileBytes: 100 });
+      expect(r!.skipped).toContain('Served/Sub/film.mp4');
+      expect(existsSync(at(laptop, 'Served/a.md'))).toBe(false);
+      expect(await folders(laptop, 'Served')).toEqual(['Sub']);
+      await laptop.sync();
+    });
+
+    it('stay if a file comes after the examination of the subfolders', async () => {
+      await laptop.put('Race/a.md', 'a\n');
+      await mkdir(at(laptop, 'Race/Late'));
+      await mkdir(at(laptop, 'Race/Empty'));
+      await rm(at(laptop, 'Race/a.md'));
+      const adapter = diskAdapter(laptop.dir);
+      const rmdir = adapter.rmdir.bind(adapter);
+      let first = true;
+      adapter.rmdir = async (path, recursive) => {
+        await rmdir(path, recursive);
+        if (first) await laptop.put(path === 'Race/Late' ? 'Race/Empty/new.md' : 'Race/Late/new.md', 'new\n');
+        first = false;
+      };
+      const { removed, gone } = await new AdapterFiles(adapter).removeEmptyFolder('Race', () => false);
+      expect(gone).toBe(false);
+      expect(removed).toHaveLength(1);
+      const [kept] = await folders(laptop, 'Race');
+      expect(await laptop.text(`Race/${kept}/new.md`)).toBe('new\n');
+      await rm(at(laptop, 'Race'), { recursive: true });
     });
 
     it('stay if a different file replaces the last one', async () => {
@@ -305,8 +396,9 @@ describe('the plugin file layer on disk', () => {
       expect(r!.changedLocally).not.toContain('Swap');
     });
 
-    it('get a new name when only the letter case is different', async () => {
+    it('get a new name when only the letter case is different, also with an empty subfolder', async () => {
       await both('case/a.md', 'case/b.md');
+      await mkdir(at(laptop, 'case/Empty'));
       await rename(at(alice, 'case'), at(alice, 'Case'));
       await alice.sync();
       await laptop.sync();
