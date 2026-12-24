@@ -1,4 +1,3 @@
-import type { VerifiedRepoInfo } from '@vault-collab/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../src/api-error.ts';
 import type { RepoAction } from '../src/obsidian/modals/manage-repo.ts';
@@ -12,17 +11,6 @@ const user = vi.hoisted(() => ({
   addsKey: false,
   input: null as unknown,
   action: null as unknown,
-  /** The dialog for the .gitignore gets these patterns and these other lines. */
-  gitignore: [] as unknown[],
-  ignores: null as string | null,
-}));
-vi.mock('../src/obsidian/modals/gitignore.ts', () => ({
-  GitignoreModal: class {
-    constructor(_app: unknown, text: string, refused: string[]) {
-      user.gitignore.push([text, refused]);
-    }
-    ask = async () => user.ignores;
-  },
 }));
 vi.mock('../src/obsidian/modals/confirm.ts', () => ({
   confirm: async (_app: unknown, text: string) => {
@@ -47,11 +35,10 @@ vi.mock('../src/obsidian/modals/manage-repo.ts', () => ({
 beforeEach(() => {
   shown.length = 0;
   Object.assign(user, { confirms: false, asked: [], addsKey: false, input: null, action: null });
-  Object.assign(user, { gitignore: [], ignores: null });
 });
 
 /** `log` has the changes at the service in their sequence. `fails` gives the errors of an action. */
-function setup(fails: Record<string, () => ApiError | null> = {}, verified: Partial<VerifiedRepoInfo> = {}) {
+function setup(fails: Record<string, () => ApiError | null> = {}) {
   const log: unknown[][] = [];
   const call =
     (name: string, answer: unknown = null) =>
@@ -69,8 +56,9 @@ function setup(fails: Record<string, () => ApiError | null> = {}, verified: Part
         id: 8,
         public_key: (user.input as { authKind?: string })?.authKind === 'ssh' ? 'key' : null,
       }),
-      ...Object.fromEntries(['setRoot', 'deleteRepo', 'addOwner', 'removeOwner'].map((n) => [n, call(n)])),
-      verifyRepo: call('verifyRepo', { ...connected, id: 8, ...verified }),
+      ...Object.fromEntries(
+        ['verifyRepo', 'setRoot', 'deleteRepo', 'addOwner', 'removeOwner'].map((n) => [n, call(n)]),
+      ),
       updateRepo: call('update', connected),
     },
   });
@@ -95,13 +83,13 @@ const mismatch = () => {
 describe('a repo with a history that the service does not know', () => {
   it('is accepted only after the user agrees, because all the devices then get its files', async () => {
     const { commands, log } = setup({ verifyRepo: mismatch() });
-    expect(await commands.verifyRepo(7)).toBeNull();
+    expect(await commands.verifyRepo(7)).toBe(false);
     expect(user.asked[0]).toContain('the last commit is missing');
     expect(log).toEqual([['verifyRepo', 7]]);
 
     user.confirms = true;
     const agreed = setup({ verifyRepo: mismatch() });
-    expect(await agreed.commands.verifyRepo(7)).not.toBeNull();
+    expect(await agreed.commands.verifyRepo(7)).toBe(true);
     expect(agreed.log).toEqual([
       ['verifyRepo', 7],
       ['verifyRepo', 7, true],
@@ -150,49 +138,6 @@ describe('Connect a repo', () => {
       'create',
       { url: 'https://host/x.git', branch: 'main', auth_kind: 'https', username: 'u', token: 'secret' },
     ]);
-  });
-});
-
-describe('the .gitignore of a new repo', () => {
-  const connect = async (verified: Partial<VerifiedRepoInfo>, fails = {}) => {
-    user.input = { url: '/x.git', branch: 'main', authKind: 'none', username: '', token: '' };
-    const parts = setup(fails, verified);
-    await parts.commands.connectRepo();
-    return { ...parts, log: parts.log.slice(2) };
-  };
-  const gitignore = '# keys\n.obsidian/plugins/\n*.tmp\n!keep.tmp\n';
-
-  it('goes on the ignore list before the vault gets the repo, thus before the first upload', async () => {
-    user.ignores = '.obsidian/plugins/\nDrafts/';
-    const { log, syncs } = await connect({ gitignore, ignore: '*.tmp' });
-    expect(user.gitignore).toEqual([['.obsidian/plugins/', ['!keep.tmp']]]);
-    expect(log).toEqual([
-      ['update', 8, { ignore: '*.tmp\n.obsidian/plugins/\nDrafts/' }],
-      ['setRoot', 5, 8],
-    ]);
-    expect(syncs()).toBe(1);
-  });
-
-  it('applies if the user closes the dialog, but not if the user syncs all files', async () => {
-    expect((await connect({ gitignore })).log[0]).toEqual(['update', 8, { ignore: '.obsidian/plugins/\n*.tmp' }]);
-    user.ignores = '';
-    expect((await connect({ gitignore })).log).toEqual([['setRoot', 5, 8]]);
-  });
-
-  it('gives no question if there is none, or if the list has all its patterns', async () => {
-    await connect({});
-    await connect({ gitignore: '# only a comment\n' });
-    const { log } = await connect({ gitignore: '*.tmp\n', ignore: '*.tmp' });
-    expect(user.gitignore).toEqual([]);
-    expect(log).toEqual([['setRoot', 5, 8]]);
-  });
-
-  it('stops the connection if the service does not accept the list', async () => {
-    const update = () => new ApiError(400, { error: 'bad_request', message: 'too long' });
-    const { log, syncs } = await connect({ gitignore }, { update });
-    expect(log.map(([name]) => name)).toEqual(['update']);
-    expect(syncs()).toBe(0);
-    expect(shown.join()).toContain('too long');
   });
 });
 

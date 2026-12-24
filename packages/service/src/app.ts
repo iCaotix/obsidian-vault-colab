@@ -16,6 +16,7 @@ import { adminPage } from './admin-page.ts';
 import { Autosave } from './autosave.ts';
 import { type Config, ownUrl } from './config.ts';
 import type { Db } from './db.ts';
+import { GitignoreRules } from './domain/gitignore.ts';
 import { liveBackend } from './domain/live.ts';
 import { Mounts } from './domain/mounts.ts';
 import { forbidden, HttpError } from './errors.ts';
@@ -71,7 +72,7 @@ const REMOTE_USER_ROUTES: [string, RegExp][] = [
   ['GET', /^\/mounts\/\d+\/(tree|unsaved)$/],
   ['GET', /^\/mounts\/\d+\/blob\/[0-9a-f]{40}$/],
   ['GET', /^\/mounts\/\d+\/blobs$/],
-  ['POST', /^\/mounts\/\d+\/(changes|save|revert|live)$/],
+  ['POST', /^\/mounts\/\d+\/(changes|save|revert|live|ignored)$/],
   ['POST', /^\/mounts\/\d+\/blobs\/[0-9a-f]{40}$/],
 ];
 
@@ -98,6 +99,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   const app = new Hono<Env>();
   const repos = new RepoManager(db, config);
   const mounts = new Mounts(db, repos);
+  const gitignore = new GitignoreRules(repos, mounts);
   const autosave = new Autosave(db, repos);
   const uploads = new Uploads(join(config.dataDir, 'uploads'), repos);
   const snapshots = new Snapshots(db, join(config.dataDir, 'snapshots'), config.masterKey);
@@ -214,6 +216,7 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
     config,
     repos,
     mounts,
+    gitignore,
     autosave,
     uploads,
     audit: new AuditLog(db),
@@ -306,12 +309,13 @@ export function createApp(db: Db, config: Config, options: AppOptions = {}) {
   });
 
   // After each request that can remove access, the service examines the live
-  // connections and the event connections again. A live id and an upload do not
-  // remove access. The changes of a device can, when they make a shared folder
-  // empty and its share breaks.
+  // connections and the event connections again. A live id, an upload and a
+  // question about ignored paths do not remove access. The changes of a device
+  // can, when they make a shared folder empty and its share breaks.
   app.use('*', async (c, next) => {
     await next();
-    if (c.req.method === 'GET' || c.res.status >= 400 || c.req.path.endsWith('/live') || isBlobUpload(c)) return;
+    if (c.req.method === 'GET' || c.res.status >= 400 || /\/(live|ignored)$/.test(c.req.path) || isBlobUpload(c))
+      return;
     accessChanged();
   });
 

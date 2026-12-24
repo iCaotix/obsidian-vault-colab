@@ -337,8 +337,14 @@ back at its path. As an alternative, the owner can stop the share and share the 
 
 **Paths a repo ignores.** The owners of a repo can list paths, for example `.trash/` or
 `*.tmp`, in **Manage this vault's repo**. These files stay on each device. They do not go to
-the other devices or to Git. If a repo has a `.gitignore` when you connect it, the plugin offers
-to put its patterns on this list. After that, Vault Collab does not read the `.gitignore`.
+the other devices or to Git.
+
+**A `.gitignore` in the repo** also applies, as in Git. Its files stay on your device. This is
+useful for settings that contain API keys, for example `.obsidian/plugins/*/data.json`. A change
+applies with the next sync. A file that is already in the repo continues to sync. To remove it,
+first make a copy of the file outside the vault. Then delete the file in the vault and save. If
+you put it back, it stays only on your device. The history of Git still contains the old versions.
+If one contains an API key, make a new key.
 
 **Pictures, PDFs, audio and video in Git LFS.** An owner can set **Use Git LFS** to on in
 **Manage this vault's repo**, and change the file types. The host must accept Git LFS, for

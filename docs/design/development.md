@@ -99,6 +99,7 @@ WARNING: Never set `VAULT_COLLAB_ALLOW_LOCAL_REMOTES` in production. With it, al
     - `mounts.ts`: the access rules and the contents of a mount
     - `changes.ts`: the changes of a device
     - `history.ts`: the history of files, restore and undo
+    - `gitignore.ts`: the `.gitignore` files that apply in a mount
     - `vaults.ts`: vaults and their repo
     - `accounts.ts`: accounts, their invites, logins and setup links
     - `shares.ts`: shares, also those of a peer, and how they are offered, changed, added and ended

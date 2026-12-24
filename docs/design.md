@@ -10,6 +10,7 @@ architecture. Each part has its own document:
 | [api.md](design/api.md) | The endpoints, how the service commits, and when it fetches |
 | [large-files.md](design/large-files.md) | Uploads and downloads in pieces |
 | [sync.md](design/sync.md) | The sync algorithm, conflicts, and the rules for edge cases |
+| [gitignore.md](design/gitignore.md) | The `.gitignore` files of a repo |
 | [working-copy.md](design/working-copy.md) | Automatic sync, Save, the review before a save, and events |
 | [history.md](design/history.md) | The history of a file, restore, and the undo of a save, for owners |
 | [live-editing.md](design/live-editing.md) | More than one person in one note |
@@ -46,7 +47,7 @@ The ID of the plugin is `vault-collab`. The rules for Obsidian community plugins
 
 ### Goals
 
-- All the files in a vault sync, also `.obsidian/` with its settings, themes and plugins.
+- All the files in a vault sync, also `.obsidian/` with its settings, themes and plugins. The exceptions are the files that an ignore list or a [`.gitignore`](design/gitignore.md) names.
 - A user can have more than one vault, and a repo can have more than one owner.
 - The root of a vault is in a Git repo, on a host that uses Git through SSH or HTTPS. The service must only have push access to it.
 - An owner can share a folder at all depths. The recipient mounts it at the top level of one of their vaults, with a name that they select.

@@ -10,6 +10,8 @@ import {
   type FederationSession,
   type FileHistoryResponse,
   type HeadsResponse,
+  type IgnoredRequest,
+  type IgnoredResponse,
   type InviteResponse,
   LIMITS,
   type LiveRequest,
@@ -55,7 +57,6 @@ import {
   type UserInfo,
   type UsersResponse,
   type VaultInfo,
-  type VerifiedRepoInfo,
 } from '@vault-collab/shared';
 import { ApiError } from './api-error.ts';
 import type { PieceOptions, SyncApi } from './sync/types.ts';
@@ -88,6 +89,9 @@ const PIECE_RETRIES = 2;
 const MAX_OFFSET_ANSWERS = 5;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** The maximum of the service for one request. */
+const MAX_ASKED_PATHS = 10_000;
 
 export class ApiClient implements SyncApi {
   /** The client sends it with each request, for the admin page. The plugin sets it one time, when it loads. */
@@ -238,7 +242,7 @@ export class ApiClient implements SyncApi {
   }
 
   /** `acceptHistory`: accept a repo if its history does not contain the last commit that the service saw. */
-  verifyRepo(repoId: number, acceptHistory = false): Promise<VerifiedRepoInfo> {
+  verifyRepo(repoId: number, acceptHistory = false): Promise<RepoInfo> {
     return this.json('POST', `/repos/${repoId}/verify`, acceptHistory ? { accept_history: true } : undefined);
   }
 
@@ -392,6 +396,15 @@ export class ApiClient implements SyncApi {
         await this.wait(attempt * 1000);
       }
     }
+  }
+
+  async ignored(mountId: number, paths: readonly string[]): Promise<string[]> {
+    const ignored: string[] = [];
+    for (let i = 0; i < paths.length; i += MAX_ASKED_PATHS) {
+      const request = { paths: paths.slice(i, i + MAX_ASKED_PATHS) } satisfies IgnoredRequest;
+      ignored.push(...(await this.json<IgnoredResponse>('POST', `/mounts/${mountId}/ignored`, request)).paths);
+    }
+    return ignored;
   }
 
   /** The changes go to the working copy of the service (docs/design/working-copy.md). */

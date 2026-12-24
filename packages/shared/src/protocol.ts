@@ -246,12 +246,6 @@ export interface RepoInfo {
   lfs: RepoLfsInfo | null;
 }
 
-/** The answer to a verify. */
-export interface VerifiedRepoInfo extends RepoInfo {
-  /** The text of the .gitignore at the root of the repo. The field is missing if there is none. */
-  gitignore?: string;
-}
-
 export interface RepoLfsInfo {
   /** The file extensions that go to LFS, in the lines of .gitattributes that the service writes. */
   types: string[];
@@ -394,6 +388,21 @@ export interface TreeResponse {
    * does not sync these paths, because the service discards changes to them.
    */
   ignore: string;
+  /**
+   * The version of the .gitignore rules for this mount. If it is not null, the
+   * device asks for its new files (POST /mounts/{id}/ignored) before it sends them.
+   */
+  gitignore?: string | null;
+}
+
+/** POST /mounts/{id}/ignored: files that are not in the tree, as mount paths. */
+export interface IgnoredRequest {
+  paths: string[];
+}
+
+export interface IgnoredResponse {
+  /** The paths that the .gitignore files of the repo ignore. */
+  paths: string[];
 }
 
 /**

@@ -81,6 +81,8 @@ export interface SyncApi {
   /** For a file larger than the inline limit, before the change that identifies the file by its sha. */
   upload(mountId: number, sha: string, content: Uint8Array, options: PieceOptions): Promise<void>;
   changes(mountId: number, request: CommitRequest): Promise<CommitResponse>;
+  /** The paths that the .gitignore files of the repo ignore (docs/design/gitignore.md). */
+  ignored(mountId: number, paths: readonly string[]): Promise<string[]>;
 }
 
 export interface MountContext {

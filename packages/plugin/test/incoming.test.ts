@@ -48,6 +48,10 @@ class Service implements SyncApi {
     return this.stored.get(sha)!.slice(offset, offset + length);
   }
 
+  async ignored() {
+    return [];
+  }
+
   async upload(_mount: number, sha: string, content: Uint8Array) {
     this.stored.set(sha, content);
   }

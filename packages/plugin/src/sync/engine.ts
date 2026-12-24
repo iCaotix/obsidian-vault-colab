@@ -15,7 +15,7 @@ import { toBase64 } from '../base64.ts';
 import { BlobGroups } from './batch.ts';
 import { FileError, withFileErrors } from './files.ts';
 import { Incoming } from './incoming.ts';
-import { isTextPath, mergeText, type ParseYaml } from './merge.ts';
+import { isGitignore, isTextPath, mergeText, type ParseYaml } from './merge.ts';
 import type {
   BaseEntry,
   FileStore,
@@ -28,8 +28,11 @@ import type {
   SyncApi,
 } from './types.ts';
 
-interface ScannedFile extends LocalFile {
+interface ListedFile extends LocalFile {
   mountPath: string;
+}
+
+interface ScannedFile extends ListedFile {
   sha: string;
 }
 
@@ -54,6 +57,8 @@ const isLarge = (m: MountContext, size: number) => size > m.limits.pieceBytes;
 /** The number of bytes of new content. */
 const weight = (p: PlannedPush): number => (p.content ? (p.base[p.op.path]?.size ?? 0) : 0);
 const MAX_ATTEMPTS = 4;
+/** A .gitignore can be in a folder of a different one. */
+const MAX_RULE_ROUNDS = 5;
 
 function emptyResult(): MountResult {
   return {
@@ -127,6 +132,8 @@ export class SyncEngine {
    * not in a base. Without this map, each sync reads and hashes it again.
    */
   private readonly hashed = new Map<string, BaseEntry>();
+  /** The answers of the service about ignored files, by mount. They apply to one version of the rules. */
+  private readonly gitignored = new Map<number, { rules: string; answers: Map<string, boolean> }>();
   /** The small files to pull, for each attempt of a mount sync. */
   private readonly groups = new WeakMap<MountContext, BlobGroups>();
 
@@ -152,6 +159,7 @@ export class SyncEngine {
     const incoming = this.incoming(m);
     await incoming.recover(this.recordPlaced(m, st));
     let renames = [...m.renames];
+    let ruleRounds = 0;
     /** Mount paths with a case collision, in the repo or together with a local file. */
     const blocked = new Set<string>();
     const collision = (path: string) => {
@@ -175,7 +183,6 @@ export class SyncEngine {
       const repoIgnored = ignoreMatcher(tree.ignore);
       m = { ...mount, exclude: (p) => mount.exclude(p) || repoIgnored(p.slice(mount.folder.length)) };
       result.failed = [];
-      const local = await this.scan(m, st, result);
       // Also examine the paths from the service before a write to the disk: a
       // path with the name `../x` goes outside the folder of the mount.
       const refused = new Set<string>();
@@ -191,14 +198,30 @@ export class SyncEngine {
         blocked.add(p);
         if (!m.exclude(m.folder + p)) collision(p);
       }
+      const listed = await this.list(m, result);
+      const ignored = await this.askIgnored(m, tree.gitignore ?? null, listed, remote);
+      // The service must know a new .gitignore before the device sends the files
+      // that it ignores. Thus this file goes out alone, and the sync starts again.
+      const rules =
+        ruleRounds < MAX_RULE_ROUNDS ? await this.newRules(m, st, result, listed, remote, ignored, blocked) : [];
+      const onlyRules = rules.length > 0;
+      const local = await this.scan(
+        m,
+        st,
+        result,
+        // An ignored file that never synced stays unread, because it can be large.
+        onlyRules ? rules : listed.filter((f) => !ignored.has(f.mountPath) || st.files[f.mountPath]),
+      );
       const pushes: PlannedPush[] = [];
       // Content that comes to this device at a path where it was not before. A
       // local file with this content that the sync deletes only moved.
       const arriving = new Set([...remote.values()].filter((f) => st.files[f.path]?.sha !== f.sha).map((f) => f.sha));
 
       const open = renames.filter(([a, b]) => !blocked.has(a) && !blocked.has(b));
-      const handled = await this.planRenames(m, st, result, local, remote, open, pushes);
-      const paths = new Set([...Object.keys(st.files), ...local.keys(), ...remote.keys()]);
+      const handled = onlyRules
+        ? new Set<string>()
+        : await this.planRenames(m, st, result, local, remote, open, pushes);
+      const paths = new Set(onlyRules ? local.keys() : [...Object.keys(st.files), ...local.keys(), ...remote.keys()]);
       for (const path of paths) if (!isValidRelPath(path)) refused.add(path);
       result.refusedPaths = [...refused].map((p) => m.folder + p);
       /** A blob or a local file changed during this attempt. The next attempt reads the two sides again. */
@@ -254,6 +277,11 @@ export class SyncEngine {
         // rule, all the devices get a conflict copy of each file.
         const replacing = firstSync && action === 'merge' && !base && m.vaultWinsOnFirstSync(path);
         if (replacing) action = 'pull';
+        // As an untracked file in Git: a different user deleted it, and this device changed it.
+        if (action === 'push-create' && ignored.has(path)) {
+          delete st.files[path];
+          continue;
+        }
         try {
           await this.apply(m, st, result, pushes, path, action, base, loc, rem, arriving);
           if (action === 'delete-local' || action === 'drop-base') await this.removeEmptied(m, result, path, remote);
@@ -273,6 +301,28 @@ export class SyncEngine {
       const again = stale && attempt < MAX_ATTEMPTS;
       this.holdDeletions(m, remote, pushes, result);
 
+      if (onlyRules) {
+        ruleRounds++;
+        try {
+          await this.push(m, st, result, pushes);
+          // With a state, the next sync is not the first one, if this one stops.
+          if (!firstSync) await this.state.save(m.id, st);
+          attempt--;
+          continue;
+        } catch (e) {
+          if (isRetry(e)) continue;
+          if (isCaseCollision(e)) {
+            for (const p of (e as ApiError).paths) {
+              blocked.add(p);
+              collision(p);
+            }
+            continue;
+          }
+          result.paused = pauseOf(e);
+          if (result.paused) return result;
+          throw e;
+        }
+      }
       if (pushes.length === 0) {
         if (!stale) st.head = tree.head;
         await this.state.save(m.id, st);
@@ -287,6 +337,12 @@ export class SyncEngine {
         if (stale) st.head = null;
         await this.state.save(m.id, st);
         if (again) continue;
+        // Without a deleted .gitignore, the files that it ignored go out.
+        const freed = ignored.size > 0 && pushes.some(({ op }) => op.op === 'delete' && isGitignore(op.path));
+        if (freed && ruleRounds++ < MAX_RULE_ROUNDS) {
+          attempt--;
+          continue;
+        }
         if (!stale && result.failed.length === 0) await incoming.clear();
         return result;
       } catch (e) {
@@ -308,16 +364,82 @@ export class SyncEngine {
     throw new Error('the sync had a conflict with remote changes at each attempt. Try again.');
   }
 
-  /** If the size and the mtime did not change, use the hash from the base. */
-  private async scan(m: MountContext, st: MountState, result: MountResult): Promise<Map<string, ScannedFile>> {
-    const files = new Map<string, ScannedFile>();
+  private async list(m: MountContext, result: MountResult): Promise<ListedFile[]> {
     const failed = (path: string) => {
       // For a folder, a pattern of the ignore list can match only its files.
       if (!m.exclude(path) && !m.exclude(`${path}/x`)) fail(result, path.normalize('NFC'));
     };
-    for (const f of await this.fs.list(m.folder, failed)) {
-      if (m.exclude(f.path)) continue;
-      const mountPath = f.path.slice(m.folder.length).normalize('NFC');
+    return (await this.fs.list(m.folder, failed))
+      .filter((f) => !m.exclude(f.path))
+      .map((f) => ({ ...f, mountPath: f.path.slice(m.folder.length).normalize('NFC') }));
+  }
+
+  /**
+   * The files that the .gitignore files of the repo ignore. This is only possible
+   * for a file that the service does not have, as for a tracked file in Git.
+   */
+  private async askIgnored(
+    m: MountContext,
+    rules: string | null,
+    listed: readonly ListedFile[],
+    remote: ReadonlyMap<string, TreeFile>,
+  ): Promise<Set<string>> {
+    if (rules === null) return new Set();
+    const untracked = listed.map((f) => f.mountPath).filter((p) => !remote.has(p) && isValidRelPath(p));
+    let known = this.gitignored.get(m.id);
+    if (known?.rules !== rules) {
+      known = { rules, answers: new Map() };
+      this.gitignored.set(m.id, known);
+    }
+    const { answers } = known;
+    const open = untracked.filter((p) => !answers.has(p));
+    if (open.length > 0) {
+      const ignored = new Set(await this.api.ignored(m.id, open));
+      for (const p of open) answers.set(p, ignored.has(p));
+    }
+    return new Set(untracked.filter((p) => answers.get(p)));
+  }
+
+  /**
+   * The .gitignore files that changed on this device, while there are files that
+   * the service does not have and that they can ignore. A .gitignore in a
+   * subfolder waits for those above it, because they can ignore its folder.
+   */
+  private async newRules(
+    m: MountContext,
+    st: MountState,
+    result: MountResult,
+    listed: readonly ListedFile[],
+    remote: ReadonlyMap<string, TreeFile>,
+    ignored: ReadonlySet<string>,
+    blocked: ReadonlySet<string>,
+  ): Promise<ListedFile[]> {
+    if (m.readOnly) return [];
+    if (!listed.some((f) => !remote.has(f.mountPath) && !isGitignore(f.mountPath))) return [];
+    const candidates = listed.filter(
+      (f) =>
+        isGitignore(f.mountPath) &&
+        isValidRelPath(f.mountPath) &&
+        !ignored.has(f.mountPath) &&
+        !blocked.has(f.mountPath),
+    );
+    const changed = [...(await this.scan(m, st, result, candidates)).values()].filter(
+      ({ mountPath, sha }) => sha !== st.files[mountPath]?.sha && sha !== remote.get(mountPath)?.sha,
+    );
+    const folder = (f: ListedFile) => f.mountPath.slice(0, f.mountPath.lastIndexOf('/') + 1);
+    return changed.filter((f) => !changed.some((other) => other !== f && folder(f).startsWith(folder(other))));
+  }
+
+  /** If the size and the mtime did not change, use the hash from the base. */
+  private async scan(
+    m: MountContext,
+    st: MountState,
+    result: MountResult,
+    listed: readonly ListedFile[],
+  ): Promise<Map<string, ScannedFile>> {
+    const files = new Map<string, ScannedFile>();
+    for (const f of listed) {
+      const { mountPath } = f;
       if (f.size > m.maxFileBytes(f.path)) {
         if (!result.skipped.includes(f.path)) result.skipped.push(f.path);
         continue;
@@ -335,7 +457,7 @@ export class SyncEngine {
       if (isLarge(m, f.size) && !known) this.hashed.set(f.path, { sha, size: f.size, mtime: f.mtime });
       if (base && sha === base.sha && base.mtime !== f.mtime)
         st.files[mountPath] = { sha, size: f.size, mtime: f.mtime };
-      files.set(mountPath, { ...f, mountPath, sha });
+      files.set(mountPath, { ...f, sha });
     }
     return files;
   }

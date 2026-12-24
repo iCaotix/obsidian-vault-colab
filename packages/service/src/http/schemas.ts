@@ -1,5 +1,6 @@
 import {
   type CommitRequest,
+  type IgnoredRequest,
   LIMITS,
   type LiveRequest,
   type LoginRequest,
@@ -130,6 +131,8 @@ export const SaveBody = z.object({
 export const RevertBody = z.object({ paths: mountPaths.min(1) }) satisfies z.ZodType<RevertRequest>;
 export const COMMIT_SHA = /^[0-9a-f]{40}$/;
 const commit = z.string().regex(COMMIT_SHA);
+/** docs/design/gitignore.md. */
+export const IgnoredBody = z.object({ paths: mountPaths }) satisfies z.ZodType<IgnoredRequest>;
 /** docs/design/history.md. */
 export const HistoryPath = z.object({ path: z.string().min(1).max(4096) });
 export const RestoreBody = z.object({

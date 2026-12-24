@@ -1,4 +1,4 @@
-import { gitignorePatterns, type RepoInfo, type VerifiedRepoInfo } from '@vault-collab/shared';
+import type { RepoInfo } from '@vault-collab/shared';
 import { Notice } from 'obsidian';
 import type { ApiClient } from '../api.ts';
 import { ApiError } from '../api-error.ts';
@@ -8,7 +8,6 @@ import { type Core, message } from './core.ts';
 import { deployKeyDialog } from './modals/code.ts';
 import { confirm } from './modals/confirm.ts';
 import { ConnectRepoModal } from './modals/connect-repo.ts';
-import { GitignoreModal } from './modals/gitignore.ts';
 import { ManageRepoModal } from './modals/manage-repo.ts';
 
 // The repo of this vault (docs/design/accounts.md, Connecting a repo).
@@ -48,12 +47,13 @@ export class RepoCommands {
   /**
    * If the history does not contain the last commit that the service saw, ask
    * the user before you accept it (docs/design/sync.md, Rules for edge cases,
-   * "Repo moves to another host"). Returns null if the owner does not accept
+   * "Repo moves to another host"). Returns false if the owner does not accept
    * it.
    */
-  async verifyRepo(repoId: number): Promise<VerifiedRepoInfo | null> {
+  async verifyRepo(repoId: number): Promise<boolean> {
     try {
-      return await this.core.api.verifyRepo(repoId);
+      await this.core.api.verifyRepo(repoId);
+      return true;
     } catch (e) {
       if (!(e instanceof ApiError && e.code === 'history_mismatch')) throw e;
       const ok = await confirm(this.core.app, t('repo.historyMismatch', { error: e.message }), t('repo.takeAsIs'), {
@@ -62,9 +62,10 @@ export class RepoCommands {
       if (!ok) {
         new Notice(t('repo.staysUnverified'), 10_000);
         await this.core.refreshMe();
-        return null;
+        return false;
       }
-      return await this.core.api.verifyRepo(repoId, true);
+      await this.core.api.verifyRepo(repoId, true);
+      return true;
     }
   }
 
@@ -167,27 +168,8 @@ export class RepoCommands {
     await this.core.refreshMe();
   }
 
-  /**
-   * Offers to put the .gitignore of the repo on its ignore list, before the first
-   * upload (docs/design/accounts.md, Connecting a repo). A closed dialog also
-   * ignores the files: an owner can change the list later, but an API key in the
-   * history of Git stays there.
-   */
-  private async importGitignore(repo: VerifiedRepoInfo): Promise<void> {
-    const own = repo.ignore.split('\n').filter(Boolean);
-    const { patterns, refused } = gitignorePatterns(repo.gitignore ?? '');
-    const missing = patterns.filter((p) => !own.includes(p));
-    if (missing.length === 0 && refused.length === 0) return;
-    const text = missing.join('\n');
-    const answer = await new GitignoreModal(this.core.app, text, refused).ask();
-    const ignore = [...own, ...(answer ?? text).split('\n')].join('\n').trim();
-    if (ignore !== repo.ignore) await this.core.api.updateRepo(repo.id, { ignore });
-  }
-
   async verifyAndAttach(repoId: number): Promise<void> {
-    const repo = await this.verifyRepo(repoId);
-    if (!repo) return;
-    await this.importGitignore(repo);
+    if (!(await this.verifyRepo(repoId))) return;
     await this.core.api.setRoot(this.core.settings.vaultId!, repoId);
     await this.core.refreshMe();
     new Notice(this.core.settings.autoSync ? t('repo.connectedAuto') : t('repo.connectedManual'));

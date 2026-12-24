@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gitignorePatterns, ignoreMatcher, mountIgnore } from '../src/ignore.ts';
+import { ignoreMatcher, mountIgnore } from '../src/ignore.ts';
 
 // A device must ignore all the paths that the service rejects. It must not get
 // data about the owner's other folders.
@@ -15,24 +15,6 @@ const LIST = [
   '**/build/',
   '!keep.md',
 ].join('\n');
-
-describe('gitignorePatterns', () => {
-  it('gives the patterns that an ignore list can have, and the other lines', () => {
-    const text =
-      '\uFEFF# secrets\r\n.obsidian/plugins/*/data.json\r\n\n*.tmp\n/build/\n*.tmp\n!keep.tmp\n[a-c].md\n\\#x\n';
-    expect(gitignorePatterns(text)).toEqual({
-      patterns: ['.obsidian/plugins/*/data.json', '*.tmp', '/build/'],
-      refused: ['!keep.tmp', '[a-c].md', '\\#x'],
-    });
-    expect(gitignorePatterns('')).toEqual({ patterns: [], refused: [] });
-  });
-
-  it('refuses a pattern for all files, because only its exceptions make it useful', () => {
-    const { patterns, refused } = gitignorePatterns('*\n/*\n**/*\n!*.md\n.obsidian/*');
-    expect(refused).toEqual(['*', '/*', '**/*', '!*.md']);
-    expect(patterns).toEqual(['.obsidian/*']);
-  });
-});
 
 describe('mountIgnore', () => {
   it('is the full list for the full repo, without the patterns that are not available', () => {

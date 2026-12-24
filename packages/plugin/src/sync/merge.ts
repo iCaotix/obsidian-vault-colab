@@ -10,8 +10,10 @@ const YAML_EXTENSIONS = new Set(['base']);
 export type ParseYaml = (text: string) => unknown;
 
 export function isTextPath(path: string): boolean {
-  return TEXT_EXTENSIONS.has(extension(path));
+  return TEXT_EXTENSIONS.has(extension(path)) || isGitignore(path);
 }
+
+export const isGitignore = (path: string): boolean => path === '.gitignore' || path.endsWith('/.gitignore');
 
 const decoder = new TextDecoder('utf-8', { fatal: true });
 const encoder = new TextEncoder();

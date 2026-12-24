@@ -74,7 +74,7 @@ This section is about attacks by a person from outside, by a user with bad inten
 - After a new password, or after the end of a device's session, the setup links that the user made are also not valid. Thus a lost device cannot use a link to log in again.
 - The admin page runs only its own script (`default-src 'none'`). A different page cannot show it in a frame. It shows all values as text, and keeps its token in `sessionStorage`. The API sends no CORS headers.
 - The URLs of requests to the service never contain a token or a code. Thus access logs do not contain them.
-- The clones of the service are bare. Thus the service does not check out or run files of a repo.
+- The clones of the service are bare. Thus the service does not check out or run files of a repo. The only exception is the text of the `.gitignore` files, which it writes into a temporary folder for `git check-ignore`.
 
 ### What the deployment has to do
 

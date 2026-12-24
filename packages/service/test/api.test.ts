@@ -9,7 +9,6 @@ import {
   type SessionInfo,
   type TreeResponse,
   type VaultInfo,
-  type VerifiedRepoInfo,
 } from '@vault-collab/shared';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp, MAX_COMMIT_BODY_BYTES } from '../src/app.ts';
@@ -17,7 +16,6 @@ import { loadConfig } from '../src/config.ts';
 import { git } from '../src/git/exec.ts';
 import { BareRepo } from '../src/git/repo.ts';
 import { decryptSecret } from '../src/security.ts';
-import { commitTo } from './outside.ts';
 import { b64, gitSha, passwordOf, type Service, useService } from './service.ts';
 
 async function branchFile(remote: string, path: string): Promise<string | null> {
@@ -135,23 +133,6 @@ describe('accounts', () => {
   });
 });
 
-describe('the .gitignore of a repo', () => {
-  const s = useService({ people: ['marcel'] });
-
-  it('comes with the answer to a verify, only from the root and only as a usual file', async () => {
-    const gitignoreOf = async (name: string, files: Record<string, string>) => {
-      const url = await s.newRemote(name);
-      await rewriteRemote(url, { 'a.md': 'a\n' });
-      await commitTo(url, 'refs/heads/main', Object.entries(files));
-      const repo = await s.ok<RepoInfo>('marcel', 'POST', '/repos', { url, auth_kind: 'none' });
-      return (await s.ok<VerifiedRepoInfo>('marcel', 'POST', `/repos/${repo.id}/verify`)).gitignore;
-    };
-    expect(await gitignoreOf('with', { '.gitignore': '*.tmp\n', 'Sub/.gitignore': 'x\n' })).toBe('*.tmp\n');
-    expect(await gitignoreOf('without', { 'Sub/.gitignore': 'x\n' })).toBeUndefined();
-    expect(await gitignoreOf('huge', { '.gitignore': '#'.repeat(1024 ** 2 + 1) })).toBeUndefined();
-  });
-});
-
 describe('repos, vaults and root mounts', () => {
   const s = useService({ people: ['marcel', 'anna'] });
   let marcelRoot: number;
@@ -171,6 +152,7 @@ describe('repos, vaults and root mounts', () => {
       files: [],
       unsaved: [],
       ignore: '',
+      gitignore: null,
     });
     const { head } = await s.ok<{ head: string }>('marcel', 'POST', `/mounts/${marcelRoot}/changes`, {
       changes: [
@@ -695,8 +677,6 @@ describe('a repo that moved to a different host', () => {
     expect((await s.ok<TreeResponse>('marcel', 'GET', `/mounts/${mount}/tree`)).files.map((f) => f.path)).toEqual([
       'b.md',
     ]);
-
-    expect(taken).not.toHaveProperty('gitignore');
 
     // A correct move, with the history on the new host: there is no question.
     const mirror = await s.newRemote('moving-mirror');

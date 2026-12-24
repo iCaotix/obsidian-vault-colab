@@ -1849,6 +1849,7 @@ describe('paths from the service', () => {
       changes: async () => {
         throw new Error('nothing to send');
       },
+      ignored: async () => [],
     };
     const vault: VaultInfo = {
       id: 1,

@@ -3,6 +3,7 @@ import {
   encodeBlobBatch,
   type FileHistoryResponse,
   type HeadsResponse,
+  type IgnoredResponse,
   LIMITS,
   mountIgnore,
   type PieceResponse,
@@ -49,7 +50,7 @@ export function mountRoutes(deps: Deps) {
   const r = new Hono<Env>();
   // Only these routes get the larger limit, and only after the session check (app.ts).
   const commitBody = commitBodyLimit();
-  const { db, config, repos, mounts, uploads, downloads } = deps;
+  const { db, config, repos, mounts, gitignore, uploads, downloads } = deps;
   const uploadSlots = new Slots<number>(...UPLOADS);
 
   r.patch('/mounts/:id', async (c) => {
@@ -75,7 +76,15 @@ export function mountRoutes(deps: Deps) {
     // The sync of the owner also finds a missing folder, for example after a push from a different Git client.
     if (!r.share) await mounts.refreshShares(r.repo);
     const ignore = mountIgnore(r.repo.ignore, r.prefix);
-    return c.json({ head, files, unsaved, ignore } satisfies TreeResponse);
+    const rules = await gitignore.version(r, tree.repo, head);
+    return c.json({ head, files, unsaved, ignore, gitignore: rules } satisfies TreeResponse);
+  });
+
+  // docs/design/gitignore.md.
+  r.post('/mounts/:id/ignored', commitBody, async (c) => {
+    const r = mounts.resolve(param(c, 'id'), c.get('user').id);
+    const { paths } = await body(c, S.IgnoredBody);
+    return c.json({ paths: await gitignore.ignored(r, paths) } satisfies IgnoredResponse);
   });
 
   r.get('/vaults/:id/heads', async (c) => {

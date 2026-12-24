@@ -5,6 +5,7 @@ import type { z } from 'zod';
 import type { Autosave } from '../autosave.ts';
 import type { Config } from '../config.ts';
 import type { Db } from '../db.ts';
+import type { GitignoreRules } from '../domain/gitignore.ts';
 import type { Mounts } from '../domain/mounts.ts';
 import { badRequest, forbidden, HttpError, notFound } from '../errors.ts';
 import type { Directory } from '../federation/directory.ts';
@@ -27,6 +28,7 @@ export interface Deps {
   config: Config;
   repos: RepoManager;
   mounts: Mounts;
+  gitignore: GitignoreRules;
   autosave: Autosave;
   /** Raw bytes from devices, before the changes that identify them. */
   uploads: Uploads;
@@ -157,7 +159,8 @@ export const isBlobUpload = (c: Context) =>
  * its own limit. The service counts the bytes of an upload while it streams them
  * to the disk (uploads.ts, snapshots.ts).
  */
-export const isLargeBody = (c: Context) => isBlobUpload(c) || isCommit(c);
+export const isLargeBody = (c: Context) =>
+  isBlobUpload(c) || isCommit(c) || /^\/mounts\/[^/]+\/ignored$/.test(c.req.path);
 
 /** For a message: 12.5 MiB. */
 export const mib = (bytes: number) => `${Math.round((bytes / 1024 ** 2) * 10) / 10} MiB`;

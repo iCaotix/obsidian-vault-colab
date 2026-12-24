@@ -145,6 +145,7 @@ export class Services implements SyncApi {
     this.at(mountId, (c, id) => c.blobPart(id, sha, offset, length));
   upload = (mountId: number, sha: string, content: Uint8Array, options: PieceOptions) =>
     this.at(mountId, (c, id) => c.upload(id, sha, content, options));
+  ignored = (mountId: number, paths: readonly string[]) => this.at(mountId, (c, id) => c.ignored(id, paths));
   changes = (mountId: number, request: CommitRequest) => this.at(mountId, (c, id) => c.changes(id, request));
   save = (mountId: number, request?: SaveRequest) => this.at(mountId, (c, id) => c.save(id, request));
   unsaved = (mountId: number) => this.at(mountId, (c, id) => c.unsaved(id));
