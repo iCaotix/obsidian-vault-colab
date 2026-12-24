@@ -11,6 +11,7 @@ architecture. Each part has its own document:
 | [large-files.md](design/large-files.md) | Uploads and downloads in pieces |
 | [sync.md](design/sync.md) | The sync algorithm, conflicts, and the rules for edge cases |
 | [working-copy.md](design/working-copy.md) | Automatic sync, Save, the review before a save, and events |
+| [history.md](design/history.md) | The history of a file, restore, and the undo of a save, for owners |
 | [live-editing.md](design/live-editing.md) | More than one person in one note |
 | [federation.md](design/federation.md) | Shares between services |
 | [web-pages.md](design/web-pages.md) | A note or a folder as an encrypted web page for persons without an account |
@@ -114,6 +115,7 @@ When Anna edits a file in `Trip/`, the commit goes to Marcel's repo. The service
 - **The Vault Collab plugin** (TypeScript) scans the vault through the file-system adapter of Obsidian. Thus the scan includes hidden folders, for example `.obsidian/`. The plugin runs the three-way sync and writes conflict copies. It adds these commands:
   - **Log in** and **Log out**
   - **Save**, **Sync now** and **Show conflicts**
+  - **File history**, **Recently deleted files** and **Undo a save…**
   - **Share folder…** (also in the menu of a folder), **Add a folder shared with you** and **Manage shares**
   - **Connect this vault's repo** and **Manage this vault's repo**
   - **Logged-in devices** and **Create an invite (admin)**

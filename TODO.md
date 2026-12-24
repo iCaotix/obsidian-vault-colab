@@ -127,33 +127,7 @@ Do this work after P2.
 
 | Item | Type | Size | Work |
 | --- | --- | --- | --- |
-| [Show the file history and restore files in Obsidian, for owners](#show-the-file-history-and-restore-files-in-obsidian-for-owners) | Feature | `L?` | Implementation |
 | [Sealed repos: hide the notes from the operator of the service](#sealed-repos-hide-the-notes-from-the-operator-of-the-service) | Feature | `! L` | Testing by human, decision, implementation |
-
-### Show the file history and restore files in Obsidian, for owners
-
-Sometimes a user must get a file back from Git, after a force push or after a deletion that was
-saved. The user guide tells them to use `git checkout`.
-
-**Solution:**
-
-- **File history** of the open note, with its commits, the author and the date, a diff against
-  the current version, and **Restore this version**
-- **Recently deleted files**
-- **Undo a save**, which reverts a commit
-
-A restored version is an unsaved change as all others. Thus it goes through the review and
-Save. This is only for owners, because a history for recipients is not a goal. The service must
-have the commits of a file for a root mount, and a blob at a commit.
-
-**Examples:**
-
-- The version history of Obsidian Sync has the versions on the left, the selected version on
-  the right, **Restore**, and a list of deleted files to restore some together.
-- Obsidian Git also shows the last author of each line adjacent to the text. This is only on
-  desktop, because it uses `git blame`. The service can run that for phones also.
-- In Notion, each person who can edit a page can see its history and restore a version. Here,
-  the history is already in Git, and only the view is missing.
 
 ### Sealed repos: hide the notes from the operator of the service
 
@@ -435,11 +409,9 @@ procedure](docs/obsidian-test.md), which is manual now.
 
 ### Open a note on the Git host
 
-For owners, add **Open on the Git host** and **Open its history there** to the menu of a note.
-This is a temporary solution until the [file
-history](#show-the-file-history-and-restore-files-in-obsidian-for-owners) is available. The
-code must know the URL forms of GitHub, GitLab, Gitea and Forgejo. Obsidian Git knows only
-GitHub.
+For owners, add **Open on the Git host** to the menu of a note. The [file
+history](docs/design/history.md) in Obsidian does not need it. The code must know the URL forms
+of GitHub, GitLab, Gitea and Forgejo. Obsidian Git knows only GitHub.
 
 ### Mark unsaved lines in the editor
 

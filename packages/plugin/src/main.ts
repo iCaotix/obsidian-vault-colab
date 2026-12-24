@@ -10,6 +10,7 @@ import { Core } from './obsidian/core.ts';
 import { Deletions } from './obsidian/deletions.ts';
 import { EventSockets } from './obsidian/events.ts';
 import { FolderMarks } from './obsidian/folder-marks.ts';
+import { History } from './obsidian/history.ts';
 import { LiveNotes } from './obsidian/live.ts';
 import { RepoCommands } from './obsidian/repo.ts';
 import { Saving } from './obsidian/saving.ts';
@@ -91,6 +92,7 @@ export default class VaultCollabPlugin extends Plugin {
       remoteMoved: () => this.auto.remoteChanged(),
     });
     const saving = new Saving(core, syncing);
+    const history = new History(core, syncing);
 
     // docs/design/working-copy.md.
     this.auto = new AutoSync({
@@ -178,6 +180,17 @@ export default class VaultCollabPlugin extends Plugin {
     command('sync-now', 'command.syncNow', () => syncing.syncNow());
     command('show-unsaved', 'command.showUnsaved', () => saving.showUnsaved());
     command('revert-all', 'command.revertAll', () => saving.revertAll());
+    this.addCommand({
+      id: 'file-history',
+      name: t('command.fileHistory'),
+      checkCallback: (checking) => {
+        const file = history.activeFile();
+        if (file && !checking) void history.fileHistory(file.path);
+        return file !== null;
+      },
+    });
+    command('deleted-files', 'command.deletedFiles', () => history.deletedFiles());
+    command('undo-save', 'command.undoSave', () => history.undoSave());
     command('pause-auto-sync-hour', 'command.pauseHour', () => this.status.pause(60 * 60_000));
     command('pause-auto-sync', 'command.pause', () => this.status.pause(null));
     command('resume-auto-sync', 'command.resume', () => this.status.resume());
@@ -221,6 +234,7 @@ export default class VaultCollabPlugin extends Plugin {
       this.app.workspace.on('file-menu', (menu, file) => {
         if (file instanceof TFolder && !file.isRoot()) shares.folderMenu(menu, file.path);
         webPages.fileMenu(menu, file);
+        history.fileMenu(menu, file);
         if (file instanceof TFile && isConflictCopy(file.path)) {
           menu.addItem((i) =>
             i

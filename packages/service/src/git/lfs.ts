@@ -292,4 +292,6 @@ export interface LfsView {
   beforePush(commit: string): Promise<void>;
   /** Gets the objects of the pointers in the commits. */
   afterFetch(commits: readonly (string | null)[]): Promise<void>;
+  /** The same, only for some paths of an old commit. */
+  fetchOld(commit: string, gitPaths: readonly string[]): Promise<void>;
 }

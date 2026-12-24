@@ -324,7 +324,7 @@ export class BareRepo {
   }
 
   /** The sha of the content of a known LFS pointer, or the sha itself. */
-  private shown(sha: string): string {
+  shown(sha: string): string {
     return this.lfs?.contentOf(sha)?.sha ?? sha;
   }
 
@@ -531,12 +531,13 @@ export class BareRepo {
       const lfsView = this.lfs;
       // A sha from a tree, a diff or a device is the sha of the content. The
       // path tells the form in the new tree: an LFS pointer, or a usual blob.
-      const blob = (path: string, content: Content) =>
-        lfs.has(path) && lfsView ? lfsView.store(content) : this.plainBlob(content);
-      const existingBlob = async (path: string, sha: string) =>
-        lfs.has(path) && lfsView
-          ? (lfsView.pointerOf(sha) ?? (await lfsView.store({ sha, size: 0 })))
-          : this.plainBlob({ sha, size: 0 });
+      const blob = async (path: string, content: Content) => {
+        if (!lfs.has(path) || !lfsView) return this.plainBlob(content);
+        // Content that is in LFS already is possibly not a blob in the clone.
+        const known = content instanceof Uint8Array ? null : lfsView.pointerOf(content.sha);
+        return known ?? lfsView.store(content);
+      };
+      const existingBlob = (path: string, sha: string) => blob(path, { sha, size: 0 });
 
       let info = '';
       for (const change of opts.changes) {

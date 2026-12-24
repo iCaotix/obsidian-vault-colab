@@ -12,6 +12,9 @@ export const de: Texts = {
   'command.syncNow': 'Jetzt synchronisieren',
   'command.showUnsaved': 'Ungespeicherte Änderungen anzeigen',
   'command.revertAll': 'Alle ungespeicherten Änderungen zurücksetzen…',
+  'command.fileHistory': 'Dateiverlauf',
+  'command.deletedFiles': 'Zuletzt gelöschte Dateien',
+  'command.undoSave': 'Ein Speichern rückgängig machen…',
   'command.pauseHour': 'Automatische Synchronisierung für eine Stunde pausieren',
   'command.pause': 'Automatische Synchronisierung pausieren, bis sie wieder eingeschaltet wird',
   'command.resume': 'Automatische Synchronisierung fortsetzen',
@@ -237,6 +240,40 @@ export const de: Texts = {
   'review.notAllReverted': 'Nicht alles wurde zurückgesetzt:\n{errors}',
   'review.reverted.one': 'Vault Collab: {n} Datei zurückgesetzt.',
   'review.reverted.other': 'Vault Collab: {n} Dateien zurückgesetzt.',
+  'history.title': 'Verlauf von {file}',
+  'history.intro':
+    'Jede Version ist ein Speichern. Klicke auf eine Version, um den Unterschied zur Datei von jetzt zu sehen: − steht nur in der alten Version, + nur in der Datei von jetzt. Eine wiederhergestellte Version ist eine ungespeicherte Änderung.',
+  'history.none': 'In Git gibt es noch keine Version dieser Datei. Eine Version entsteht beim Speichern.',
+  'history.more': 'Ältere Einträge fehlen in dieser Liste. Du findest sie im Repo auf deinem Git-Host.',
+  'history.current': '{time} (die Datei von jetzt)',
+  'history.thisVersion': 'Alte Version',
+  'history.now': 'Jetzt',
+  'history.restore': 'Wiederherstellen',
+  'history.unsavedLost':
+    'Die aktuelle Version von {file} ist nicht in Git. Stellst du eine alte Version wieder her, gehen die ungespeicherten Änderungen an dieser Datei auf jedem Gerät verloren. Das lässt sich nicht rückgängig machen.',
+  'history.syncFailed':
+    'Die Synchronisierung davor ist fehlgeschlagen. Versuche „Jetzt synchronisieren“, um zu sehen, warum.',
+  'history.failed': 'Vault Collab: {error}',
+  'history.restored.one': 'Vault Collab: {n} Datei geändert. Die Änderung ist ungespeichert.',
+  'history.restored.other': 'Vault Collab: {n} Dateien geändert. Die Änderungen sind ungespeichert.',
+  'history.kept.one':
+    '{n} Datei blieb, wie sie ist, wegen einer späteren Änderung, der Ignorierliste oder eines ähnlichen Namens: {list}',
+  'history.kept.other':
+    '{n} Dateien blieben, wie sie sind, wegen einer späteren Änderung, der Ignorierliste oder eines ähnlichen Namens: {list}',
+  'deletedFiles.title': 'Zuletzt gelöschte Dateien',
+  'deletedFiles.intro':
+    'Diese Dateien sind in Git, aber nicht in diesem Vault. Klicke auf eine Datei, um ihren Inhalt zu sehen. Eine wiederhergestellte Datei ist eine ungespeicherte Änderung.',
+  'deletedFiles.none': 'In Git gibt es keine gelöschten Dateien.',
+  'deletedFiles.unsaved': 'die Löschung ist ungespeichert',
+  'deletedFiles.forcePush': 'durch einen Force-Push auf den Branch entfernt',
+  'deletedFiles.restore': 'Markierte wiederherstellen',
+  'undo.title': 'Ein Speichern rückgängig machen',
+  'undo.intro':
+    'Das sind die letzten Speicherungen dieses Repos. Du kannst die Änderungen einer davon zurücknehmen. Spätere Änderungen bleiben.',
+  'undo.none': 'Es wurde noch nichts gespeichert.',
+  'undo.button': 'Rückgängig machen',
+  'undo.confirm':
+    '„{message}“ mit {files} rückgängig machen? Die Dateien bekommen auf jedem Gerät den Inhalt von vor diesem Speichern. Dateien, die dabei neu waren, werden gelöscht. Das Ergebnis ist ungespeichert, du kannst es also mit „Ungespeicherte Änderungen anzeigen“ prüfen.',
   'paused.shareBroken':
     '{label} ist pausiert: Der Ordner fehlt im Vault von {owner}. Deine Kopie bleibt, wie sie ist, bis er wieder da ist.',
   'paused.shareBrokenNoOwner':
@@ -501,7 +538,6 @@ export const de: Texts = {
   'unsaved.onBranch': 'Auf dem Branch',
   'unsaved.unsaved': 'Ungespeichert',
   'unsaved.newFile': 'neue Datei',
-  'unsaved.sizes': 'Auf dem Branch: {before}. Ungespeichert: {after}.',
   'http.warning':
     'Unverschlüsseltes HTTP: Passwort und Sitzungstoken gehen im Klartext über das Netz, lesbar für alle im Netz zwischen diesem Gerät und dem Dienst. Nutze https://, außer im eigenen Netz.',
   'names.and': '{list} und {last}',

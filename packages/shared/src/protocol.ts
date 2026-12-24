@@ -492,6 +492,95 @@ export interface SaveResponse {
   commit: string | null;
 }
 
+// --- history (docs/design/history.md) -----------------------------------------
+
+export type HistoryChange = 'added' | 'changed' | 'deleted' | 'renamed';
+
+export interface FileVersionInfo {
+  commit: string;
+  author: string;
+  /** An ISO time. */
+  at: string;
+  /** The first line of the commit message. */
+  message: string;
+  change: HistoryChange;
+  /** The path in this commit. The file can have a different name now. */
+  path: string;
+  /** Null for a deletion. */
+  sha: string | null;
+  size: number | null;
+}
+
+/** GET /mounts/{id}/history?path=. The newest version is first. */
+export interface FileHistoryResponse {
+  /** The file in the working copy, or null if it is deleted. */
+  current: { sha: string; size: number } | null;
+  versions: FileVersionInfo[];
+  /** There are older versions that are not in the answer. */
+  more: boolean;
+}
+
+export interface DeletedFile {
+  path: string;
+  /** A commit that contains the file, for the restore. */
+  commit: string;
+  /** `unsaved`: only in the working copy. `force-push`: the new history of the branch does not have the file. */
+  reason: 'unsaved' | 'saved' | 'force-push';
+  author: string | null;
+  at: string | null;
+  sha: string;
+  size: number | null;
+}
+
+/** GET /mounts/{id}/deleted. */
+export interface DeletedResponse {
+  files: DeletedFile[];
+  more: boolean;
+}
+
+export interface SavedCommit {
+  commit: string;
+  author: string;
+  at: string;
+  message: string;
+  /** The first files of the commit. `file_count` is the number of all the files. */
+  files: { path: string; change: HistoryChange }[];
+  file_count: number;
+  /** False for the first commit of the repo, and for a commit without files. */
+  can_undo: boolean;
+}
+
+/** GET /mounts/{id}/commits. The newest is first. */
+export interface SavedCommitsResponse {
+  commits: SavedCommit[];
+}
+
+export interface RestoreFile {
+  path: string;
+  commit: string;
+  /** The path in the commit, if it is different. */
+  from_path?: string;
+}
+
+/** POST /mounts/{id}/restore. */
+export interface RestoreRequest {
+  files: RestoreFile[];
+}
+
+/** POST /mounts/{id}/undo. */
+export interface UndoRequest {
+  commit: string;
+}
+
+/** The answer to a restore and to an undo. The changes are unsaved. */
+export interface RestoreResponse {
+  head: string | null;
+  /** The number of changed files. */
+  changed: number;
+  /** Files that did not change, because of a later edit, the ignore list or a similar name. */
+  kept: string[];
+}
+
 /** GET /vaults/{id}/heads, for the checks of automatic sync. */
 export interface HeadsResponse {
   mounts: { id: number; head: string | null; unsaved: number }[];

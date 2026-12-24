@@ -148,7 +148,7 @@ export function commitBodyLimit(): MiddlewareHandler {
 
 /** Requests that write into the working copy, or a save. */
 export const isCommit = (c: Context) =>
-  c.req.method === 'POST' && /^\/mounts\/[^/]+\/(changes|save|revert)$/.test(c.req.path);
+  c.req.method === 'POST' && /^\/mounts\/[^/]+\/(changes|save|revert|restore|undo)$/.test(c.req.path);
 export const isBlobUpload = (c: Context) =>
   c.req.method === 'POST' &&
   (/^\/mounts\/[^/]+\/blobs\/[^/]+$/.test(c.req.path) || /^\/snapshots\/[^/]+\/data$/.test(c.req.path));

@@ -32,6 +32,9 @@ The plugin uses a JSON API. All the endpoints must have a session. The exception
 | `POST /mounts/{id}/save` | user of the vault, `rw` for shares | Commit the unsaved changes of the mount to the branch: `{head, saved, commit}`. With `{paths}`, only those | fetch, build, `git push` |
 | `GET /mounts/{id}/unsaved` | user of the vault | The unsaved files of the mount, each with `{path, change, old_sha, new_sha, old_size, new_size, changed_by}` (Reviewing before a save). `same_content` marks a file that only moved into Git LFS or out of it | `git diff-tree` |
 | `POST /mounts/{id}/revert` | user of the vault, `rw` for shares | `{paths}`: change these unsaved files back to the version on the branch, for all devices: `{head, reverted}` | build the working copy |
+| `GET /mounts/{id}/history?path=`, `GET /mounts/{id}/history/{commit}/file?path=` | repo owner, root mount | The versions of a file, and its content in one commit, also with `&offset=&length=` ([History](history.md)) | `git log`, `git cat-file` |
+| `GET /mounts/{id}/deleted`, `GET /mounts/{id}/commits` | repo owner, root mount | The files that are deleted now, and the last commits of the branch with their files | `git log` |
+| `POST /mounts/{id}/restore`, `POST /mounts/{id}/undo` | repo owner, root mount | `{files: [{path, commit, from_path}]}`, or `{commit}`: change the working copy back: `{head, changed, kept}` | build the working copy |
 | `GET /vaults/{id}/heads` | user of the vault | The working copy `head` and the `unsaved` count of each mount, for automatic sync | fetch a maximum of one time in 60 s |
 | `POST /mounts/{id}/live` | user of the vault | `{path}` of a Markdown note in the mount: `{id, mode}`, the id of its live document, and `ro` for a read-only share ([Live co-editing](live-editing.md)) | none |
 | `GET /live` (WebSocket) | user of the vault | The live documents, through Hocuspocus | see Live co-editing |

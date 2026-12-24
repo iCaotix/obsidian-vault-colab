@@ -3,10 +3,12 @@ import {
   CLIENT_VERSION_HEADER,
   type CommitRequest,
   type CommitResponse,
+  type DeletedResponse,
   decodeBlobBatch,
   type ErrorResponse,
   type FederationAbout,
   type FederationSession,
+  type FileHistoryResponse,
   type HeadsResponse,
   type InviteResponse,
   LIMITS,
@@ -28,8 +30,12 @@ import {
   protocolHeader,
   type RegisterRequest,
   type RepoInfo,
+  type RestoreFile,
+  type RestoreRequest,
+  type RestoreResponse,
   type RevertRequest,
   type RevertResponse,
+  type SavedCommitsResponse,
   type SaveRequest,
   type SaveResponse,
   type SessionInfo,
@@ -43,6 +49,7 @@ import {
   type SnapshotShare,
   type SnapshotUpdateRequest,
   type TreeResponse,
+  type UndoRequest,
   type UnsavedResponse,
   type UploadResponse,
   type UserInfo,
@@ -403,6 +410,33 @@ export class ApiClient implements SyncApi {
   /** Change unsaved files back to the version on the branch, for all devices. */
   revert(mountId: number, request: RevertRequest): Promise<RevertResponse> {
     return this.json('POST', `/mounts/${mountId}/revert`, request);
+  }
+
+  // --- history (docs/design/history.md) ---
+
+  fileHistory(mountId: number, path: string): Promise<FileHistoryResponse> {
+    return this.json('GET', `/mounts/${mountId}/history?path=${encodeURIComponent(path)}`);
+  }
+
+  deletedFiles(mountId: number): Promise<DeletedResponse> {
+    return this.json('GET', `/mounts/${mountId}/deleted`);
+  }
+
+  savedCommits(mountId: number): Promise<SavedCommitsResponse> {
+    return this.json('GET', `/mounts/${mountId}/commits`);
+  }
+
+  async oldFile(mountId: number, commit: string, path: string): Promise<Uint8Array> {
+    const url = `/mounts/${mountId}/history/${commit}/file?path=${encodeURIComponent(path)}`;
+    return (await this.request('GET', url)).bytes;
+  }
+
+  restore(mountId: number, files: RestoreFile[]): Promise<RestoreResponse> {
+    return this.json('POST', `/mounts/${mountId}/restore`, { files } satisfies RestoreRequest);
+  }
+
+  undo(mountId: number, commit: string): Promise<RestoreResponse> {
+    return this.json('POST', `/mounts/${mountId}/undo`, { commit } satisfies UndoRequest);
   }
 
   heads(vaultId: number): Promise<HeadsResponse> {

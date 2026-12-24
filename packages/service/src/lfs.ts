@@ -204,6 +204,21 @@ export class RepoLfs implements LfsView {
       );
       for (const e of small) if (lfs.has(e.path)) found.set(e.sha, e);
     }
+    await this.fetchObjects(found);
+  }
+
+  async fetchOld(commit: string, gitPaths: readonly string[]): Promise<void> {
+    const lfs = await this.lfsPaths(commit, gitPaths);
+    if (lfs.size === 0) return;
+    const { stdout } = await git(['ls-tree', '-r', '-l', '-z', '--full-tree', commit], { cwd: this.dir });
+    const wanted = rawTree(stdout).filter(
+      (e) => lfs.has(e.path) && e.size < POINTER_MAX_BYTES && !this.known().has(e.sha),
+    );
+    await this.fetchObjects(new Map(wanted.map((e) => [e.sha, e])));
+  }
+
+  /** `found` contains the possible pointers, by their sha. */
+  private async fetchObjects(found: ReadonlyMap<string, { path: string; sha: string }>): Promise<void> {
     if (found.size === 0) return;
     const pointers = new Map<string, LfsObject>();
     for (const sha of found.keys()) {

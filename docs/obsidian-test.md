@@ -45,6 +45,17 @@ it goes to your own Obsidian.
 | 12 | Alice | **Manage shares** opens the settings. Under *Shared by you*, set Bob to *Read only*. Then Bob edits and syncs | The notice of Bob shows that changes in read-only folders are not uploaded |
 | 13 | Alice | Right-click `Projects/Trip` and use **Stop sharing…**. Then Bob syncs | The shared folder of Bob goes away. If it had edits that were not synced, it stays as `… (unshared)` |
 
+## History
+
+Do these steps after step 9a, in the vault of Alice.
+
+| Step | Do | Result |
+| --- | --- | --- |
+| H1 | Save a note, rename it, change it, and save again. Open it and use **File history** | The list shows the versions, also with the first name. A click shows the lines that are different |
+| H2 | Click **Restore** at the first version | The open note shows the old text immediately. The status bar shows `1 unsaved` |
+| H3 | Delete two notes and save. Use **Recently deleted files**, click **Select all**, then **Restore selected** | The two notes are back in the two vaults |
+| H4 | Use **Undo a save…** for the save with the rename | The note has its first name again. Edits after that save stay |
+
 ## Web pages
 
 Do these steps after step 3, while Alice is logged in. First copy the folder

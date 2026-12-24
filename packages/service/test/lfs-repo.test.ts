@@ -2,11 +2,20 @@ import { createHash } from 'node:crypto';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { decodeBlobBatch, type RepoInfo, type TreeResponse, type VaultInfo } from '@vault-collab/shared';
+import {
+  decodeBlobBatch,
+  type FileHistoryResponse,
+  type RepoInfo,
+  type RestoreResponse,
+  type SavedCommitsResponse,
+  type TreeResponse,
+  type VaultInfo,
+} from '@vault-collab/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { git } from '../src/git/exec.ts';
 import { formatPointer, parsePointer } from '../src/git/lfs.ts';
 import { startLfsServer, type TestLfsServer } from './lfs-server.ts';
+import { commitTo } from './outside.ts';
 import { b64, gitSha, removeRoot, useService } from './service.ts';
 
 // A repo that uses Git LFS (docs/design/git-lfs.md). The host is git-http-backend
@@ -184,6 +193,45 @@ describe('a repo with Git LFS', () => {
     expect(host.objects.get(oidOf(late))).toEqual(late);
   });
 
+  it('restores an old version, whose object the service gets only then', async () => {
+    const [one, two, gone] = [7, 8, 9].map((n) => Buffer.alloc(1000 * n, n)) as [Buffer, Buffer, Buffer];
+    const push = (data: Buffer) =>
+      commitTo(remote, 'refs/heads/main', [
+        ['old.png', formatPointer({ oid: oidOf(data), size: data.length }).toString()],
+      ]);
+    const missing = await push(gone);
+    const commit = await push(one);
+    await push(two);
+    for (const data of [one, two]) host.objects.set(oidOf(data), data);
+    const history = await s.ok<FileHistoryResponse>('marcel', 'GET', `/mounts/${mount}/history?path=old.png`);
+    expect(history.versions.map((v) => v.size)).toEqual([8000, 7000, 9000]);
+    expect(history.current).toEqual({ sha: gitSha(two), size: 8000 });
+
+    const file = await s.app.request(`/mounts/${mount}/history/${commit}/file?path=old.png`, {
+      headers: { authorization: `Bearer ${s.tokens.marcel}` },
+    });
+    expect(Buffer.from(await file.arrayBuffer())).toEqual(one);
+    const restore = (from: string) =>
+      s.call<{ error: string }>('marcel', 'POST', `/mounts/${mount}/restore`, {
+        files: [{ path: 'old.png', commit: from }],
+      });
+    expect((await restore(commit)).status).toBe(200);
+    expect((await tree()).files.find((f) => f.path === 'old.png')!.sha).toBe(gitSha(one));
+    await s.save('marcel', mount);
+    expect(parsePointer((await onHost('old.png'))!)).toEqual({ oid: oidOf(one), size: one.length });
+
+    // The LFS server does not have the object. The pointer must not become the content.
+    const refused = await restore(missing);
+    expect([refused.status, refused.json.error]).toEqual([409, 'lfs_missing']);
+    // The save of `one` replaced `gone`.
+    const undone = await s.ok<RestoreResponse>('marcel', 'POST', `/mounts/${mount}/undo`, { commit });
+    expect(undone).toMatchObject({ changed: 0, kept: ['old.png'] });
+    await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
+      changes: [{ op: 'delete', path: 'old.png', sha: gitSha(one) }],
+    });
+    await s.save('marcel', mount);
+  });
+
   it('gets the objects of a commit from a different Git client', async () => {
     const work = join(root, 'other');
     await git(['clone', '--quiet', remote, work]);
@@ -263,6 +311,14 @@ describe('the switch for Git LFS', () => {
     );
     expect(parsePointer((await hostFile('photo.png'))!)).toEqual({ oid: oidOf(photo), size: photo.length });
     expect(host.objects.get(oidOf(photo))).toEqual(photo);
+  });
+
+  it('stays on after the undo of the save that set it to on', async () => {
+    const { commits } = await s.ok<SavedCommitsResponse>('marcel', 'GET', `/mounts/${plainMount}/commits`);
+    const { commit } = commits.find((c) => c.files.some((f) => f.path === '.gitattributes'))!;
+    const undone = await s.ok<RestoreResponse>('marcel', 'POST', `/mounts/${plainMount}/undo`, { commit });
+    expect(undone).toMatchObject({ changed: 0, kept: ['.gitattributes'] });
+    expect((await info()).lfs?.types).toContain('png');
   });
 
   it('can be set to off only when no file is in LFS, and moves the files back when a type is removed', async () => {

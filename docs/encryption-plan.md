@@ -382,9 +382,9 @@ time](https://obsidian.md/help/sync/version-history).
 - The owners keep an old key until the last version that uses it is deleted.
 - The versions are full files, because the service cannot calculate the difference between encrypted
   files. Thus large files need a shorter time or a limit.
-- This also helps to restore notes after a deletion that went to all devices
-  ([File history](../TODO.md#show-the-file-history-and-restore-files-in-obsidian-for-owners)). It
-  does not replace the solution there.
+- This also helps to restore notes after a deletion that went to all devices. It does not replace the
+  [file history](design/history.md), which needs the readable history on the service and is thus not
+  available for a sealed repo.
 
 ## Decided
 

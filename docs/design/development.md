@@ -98,6 +98,7 @@ WARNING: Never set `VAULT_COLLAB_ALLOW_LOCAL_REMOTES` in production. With it, al
 - `domain/` contains the rules:
     - `mounts.ts`: the access rules and the contents of a mount
     - `changes.ts`: the changes of a device
+    - `history.ts`: the history of files, restore and undo
     - `vaults.ts`: vaults and their repo
     - `accounts.ts`: accounts, their invites, logins and setup links
     - `shares.ts`: shares, also those of a peer, and how they are offered, changed, added and ended
@@ -131,6 +132,7 @@ The tests start their services from one fixture, `test/service.ts`. Each `descri
     - `render.ts`: renders notes for a web page
     - `syncing.ts`: the sync of the vault and its messages
     - `saving.ts`: Save, the list of unsaved files and Revert all
+    - `history.ts`: the file history, the deleted files and the undo of a save
     - `status-bar.ts`: the status bar and the pause of automatic sync
     - `live.ts`, `events.ts`, `folder-marks.ts` and `settings-tab.ts`
 

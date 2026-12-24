@@ -91,7 +91,7 @@ The service examines the repos each minute.
 
 **Other rules.**
 
-- The rate limit for commit requests counts changes requests and saves.
+- The rate limit for commit requests counts changes requests, saves, reverts, restores and undos.
 - The service rejects the disconnect of a repo with unsaved changes with `409 unsaved_changes`. The changes are in its clone, which a disconnect deletes. An owner must save first.
 - If push access is lost, or there is no connection to a host, the sync continues. Saves answer `no_push` or `unreachable` until an owner corrects the problem.
 

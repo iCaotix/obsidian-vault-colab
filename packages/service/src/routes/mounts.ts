@@ -1,10 +1,14 @@
 import {
+  type DeletedResponse,
   encodeBlobBatch,
+  type FileHistoryResponse,
   type HeadsResponse,
   LIMITS,
   mountIgnore,
   type PieceResponse,
+  type RestoreResponse,
   type RevertResponse,
+  type SavedCommitsResponse,
   type SaveResponse,
   type TreeResponse,
   toMountPath,
@@ -12,11 +16,13 @@ import {
   type UnsavedResponse,
   type UploadResponse,
 } from '@vault-collab/shared';
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { applyChanges } from '../domain/changes.ts';
+import { deletedFiles, fileHistory, oldBlob, restoreFiles, savedCommits, undoCommit } from '../domain/history.ts';
 import { mountName, type ResolvedMount } from '../domain/mounts.ts';
 import { ownVault } from '../domain/ownership.ts';
 import { badRequest, HttpError, notFound } from '../errors.ts';
+import type { BareRepo } from '../git/repo.ts';
 import { body, commitBodyLimit, type Deps, type Env, optionalBody, param, query } from '../http/context.ts';
 import * as S from '../http/schemas.ts';
 import { receiveStream, STALL_MS, sendStream } from '../http/transfers.ts';
@@ -157,6 +163,45 @@ export function mountRoutes(deps: Deps) {
     return c.json(result satisfies RevertResponse);
   });
 
+  // docs/design/history.md. Only for the owners of the repo.
+  r.get('/mounts/:id/history', async (c) => {
+    const r = mounts.resolve(param(c, 'id'), c.get('user').id);
+    const { path } = query(c, S.HistoryPath);
+    return c.json((await fileHistory({ repos, mounts }, r, path)) satisfies FileHistoryResponse);
+  });
+
+  r.get('/mounts/:id/deleted', async (c) => {
+    const r = mounts.resolve(param(c, 'id'), c.get('user').id);
+    return c.json((await deletedFiles({ repos, mounts }, r)) satisfies DeletedResponse);
+  });
+
+  r.get('/mounts/:id/commits', async (c) => {
+    const r = mounts.resolve(param(c, 'id'), c.get('user').id);
+    return c.json((await savedCommits({ repos, mounts }, r)) satisfies SavedCommitsResponse);
+  });
+
+  r.get('/mounts/:id/history/:commit/file', async (c) => {
+    const r = mounts.resolve(param(c, 'id'), c.get('user').id);
+    const commit = c.req.param('commit');
+    if (!S.COMMIT_SHA.test(commit)) throw notFound();
+    const { repo, sha } = await oldBlob({ repos, mounts }, r, commit, query(c, S.HistoryPath).path);
+    return sendBlob(c, repo, sha);
+  });
+
+  r.post('/mounts/:id/restore', commitBody, async (c) => {
+    const user = c.get('user');
+    const r = mounts.resolve(param(c, 'id'), user.id);
+    const { files } = await body(c, S.RestoreBody);
+    return c.json((await restoreFiles({ repos, mounts }, r, files, user.id)) satisfies RestoreResponse);
+  });
+
+  r.post('/mounts/:id/undo', commitBody, async (c) => {
+    const user = c.get('user');
+    const r = mounts.resolve(param(c, 'id'), user.id);
+    const { commit } = await body(c, S.UndoBody);
+    return c.json((await undoCommit({ repos, mounts }, r, commit, user.id)) satisfies RestoreResponse);
+  });
+
   r.get('/mounts/:id/blob/:sha', async (c) => {
     const user = c.get('user');
     const r = mounts.resolve(param(c, 'id'), user.id);
@@ -167,6 +212,11 @@ export function mountRoutes(deps: Deps) {
     if (!shas.has(sha) && !(await mounts.unsaved(r)).some((ch) => ch.oldSha === sha)) {
       throw notFound('blob_not_in_mount');
     }
+    return sendBlob(c, repo, sha);
+  });
+
+  /** The caller examined the access to the blob. */
+  async function sendBlob(c: Context<Env>, repo: BareRepo, sha: string) {
     const part = c.req.query('offset') === undefined ? undefined : query(c, S.BlobPart);
     const { size, stream } = await repo.streamBlob(sha, part);
     if (part && part.offset >= size) throw badRequest(`the size of the file is ${size} bytes`);
@@ -174,9 +224,9 @@ export function mountRoutes(deps: Deps) {
     const headers = { 'content-type': 'application/octet-stream', 'content-length': String(bytes) };
     // Hono uses this route for HEAD and discards the body.
     if (c.req.method === 'HEAD') return c.body(null, 200, headers);
-    stream.once('close', slot(downloads, `user:${user.id}`));
+    stream.once('close', slot(downloads, `user:${c.get('user').id}`));
     return c.body(sendStream(stream, config.stallMs ?? STALL_MS), 200, headers);
-  });
+  }
 
   // docs/design/api.md, Many files in one request. Only files up to the inline
   // limit, in the sequence of the request, up to maxBatchBytes. The answer does

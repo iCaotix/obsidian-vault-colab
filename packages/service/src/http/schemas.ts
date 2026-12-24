@@ -4,6 +4,7 @@ import {
   type LiveRequest,
   type LoginRequest,
   type RegisterRequest,
+  type RestoreRequest,
   type RevertRequest,
   type SaveRequest,
   type SetupRequest,
@@ -11,6 +12,7 @@ import {
   type SnapshotRequest,
   type SnapshotShare,
   type SnapshotUpdateRequest,
+  type UndoRequest,
 } from '@vault-collab/shared';
 import { z } from 'zod';
 
@@ -126,6 +128,23 @@ export const SaveBody = z.object({
   message: z.string().max(10_000).optional(),
 }) satisfies z.ZodType<SaveRequest>;
 export const RevertBody = z.object({ paths: mountPaths.min(1) }) satisfies z.ZodType<RevertRequest>;
+export const COMMIT_SHA = /^[0-9a-f]{40}$/;
+const commit = z.string().regex(COMMIT_SHA);
+/** docs/design/history.md. */
+export const HistoryPath = z.object({ path: z.string().min(1).max(4096) });
+export const RestoreBody = z.object({
+  files: z
+    .array(
+      z.object({
+        path: z.string().min(1).max(4096),
+        commit,
+        from_path: z.string().min(1).max(4096).optional(),
+      }),
+    )
+    .min(1)
+    .max(500),
+}) satisfies z.ZodType<RestoreRequest>;
+export const UndoBody = z.object({ commit }) satisfies z.ZodType<UndoRequest>;
 export const OwnerBody = z.object({ username });
 /** A username here, or `name@server` for a user of a peer service (federation). */
 export const recipient = z

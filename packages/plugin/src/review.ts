@@ -89,13 +89,16 @@ export function textOf(path: string, bytes: Uint8Array): string | null {
 const MAX_PREVIEW_BYTES = 16 * 1024 * 1024;
 
 /** Reads only versions that it can show, one after the other. For other files, it shows the sizes. */
-export async function preview(file: UnsavedFile, blob: (sha: string) => Promise<Uint8Array>): Promise<Preview> {
+export async function preview(
+  file: Pick<UnsavedFile, 'path' | 'old_sha' | 'new_sha' | 'old_size' | 'new_size'>,
+  blob: (sha: string, side: 'old' | 'new') => Promise<Uint8Array>,
+): Promise<Preview> {
   const sizes: Preview = { kind: 'other', before: file.old_size, after: file.new_size };
   const type = imageType(file.path);
   if (!type && !isShownAsText(file.path)) return sizes;
   if (Math.max(file.old_size ?? 0, file.new_size ?? 0) > MAX_PREVIEW_BYTES) return sizes;
-  const before = file.old_sha ? await blob(file.old_sha) : null;
-  const after = file.new_sha ? await blob(file.new_sha) : null;
+  const before = file.old_sha ? await blob(file.old_sha, 'old') : null;
+  const after = file.new_sha ? await blob(file.new_sha, 'new') : null;
   if (type) return { kind: 'image', before, after, type };
   const [a, b] = [text(before), text(after)];
   return a !== null && b !== null ? { kind: 'text', lines: withContext(lineDiff(a, b)) } : sizes;
@@ -128,6 +131,13 @@ export interface UnsavedAction {
   message: string;
 }
 
+const firstNames = (names: readonly string[]) =>
+  names.slice(0, 10).join(', ') + (names.length > 10 ? t('review.andMore', { n: names.length - 10 }) : '');
+
+/** The files that a restore or an undo did not change. '' if there are none. */
+export const keptText = (kept: readonly string[]): string =>
+  kept.length > 0 ? tn('history.kept', kept.length, { list: firstNames(kept) }) : '';
+
 /** Shows the first names, and the other users whose changes are also deleted. */
 export function revertConfirmText(
   groups: readonly UnsavedGroup[],
@@ -145,10 +155,8 @@ export function revertConfirmText(
     }
   }
   const count = [...paths.values()].reduce((n, p) => n + p.length, 0);
-  const listed =
-    names.slice(0, 10).join(', ') + (names.length > 10 ? t('review.andMore', { n: names.length - 10 }) : '');
   const theirs = others.size > 0 ? t('review.includesOthers', { names: [...others].sort().join(', ') }) : '';
-  return t('review.revertConfirm', { files: tn('files', count), list: listed, others: theirs });
+  return t('review.revertConfirm', { files: tn('files', count), list: firstNames(names), others: theirs });
 }
 
 /** `failed` has one line for each folder where the files are not available. */

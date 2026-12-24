@@ -1,8 +1,9 @@
 import type { UnsavedFile } from '@vault-collab/shared';
 import { type App, Notice, Setting } from 'obsidian';
-import { sizeText, t, tn } from '../../i18n/index.ts';
+import { t } from '../../i18n/index.ts';
 import { changedByText, type Preview, type UnsavedAction, type UnsavedGroup } from '../../review.ts';
 import { button, FormModal } from './form.ts';
+import { FileRows, Ticks } from './previews.ts';
 import { messageField } from './save-message.ts';
 
 /** The changes that the next Save commits (docs/design/working-copy.md, Reviewing before a save). */
@@ -10,9 +11,13 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
   private readonly groups: UnsavedGroup[];
   private readonly show: (group: UnsavedGroup, file: UnsavedFile) => Promise<Preview>;
   private readonly ticked = new Map<number, Set<string>>();
-  /** For Select all. */
-  private readonly boxes: { box: HTMLInputElement; set: Set<string>; path: string }[] = [];
-  private readonly urls: string[] = [];
+  private readonly ticks = new Ticks();
+  private readonly rows = new FileRows({
+    before: t('unsaved.onBranch'),
+    after: t('unsaved.unsaved'),
+    noBefore: t('unsaved.newFile'),
+    noAfter: t('change.deleted'),
+  });
   private message = '';
 
   constructor(app: App, groups: UnsavedGroup[], show: (group: UnsavedGroup, file: UnsavedFile) => Promise<Preview>) {
@@ -30,19 +35,7 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
     }
     const tickAll = new Setting(this.contentEl).setDesc(t('unsaved.intro'));
     for (const group of this.groups) this.renderGroup(group);
-    if (this.boxes.length > 1) {
-      tickAll.addButton((b) => {
-        b.setButtonText(t('unsaved.tickAll')).onClick(() => {
-          const all = this.boxes.every((x) => x.box.checked);
-          for (const x of this.boxes) {
-            x.box.checked = !all;
-            if (x.box.checked) x.set.add(x.path);
-            else x.set.delete(x.path);
-          }
-          b.setButtonText(t(all ? 'unsaved.tickAll' : 'unsaved.untickAll'));
-        });
-      });
-    }
+    this.ticks.addButton(tickAll);
     if (this.groups.some((g) => !g.readOnly && g.files.length > 0)) {
       messageField(this.contentEl, (v) => {
         this.message = v;
@@ -54,7 +47,7 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
   }
 
   override onClose(): void {
-    for (const url of this.urls) URL.revokeObjectURL(url);
+    this.rows.revoke();
     super.onClose();
   }
 
@@ -82,19 +75,7 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
     const ticked = new Set<string>();
     this.ticked.set(group.mountId, ticked);
     for (const file of group.files) {
-      const row = this.contentEl.createDiv({ cls: 'vault-collab-file' });
-      const line = row.createDiv({ cls: 'vault-collab-file-line' });
-      if (!group.readOnly) {
-        const box = line.createEl('input', { type: 'checkbox' });
-        this.boxes.push({ box, set: ticked, path: file.path });
-        box.addEventListener('change', () => {
-          if (box.checked) ticked.add(file.path);
-          else ticked.delete(file.path);
-        });
-      }
-      const info = line.createDiv({ cls: 'vault-collab-file-info' });
       const shown = file.old_path ? `${group.folder}${file.old_path} → ${file.path}` : group.folder + file.path;
-      const name = info.createEl('a', { text: shown, href: '#' });
       const by = changedByText(file);
       const last = file.changed_by
         .map((c) => c.changed_at)
@@ -103,63 +84,13 @@ export class UnsavedModal extends FormModal<UnsavedAction> {
       const when = last ? new Date(last).toLocaleString() : '';
       const kind = file.same_content ? t('change.sameContent') : t(`change.${file.change}`);
       const change = [kind, by && t('unsaved.by', { names: by })].filter(Boolean).join(' ');
-      info.createDiv({ text: [change, when].filter(Boolean).join(', '), cls: 'setting-item-description' });
-      const details = row.createDiv({ cls: 'vault-collab-file-details' });
-      details.hide();
-      let loaded = false;
-      name.addEventListener('click', (e) => {
-        e.preventDefault();
-        if (details.isShown()) {
-          details.hide();
-          return;
-        }
-        details.show();
-        if (loaded) return;
-        loaded = true;
-        details.setText(t('unsaved.loading'));
-        this.show(group, file).then(
-          (p) => this.renderPreview(details, p),
-          (err: unknown) =>
-            details.setText(t('unsaved.loadFailed', { error: err instanceof Error ? err.message : String(err) })),
-        );
+      const line = this.rows.add(this.contentEl, {
+        name: shown,
+        description: [change, when].filter(Boolean).join(', '),
+        show: () => this.show(group, file),
       });
+      if (group.readOnly) continue;
+      this.ticks.add(line, (on) => void (on ? ticked.add(file.path) : ticked.delete(file.path)));
     }
-  }
-
-  private renderPreview(el: HTMLElement, p: Preview): void {
-    el.empty();
-    if (p.kind === 'text') {
-      const pre = el.createEl('pre', { cls: 'vault-collab-diff' });
-      for (const l of p.lines) {
-        if ('skipped' in l) pre.createDiv({ cls: 'is-skipped', text: tn('unsaved.unchangedLines', l.skipped) });
-        else {
-          const cls = l.kind === '+' ? 'is-added' : l.kind === '-' ? 'is-removed' : '';
-          pre.createDiv({ cls, text: `${l.kind} ${l.text}` });
-        }
-      }
-      if (p.lines.length === 0) el.createEl('p', { text: t('unsaved.noLinesChanged') });
-      return;
-    }
-    if (p.kind === 'image') {
-      const both = el.createDiv({ cls: 'vault-collab-pictures' });
-      for (const [label, bytes, missing] of [
-        [t('unsaved.onBranch'), p.before, t('unsaved.newFile')],
-        [t('unsaved.unsaved'), p.after, t('change.deleted')],
-      ] as const) {
-        const side = both.createDiv();
-        side.createDiv({ text: label, cls: 'setting-item-description' });
-        if (!bytes) {
-          side.createDiv({ text: missing });
-          continue;
-        }
-        const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: p.type }));
-        this.urls.push(url);
-        side.createEl('img', { attr: { src: url } });
-      }
-      return;
-    }
-    const before = p.before === null ? t('unsaved.newFile') : sizeText(p.before);
-    const after = p.after === null ? t('change.deleted') : sizeText(p.after);
-    el.createEl('p', { text: t('unsaved.sizes', { before, after }) });
   }
 }

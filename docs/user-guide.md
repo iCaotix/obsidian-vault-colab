@@ -12,6 +12,7 @@ names of the commands. The
 - [Installing the plugin](#installing-the-plugin)
 - [Adding a phone or tablet](#adding-a-phone-or-tablet)
 - [Syncing and saving](#syncing-and-saving)
+- [Getting old versions back](#getting-old-versions-back)
 - [Sharing a folder](#sharing-a-folder)
 - [Sharing a note or a folder as a web page](#sharing-a-note-or-a-folder-as-a-web-page)
 - [Commits from other Git clients](#commits-from-other-git-clients)
@@ -142,8 +143,24 @@ the names of the files. Use this command after an error that went to all the dev
 example, a user deleted the contents of a folder on a phone, and the deletions synced.
 
 This command is applicable only while the deletions are unsaved. After a save by a user or
-an automatic save, the deletions are in Git. Then you must get the files back from the
-history of Git (see below).
+an automatic save, the deletions are in Git. Then use **Recently deleted files** or **Undo a
+save…** (see below).
+
+## Getting old versions back
+
+These commands are for the owners of a repo, and only for the files of your own repo. Each save
+is one version. The commands never delete a version from Git.
+
+- **File history** shows the versions of the open file. It is also in the menu of a file. Click
+  a version to see its difference from the file now. **Restore** gives the file the content of
+  that version.
+- **Recently deleted files** lists the files that are in Git, but not in your vault. Click a
+  file to see its content. Select the files and click **Restore selected**.
+- **Undo a save…** lists the last saves. **Undo** takes the changes of one save back. If a user
+  edited a file after that save, the edit stays. A notice lists the files that did not change.
+
+The result goes to all devices and is unsaved. Thus you can examine it with **Show unsaved
+changes**, and revert it there. Save commits it.
 
 ## Sharing a folder
 
@@ -299,7 +316,8 @@ delete the files that are not in the new history. The owners of the repo get a n
 gives the names of the files and the old commit that contains them, for example
 `a1b2c3d4e5f6`.
 
-To get the files back, do these steps:
+To get the files back, an owner uses **Recently deleted files**. This is possible for the last
+force push. For an earlier one, or if the service made a new clone after it, do these steps:
 
 1. Find a clone that contains the old commit. The person who did the force push has it in
    `git reflog`. The admin of the service can also find it in the clone of the service, until

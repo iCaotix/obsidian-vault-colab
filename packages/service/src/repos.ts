@@ -15,6 +15,7 @@ import { errorText, HttpError } from './errors.ts';
 import { type RepoAuth, runSsh } from './git/auth.ts';
 import { type CheckedChange, KeyedMutex } from './git/commit.ts';
 import { GitError, git } from './git/exec.ts';
+import { LOST_REF } from './git/history.ts';
 import { allowedHosts, privateHostProblem, repoHost, repoUrlProblem } from './git/hosts.ts';
 import { LfsClient, lfsEndpoint } from './git/lfs.ts';
 import {
@@ -293,8 +294,9 @@ export class RepoManager {
         repo = await this.open(row);
         if (existsSync(previous)) {
           const old = new BareRepo(previous, row.branch, { kind: 'none' });
-          if (await old.resolve(WORK_REF)) {
-            await git(['fetch', '--quiet', '--no-tags', previous, `+${WORK_REF}:${WORK_REF}`], { cwd: dir });
+          for (const ref of [WORK_REF, LOST_REF]) {
+            if (await old.resolve(ref))
+              await git(['fetch', '--quiet', '--no-tags', previous, `+${ref}:${ref}`], { cwd: dir });
           }
           // The LFS objects of unsaved files are only in the clone.
           const objects = join(previous, 'lfs', 'objects');
@@ -403,6 +405,23 @@ export class RepoManager {
     return this.mutex.run(String(row.id), async () => {
       const repo = await this.openOrFail(row);
       return this.stageLocked(row, repo, changes, by, opts);
+    });
+  }
+
+  /**
+   * The same for changes that depend on the working copy. `plan` runs with the
+   * lock and gets the commit of the working copy.
+   */
+  async restage(
+    row: RepoRow,
+    by: number,
+    plan: (repo: BareRepo, work: string) => Promise<readonly CheckedChange[]>,
+  ): Promise<string | null> {
+    return this.mutex.run(String(row.id), async () => {
+      const repo = await this.openOrFail(row);
+      const work = await this.work(row, repo, await repo.head());
+      const changes = work.commit ? await plan(repo, work.commit) : [];
+      return changes.length > 0 ? this.stageLocked(row, repo, changes, by) : work.commit;
     });
   }
 
@@ -743,6 +762,8 @@ export class RepoManager {
       throw new HttpError(409, 'branch_missing', `the branch ${repo.branch} is missing on the host. Syncs are paused`);
     }
     if (!known || !head || known === head || (await repo.isAncestor(known, head))) return;
+    // The owners can restore the files from it (docs/design/history.md).
+    await repo.setRef(LOST_REF, known);
     // The devices delete the files that are not in the new history. Tell the
     // owners the names of the files and the commit that contains them.
     const dropped = (await repo.diff(known, head).catch(() => [])).filter((c) => c.newSha === null).map((c) => c.path);

@@ -106,7 +106,8 @@ export async function followBranch(
 /** Two paths with the same key are one file on macOS and Windows. */
 const nameKey = (path: string) => path.toLowerCase();
 
-async function mergeBlobs(
+/** Null if the changes have a conflict, or if files of this type do not merge. */
+export async function mergeBlobs(
   repo: BareRepo,
   path: string,
   base: string | null,
