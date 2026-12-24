@@ -107,6 +107,38 @@ describe('large changes', () => {
     // After that, there is space again.
     expect((await send('after.bin', content)).status).toBe(200);
   });
+
+  it('of one user do not block the changes of a different user', async () => {
+    const theirs = await s.vaultWithRepo('anna', 'Slow');
+    const mine = await s.vaultWithRepo('ben', 'Quick');
+    /** A change whose body does not end before `end`. It has no length, thus it counts as the largest. */
+    const open = (mount: number) => {
+      let end = () => {};
+      const body = new ReadableStream<Uint8Array>({
+        start: (c) => {
+          end = () => c.close();
+        },
+      });
+      const headers = { 'content-type': 'application/json', authorization: `Bearer ${s.tokens.anna}` };
+      const init = { method: 'POST', headers, body, duplex: 'half' } as RequestInit;
+      return { answer: Promise.resolve(s.app.request(`/mounts/${mount}/changes`, init)), end: () => end() };
+    };
+    const change = (who: string, mount: number, path: string) =>
+      s.call(who, 'POST', `/mounts/${mount}/changes`, {
+        changes: [{ op: 'create', path, content: 'A'.repeat(8 * 1024 * 1024) }],
+      });
+    const slow = open(theirs.mount);
+    const second = open(theirs.mount);
+    try {
+      expect((await second.answer).status).toBe(429);
+      expect((await change('ben', mine.mount, 'a.bin')).status).toBe(200);
+    } finally {
+      slow.end();
+      second.end();
+    }
+    expect((await slow.answer).status).toBe(400);
+    expect((await change('anna', theirs.mount, 'a.bin')).status).toBe(200);
+  });
 });
 
 describe('the recipient of a share', () => {

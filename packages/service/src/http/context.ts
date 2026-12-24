@@ -124,26 +124,34 @@ export const limitBody = (maxSize: number): MiddlewareHandler =>
 /**
  * The service has each body in memory more than one time while it parses and
  * stores it. Without this limit, some large bodies together use more than the
- * memory of the container.
+ * memory of the container. One user gets only a part of it. Thus their large
+ * changes do not block the other users.
  */
-const MAX_COMMIT_BYTES_AT_ONCE = 2 * MAX_COMMIT_BODY_BYTES;
+const COMMIT_BYTES_AT_ONCE = { user: MAX_COMMIT_BODY_BYTES, all: 2 * MAX_COMMIT_BODY_BYTES };
 
 /** If there is no space for a body with the bodies in progress, the answer is 429. The plugin then tries again. */
-export function commitBodyLimit(): MiddlewareHandler {
+export function commitBodyLimit(): MiddlewareHandler<Env> {
   const limit = limitBody(MAX_COMMIT_BODY_BYTES);
   let underWay = 0;
+  const byUser = new Map<number, number>();
   return async (c, next) => {
     // Without a length, the body can have the maximum size. A save can have no body.
     const declared = Number(c.req.header('content-length') ?? (c.req.raw.body ? Number.NaN : 0));
     const bytes = Number.isNaN(declared) ? MAX_COMMIT_BODY_BYTES : Math.min(declared, MAX_COMMIT_BODY_BYTES);
-    if (underWay + bytes > MAX_COMMIT_BYTES_AT_ONCE) {
+    const user = c.get('user').id;
+    const mine = byUser.get(user) ?? 0;
+    if (mine + bytes > COMMIT_BYTES_AT_ONCE.user || underWay + bytes > COMMIT_BYTES_AT_ONCE.all) {
       throw new HttpError(429, 'rate_limited', 'too many concurrent large changes', { retry_after: 3 });
     }
     underWay += bytes;
+    byUser.set(user, mine + bytes);
     try {
       return await limit(c, next);
     } finally {
       underWay -= bytes;
+      const left = byUser.get(user)! - bytes;
+      if (left > 0) byUser.set(user, left);
+      else byUser.delete(user);
     }
   };
 }

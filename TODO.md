@@ -55,22 +55,8 @@ Do this work first.
 
 | Item | Type | Size | Work |
 | --- | --- | --- | --- |
-| [Keep one user's large writes from blocking other users](#keep-one-users-large-writes-from-blocking-other-users) | Problem | `S` | Implementation |
 | [Test large files in pieces on the devices](#test-large-files-in-pieces-on-the-devices) | Test | `S` | Testing by human |
 | [Put the service on the public internet](#put-the-service-on-the-public-internet) | Deployment | `! S` | Setup and testing by human |
-
-### Keep one user's large writes from blocking other users
-
-`commitBodyLimit` holds a process-wide reservation of bytes for the time of the whole request,
-not only while it reads the body (`src/http/context.ts:132`). The limit is two of the largest
-commit bodies for all the users together. Thus, while one user has two large commits in
-progress, every other user who commits, saves, reverts, restores, undoes or asks for ignored
-paths gets `429`, also on a different repo. A user who keeps two large commits in progress holds
-this condition. Reads, live editing and events are not affected, and the plugin waits and tries
-again, so writes are slow and do not stop.
-
-- Count the reserved bytes for each user, or release the reservation after the body is read and
-  parsed, not after the Git work. Keep the limit on the memory of the container.
 
 ### Test large files in pieces on the devices
 
