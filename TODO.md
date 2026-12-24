@@ -93,20 +93,9 @@ Do this work after P1.
 
 | Item | Type | Size | Work |
 | --- | --- | --- | --- |
-| [Use the .gitignore of a repo when it is connected](#use-the-gitignore-of-a-repo-when-it-is-connected) | Problem | `! S` | Implementation |
 | [Test federation between machines](#test-federation-between-machines) | Test | `M` | Testing by human |
 | [Test Git LFS on GitHub](#test-git-lfs-on-github) | Test | `S` | Testing by human |
 | [Test web pages on more devices and browsers](#test-web-pages-on-more-devices-and-browsers) | Test | `S` | Testing by human |
-
-### Use the .gitignore of a repo when it is connected
-
-No code reads this file. Thus the plugin uploads the files that it ignored, and the service
-commits them. A vault from Obsidian Git frequently has a `.gitignore`. It can contain
-`.obsidian/plugins`, where the `data.json` files can contain API keys.
-
-**Solution:** when a user connects a repo with a `.gitignore`, offer to put its patterns on the
-ignore list of the repo before the first upload. Also list the patterns that cannot be used,
-for example `!`.
 
 ### Test federation between machines
 

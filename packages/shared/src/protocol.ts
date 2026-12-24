@@ -246,6 +246,12 @@ export interface RepoInfo {
   lfs: RepoLfsInfo | null;
 }
 
+/** The answer to a verify. */
+export interface VerifiedRepoInfo extends RepoInfo {
+  /** The text of the .gitignore at the root of the repo. The field is missing if there is none. */
+  gitignore?: string;
+}
+
 export interface RepoLfsInfo {
   /** The file extensions that go to LFS, in the lines of .gitattributes that the service writes. */
   types: string[];

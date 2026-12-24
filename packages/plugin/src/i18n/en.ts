@@ -95,6 +95,15 @@ export const en = {
   'autosave.off': 'Unsaved changes stay unsaved until a user saves them.',
   'repo.lfsSaved': 'Git LFS is saved. The files of these types move into LFS, or back, with the next save.',
   'repo.lfsOff': 'Git LFS is off. The lines for LFS leave .gitattributes with the next save.',
+  'gitignore.title': 'The .gitignore of the repo',
+  'gitignore.intro':
+    'This repo has a .gitignore. Vault Collab does not read it during a sync. Thus put its patterns on the ignore list of the repo. If you do not, the files that they name sync and go into the repo, for example the settings of plugins, which can contain API keys.',
+  'gitignore.refused':
+    'The ignore list cannot have these lines. Files that only these lines ignore will sync. An exception (!) has no effect, and its files stay ignored. If necessary, enter a different pattern below.',
+  'gitignore.listDesc':
+    "One pattern on each line. If you close this dialog, the patterns of the .gitignore apply. You can change the list later with Manage this vault's repo.",
+  'gitignore.use': 'Ignore these files',
+  'gitignore.syncAll': 'Sync all files',
   'repo.ignoreSaved': 'The ignore list of the repo is saved. From their next sync, devices do not sync those paths.',
   'owner.addConfirm':
     '{user} gets all the rights that you have on this repo. They can read and change all files, share folders, and change the location and the credential of the repo. They can also remove other owners, and they can remove you. The repo also contains the plugins of this vault. Thus {user} can change the code that Obsidian runs on your devices. Add an owner only if you trust them with all of this.',

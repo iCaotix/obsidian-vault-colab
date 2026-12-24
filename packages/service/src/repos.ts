@@ -1,7 +1,14 @@
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { gitBlobSha, type RepoInfo, type RepoLfsInfo, type RepoState, type UnsavedChanger } from '@vault-collab/shared';
+import {
+  gitBlobSha,
+  LIMITS,
+  type RepoInfo,
+  type RepoLfsInfo,
+  type RepoState,
+  type UnsavedChanger,
+} from '@vault-collab/shared';
 import type { Config } from './config.ts';
 import { type Db, now } from './db.ts';
 import { errorText, HttpError } from './errors.ts';
@@ -494,6 +501,16 @@ export class RepoManager {
       if (e instanceof GitError) return null;
       throw e;
     }
+  }
+
+  /** The .gitignore at the root of the repo, without the lock. Undefined when there is none. */
+  async gitignore(row: RepoRow): Promise<string | undefined> {
+    const repo = this.readOnly(row);
+    const commit = repo && ((await repo.resolve(WORK_REF)) ?? (await repo.head()));
+    if (!commit) return undefined;
+    const entry = (await repo.entriesAt(commit, ['.gitignore'])).get('.gitignore');
+    if (!entry || entry.size > LIMITS.maxInlineBytes) return undefined;
+    return (await repo.readBlob(entry.sha)).toString('utf8');
   }
 
   /**

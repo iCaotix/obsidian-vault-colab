@@ -29,6 +29,18 @@ function patterns(text: string): string[] {
     .filter((l) => l !== '' && !l.startsWith('#'));
 }
 
+/**
+ * The patterns of a .gitignore for an ignore list, and the lines that an ignore
+ * list cannot have: exceptions (!), sets of characters ([a-z]) and escapes (\\).
+ * The same applies to a pattern that ignores all files, for example `*`. It is
+ * there together with exceptions, and without them nothing syncs.
+ */
+export function gitignorePatterns(text: string): { patterns: string[]; refused: string[] } {
+  const lines = [...new Set(patterns(text))];
+  const usable = (line: string) => !/^!|[[\\]/.test(line) && !/^[*/]+$/.test(line);
+  return { patterns: lines.filter(usable), refused: lines.filter((line) => !usable(line)) };
+}
+
 type Step =
   | { kind: 'char'; char: string }
   /** `?`: one character but /. */

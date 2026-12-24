@@ -103,6 +103,15 @@ export const de: Texts = {
   'repo.lfsSaved':
     'Git LFS ist gespeichert. Die Dateien dieser Typen wandern mit dem nächsten Speichern in LFS oder zurück.',
   'repo.lfsOff': 'Git LFS ist aus. Die LFS-Zeilen verlassen die .gitattributes mit dem nächsten Speichern.',
+  'gitignore.title': 'Die .gitignore des Repos',
+  'gitignore.intro':
+    'Dieses Repo hat eine .gitignore. Vault Collab liest sie beim Synchronisieren nicht. Übernimm ihre Muster deshalb in die Ignorierliste des Repos. Sonst werden die betroffenen Dateien synchronisiert und landen im Repo, zum Beispiel Einstellungen von Erweiterungen, die API-Keys enthalten können.',
+  'gitignore.refused':
+    'Diese Zeilen kann die Ignorierliste nicht abbilden. Dateien, die nur diese Zeilen ignorieren, werden synchronisiert. Eine Ausnahme (!) hat keine Wirkung, ihre Dateien bleiben ignoriert. Trage bei Bedarf unten ein anderes Muster ein.',
+  'gitignore.listDesc':
+    'Ein Muster pro Zeile. Schließt du diesen Dialog, gelten die Muster der .gitignore. Die Liste lässt sich später unter „Repo dieses Vaults verwalten“ ändern.',
+  'gitignore.use': 'Diese Dateien ignorieren',
+  'gitignore.syncAll': 'Alle Dateien synchronisieren',
   'repo.ignoreSaved':
     'Die Ignorierliste des Repos ist gespeichert. Geräte lassen diese Pfade ab ihrer nächsten Synchronisierung aus.',
   'owner.addConfirm':

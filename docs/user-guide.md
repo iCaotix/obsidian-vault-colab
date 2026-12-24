@@ -319,7 +319,8 @@ back at its path. As an alternative, the owner can stop the share and share the 
 
 **Paths a repo ignores.** The owners of a repo can list paths, for example `.trash/` or
 `*.tmp`, in **Manage this vault's repo**. These files stay on each device. They do not go to
-the other devices or to Git.
+the other devices or to Git. If a repo has a `.gitignore` when you connect it, the plugin offers
+to put its patterns on this list. After that, Vault Collab does not read the `.gitignore`.
 
 **Pictures, PDFs, audio and video in Git LFS.** An owner can set **Use Git LFS** to on in
 **Manage this vault's repo**, and change the file types. The host must accept Git LFS, for

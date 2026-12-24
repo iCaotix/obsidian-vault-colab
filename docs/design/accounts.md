@@ -80,6 +80,10 @@ These are the security rules of the admin page:
 3. **HTTPS (alternative):** the owner enters a username and a token. The service can do all that the token permits. Thus the plugin asks for a token that is limited to this repo.
 4. The service clones the repo and records the SSH key of the host. To make sure that there is write access, it pushes a probe ref `refs/vault-collab/probe` and deletes it again.
 5. An empty repo is permitted. The first sync from a vault that uses it as its root becomes the `Initial import` commit.
+6. If the repo has a `.gitignore` at its root, the plugin offers to put its patterns on the [ignore list of the repo](sync.md#rules-for-edge-cases), before the first upload. No code reads the file later. Without this step, the plugin uploads the files that Git ignored, for example `data.json` files with API keys.
+    - The answer to the verify contains the file. `gitignorePatterns` in the shared package selects the patterns. The dialog shows them as text that the user can change, together with the lines that the ignore list cannot have: exceptions (`!`), sets of characters (`[a-z]`), escapes, and a pattern that ignores all files, for example `*`.
+    - If the user closes the dialog, the patterns apply. An owner can change the list later, but an API key in the history of Git stays there.
+    - The plugin does not read a `.gitignore` in a subfolder.
 
 **Co-owners.** An owner can add a different user as an owner by username. Co-owners can use the repo as a vault root, share its folders and manage its credential. Their commits contain their own names. All owners have the same rights. Each of them can remove each other, also the owner who connected the repo.
 

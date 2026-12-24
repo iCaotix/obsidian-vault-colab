@@ -48,6 +48,7 @@ import {
   type UserInfo,
   type UsersResponse,
   type VaultInfo,
+  type VerifiedRepoInfo,
 } from '@vault-collab/shared';
 import { ApiError } from './api-error.ts';
 import type { PieceOptions, SyncApi } from './sync/types.ts';
@@ -230,7 +231,7 @@ export class ApiClient implements SyncApi {
   }
 
   /** `acceptHistory`: accept a repo if its history does not contain the last commit that the service saw. */
-  verifyRepo(repoId: number, acceptHistory = false): Promise<RepoInfo> {
+  verifyRepo(repoId: number, acceptHistory = false): Promise<VerifiedRepoInfo> {
     return this.json('POST', `/repos/${repoId}/verify`, acceptHistory ? { accept_history: true } : undefined);
   }
 
