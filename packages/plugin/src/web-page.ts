@@ -18,7 +18,7 @@ export interface WebPageEntry {
 export interface PageNote {
   /** For example `note-1`. */
   id: string;
-  /** The text in the list of notes. */
+  /** The path in the list of notes, without `.md`. A `/` separates the folders. */
   label: string;
   /** The outer HTML of its `.markdown-preview-view`. */
   html: string;
@@ -148,17 +148,59 @@ export function rootAttributes(el: HTMLElement): string {
   return parts.join(' ');
 }
 
+interface NavFolder {
+  folders: Map<string, NavFolder>;
+  notes: { id: string; name: string }[];
+}
+
+const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+
+/**
+ * The list of notes as a tree, in the order of the file explorer: the folders,
+ * then the notes. `<details>` opens and closes a folder without a script. Only
+ * the folders of the first note are open, because the page shows that note.
+ */
+function navTree(notes: PageNote[]): string {
+  const root: NavFolder = { folders: new Map(), notes: [] };
+  for (const { id, label } of notes) {
+    const names = label.split('/');
+    const name = names.pop()!;
+    let folder = root;
+    for (const part of names) {
+      let next = folder.folders.get(part);
+      if (!next) {
+        next = { folders: new Map(), notes: [] };
+        folder.folders.set(part, next);
+      }
+      folder = next;
+    }
+    folder.notes.push({ id, name });
+  }
+  const first = notes[0]?.id;
+  const holdsFirst = (folder: NavFolder): boolean =>
+    folder.notes.some((n) => n.id === first) || [...folder.folders.values()].some(holdsFirst);
+  const html = (folder: NavFolder): string =>
+    [...folder.folders]
+      .sort(([a], [b]) => byName(a, b))
+      .map(
+        ([name, child]) =>
+          `<details class="tree-item nav-folder"${holdsFirst(child) ? ' open' : ''}><summary class="tree-item-self nav-folder-title"><div class="tree-item-icon collapse-icon"></div><div class="tree-item-inner nav-folder-title-content">${escapeHtml(name)}</div></summary><div class="tree-item-children nav-folder-children">${html(child)}</div></details>`,
+      )
+      .join('') +
+    folder.notes
+      .sort((a, b) => byName(a.name, b.name))
+      .map(
+        ({ id, name }) =>
+          `<div class="tree-item nav-file"><label class="tree-item-self nav-file-title" for="show-${id}"><div class="tree-item-inner nav-file-title-content">${escapeHtml(name)}</div></label></div>`,
+      )
+      .join('');
+  return html(root);
+}
+
 /** The structure of the workspace around the notes, as in the reading view. */
 export function pageBody(notes: PageNote[]): string {
   const nav =
-    notes.length > 1
-      ? `<nav class="snapshot-nav"><div class="nav-files-container">${notes
-          .map(
-            (n) =>
-              `<div class="tree-item nav-file"><label class="tree-item-self nav-file-title" for="show-${n.id}"><div class="tree-item-inner nav-file-title-content">${escapeHtml(n.label)}</div></label></div>`,
-          )
-          .join('')}</div></nav>`
-      : '';
+    notes.length > 1 ? `<nav class="snapshot-nav"><div class="nav-files-container">${navTree(notes)}</div></nav>` : '';
   // Radio buttons and labels, not links to "#note-2". Thus the navigation needs
   // no script, and does not depend on how a browser handles anchors in a
   // sandboxed frame.
@@ -171,13 +213,17 @@ export function pageBody(notes: PageNote[]): string {
   return `${radios}<div class="app-container"><div class="horizontal-main-container"><div class="workspace">${nav}<div class="workspace-split mod-vertical mod-root"><div class="workspace-leaf mod-active"><div class="workspace-leaf-content" data-type="markdown" data-mode="preview"><div class="view-content"><div class="markdown-reading-view">${notes.map((n) => n.html).join('')}</div></div></div></div></div></div></div></div>`;
 }
 
-/** The CSS that shows the note of the selected radio button, and the list of notes. */
+/**
+ * The CSS that shows the note of the selected radio button, and marks its row in
+ * the list. A link can select a note in a closed folder. Then the folder has the mark.
+ */
 function layoutCss(notes: PageNote[]): string {
   const shown = notes
     .map(
       ({ id }) =>
         `#show-${id}:checked ~ .app-container #${id} { display: block !important; }\n` +
-        `#show-${id}:checked ~ .app-container label[for="show-${id}"] { background-color: var(--nav-item-background-active); color: var(--nav-item-color-active); }`,
+        `#show-${id}:checked ~ .app-container label[for="show-${id}"] { background-color: var(--nav-item-background-active); color: var(--nav-item-color-active); }\n` +
+        `#show-${id}:checked ~ .app-container .nav-folder:not([open]):has(label[for="show-${id}"]) > .nav-folder-title { background-color: var(--nav-item-background-active); color: var(--nav-item-color-active); }`,
     )
     .join('\n');
   return `

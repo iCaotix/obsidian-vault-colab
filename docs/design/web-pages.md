@@ -149,8 +149,8 @@ DOM. Thus the tests can run it in jsdom.
 - The page has the structure of the reading view, for example
   `body.theme-dark > div.markdown-preview-view.markdown-rendered`. Thus the selectors of the theme
   match.
-- A folder gets a list of its notes at the side, similar to the file explorer. On a narrow screen,
-  the list is above the note.
+- A folder gets a list of its notes at the side, as a tree similar to the file explorer: the
+  subfolders, then the notes. On a narrow screen, the list is above the note.
 
 ## The bundle
 
@@ -161,6 +161,9 @@ DOM. Thus the tests can run it in jsdom.
   `#note-2` do not operate in Safari in the sandboxed frame. Labels do not navigate, and thus do not
   depend on the browser. A reader cannot open a link to one note of a folder, and the back button
   does not go to the previous note.
+- **Folders in the list** are `<details>` elements, which open and close without scripts. At the
+  start, only the folders of the first note are open. A link cannot open the folder of its note.
+  Thus a closed folder gets the mark of the selected note in it.
 - **The file** (`shared/src/snapshot.ts`): the header `VCSN` with a version byte, a 12-byte random
   IV, then AES-256-GCM of the gzip of the UTF-8 document. The header is the additional data of GCM.
   Thus a change to any byte, or an incorrect key, gives an error. The code uses WebCrypto and

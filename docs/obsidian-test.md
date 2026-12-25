@@ -65,7 +65,7 @@ math, a Mermaid diagram, code, a picture, embeds, footnotes and properties.
 | Step | In | Do | Result |
 | --- | --- | --- | --- |
 | W1 | Alice | Right-click `Render test`, use **Share as web page…**, keep 1 week, click **Create link** | The dialog lists `Welcome.md`, which an embed brings into the page. After **Continue**, it shows the link and the date of deletion |
-| W2 | a browser | Open the link | The page looks as the reading view of Alice, with the list of the three notes. A click on a note in the list, and on a link to *Second note*, shows that note. The folded callout is open |
+| W2 | a browser | Open the link | The page looks as the reading view of Alice, with the three notes in a tree: `Sub folder` is closed, and a click opens and closes it. A click on a note in the list, and on a link to *Second note*, shows that note. The folded callout is open |
 | W3 | Alice | Open `Render test/Second note.md`, use the command **Share the current note as a web page** with *Never*, and **Copy link** | The clipboard contains the link. Under *Web pages* in the settings, the two pages have **Copy link**, **Update** and **Delete** |
 | W4 | Alice | Rename `Render test/Second note.md`, change its text, and click **Update** for its page. Then load its link again in the browser | The dialog shows the same link as before. The browser shows the new text. A second device of Alice, for example with **Add a device**, shows the same link and **Update** after its sync |
 | W5 | Bob | Use **Share as web page…** on a note in `Trip/`. Then, in the settings of Alice, **Delete** the first page | Bob gets a notice that only notes of his own repo can become a web page. After the deletion, the link of the first page shows that the page is not available |

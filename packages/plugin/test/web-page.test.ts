@@ -125,10 +125,31 @@ describe('the page', () => {
       ['show-note-2', false],
     ]);
     expect(Array.from(doc.querySelectorAll('nav label'), (l) => [l.getAttribute('for'), l.textContent])).toEqual([
+      ['show-note-2', 'Second'],
       ['show-note-1', 'Main <note>'],
-      ['show-note-2', 'Sub/Second'],
     ]);
     expect(doc.querySelector('.markdown-reading-view')?.children).toHaveLength(2);
+  });
+
+  it('lists the notes as a tree, the folders first, with only the folders of the first note open', () => {
+    const labels = ['A/B/Deep', 'A/Note 10', 'A/Note 2', 'C & <D>/A/Other', 'Top'];
+    const tree = labels.map((label, i): PageNote => ({ id: `note-${i + 1}`, label, html: '' }));
+    const doc = new DOMParser().parseFromString(pageBody(tree), 'text/html');
+    const rows = (parent: Element): unknown[] =>
+      Array.from(parent.children, (row) =>
+        row.matches('details')
+          ? [
+              row.querySelector(':scope > summary')?.textContent,
+              row.hasAttribute('open'),
+              rows(row.querySelector(':scope > .nav-folder-children')!),
+            ]
+          : row.textContent,
+      );
+    expect(rows(doc.querySelector('.nav-files-container')!)).toEqual([
+      ['A', true, [['B', true, ['Deep']], 'Note 2', 'Note 10']],
+      ['C & <D>', false, [['A', false, ['Other']]]],
+      'Top',
+    ]);
   });
 
   it('has no list of notes for one note', () => {
@@ -196,6 +217,18 @@ describe('the CSS of a page', () => {
   it('has a base CSS that loads nothing from other hosts and does not end its style element', () => {
     expect(BASE_CSS).not.toMatch(/<\/style/i);
     for (const url of BASE_CSS.matchAll(/url\(\s*["']?([^"')]+)/g)) expect(url[1]).toMatch(/^data:/);
+  });
+
+  it('puts the list of notes above the note on a narrow screen', () => {
+    const style = document.createElement('style');
+    style.textContent = BASE_CSS;
+    document.head.append(style);
+    const media = Array.from(style.sheet!.cssRules).find((r) => r instanceof CSSMediaRule) as CSSMediaRule;
+    style.remove();
+    expect(Array.from(media.cssRules, (r) => (r as CSSStyleRule).selectorText)).toEqual([
+      '.workspace',
+      '.snapshot-nav',
+    ]);
   });
 
   it('hides the frontmatter block and the fold controls, but not a note with properties', () => {

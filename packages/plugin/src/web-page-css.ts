@@ -10,6 +10,7 @@ const svg = (viewBox: string, path: string) =>
     `<svg xmlns='http://www.w3.org/2000/svg' viewBox='${viewBox}'><path d='${path}' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>`,
   )}")`;
 const CHECK_MARK = svg('0 0 14 14', 'M3 7.5l2.5 2.5L11 4.5');
+const CHEVRON = svg('0 0 24 24', 'M9 5l7 7-7 7');
 const EXTERNAL = svg('0 0 24 24', 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5');
 
 export const BASE_CSS = `
@@ -22,11 +23,18 @@ body { background-color: var(--background-primary); color: var(--text-normal); f
 .markdown-reading-view { flex: 1; min-height: 0; }
 
 .snapshot-nav { width: 260px; flex: none; overflow-y: auto; box-sizing: border-box; padding: var(--size-4-2); background-color: var(--background-secondary); border-inline-end: 1px solid var(--divider-color); }
-.snapshot-nav .nav-file-title { display: block; padding: var(--size-2-2) var(--size-4-2); border-radius: var(--radius-s); color: var(--nav-item-color); font-size: var(--nav-item-size); line-height: var(--line-height-tight); cursor: pointer; }
-.snapshot-nav .nav-file-title:hover { background-color: var(--nav-item-background-hover); color: var(--nav-item-color-hover); }
+.snapshot-nav .tree-item-self { display: flex; align-items: flex-start; padding: var(--size-2-2) var(--size-4-2); border-radius: var(--radius-s); color: var(--nav-item-color); font-size: var(--nav-item-size); line-height: var(--line-height-tight); cursor: pointer; }
+.snapshot-nav .tree-item-self:hover { background-color: var(--nav-item-background-hover); color: var(--nav-item-color-hover); }
+.snapshot-nav .tree-item-inner { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.snapshot-nav .nav-folder-title { list-style: none; padding-inline-start: 0; user-select: none; -webkit-user-select: none; }
+.snapshot-nav .nav-folder-title::-webkit-details-marker { display: none; }
+.snapshot-nav .nav-file-title { padding-inline-start: 18px; }
+.snapshot-nav .collapse-icon { flex: none; width: 18px; height: calc(1em * var(--line-height-tight)); background-color: var(--nav-collapse-icon-color, currentColor); -webkit-mask: ${CHEVRON} center / 10px no-repeat; mask: ${CHEVRON} center / 10px no-repeat; }
+.snapshot-nav .nav-folder[open] > .nav-folder-title > .collapse-icon { transform: rotate(90deg); }
+.snapshot-nav .nav-folder-children { margin-inline-start: 9px; padding-inline-start: 5px; border-inline-start: var(--nav-indentation-guide-width, 1px) solid var(--nav-indentation-guide-color, var(--divider-color)); }
 @media (max-width: 700px) {
-  .workspace flex-direction: column; 
-  .snapshot-nav width: auto; max-height: 30vh; border-inline-end: 0; border-bottom: 1px solid var(--divider-color); 
+  .workspace { flex-direction: column; }
+  .snapshot-nav { width: auto; max-height: 30vh; border-inline-end: 0; border-bottom: 1px solid var(--divider-color); }
 }
 
 .markdown-preview-view { box-sizing: border-box; height: 100%; overflow-y: auto; overflow-wrap: break-word; padding: var(--file-margins); font-family: var(--font-text); font-size: var(--font-text-size); line-height: var(--line-height-normal); color: var(--text-normal); background-color: var(--background-primary); tab-size: var(--indent-size); }
