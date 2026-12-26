@@ -19,6 +19,45 @@ The same decision applies to a separate part for the Git work, with the credenti
 
 The plan had a test of Git on the devices: a small Git client in the plugin can push from an Android phone and an iPad to a test server. The Git libraries for JavaScript closed Obsidian on the phone with a large vault. The history of this repo contains the full plan (`docs/encryption-plan.md`), and the branch `spikes/git-on-devices` contains the test.
 
+## Git on phones without the service
+
+**Tried and dropped:** a fork of Obsidian Git with its own Git core for devices with little memory. The aim was a smaller solution than Vault Collab: only a plugin and a Git host, without a service. The fork makes the clone of a large repo possible, but it does not solve large files. Do not try it again while the limit below is there.
+
+**The cause** is `requestUrl` of Obsidian, and not the Git code. It cannot stream. In the Android app, its native part collects the full response in memory and gives it to JavaScript as one base64 string. The code of the iOS app was not examined. One request uses all the memory at a size between 16 and 50 MiB ([Large files](large-files.md)). isomorphic-git, the library of Obsidian Git, also downloads a clone as one pack and has it in memory more than one time.
+
+**What was built:** a Git core in TypeScript that replaces isomorphic-git fully.
+
+- It uses protocol version 2 and partial clones: first the commits, then the folders of the newest commit, then the files in groups of approximately 4 MiB. Old versions of a file come when the user opens them.
+- A large push goes in parts of approximately 4 MiB through a temporary ref.
+- An interrupted clone or pull continues. A file that closes Obsidian two times is skipped on that device.
+
+**What the tests showed:** a repo with a pack of 118 MB needed 1 GB of memory with isomorphic-git, and 224 MB with the new core. This was a simulation of a phone on a computer. Obsidian on the desktop also operated correctly with the new core. There was no test on a real phone. The problems below stay also if such a test is successful.
+
+**Why it is not a solution:**
+
+- **A file is always in one response.** The Git protocol cannot divide a file, and a Git host does not do it. Thus a file above the limit of `requestUrl` does not come to the phone.
+- **A large file from the phone has no good way out.** If a user commits one, each push can close Obsidian.
+- **Git LFS does not operate** on the phone. An LFS file shows as its pointer. LFS downloads in pieces are possible, but the usual LFS upload sends the file in one request.
+- **The phone does the difficult work:** packs, merges and interrupted transfers, with little memory, while the system can stop the app at any time. The core must also operate with the limits of each Git host.
+- **The fork must follow Obsidian Git,** which changes frequently in the same files.
+- Live editing, and shared folders for people without access to the repo, need a service in any case.
+
+These ways around the limit were also examined:
+
+| Way | Result |
+| --- | --- |
+| Git as WebAssembly | It needs the same large download through `requestUrl`. wasm-git closed Obsidian on the Android phone in the test for the [sealed repos](#sealed-repos) |
+| A different JavaScript library | just-git also closed Obsidian on the Android phone in that test |
+| A large file as a sequence of Git deltas, each with the next 4 MiB | A test with 100 MB operated with plain Git and Gitea. But the server keeps each version until its next cleanup, here 1.36 GB. There was no test with GitHub. It helps only for uploads |
+| A replacement of `requestUrl` by the plugin | The memory is used in the native code, which a plugin cannot change |
+| `downloadFile` in the native code of the Android app | It writes to the disk without the memory limit, but it is not in the plugin API. It has no `POST`, which Git needs for packs, and no upload |
+
+**The solution is the service.** It does the Git work, and the devices exchange only small pieces with it, in the two directions.
+
+**A new reason** to examine this again is a `requestUrl` that reads from a file and writes to a file.
+
+The code of the fork was not published and is deleted.
+
 ## Sync and Git
 
 - A store for the content on the service, for example a change log, with Git only as an export. Git is the store, because the users own their content and it has an unlimited history.
