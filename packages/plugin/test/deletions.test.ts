@@ -169,6 +169,7 @@ describe('many deletions on a device, with the service', () => {
       state,
       status: testStatus().status,
       isLive: () => false,
+      written: async () => {},
       remoteMoved: () => {},
     });
     const paths = ['a.md', 'b.md', 'c.md', 'd.md', 'keep.md'];

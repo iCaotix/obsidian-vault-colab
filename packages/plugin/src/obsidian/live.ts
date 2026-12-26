@@ -22,6 +22,8 @@ export class LiveNotes {
   private readonly syncSoon: () => void;
   /** A live note gets its new name immediately after a rename. */
   private readonly renameListeners = new Set<(from: string) => void>();
+  /** The write of a renamed note into its file, until it is complete. */
+  private writing: Promise<void> = Promise.resolve();
   /** Mobile: an icon in the header of the active note while it is live. A tap shows who else is in the note. */
   private action: { view: MarkdownView; el: HTMLElement; text: string } | null = null;
 
@@ -74,8 +76,21 @@ export class LiveNotes {
     return this.managers.find(path);
   }
 
-  renamed(oldPath: string): void {
+  /**
+   * Obsidian writes the text of an editor into the file some seconds after an
+   * edit. For a renamed note, that is too late: the note is new at its path, and
+   * the sync sends the file. The service then gets an old text from the sync and
+   * the text of the editor from the live note, which is a conflict.
+   */
+  renamed(path: string, oldPath: string): void {
+    const write = saveEditors(this.core.app, [path]).catch(() => undefined);
+    this.writing = Promise.all([this.writing, write]).then(() => undefined);
     for (const listener of [...this.renameListeners]) listener(oldPath);
+  }
+
+  /** Resolves when the files of the renamed notes contain the text of their editors. */
+  written(): Promise<void> {
+    return this.writing;
   }
 
   /** `fresh` closes the sockets and opens new ones. */

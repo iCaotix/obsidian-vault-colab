@@ -294,6 +294,21 @@ describe('offline edits', () => {
     phone.manager.release(note);
   });
 
+  it('tell when the service has the last edits, or that the connection stopped before that', async () => {
+    const note = await phone.manager.open(mounts.alice, 'List.md', 'List.md');
+    expect(await settled(note)).toBe(true);
+    expect(note.whenConfirmed(3000)).toBeNull();
+    const before = note.text.toString();
+    note.text.insert(note.text.length, 'x');
+    expect(await note.whenConfirmed(3000)).toBe(true);
+    note.text.delete(before.length, 1);
+    expect(await note.whenConfirmed(3000)).toBe(true);
+    note.text.insert(before.length, 'lost');
+    const lost = note.whenConfirmed(3000);
+    cutConnections();
+    expect(await lost).toBe(false);
+  });
+
   it('keep an edit that was not confirmed when the user closed the note', async () => {
     const note = await phone.manager.open(mounts.alice, 'List.md', 'List.md');
     expect(await settled(note)).toBe(true);

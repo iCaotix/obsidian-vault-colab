@@ -316,4 +316,43 @@ describe('the live editor binding', () => {
     expect(renamed.others.toString()).toBe('typed\nmore\n');
     expect(old.others.toString()).toBe('typed\n');
   });
+
+  it('keeps a renamed note live until the service has the last edits, and then records them as the base', async () => {
+    const old = liveNote('Draft.md', 'typed\n');
+    notes.set('Draft.md', old.note);
+    file = 'Draft.md';
+    const v = editor('typed\n');
+    await settle();
+    type(v, 6, 'last words\n');
+    old.note.track(false);
+    file = 'Final.md';
+    for (const listener of [...renamers]) listener('Draft.md');
+    await settle();
+    expect(released).toEqual([]);
+    expect(remembered).toEqual([]);
+
+    // A different user types before the answer. That text is not from this device.
+    old.others.insert(0, 'theirs\n');
+    old.note.track(true);
+    await settle();
+    expect(released).toEqual(['Draft.md']);
+    expect(remembered).toEqual([['Draft.md', 'typed\nlast words\n']]);
+  });
+
+  it('records only the confirmed text when the connection ends before the answer', async () => {
+    const old = liveNote('Draft.md', 'typed\n');
+    notes.set('Draft.md', old.note);
+    file = 'Draft.md';
+    const v = editor('typed\n');
+    await settle();
+    type(v, 6, 'last words\n');
+    old.note.track(false);
+    file = 'Final.md';
+    for (const listener of [...renamers]) listener('Draft.md');
+    await settle();
+    old.note.ended = 'offline';
+    old.note.stopWaiting();
+    await settle();
+    expect(remembered).toEqual([['Draft.md', 'typed\n']]);
+  });
 });

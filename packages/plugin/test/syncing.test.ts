@@ -26,7 +26,11 @@ beforeEach(() => {
 /** `sync` is the engine, for one mount. */
 function setup(
   sync: (m: MountContext) => Partial<MountResult> | Promise<Partial<MountResult>> = () => ({}),
-  o: Parameters<typeof testCore>[0] & { states?: Record<number, MountState>; answers?: DeletionAnswers[] } = {},
+  o: Parameters<typeof testCore>[0] & {
+    states?: Record<number, MountState>;
+    answers?: DeletionAnswers[];
+    written?: Promise<void>;
+  } = {},
 ) {
   const { core, saved, commands } = testCore(o);
   const { lines, status } = testStatus();
@@ -45,6 +49,7 @@ function setup(
     state,
     status,
     isLive: (path: string) => path === 'Live.md',
+    written: () => o.written ?? Promise.resolve(),
     remoteMoved: () => moved++,
     deletions: {
       take: () => answers.shift() ?? { approved: new Set(), restore: new Set() },
@@ -85,6 +90,17 @@ describe('a sync of the vault', () => {
     expect(syncing.failed).toBe(false);
     expect(lines.at(-1)).toBeUndefined();
     expect(shown).toEqual([]);
+  });
+
+  it('waits until the files of the renamed notes contain the text of their editors', async () => {
+    let write = () => {};
+    const { syncing, runs } = setup(undefined, { written: new Promise((resolve) => (write = resolve)) });
+    const sync = syncing.sync(true);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(runs).toEqual([]);
+    write();
+    await sync;
+    expect(runs).toHaveLength(3);
   });
 
   it('never runs two times at once', async () => {

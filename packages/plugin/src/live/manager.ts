@@ -52,6 +52,7 @@ export class LiveNote {
   /** The keys of the later texts of this device, until the service has all its changes. */
   private readonly sent = new Set<string>();
   private readonly listeners = new Set<(note: LiveNote) => void>();
+  private readonly waiting = new Set<() => void>();
 
   constructor(id: string, path: string, mode: ShareMode, provider: (note: LiveNote) => HocuspocusProvider) {
     this.id = id;
@@ -66,7 +67,30 @@ export class LiveNote {
     if (confirmed) {
       this.synced = text;
       this.sent.clear();
+      this.stopWaiting();
     } else this.sent.add(textKey(text));
+  }
+
+  /**
+   * Null when there is nothing to wait for. If not, the promise resolves when
+   * the service has all the changes of this device, when the note ends, or after
+   * `ms`. It gives true only if the service has the changes.
+   */
+  whenConfirmed(ms: number): Promise<boolean> | null {
+    if (this.ended || this.synced === this.text.toString()) return null;
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        this.waiting.delete(done);
+        resolve(this.sent.size === 0);
+      };
+      const timer = setTimeout(done, ms);
+      this.waiting.add(done);
+    });
+  }
+
+  stopWaiting(): void {
+    for (const done of [...this.waiting]) done();
   }
 
   /**
@@ -280,6 +304,7 @@ export class LiveManager {
     this.notes.delete(note.id);
     this.ready.delete(note.id);
     note.provider.destroy();
+    note.stopWaiting();
     note.changed();
     note.ydoc.destroy();
     if (reason !== 'closed') this.opts.ended?.(note, reason);

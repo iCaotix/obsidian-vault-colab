@@ -25,6 +25,8 @@ export interface SyncingParts {
   status: StatusBar;
   /** The changes of a live note go to the other devices through the service. */
   isLive(path: string): boolean;
+  /** The sync reads the files. This waits for the text of the renamed notes. */
+  written(): Promise<void>;
   /** A different device changed the working copy of a mount. */
   remoteMoved(): void;
   deletions: Deletions;
@@ -94,6 +96,7 @@ export class Syncing {
         this.notify(quiet, me ? t('sync.vaultGone') : noMe());
         return null;
       }
+      await this.parts.written();
       // Renames that occur during this run are after these.
       const synced = settings.pendingRenames.length;
       const answers = this.parts.deletions.take();

@@ -76,6 +76,9 @@ function liveExtensions(host: LiveEditorHost, note: LiveNote): Extension {
   ];
 }
 
+/** The maximum time that a closed or renamed note stays live, until the service has the last edits. */
+const CONFIRM_MS = 5_000;
+
 const RETRY_MS = [2_000, 5_000, 15_000, 30_000, 60_000];
 
 export function liveEditor(host: LiveEditorHost): Extension {
@@ -208,11 +211,22 @@ export function liveEditor(host: LiveEditorHost): Extension {
       this.stopListening = null;
       const note = this.note;
       this.note = null;
-      if (note && this.path) void host.rememberBase(this.path, note.synced).catch(() => {});
-      if (note) {
-        if (!this.destroyed) this.view.dispatch({ effects: compartment.reconfigure([]) });
+      if (!note) return;
+      if (!this.destroyed) this.view.dispatch({ effects: compartment.reconfigure([]) });
+      const path = this.path;
+      const close = (base: string) => {
+        if (path) void host.rememberBase(path, base).catch(() => {});
         host.release(note);
-      }
+      };
+      // While the note is live, no sync changes its path. If it ended now, the
+      // next sync would not know that the last edits are from this device. After
+      // a rename, the note would then come back with its old name. Edits of other
+      // users during the wait are not in the editor. Thus they are not in the base.
+      const { synced } = note;
+      const text = note.text.toString();
+      const confirmed = note.whenConfirmed(CONFIRM_MS);
+      if (confirmed) void confirmed.then((ok) => close(ok ? text : synced));
+      else close(synced);
     }
 
     private scheduleRetry(path: string): void {

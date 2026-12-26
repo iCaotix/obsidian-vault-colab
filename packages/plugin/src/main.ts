@@ -89,6 +89,7 @@ export default class VaultCollabPlugin extends Plugin {
       state,
       status: this.status,
       isLive: (path) => this.live.find(path) !== null,
+      written: () => this.live.written(),
       remoteMoved: () => this.auto.remoteChanged(),
     });
     const saving = new Saving(core, syncing);
@@ -247,7 +248,7 @@ export default class VaultCollabPlugin extends Plugin {
     );
     this.registerEvent(
       this.app.vault.on('rename', (file, oldPath) => {
-        this.live.renamed(oldPath);
+        this.live.renamed(file.path, oldPath);
         void shares.renamed(file, oldPath);
         void webPages.renamed(file, oldPath);
       }),

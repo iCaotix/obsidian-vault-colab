@@ -119,6 +119,7 @@ class Device {
       state,
       status: testStatus().status,
       isLive: (path: string) => this.live.find(path) !== null,
+      written: () => this.live.written(),
       remoteMoved: () => {},
       deletions: { take: () => ({ approved: new Set(), restore: new Set() }), synced: noWait },
     } as unknown as SyncingParts);
@@ -199,7 +200,7 @@ class Device {
     await this.disk.rename(from, to);
     this.core.settings.pendingRenames = recordRename(this.core.settings.pendingRenames, from, to);
     if (this.editor?.info.file.path === from) this.editor.info.file.path = to;
-    this.live.renamed(from);
+    this.live.renamed(to, from);
   }
 
   /** The app or the network comes back. */
