@@ -157,6 +157,7 @@ The tests start their services from one fixture, `test/service.ts`. Each `descri
 - Rows are directly in the dialog, and never in their own box. Obsidian removes the padding from the first row and the last row of a box. Rows that show and hide change one by one.
 - A row with a text area, a URL or three controls is `stacked`. Its controls go below its text at all widths.
 - Headings use `setHeading()`.
+- The keyboard of a phone is above the page, and Obsidian gives its height in `--keyboard-height`. The dialogs end above the keyboard, and `keepFieldVisible` in `modals/form.ts` scrolls to the field with the focus.
 - On a phone, controls share a line if they fit, and wrap if they do not. The test for this is German at a width of 320 px, because the German texts are longer.
 
 ## Upgrades

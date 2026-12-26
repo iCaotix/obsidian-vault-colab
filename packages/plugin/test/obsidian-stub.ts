@@ -26,6 +26,6 @@ export const editorInfoField = StateField.define<{ file: { path: string } | null
   create: () => ({ file: null }),
   update: (info) => info,
 });
-export const Platform = { isMobile: false };
+export const Platform = { isMobile: false, isPhone: false };
 export const getLanguage = () => 'en';
 export { parse as parseYaml } from 'yaml';

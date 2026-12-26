@@ -1,4 +1,4 @@
-import { type App, type ButtonComponent, Modal, Notice, type Setting } from 'obsidian';
+import { type App, type ButtonComponent, Modal, Notice, Platform, type Setting } from 'obsidian';
 import { t } from '../../i18n/index.ts';
 
 /** The scope of the rules in styles.css, for dialogs and for the settings tab. */
@@ -56,6 +56,21 @@ export function enterSubmits(modal: Modal): void {
   });
 }
 
+/**
+ * On a phone, the keyboard makes the dialog lower (styles.css). The browser does
+ * not scroll then, and the field with the focus can be outside the visible part.
+ * Call this after open(), because the dialog can move to a different window.
+ */
+export function keepFieldVisible(modal: Modal): void {
+  if (!Platform.isPhone) return;
+  const { win } = modal.contentEl;
+  new (win as Window & typeof globalThis).ResizeObserver(() => {
+    const field = modal.contentEl.doc.activeElement;
+    if (field?.matches('input, textarea') && modal.contentEl.contains(field))
+      field.scrollIntoView({ block: 'nearest' });
+  }).observe(modal.contentEl);
+}
+
 const TEXT_TYPES = new Set(['text', 'password', 'number', 'url', 'email', 'search']);
 
 export abstract class FormModal<T> extends Modal {
@@ -73,6 +88,11 @@ export abstract class FormModal<T> extends Modal {
       this.resolve = resolve;
       this.open();
     });
+  }
+
+  override open(): void {
+    super.open();
+    keepFieldVisible(this);
   }
 
   protected finish(value: T | null): void {

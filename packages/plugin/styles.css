@@ -23,6 +23,13 @@
   overflow-wrap: anywhere;
 }
 
+/* The keyboard of a phone is above the page. Obsidian makes room for it only in
+   some windows, and never makes a high dialog lower. */
+.is-phone .modal-container:has(> .vault-collab) {
+  bottom: var(--keyboard-height);
+  --dialog-max-height: calc(100vh - var(--safe-area-inset-top) - var(--keyboard-height));
+}
+
 /* A long title wraps and does not go below the close button. */
 .is-phone .vault-collab .modal-title {
   max-width: calc(100vw - 150px);
