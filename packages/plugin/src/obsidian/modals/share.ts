@@ -40,7 +40,7 @@ const accessChoice = (d: DropdownComponent, mode: ShareMode) =>
   d.addOption('rw', t('access.canEdit')).addOption('ro', t('access.readOnly')).setValue(mode);
 
 export function shareControls(row: Setting, share: OwnedShareInfo, actions: SharingActions, done?: () => void): void {
-  row.settingEl.addClass('vault-collab-person');
+  row.settingEl.addClass('vault-collab-list-row');
   row
     .setDesc(stateText(share.state))
     .addDropdown((d) =>

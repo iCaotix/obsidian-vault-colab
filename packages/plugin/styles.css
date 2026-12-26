@@ -121,13 +121,13 @@ body:not(.is-phone)
 }
 
 /* Obsidian does not stack the rows of a list. */
-.is-phone .modal .vault-collab .setting-group.mod-list .setting-items .setting-item.vault-collab-person {
+.is-phone .modal .vault-collab .setting-group.mod-list .setting-items .setting-item.vault-collab-list-row {
   flex-direction: column;
   align-items: stretch;
   padding-block: var(--size-4-4);
 }
 
-.is-phone .modal .vault-collab .setting-group.mod-list .setting-items .vault-collab-person > .setting-item-control {
+.is-phone .modal .vault-collab .setting-group.mod-list .setting-items .vault-collab-list-row > .setting-item-control {
   width: 100%;
 }
 
@@ -160,15 +160,43 @@ body:not(.is-phone)
   gap: var(--size-4-2);
 }
 
-.vault-collab-file-line > input[type="checkbox"] {
+.vault-collab-tick {
   flex: none;
+  display: flex;
+}
+
+.vault-collab-tick > input[type="checkbox"] {
   margin: 0.2em 0 0;
+}
+
+/* The box is as high as its line. The area for a finger also includes the space around the box. */
+.is-mobile .vault-collab-tick {
+  --checkbox-size: 24px;
+  margin: calc(-1 * var(--size-4-2)) calc(-1 * var(--size-4-2)) calc(-1 * var(--size-4-3)) calc(-1 * var(--size-4-4));
+  padding: var(--size-4-2) var(--size-4-2) var(--size-4-3) var(--size-4-4);
+}
+
+.is-mobile .vault-collab-tick > input[type="checkbox"] {
+  margin: 0;
 }
 
 .vault-collab-file-info {
   flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* A long button gets its own line. Next to it, the text would be only some words wide. */
+.is-phone .vault-collab-file-line:has(> button) {
+  flex-wrap: wrap;
+}
+
+.is-phone .vault-collab-file-line:has(> button) > .vault-collab-file-info {
+  flex: 1 1 14em;
+}
+
+.is-phone .vault-collab-file-button {
+  flex: 1 1 auto;
 }
 
 .vault-collab-file-details {

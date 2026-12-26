@@ -375,6 +375,7 @@ export class VaultCollabSettingTab extends PluginSettingTab {
 
   private webPage(row: Setting, page: OwnSnapshotInfo): void {
     const { webPages } = this.parts;
+    row.settingEl.addClass('vault-collab-list-row');
     const link = webPages.link(page);
     if (link) row.addButton((b) => copyButton(b, t('button.copyLink'), () => link));
     if (webPages.canUpdate(page)) row.addButton(button(t('webPages.update'), () => webPages.update(page)));
@@ -388,7 +389,7 @@ export class VaultCollabSettingTab extends PluginSettingTab {
   }
 
   private sharedWithYou(row: Setting, share: IncomingShare): void {
-    row.settingEl.addClass('vault-collab-person');
+    row.settingEl.addClass('vault-collab-list-row');
     if (share.folder === null && this.core.currentVault())
       row.addButton(button(t('accept.add'), () => this.parts.shares.acceptShares(share)));
     row.addButton(button(t('shares.leave'), () => this.parts.shares.leave(share), 'delete'));

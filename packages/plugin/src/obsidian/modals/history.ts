@@ -15,7 +15,7 @@ import { expandable, FileRows, Ticks } from './previews.ts';
 
 const when = (at: string) => new Date(at).toLocaleString();
 const rowButton = (line: HTMLElement, text: string, run: () => void) =>
-  line.createEl('button', { text }).addEventListener('click', run);
+  line.createEl('button', { text, cls: 'vault-collab-file-button' }).addEventListener('click', run);
 
 /** The versions of one file. The answer is the version to restore. */
 export class FileHistoryModal extends FormModal<FileVersionInfo> {

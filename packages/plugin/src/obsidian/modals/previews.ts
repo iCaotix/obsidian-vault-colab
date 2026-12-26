@@ -122,7 +122,9 @@ export class Ticks {
 
   /** At the start of the line. */
   add(line: HTMLElement, set: (ticked: boolean) => void): void {
-    const box = line.createEl('input', { type: 'checkbox', prepend: true });
+    // The label makes the area for a finger larger than the box.
+    const label = line.createEl('label', { cls: 'vault-collab-tick', prepend: true });
+    const box = label.createEl('input', { type: 'checkbox' });
     box.addEventListener('change', () => set(box.checked));
     this.boxes.push({ box, set });
   }
