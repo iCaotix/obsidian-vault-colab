@@ -19,6 +19,7 @@ export class Notice {
 export class TFile {}
 export class TFolder {}
 export class MarkdownView {}
+export class ItemView {}
 export class FileView {}
 export class TextFileView {}
 /** The file that an editor shows. A test sets it with `init`. */

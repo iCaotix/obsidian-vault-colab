@@ -31,6 +31,22 @@ export function statusText(s: {
   return t('status.synced', { time: s.lastSync.toLocaleTimeString(), unsaved: unsaved + held, paused });
 }
 
+/**
+ * The icon in the header of the note on a phone. Null when nothing needs the
+ * user. Only the first of these conditions shows, because the menu shows all.
+ */
+export function statusIcon(s: {
+  loggedIn: boolean;
+  unsaved: number;
+  pause: Pause | null;
+  held: number;
+}): string | null {
+  if (!s.loggedIn) return null;
+  if (s.held > 0) return 'trash-2';
+  if (s.pause) return 'pause';
+  return s.unsaved > 0 ? 'save' : null;
+}
+
 /** '' when the note is not live. */
 export function liveStatusText(note: { others(): string[]; mode: 'rw' | 'ro' } | null): string {
   if (!note) return '';

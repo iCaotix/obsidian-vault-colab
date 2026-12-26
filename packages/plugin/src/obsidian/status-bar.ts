@@ -1,7 +1,8 @@
-import { Menu, Notice } from 'obsidian';
+import { ItemView, Menu, Notice, Platform } from 'obsidian';
 import { t } from '../i18n/index.ts';
-import { activePause, type Pause, statusText, unsavedTotal } from '../status.ts';
+import { activePause, type Pause, statusIcon, statusText, unsavedTotal } from '../status.ts';
 import type { Core } from './core.ts';
+import { HeaderIcon } from './header-icon.ts';
 
 export interface StatusActions {
   showUnsaved(): void;
@@ -19,6 +20,7 @@ export class StatusBar {
   /** The files that are synced but not saved, in all the mounts of the vault, at the last check. */
   private unsaved = 0;
   private resumeTimer: number | null = null;
+  private readonly icon = new HeaderIcon((e) => this.menu(e));
 
   constructor(core: Core, el: HTMLElement, actions: StatusActions) {
     this.core = core;
@@ -37,15 +39,33 @@ export class StatusBar {
       this.el.setText(t('status.text', { text }));
       return;
     }
-    this.el.setText(
-      statusText({
-        loggedIn: this.core.settings.token !== null,
-        lastSync: this.lastSync,
-        unsaved: this.unsaved,
-        pause: this.paused(),
-        held: this.held(),
-      }),
-    );
+    this.el.setText(statusText(this.state()));
+    this.renderIcon();
+  }
+
+  private state() {
+    return {
+      loggedIn: this.core.settings.token !== null,
+      lastSync: this.lastSync,
+      unsaved: this.unsaved,
+      pause: this.paused(),
+      held: this.held(),
+    };
+  }
+
+  /** Obsidian mobile has no status bar. There, the open note has an icon while something needs the user. */
+  renderIcon(): void {
+    if (!Platform.isMobile) return;
+    const { workspace } = this.core.app;
+    // Not the active view: it can be in a sidebar.
+    const view = workspace.getMostRecentLeaf(workspace.rootSplit)?.view;
+    const state = this.state();
+    this.icon.show(view instanceof ItemView ? view : null, statusIcon(state), statusText(state));
+  }
+
+  close(): void {
+    this.stop();
+    this.icon.remove();
   }
 
   synced(at: Date): void {
@@ -101,13 +121,16 @@ export class StatusBar {
     );
   }
 
-  stop(): void {
+  private stop(): void {
     if (this.resumeTimer !== null) window.clearTimeout(this.resumeTimer);
     this.resumeTimer = null;
   }
 
   menu(e: MouseEvent): void {
     const menu = new Menu();
+    // One line for each part, because a phone cuts a long line.
+    if (Platform.isMobile)
+      for (const part of statusText(this.state()).split(' · ')) menu.addItem((i) => i.setTitle(part).setIsLabel(true));
     if (this.held() > 0) {
       menu.addItem((i) => i.setTitle(t('command.reviewDeletions')).onClick(() => this.actions.reviewDeletions()));
       menu.addSeparator();

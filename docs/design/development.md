@@ -134,13 +134,14 @@ The tests start their services from one fixture, `test/service.ts`. Each `descri
     - `syncing.ts`: the sync of the vault and its messages
     - `saving.ts`: Save, the list of unsaved files and Revert all
     - `history.ts`: the file history, the deleted files and the undo of a save
-    - `status-bar.ts`: the status bar and the pause of automatic sync
+    - `status-bar.ts`: the status bar, its icon on a phone, and the pause of automatic sync
+    - `header-icon.ts`: an icon in the header of a view on a phone
     - `live.ts`, `events.ts`, `folder-marks.ts` and `settings-tab.ts`
 
   Each part gets the core and only the other parts that it calls. `obsidian/modals/` contains one file for each dialog.
 - Texts and decisions that do not use Obsidian are functions with tests:
     - `sync-report.ts`: the sync report, and the texts for a pause and for lost push access
-    - `status.ts`: the line in the status bar
+    - `status.ts`: the line in the status bar, and the icon on a phone
     - `alerts.ts`: the alerts for the size and the history
     - `review.ts`: the confirmation of a revert
     - `shares.ts`: the share status of a folder, the effect of a rename, and the recipients that the share dialog suggests

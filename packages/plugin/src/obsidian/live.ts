@@ -9,6 +9,7 @@ import { liveRefused, liveUser } from '../live/user.ts';
 import { liveStatusText } from '../status.ts';
 import type { AdapterState } from './adapters.ts';
 import type { Core } from './core.ts';
+import { HeaderIcon } from './header-icon.ts';
 import { saveEditors } from './open-tabs.ts';
 
 // Live co-editing in Obsidian (docs/design/live-editing.md). The status of the
@@ -25,7 +26,7 @@ export class LiveNotes {
   /** The write of a renamed note into its file, until it is complete. */
   private writing: Promise<void> = Promise.resolve();
   /** Mobile: an icon in the header of the active note while it is live. A tap shows who else is in the note. */
-  private action: { view: MarkdownView; el: HTMLElement; text: string } | null = null;
+  private readonly icon = new HeaderIcon((_, text) => new Notice(text));
 
   constructor(core: Core, state: AdapterState, el: HTMLElement, syncSoon: () => void) {
     this.core = core;
@@ -100,7 +101,7 @@ export class LiveNotes {
 
   close(): void {
     this.managers.closeAll();
-    this.action?.el.remove();
+    this.icon.remove();
   }
 
   /**
@@ -165,22 +166,7 @@ export class LiveNotes {
     const path = this.core.app.workspace.getActiveFile()?.path;
     const text = liveStatusText(path ? this.managers.find(path) : null);
     this.el.setText(text ? `● ${text}` : '');
-    if (Platform.isMobile) this.renderAction(text);
-  }
-
-  private renderAction(text: string): void {
-    const view = this.core.app.workspace.getActiveViewOfType(MarkdownView);
-    if (this.action && (!text || this.action.view !== view)) {
-      this.action.el.remove();
-      this.action = null;
-    }
-    if (!text || !view) return;
-    if (!this.action) {
-      const action = { view, el: null as unknown as HTMLElement, text };
-      action.el = view.addAction('users', text, () => new Notice(action.text));
-      this.action = action;
-    }
-    this.action.text = text;
-    this.action.el.setAttribute('aria-label', text);
+    if (Platform.isMobile)
+      this.icon.show(this.core.app.workspace.getActiveViewOfType(MarkdownView), text ? 'users' : null, text);
   }
 }

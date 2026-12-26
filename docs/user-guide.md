@@ -78,6 +78,10 @@ each repo. All other users with access get your change in some seconds, but the 
 in Git at that time. It is **unsaved**. The status bar shows the number of unsaved files, for
 example `3 unsaved`.
 
+A phone or tablet has no status bar. There, the open note has an icon at the top while something
+needs you: a bin while deletions wait, a pause sign while automatic sync is paused, or a disk
+while there are unsaved files. Tap the icon to see the numbers and the menu of the status bar.
+
 **Save** is a command and also a button in the ribbon. It commits all the unsaved changes of
 the vault to the branch of the repo, as one commit. The author is the user who changed the
 most. The other users who made changes are co-authors. You can set Mod-S as the hotkey for

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setLanguage } from '../src/i18n/index.ts';
-import { activePause, liveStatusText, statusText, transferText, unsavedTotal } from '../src/status.ts';
+import { activePause, liveStatusText, statusIcon, statusText, transferText, unsavedTotal } from '../src/status.ts';
 
 beforeEach(() => setLanguage('en'));
 
@@ -34,6 +34,17 @@ describe('statusText', () => {
     expect(statusText({ loggedIn: true, lastSync: synced, unsaved: 0, pause: null, held: 25 })).toBe(
       `Vault Collab: synced ${synced.toLocaleTimeString()} · 25 deletions wait`,
     );
+  });
+});
+
+describe('statusIcon', () => {
+  it('shows what needs the user: first the waiting deletions, then the pause, then the unsaved files', () => {
+    const all = { loggedIn: true, held: 25, pause: { until: null }, unsaved: 3 };
+    expect(statusIcon(all)).toEqual('trash-2');
+    expect(statusIcon({ ...all, held: 0 })).toEqual('pause');
+    expect(statusIcon({ ...all, held: 0, pause: null })).toEqual('save');
+    expect(statusIcon({ ...all, held: 0, pause: null, unsaved: 0 })).toBeNull();
+    expect(statusIcon({ ...all, loggedIn: false })).toBeNull();
   });
 });
 

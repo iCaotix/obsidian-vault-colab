@@ -72,11 +72,16 @@ export default class VaultCollabPlugin extends Plugin {
       syncSoon: () => this.auto.now(),
     });
     this.registerDomEvent(statusEl, 'click', (e) => this.status.menu(e));
-    this.register(() => this.status.stop());
+    this.register(() => this.status.close());
 
     this.live = new LiveNotes(core, state, this.addStatusBarItem(), () => this.auto.now());
     this.registerEditorExtension(this.live.editorExtension());
-    this.registerEvent(this.app.workspace.on('active-leaf-change', () => this.live.render()));
+    this.registerEvent(
+      this.app.workspace.on('active-leaf-change', () => {
+        this.live.render();
+        this.status.renderIcon();
+      }),
+    );
 
     const deletions = new Deletions(core, {
       syncNow: () => syncing.syncNow(),

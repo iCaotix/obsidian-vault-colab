@@ -64,6 +64,6 @@ These suggested settings are decided against:
 Each update of Obsidian can break them.
 
 - The `raw` event of the vault for changes in `.obsidian/`.
-- The status button on a phone.
+- The floating status button on a phone. The icon in the header of the open note uses the public API ([Working copy and Save](working-copy.md)).
 - The function that keeps the phone on.
 - Backups into File recovery.
