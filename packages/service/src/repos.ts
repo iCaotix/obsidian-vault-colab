@@ -14,6 +14,7 @@ import { LfsClient, lfsEndpoint } from './git/lfs.ts';
 import {
   BareRepo,
   contentSize,
+  fileCount,
   HOST_WORK_REF,
   type Identity,
   PushRejectedError,
@@ -60,6 +61,7 @@ export interface WorkMove {
 export class RepoManager {
   private readonly mutex = new KeyedMutex();
   private readonly lastFetch = new Map<number, number>();
+  private readonly lastRenames = new Map<number, { work: string; renames: ReadonlyMap<string, string> }>();
   private readonly db: Db;
   private readonly config: Config;
   readonly backups: WorkBackups;
@@ -615,7 +617,7 @@ export class RepoManager {
           : saver
             ? { name: saver.author_name, email: saver.author_email }
             : this.ident;
-        const n = changes.length;
+        const n = fileCount(changes, await this.renames(row.id, repo, work.commit!));
         const files = `${n} ${n === 1 ? 'file' : 'files'}`;
         const own = message?.replace(/\r\n?/g, '\n').trim();
         const subject = own
@@ -674,6 +676,7 @@ export class RepoManager {
       let work = await this.work(row, repo, await repo.head());
       const changes = (await unsavedChanges(repo, work)).filter((c) => select(c.path));
       if (changes.length === 0) return { head: work.commit, reverted: 0 };
+      const reverted = fileCount(changes, await this.renames(row.id, repo, work.commit!));
       work = await revert(repo, work, changes, this.ident);
       forgetChanges(
         this.db,
@@ -682,7 +685,7 @@ export class RepoManager {
       );
       this.noteWork(row.id, work.commit);
       this.backups.schedule(row.id);
-      return { head: work.commit, reverted: changes.length };
+      return { head: work.commit, reverted };
     });
   }
 
@@ -708,6 +711,19 @@ export class RepoManager {
       .filter((u) => u !== undefined);
   }
 
+  /**
+   * The renames among the unsaved changes in `work`, a commit of the working
+   * copy. The devices ask for the number of unsaved files frequently. Thus the
+   * result for the last commit of each repo stays in memory.
+   */
+  async renames(repoId: number, repo: BareRepo, work: string): Promise<ReadonlyMap<string, string>> {
+    const known = this.lastRenames.get(repoId);
+    if (known?.work === work) return known.renames;
+    const renames = await repo.renames(await repo.parentOf(work), work);
+    this.lastRenames.set(repoId, { work, renames });
+    return renames;
+  }
+
   /** Without a fetch and for all states of the repo. A disconnect deletes these changes. */
   async unsavedCount(row: RepoRow): Promise<number> {
     return this.mutex.run(String(row.id), async () => {
@@ -715,7 +731,8 @@ export class RepoManager {
       const repo = new BareRepo(this.dir(row.id), row.branch, { kind: 'none' });
       const commit = await repo.resolve(WORK_REF);
       if (!commit) return 0;
-      return (await unsavedChanges(repo, { commit, base: await repo.parentOf(commit) })).length;
+      const changes = await unsavedChanges(repo, { commit, base: await repo.parentOf(commit) });
+      return fileCount(changes, await this.renames(row.id, repo, commit));
     });
   }
 
@@ -791,6 +808,7 @@ export class RepoManager {
   async removeClone(id: number): Promise<void> {
     await this.mutex.run(String(id), () => rm(this.dir(id), { recursive: true, force: true }));
     this.lastFetch.delete(id);
+    this.lastRenames.delete(id);
   }
 }
 

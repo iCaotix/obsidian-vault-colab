@@ -490,12 +490,13 @@ export interface RevertRequest {
 
 export interface RevertResponse {
   head: string | null;
+  /** The number of files. A rename is one file. */
   reverted: number;
 }
 
 export interface SaveResponse {
   head: string | null;
-  /** The number of files in the commit. If it is 0, there is no commit. */
+  /** The number of files in the commit. A rename is one file. If it is 0, there is no commit. */
   saved: number;
   /** The new commit on the branch, or null. */
   commit: string | null;
@@ -592,6 +593,7 @@ export interface RestoreResponse {
 
 /** GET /vaults/{id}/heads, for the checks of automatic sync. */
 export interface HeadsResponse {
+  /** `unsaved` is the number of files. A rename is one file. */
   mounts: { id: number; head: string | null; unsaved: number }[];
 }
 

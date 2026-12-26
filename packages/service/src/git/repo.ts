@@ -51,6 +51,14 @@ export interface TreeChange {
   newMode: string | null;
 }
 
+/** A rename is one file, as in the list of the unsaved files. `renames` is from the new path to the old path. */
+export function fileCount(changes: readonly TreeChange[], renames: ReadonlyMap<string, string>): number {
+  const paths = new Set(changes.map((c) => c.path));
+  let n = changes.length;
+  for (const [to, from] of renames) if (paths.has(to) && paths.has(from)) n--;
+  return n;
+}
+
 export interface BuildCommitOptions {
   parent: string | null;
   /** The commit with the tree to which the changes apply. The default is the parent. */

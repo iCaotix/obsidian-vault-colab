@@ -561,7 +561,7 @@ describe('a rename among the unsaved files', () => {
   const s = useService({ people: ['marcel', 'anna'] });
 
   it('is one entry, and a save or a revert of one of its paths includes the two paths', async () => {
-    const { remote, mount } = await vault(s, 'Renames');
+    const { remote, vaultId, mount } = await vault(s, 'Renames');
     const text = 'a note long enough that Git finds it again by its content\n'.repeat(5);
     await s.ok('marcel', 'POST', `/mounts/${mount}/changes`, {
       changes: [{ op: 'create', path: 'Old.md', content: b64(text) }],
@@ -577,18 +577,26 @@ describe('a rename among the unsaved files', () => {
       ['New.md', 'renamed', 'Old.md', ['marcel']],
     ]);
     expect(list.files[0]!.old_sha).toBe(list.files[0]!.new_sha);
+    const unsaved = async () =>
+      (await s.ok<HeadsResponse>('marcel', 'GET', `/vaults/${vaultId}/heads`)).mounts.find((m) => m.id === mount)!
+        .unsaved;
+    expect(await unsaved()).toBe(1);
 
     // A revert of the new path also restores the old path. A save of the old path also includes the new path.
     expect(
       (await s.ok<{ reverted: number }>('marcel', 'POST', `/mounts/${mount}/revert`, { paths: ['New.md'] })).reverted,
-    ).toBe(2);
+    ).toBe(1);
+    expect(await unsaved()).toBe(0);
     expect(await blob(s, 'marcel', mount, 'Old.md')).toBe(text);
     expect(await blob(s, 'marcel', mount, 'New.md')).toBeNull();
     await rename();
     const saved = await s.ok<{ saved: number; commit: string }>('marcel', 'POST', `/mounts/${mount}/save`, {
       paths: ['Old.md'],
     });
-    expect(saved.saved).toBe(2);
+    expect(saved.saved).toBe(1);
+    expect((await git(['log', '-1', '--format=%s', 'main'], { cwd: remote })).stdout.toString()).toBe(
+      'marcel: saved 1 file via Vault Collab\n',
+    );
     expect((await git(['ls-tree', '--name-only', 'main'], { cwd: remote })).stdout.toString()).toBe('New.md\n');
   });
 });

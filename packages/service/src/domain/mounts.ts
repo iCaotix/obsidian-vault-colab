@@ -265,7 +265,7 @@ export class Mounts {
     if (!head) return new Map();
     const pairs = new Map<string, string>();
     const keep = this.inMount(r);
-    for (const [to, from] of await repo.renames(await repo.parentOf(head), head)) {
+    for (const [to, from] of await this.repos.renames(r.repo.id, repo, head)) {
       if (keep(to) && keep(from)) pairs.set(toMountPath(r.prefix, to)!, toMountPath(r.prefix, from)!);
     }
     return pairs;

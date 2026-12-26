@@ -23,7 +23,7 @@ import { deletedFiles, fileHistory, oldBlob, restoreFiles, savedCommits, undoCom
 import { mountName, type ResolvedMount } from '../domain/mounts.ts';
 import { ownVault } from '../domain/ownership.ts';
 import { badRequest, HttpError, notFound } from '../errors.ts';
-import type { BareRepo } from '../git/repo.ts';
+import { type BareRepo, fileCount } from '../git/repo.ts';
 import { body, commitBodyLimit, type Deps, type Env, optionalBody, param, query } from '../http/context.ts';
 import * as S from '../http/schemas.ts';
 import { receiveStream, STALL_MS, sendStream } from '../http/transfers.ts';
@@ -100,9 +100,12 @@ export function mountRoutes(deps: Deps) {
         continue; // the mount does not exist: the next sync finds this and removes the files
       }
       try {
-        const { head, unsaved } = await repos.fresh(r.repo);
+        const { repo, head, unsaved } = await repos.fresh(r.repo);
         const inMount = mounts.inMount(r);
-        heads.push({ id: m.id, head, unsaved: unsaved.filter((ch) => inMount(ch.path)).length });
+        const changes = unsaved.filter((ch) => inMount(ch.path));
+        const renames =
+          head && changes.length > 1 ? await repos.renames(r.repo.id, repo, head) : new Map<string, string>();
+        heads.push({ id: m.id, head, unsaved: fileCount(changes, renames) });
       } catch {
         heads.push({ id: m.id, head: null, unsaved: 0 });
       }
