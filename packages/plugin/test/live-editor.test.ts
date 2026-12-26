@@ -27,11 +27,14 @@ function liveNote(path: string, text: string) {
   note.ydoc.on('update', (u: Uint8Array, origin: unknown) => origin !== 'net' && Y.applyUpdate(others, u, 'net'));
   others.on('update', (u: Uint8Array, origin: unknown) => origin !== 'net' && Y.applyUpdate(note.ydoc, u, 'net'));
   note.synced = text;
+  made.push(note);
   return { note, others: others.getText('content') };
 }
 
 let file: string | null = 'Trip.md';
 const notes = new Map<string, LiveNote>();
+/** All the notes of a test. */
+const made: LiveNote[] = [];
 const released: string[] = [];
 const remembered: [string, string][] = [];
 const wakers = new Set<() => void>();
@@ -70,9 +73,12 @@ const settle = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 const type = (v: EditorView, at: number, text: string) =>
   v.dispatch({ changes: { from: at, insert: text }, userEvent: 'input.type' });
 
-afterEach(() => {
+afterEach(async () => {
   view?.destroy();
   view = null;
+  // A closed note waits for the service. Without this, it ends during a later test.
+  for (const note of made.splice(0)) note.stopWaiting();
+  await settle(0);
   notes.clear();
   released.length = 0;
   remembered.length = 0;
